@@ -42,7 +42,7 @@ gix = { version = "0.90", default-features = false, features = ["sha1", "blob-di
 thiserror = "2"
 ts-rs = { version = "12", features = ["no-serde-warnings"] }
 # Notices changes to a repository's files made outside the app, to show them at once.
-notify = "8"
+notify = "9"
 # Leaves out what .gitignore ignores (build output) when watching: ripgrep's matcher.
 ignore = "0.4"
 # Blender files are often compressed (gzip before Blender 3.0, zstd since): their
