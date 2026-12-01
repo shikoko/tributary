@@ -607,9 +607,9 @@
         const chips = [];
         if (tips[c.b] === c.id && !merged(c.b)) {
           const head = c.b === "main";
-          chips.push(`<span class="chip${head ? " head" : ""}" data-b="${c.b}" style="--c: var(${BRANCH[c.b].c})">${head ? ICON.check : ""}${c.b}</span>`);
+          chips.push(`<span class="chip${head ? " head" : ""}" data-b="${c.b}" style="--c: var(${BRANCH[c.b].c})">${head ? ICON.check : ""}<span class="t">${c.b}</span></span>`);
         }
-        if (TAGS[c.id]) chips.push(`<span class="chip tag" data-b="${c.b}" style="--c: var(--border-strong)">${TAGS[c.id]}</span>`);
+        if (TAGS[c.id]) chips.push(`<span class="chip tag" data-b="${c.b}" style="--c: var(--border-strong)"><span class="t">${TAGS[c.id]}</span></span>`);
         const msg = esc(c.m).replace(/#(\d+)/, '<span class="pr">#$1</span>');
         r.innerHTML = `<span class="lbl">${chips.join("")}</span><span class="g"></span><span class="msg">${msg}</span><span class="who">${PEOPLE[c.a][0]}</span><span class="when">${rel(c.t, now)}</span>`;
       });
@@ -926,8 +926,8 @@
       ROWS.forEach((r, i) => {
         const lc = pal[r.c % pal.length];
         const pills = [];
-        if (r.label) pills.push(`<span class="tm-pill${r.head ? " head" : ""}" style="--lc:${lc};--on:${textOn(lc)}">${r.head ? "✓ " : ""}${r.label}</span>`);
-        if (r.tag) pills.push(`<span class="tm-pill tag">${r.tag}</span>`);
+        if (r.label) pills.push(`<span class="tm-pill${r.head ? " head" : ""}" style="--lc:${lc};--on:${textOn(lc)}"><span class="t">${r.head ? "✓ " : ""}${r.label}</span></span>`);
+        if (r.tag) pills.push(`<span class="tm-pill tag"><span class="t">${r.tag}</span></span>`);
         el("div", "tm-row-c" + (i === SEL ? " sel" : "") + (r.a ? "" : " merge"),
           `<span class="l">${pills.join("")}</span><span class="g"></span><span class="m">${esc(r.m).replace(/#(\d+)/, '<span class="pr">#$1</span>')}</span><span class="d">${r.d}</span>`, list);
       });
@@ -1028,7 +1028,7 @@
     const rows = ACTIONS.map((a, i) => {
       const li = el("li", "ud-item", null, list);
       li.style.setProperty("--k", a.k);
-      li.innerHTML = `<span class="ud-ic">${a.icon}</span><span><span class="ud-t">${a.title}</span><span class="ud-s">${a.time}</span></span><button type="button" class="btn-s">${ICON.undo}<span>Undo</span></button>`;
+      li.innerHTML = `<span class="ud-ic">${a.icon}</span><span><span class="ud-t">${a.title}</span><span class="ud-s">${a.time}</span></span><button type="button" class="btn-s">${ICON.undo}<span class="t">Undo</span></button>`;
       li.addEventListener("click", (e) => {
         auto.stop();
         if (e.target.closest("button")) toggle(i); else select(i);
@@ -1152,7 +1152,7 @@
       const li = rows[i], a = ACTIONS[i];
       li.classList.toggle("undone", state[i]);
       $(".ud-s", li).textContent = state[i] ? "Undone just now" : a.time;
-      $("button", li).innerHTML = state[i] ? `${ICON.redo}<span>Redo</span>` : `${ICON.undo}<span>Undo</span>`;
+      $("button", li).innerHTML = state[i] ? `${ICON.redo}<span class="t">Redo</span>` : `${ICON.undo}<span class="t">Undo</span>`;
       vis.set(state[i], true);
       const toast = $(".ud-toast", stage);
       toast.className = "ud-toast bump" + (state[i] ? "" : " warn");
@@ -1596,9 +1596,9 @@
     const DEFAULT_NOTE = `${ICON.info}<span>Nobody else can change a locked file until it's unlocked. Yours are unlocked when you submit them.</span>`;
     note.innerHTML = DEFAULT_NOTE;
     function lockCell(f) {
-      if (!f.by) return `<button type="button" class="btn-s lock-btn">${ICON.lock}<span>Lock</span></button>`;
-      if (f.by === ME) return `<button type="button" class="lock-chip me" style="--a: var(--l1)" title="Unlock"><span class="av" style="--a: var(--l1)">${ICON.user}</span>Locked by you</button>`;
-      return `<span class="lock-chip" style="--a: ${PEOPLE[f.by][1]}">${avatar(f.by, 24)}Locked by ${PEOPLE[f.by][0].split(" ")[0]}</span>`;
+      if (!f.by) return `<button type="button" class="btn-s lock-btn">${ICON.lock}<span class="t">Lock</span></button>`;
+      if (f.by === ME) return `<button type="button" class="lock-chip me" style="--a: var(--l1)" title="Unlock"><span class="av" style="--a: var(--l1)">${ICON.user}</span><span class="t">Locked by you</span></button>`;
+      return `<span class="lock-chip" style="--a: ${PEOPLE[f.by][1]}">${avatar(f.by, 24)}<span class="t">Locked by ${PEOPLE[f.by][0].split(" ")[0]}</span></span>`;
     }
     function drawLocks() {
       list.innerHTML = "";
@@ -1798,7 +1798,7 @@
       .map((c) => `<div class="tl-row" data-k="${c.key}"><span class="tl-dot"></span><span class="tl-name">${c.n}</span><span class="tl-track"><span class="tl-bar"></span></span><span class="tl-time"></span>${c.fail ? `<span class="tl-why" title="${esc(c.fail)}">${esc(c.fail)}</span>` : ""}</div>`).join("")}</div>`).join("");
     CHECKS.forEach((c) => { c.row = $(`.tl-row[data-k="${c.key}"]`, tl); c.bar = $(".tl-bar", c.row); c.time = $(".tl-time", c.row); });
     const drawRevs = () => {
-      revs.innerHTML = reviewers.map(([w, s]) => `<span class="rv ${s}">${avatar(w)}${PEOPLE[w][0]}${s === "ok" ? ICON.check : ICON.clock}<span style="position:absolute;left:-9999px">${s === "ok" ? "approved" : "waiting for a review"}</span></span>`).join("");
+      revs.innerHTML = reviewers.map(([w, s]) => `<span class="rv ${s}">${avatar(w)}<span class="t">${PEOPLE[w][0]}</span>${s === "ok" ? ICON.check : ICON.clock}<span style="position:absolute;left:-9999px">${s === "ok" ? "approved" : "waiting for a review"}</span></span>`).join("");
     };
     function drawTimeline() {
       const span = Math.max(360, ...CHECKS.map((c) => c.start + c.takes)) * 1.02;
@@ -1848,12 +1848,12 @@
       const done = CHECKS.every((c) => stateOf(c) === "success" || stateOf(c) === "failure");
       const failed = CHECKS.some((c) => stateOf(c) === "failure");
       rerun.disabled = !(done && failed) && !merged;
-      rerun.textContent = merged ? "Start again" : "Re-run failed";
+      $(".t", rerun).textContent = merged ? "Start again" : "Re-run failed";
       const ready = done && !failed && reviewers.every((r) => r[1] === "ok") && !merged;
       merge.disabled = !ready;
       merge.classList.toggle("done", merged);
       $("span", merge).textContent = merged ? "Merged" : "Merge pull request";
-      stateEl.textContent = merged ? "Merged" : "Open";
+      $(".t", stateEl).textContent = merged ? "Merged" : "Open";
       stateEl.classList.toggle("merged", merged);
       drawStatus(done, ready);
     }
@@ -1871,7 +1871,7 @@
       if (words === said) return;
       said = words;
       why.className = "pr-why";
-      why.innerHTML = `<span class="pr-status ${tone}">${statusIcon[tone]}<span>${esc(words)}</span></span>`;
+      why.innerHTML = `<span class="pr-status ${tone}">${statusIcon[tone]}<span class="t">${esc(words)}</span></span>`;
     }
     function draw() { drawTimeline(); drawRiver(); drawButtons(); }
     const busy = () => CHECKS.some((c) => t < c.start + c.takes);
@@ -2079,7 +2079,7 @@
     lane(rounded([[X(2), Y(4)], [X(2), Y(9)], [X(0), Y(9)]], 9), 2);
     ROWS.forEach(([m, w, c, label], r) => {
       const n = svg("circle", { cx: X(c), cy: Y(r), r: 6, class: "n" }, gsvg); n.style.fill = `var(${LC[c]})`;
-      el("li", null, `${label ? `<span class="chip${label === "main" ? " head" : ""}" style="--c: var(${LC[c]})">${label === "main" ? ICON.check : ""}${label}</span>` : ""}<span>${esc(m)}</span><small>${w}</small>`, commits);
+      el("li", null, `${label ? `<span class="chip${label === "main" ? " head" : ""}" style="--c: var(${LC[c]})">${label === "main" ? ICON.check : ""}<span class="t">${label}</span></span>` : ""}<span>${esc(m)}</span><small>${w}</small>`, commits);
     });
 
     let busy = false, simple = false;
