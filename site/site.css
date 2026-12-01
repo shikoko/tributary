@@ -256,6 +256,14 @@ h1 { font-size: 92px; line-height: .98; letter-spacing: -.045em; font-weight: 68
   background: var(--a, var(--l1)); color: var(--on-lane); font: 700 8px/1 var(--font); letter-spacing: -.01em;
 }
 .av .ini { display: block; line-height: 1; text-box: trim-both cap alphabetic; }
+/* The words in a pill or a button, trimmed to their capitals so they sit in its middle, as
+   in the app: the fonts leave more room below their capitals than above, so words placed by
+   their line sit a pixel or two high. Clipped sideways only, as letters like "y" reach below
+   the trimmed box. */
+.t { min-width: 0; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; white-space: nowrap; text-box: trim-both cap alphabetic; }
+@supports not (text-box: trim-both cap alphabetic) {
+  .t { position: relative; top: .08em; }
+}
 @supports not (text-box: trim-both cap alphabetic) {
   .av .ini { transform: translateY(.02em); }
 }
@@ -445,7 +453,7 @@ h1 { font-size: 92px; line-height: .98; letter-spacing: -.045em; font-weight: 68
 .lock-list .nm { font: 500 13.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lock-list .pt { font-size: 12.5px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lock-chip {
-  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px 0 3px; border-radius: 999px; font-size: 12.5px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px 0 2px; border-radius: 999px; font-size: 12.5px; white-space: nowrap;
   background: color-mix(in srgb, var(--a) 13%, transparent); border: 1px solid color-mix(in srgb, var(--a) 40%, transparent); color: var(--text);
   animation: chip-in .5s var(--ease) both;
 }
@@ -465,7 +473,7 @@ h1 { font-size: 92px; line-height: .98; letter-spacing: -.045em; font-weight: 68
 .pr-meta { display: flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 14px; flex-wrap: wrap; }
 .pr-meta b { color: var(--text); font-weight: 600; }
 .pr-reviewers { display: flex; flex-wrap: wrap; gap: 8px; }
-.rv { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px 0 4px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); font-size: 13px; color: var(--text-2); white-space: nowrap; transition: border-color .4s, background .4s; }
+.rv { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px 0 2px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); font-size: 13px; color: var(--text-2); white-space: nowrap; transition: border-color .4s, background .4s; }
 .rv .av { width: 26px; height: 26px; }
 .rv svg { width: 14px; height: 14px; stroke-width: 2.4; }
 .rv.ok { border-color: color-mix(in srgb, var(--success) 45%, transparent); }
@@ -481,13 +489,13 @@ h1 { font-size: 92px; line-height: .98; letter-spacing: -.045em; font-weight: 68
 
 /* ---------- 6. Search ---------- */
 .feat-head > p.try { color: var(--muted); font-size: 15px; margin: 30px 0 0; line-height: 2; }
-.try .q { font: 500 13.5px var(--mono); padding: 3px 9px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--card); color: var(--text); cursor: pointer; }
+.try .q { display: inline-flex; align-items: center; height: 26px; font: 500 13.5px var(--mono); padding: 0 9px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--card); color: var(--text); cursor: pointer; }
 .try .q:hover { border-color: var(--c); }
 .sr { padding: 16px; }
 .sr-box { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 12px 0 14px; border-radius: 13px; border: 1px solid var(--border-strong); background: var(--panel); transition: border-color .2s, box-shadow .2s; }
 .sr-box:focus-within, .sr-box.typing { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
 .sr-box > svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
-.sr-scope { font-size: 12.5px; color: var(--text-2); padding: 4px 9px; border-radius: 7px; background: var(--active); white-space: nowrap; }
+.sr-scope { display: inline-flex; align-items: center; height: 26px; font-size: 12.5px; color: var(--text-2); padding: 0 9px; border-radius: 7px; background: var(--active); white-space: nowrap; }
 .sr-box input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--text); font: 500 16px var(--mono); caret-color: var(--accent); }
 .sr-box input::placeholder { color: var(--faint); font-family: var(--font); font-size: 14.5px; font-weight: 400; }
 .sr-box input::-webkit-search-cancel-button { display: none; }
@@ -721,7 +729,6 @@ main { position: relative; }
   font-size: 13.5px; white-space: nowrap; color: var(--text); background: color-mix(in srgb, var(--tone) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent); animation: status-in .35s ease;
 }
-.pr-status > span { overflow: hidden; text-overflow: ellipsis; }
 .pr-status svg { width: 15px; height: 15px; flex: none; color: var(--tone); stroke-width: 2.2; }
 .pr-status.bad { --tone: var(--check-failure); }
 .pr-status.ok { --tone: var(--check-success); }

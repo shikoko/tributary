@@ -244,7 +244,7 @@
     <div class="demo pr reveal" id="pr" style="--d: .08s">
       <div class="demo-bar">
         <span class="demo-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="18.5" r="2.2"/><path d="M6 7.7v8.6M18 16.3V10a3 3 0 0 0-3-3h-4"/><path d="m13 4.5-2.5 2.5 2.5 2.5"/></svg>#24 Sync notebooks between devices</span>
-        <span class="pr-state" id="pr-state">Open</span>
+        <span class="pr-state" id="pr-state"><span class="t">Open</span></span>
       </div>
       <div class="pr-top">
         <div class="pr-who">
@@ -252,8 +252,8 @@
           <div class="pr-reviewers" id="pr-reviewers"></div>
         </div>
         <div class="pr-actions">
-          <button type="button" class="btn-s" id="pr-rerun" disabled>Re-run failed</button>
-          <button type="button" class="btn-s merge" id="pr-merge" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 7.7v8.6M8 6.5c4 0 8 1.5 8 5.5"/></svg><span>Merge pull request</span></button>
+          <button type="button" class="btn-s" id="pr-rerun" disabled><span class="t">Re-run failed</span></button>
+          <button type="button" class="btn-s merge" id="pr-merge" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 7.7v8.6M8 6.5c4 0 8 1.5 8 5.5"/></svg><span class="t">Merge pull request</span></button>
         </div>
       </div>
       <p class="pr-why" id="pr-why" aria-live="polite"></p>
@@ -283,12 +283,12 @@
         <li><b>Type, then press Enter.</b> Go straight to the commit, the branch or the line.</li>
         <li><b>Go to any commit.</b> By its id, a branch, a tag or a date.</li>
       </ul>
-      <p class="try">Try it: type in the box, for example <button type="button" class="q" data-q="door">door</button> or <button type="button" class="q" data-q="theme">theme</button>.</p>
+      <p class="try">Try it: type in the box, for example <button type="button" class="q" data-q="door"><span class="t">door</span></button> or <button type="button" class="q" data-q="theme"><span class="t">theme</span></button>.</p>
     </div>
     <div class="demo sr reveal" id="sr" style="--d: .1s">
       <div class="sr-box">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-        <span class="sr-scope">Everything</span>
+        <span class="sr-scope"><span class="t">Everything</span></span>
         <input id="sr-input" type="search" autocomplete="off" spellcheck="false" placeholder="Search messages, branches, files and code" aria-label="Search the notebook repository" aria-controls="sr-results">
         <kbd class="sr-kbd">Ctrl K</kbd>
       </div>
@@ -311,7 +311,7 @@
       </div>
       <div class="sm-tools">
         <span class="sm-branch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 5-12 3-12 7.6"/></svg>main</span>
-        <span class="sm-tech sm-tb"><span class="tb">Fetch</span><span class="tb">Pull <b>1</b></span><span class="tb">Push</span><span class="tb">Stash</span><span class="tb">Branch</span></span>
+        <span class="sm-tech sm-tb"><span class="tb"><span class="t">Fetch</span></span><span class="tb"><span class="t">Pull</span> <b>1</b></span><span class="tb"><span class="t">Push</span></span><span class="tb"><span class="t">Stash</span></span><span class="tb"><span class="t">Branch</span></span></span>
         <span class="sm-simple sm-upd">1 update to get</span>
       </div>
       <div class="sm-body" id="sm-body">
@@ -337,8 +337,8 @@
           <div class="sm-msg">New barber outfit and the intro cut</div>
           <div class="sm-msg2 sm-simple">More about it, if it helps (optional)</div>
           <div class="sm-btns">
-            <span class="sm-tech tb">Amend</span>
-            <button type="button" class="sm-go" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V9M7.5 13.5 12 9l4.5 4.5M5 4.5h14"/></svg><span class="sm-tech">Commit 4 files</span><span class="sm-simple">Submit 4 files</span></button>
+            <span class="sm-tech tb"><span class="t">Amend</span></span>
+            <button type="button" class="sm-go" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V9M7.5 13.5 12 9l4.5 4.5M5 4.5h14"/></svg><span class="sm-tech t">Commit 4 files</span><span class="sm-simple t">Submit 4 files</span></button>
           </div>
         </div>
       </div>
