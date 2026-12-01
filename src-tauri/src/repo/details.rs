@@ -11,6 +11,7 @@ use ts_rs::TS;
 use super::open;
 use super::status::{FileChange, FileStatus};
 use crate::error::{Error, Result};
+use crate::unreal::is_external_actor;
 
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -131,7 +132,7 @@ pub fn details(path: &Path, id: &str) -> Result<CommitDetails, Error> {
     let mut files: Vec<FileChange> = changes
         .iter()
         .filter(|change| !change.entry_mode().is_tree())
-        .map(file_change)
+        .flat_map(file_changes)
         .collect();
     // `git stash --include-untracked` keeps untracked files in a third parent.
     if let Some(untracked) = stash_untracked_files(&repo, &parents) {
@@ -230,7 +231,39 @@ pub(super) fn stash_untracked_files(
     )
 }
 
-pub(super) fn file_change(change: &ChangeDetached) -> FileChange {
+/// The files a change is listed as. Two of Unreal's actor files with different names are two
+/// actors (each file is named after its actor's id), however alike their bytes: when git's rename
+/// detection takes one for the other, renamed or copied, it's listed as what happened, the one
+/// actor gone (unless copied) and the other added. An actor moved to another level keeps its
+/// file's name, and stays a rename.
+pub(super) fn file_changes(change: &ChangeDetached) -> Vec<FileChange> {
+    let file = file_change(change);
+    let Some(old) = file.old_path.clone() else {
+        return vec![file];
+    };
+    let different_actors = is_external_actor(&old)
+        && is_external_actor(&file.path)
+        && Path::new(&old).file_name() != Path::new(&file.path).file_name();
+    if !different_actors {
+        return vec![file];
+    }
+    let added = FileChange {
+        path: file.path,
+        old_path: None,
+        status: FileStatus::Added,
+    };
+    if file.status == FileStatus::Copied {
+        return vec![added];
+    }
+    let gone = FileChange {
+        path: old,
+        old_path: None,
+        status: FileStatus::Deleted,
+    };
+    vec![gone, added]
+}
+
+fn file_change(change: &ChangeDetached) -> FileChange {
     let path = change.location().to_str_lossy().into_owned();
     match change {
         ChangeDetached::Addition { .. } => FileChange {

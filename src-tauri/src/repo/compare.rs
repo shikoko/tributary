@@ -7,7 +7,7 @@ use gix::ObjectId;
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::details::file_change;
+use super::details::file_changes;
 use super::open;
 use super::status::FileChange;
 use crate::error::{Error, Result};
@@ -88,7 +88,7 @@ pub fn compare(path: &Path, from: &str, to: &str, split: bool) -> Result<Compari
     let mut files: Vec<FileChange> = changes
         .iter()
         .filter(|change| !change.entry_mode().is_tree())
-        .map(file_change)
+        .flat_map(file_changes)
         .collect();
     files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(Comparison {
