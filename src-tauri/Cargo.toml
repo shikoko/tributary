@@ -38,7 +38,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 # Gravatar finds pictures by a SHA-256 hash of the email address.
 sha2 = "0.11"
 # Pure-Rust git implementation: reads history without needing git installed.
-gix = { version = "0.90", default-features = false, features = ["sha1", "blob-diff", "status", "max-performance"] }
+gix = { version = "0.91", default-features = false, features = ["sha1", "blob-diff", "status", "max-performance"] }
 thiserror = "2"
 ts-rs = { version = "12", features = ["no-serde-warnings"] }
 # Notices changes to a repository's files made outside the app, to show them at once.
