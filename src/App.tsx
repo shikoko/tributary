@@ -8,6 +8,7 @@ import { usePullRequestNews } from "./app/usePullRequestNews";
 import { useSpeedOffer } from "./app/useSpeedOffer";
 import { makeLookup, PullRequestsContext, requestNumber, usePullRequests } from "./lib/pullRequests";
 import { BisectMarksContext, bisectMarks } from "./lib/bisect";
+import { EditingMarksContext, editingMarks } from "./lib/editingMarks";
 import { CiStatesContext, useCiStates } from "./lib/ciStates";
 import { useUpdates } from "./lib/updates";
 import type { OpenDialog } from "./menus";
@@ -30,7 +31,7 @@ import { useLeftOpen } from "./app/useLeftOpen";
 import { useUpdateNotice } from "./app/useUpdateNotice";
 import { useViewFade } from "./app/useViewFade";
 import { useGitInstall } from "./app/useGitInstall";
-import { GitNeededBanner } from "./components/GitNeeded";
+import { GitNeededBanner, WslGitNeededBanner } from "./components/GitNeeded";
 import { busyTabs, useActions } from "./app/useActions";
 import { useBackgroundFetch } from "./app/useBackgroundFetch";
 import { useLocalHistory } from "./app/useLocalHistory";
@@ -228,6 +229,7 @@ export default function App() {
   const overlaps = useChangedElsewhere(snapshot);
   const prs = usePullRequests(repoPath, Boolean(snapshot?.webRemotes.some((remote) => remote.host === "github" || remote.host === "gitlab")));
   const marks = useMemo(() => bisectMarks(snapshot?.bisect), [snapshot?.bisect]);
+  const editing = useMemo(() => editingMarks(snapshot?.operation?.editing), [snapshot?.operation?.editing]);
   const prLookup = useMemo(() => makeLookup(prs.list, showRequest), [prs.list, showRequest]);
   const localBranches = useMemo(
     () => new Set((snapshot?.commits ?? []).flatMap((commit) => commit.refs.filter((ref) => ref.kind === "branch").map((ref) => ref.name))),
@@ -276,6 +278,8 @@ export default function App() {
       if (remote) prs.refresh(true);
       if (action.kind === "push" && outcome?.pushedFiles) lockRelease.pushedFiles(outcome.pushedFiles);
       submodules.ran(action);
+      // A commit made in place of the one shown (with a new message): shown instead.
+      if (outcome?.commit) selection.select(outcome.commit);
       // A fetch you asked for set aside branches the remote no longer has, with work found
       // nowhere else here: asked about now (a background fetch's wait for one you ask for).
       if (outcome && snapshot && ((action.kind === "fetch" && !action.background) || action.kind === "fetchLatest")) {
@@ -539,6 +543,7 @@ export default function App() {
     <ThemeContext.Provider value={theme}>
     <BranchSyncContext.Provider value={counts.aheadBehind}>
     <BisectMarksContext.Provider value={marks}>
+    <EditingMarksContext.Provider value={editing}>
     <CiStatesContext.Provider value={ciStates}>
     <ProfilePictures.Provider value={preferences.profilePictures ? repoPath : null}>
       <PullRequestsContext.Provider value={prLookup}>
@@ -578,7 +583,14 @@ export default function App() {
               busy={busyTabs(actions.runs)}
             />
           )}
-          {snapshot && git.missing && <GitNeededBanner install={git} />}
+          {snapshot &&
+            git.missing &&
+            // Inside WSL, the distribution's own git runs when it has one.
+            (snapshot.wsl ? (
+              !snapshot.wsl.git && <WslGitNeededBanner install={git} distro={snapshot.wsl.distro} checked={repo.refresh} />
+            ) : (
+              <GitNeededBanner install={git} />
+            ))}
           {snapshot ? (
             <RepositoryView
               snapshot={snapshot}
@@ -675,6 +687,7 @@ export default function App() {
       </PullRequestsContext.Provider>
     </ProfilePictures.Provider>
     </CiStatesContext.Provider>
+    </EditingMarksContext.Provider>
     </BisectMarksContext.Provider>
     </BranchSyncContext.Provider>
     </ThemeContext.Provider>

@@ -70,10 +70,26 @@ pub struct RepoSnapshot {
     pub gone_branches: Vec<String>,
     /// After a squash merge: the message prepared for committing it.
     pub squash_message: Option<String>,
+    /// For a repository inside WSL (on Windows): where it is there, and its git.
+    pub wsl: Option<WslRepository>,
+}
+
+/// A repository inside WSL, the Windows Subsystem for Linux, whose git is the one installed
+/// in its distribution.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WslRepository {
+    /// The distribution it's in, like "Debian".
+    pub distro: String,
+    /// Its folder there, like "/home/sam/notebook".
+    pub path: String,
+    /// The version of git installed in the distribution. None when it has none, and
+    /// Windows' own git runs instead, if there is one.
+    pub git: Option<String>,
 }
 
 /// The name and email address commits are made with (`user.name`, `user.email`).
-#[derive(Debug, Serialize, TS)]
+#[derive(Clone, Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Identity {
     pub name: Option<String>,
@@ -179,6 +195,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
             label.behind = Some(distance.behind);
             label.ahead_commits = Some(distance.ahead_commits);
             label.behind_commits = Some(distance.behind_commits);
+            label.rebased = distance.rebased;
         }
     }
     if let (None, Some(id)) = (&head_branch, head_commit) {
@@ -192,6 +209,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
             behind: None,
             ahead_commits: None,
             behind_commits: None,
+            rebased: None,
         });
     }
 
@@ -304,6 +322,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
                 behind: None,
                 ahead_commits: None,
                 behind_commits: None,
+                rebased: None,
             });
             walked.push(stash);
         }
@@ -379,6 +398,16 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
             .map(|v| v.to_str_lossy().into_owned()),
     };
     let user = (identity.name.is_some() || identity.email.is_some()).then_some(identity);
+    let wsl = crate::git::wsl::describe(location).map(|(at, git)| WslRepository {
+        distro: at.distro,
+        path: at.path,
+        git,
+    });
+    // Inside WSL, git there has its own settings, not Windows'.
+    let user = match &wsl {
+        Some(WslRepository { git: Some(_), .. }) => identity_in_wsl(location),
+        _ => user,
+    };
     let gone = gone_branches(&repo, head_branch.as_deref());
     // After `git merge --squash`, the changes wait to be committed with this message.
     let squash_message = std::fs::read_to_string(repo.git_dir().join("SQUASH_MSG"))
@@ -419,6 +448,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
         last_fetched: last_fetched(&repo),
         gone_branches: gone,
         squash_message,
+        wsl,
     })
 }
 
@@ -546,4 +576,43 @@ pub(crate) fn now() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+/// Who commits in the repository at `location`, inside WSL, as the git there has it. Asked
+/// at most once a minute, as each load would otherwise start WSL's git.
+fn identity_in_wsl(location: &Path) -> Option<Identity> {
+    use std::sync::{LazyLock, Mutex};
+    use std::time::{Duration, Instant};
+    type Known = HashMap<std::path::PathBuf, (Instant, Option<Identity>)>;
+    static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Default::default);
+    if let Some((asked, identity)) = KNOWN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(location)
+        && asked.elapsed() < Duration::from_secs(60)
+    {
+        return identity.clone();
+    }
+    let git = crate::git::Git::find(location.to_owned())
+        .ok()?
+        .in_background();
+    let listing = git
+        .run(&["config", "--get-regexp", r"^user\.(name|email)$"])
+        .unwrap_or_default();
+    let value = |key: &str| {
+        listing
+            .lines()
+            .find_map(|line| line.strip_prefix(key)?.strip_prefix(' '))
+            .map(|value| value.trim().to_owned())
+    };
+    let identity = Identity {
+        name: value("user.name"),
+        email: value("user.email"),
+    };
+    let identity = (identity.name.is_some() || identity.email.is_some()).then_some(identity);
+    KNOWN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(location.to_owned(), (Instant::now(), identity.clone()));
+    identity
 }

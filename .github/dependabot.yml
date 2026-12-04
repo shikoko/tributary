@@ -1,4 +1,7 @@
-# Dependabot keeps the app's dependencies up to date, as pull requests into develop.
+# Dependabot keeps the app's dependencies up to date, as pull requests into develop (the
+# default branch). No `target-branch`, even set to develop: with one, Dependabot ignores the
+# rest of these settings for security updates, which then come one per package and without
+# the "fix" label.
 #
 # - Security updates come as soon as a fix for a vulnerable dependency is out, one pull
 #   request per kind of package with every fix in it.
@@ -11,7 +14,6 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /
-    target-branch: develop
     schedule:
       interval: weekly
       day: monday
@@ -34,7 +36,6 @@ updates:
   # The app and its setup (src-tauri/setup) share one Cargo.lock.
   - package-ecosystem: cargo
     directory: /src-tauri
-    target-branch: develop
     schedule:
       interval: weekly
       day: monday
@@ -52,7 +53,6 @@ updates:
   # The actions the workflows use (actions/checkout and the like).
   - package-ecosystem: github-actions
     directory: /
-    target-branch: develop
     schedule:
       interval: weekly
       day: monday

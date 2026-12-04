@@ -107,8 +107,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ fromJSON('{"Linux":"ubuntu-24.04","macOS":"macos-latest","Windows":"windows-latest"}')[matrix.system] }}
-    # Windows took 10 minutes at most; more without its cache.
-    timeout-minutes: 30
+    # Windows took 10 minutes at most, and a few more setting up WSL; more without its cache.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -154,6 +154,20 @@ jobs:
 
       - name: Tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --workspace --locked
+
+      # Repositories inside WSL run git there (src-tauri/tests/wsl.rs): a Debian with git and
+      # an Alpine without.
+      - name: WSL
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        run: .github/scripts/wsl.sh
+
+      - name: WSL tests
+        if: runner.os == 'Windows'
+        env:
+          TRIBUTARY_WSL_DISTRO: Debian-13
+          TRIBUTARY_WSL_BARE_DISTRO: Alpine-3.24
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test wsl -- --nocapture
 
   # The preview (the app's pages over a stand-in for the desktop side) with demo
   # repositories, clicked through in Chromium.

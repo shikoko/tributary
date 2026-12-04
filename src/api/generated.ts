@@ -33,6 +33,15 @@ export type Action =
   | { kind: "resetHard"; id: string }
   | { kind: "checkoutBranch"; name: string }
   | { kind: "checkoutRemoteBranch"; name: string }
+  | {
+    kind: "takeUpstream";
+    branch: string;
+    from: string;
+    to: string;
+    keep: Array<string>;
+    checkout: boolean;
+  }
+  | { kind: "moveBranch"; branch: string; from: string; to: string }
   | { kind: "checkoutCommit"; id: string }
   | { kind: "createBranch"; name: string; id: string; checkout: boolean }
   | { kind: "fetch"; background?: boolean }
@@ -88,6 +97,9 @@ export type Action =
   | { kind: "revertMany"; ids: Array<string> }
   | { kind: "interactiveRebase"; onto: string; steps: Array<RebaseStep> }
   | { kind: "fixupInto"; id: string }
+  | { kind: "editMessage"; id: string; message: string }
+  | { kind: "editContents"; id: string }
+  | { kind: "saveEditedCommit"; message: string; noVerify?: boolean; branch: string; tip: string }
   | { kind: "splitCommit"; id: string; paths: Array<string>; first: string; second: string }
   | { kind: "migrateToLfs"; patterns: Array<string>; everything?: boolean }
   | { kind: "restack"; onto: string; old: string }
@@ -617,6 +629,7 @@ export type Commands = {
   tags_to_push: { args: { path: string; remote?: string | null }; returns: TagsToPush };
   branches_to_push: { args: { path: string; remote?: string | null }; returns: BranchesToPush };
   set_aside_branches: { args: { path: string }; returns: Array<RememberedBranch> };
+  rebased_upstream: { args: { path: string; branch: string }; returns: RebasedUpstream | null };
   move_check: { args: { path: string; remote: string; url: string }; returns: MoveCheck };
   unseen_commits: {
     args: { path: string; reference: string; since?: string | null };
@@ -716,6 +729,7 @@ export type Commands = {
     };
     returns: FileDiff;
   };
+  prefetch_lfs: { args: { path: string; commit: string }; returns: void };
   search_commits: {
     args: { path: string; mode: CommitSearchMode; query: string };
     returns: SearchResult;
@@ -1085,6 +1099,31 @@ export type DiffToolSettings = {
  * How far the download has got, sent as `update-progress` events.
  */
 export type DownloadProgress = { downloaded: number; total: number | null };
+
+/**
+ * A commit whose contents are being edited, as it was.
+ */
+export type EditingCommit = {
+  id: string;
+  /**
+   * Its whole message, for the commit box.
+   */
+  message: string;
+  authorName: string;
+  authorEmail: string;
+  /**
+   * When it was written, in seconds since 1970.
+   */
+  time: number;
+  /**
+   * The branch's tip before editing: where Undo puts it back after saving.
+   */
+  tip: string;
+  /**
+   * The commits after it, made again on top of it when it's saved (oldest first).
+   */
+  later: Array<string>;
+};
 
 export type Engine = "unreal" | "unity";
 
@@ -2116,6 +2155,11 @@ export type Operation = {
    */
   mine: string | null;
   theirs: string | null;
+  /**
+   * A rebase stopped for a commit's contents to be edited: its changes are staged, to
+   * be saved as it from the commit box.
+   */
+  editing: EditingCommit | null;
 };
 
 export type OperationKind = "merge" | "rebase" | "cherryPick" | "revert" | "applyPatches" | "other";
@@ -2161,6 +2205,10 @@ export type Outcome = {
    * What undoes it, when something does.
    */
   undo?: Action;
+  /**
+   * The commit it made in place of the one it was about (with a new message), to show.
+   */
+  commit?: string;
 };
 
 /**
@@ -2381,6 +2429,53 @@ export type RebaseStep = {
 };
 
 /**
+ * A local branch whose remote branch was rebased elsewhere with its commits: how many of
+ * its own commits the remote branch has as the same changes, and how many it hasn't.
+ */
+export type Rebased = { inUpstream: number; onlyHere: number };
+
+/**
+ * One of the branch's own commits, and its version in the remote branch, if it has one.
+ */
+export type RebasedCommit = {
+  id: string;
+  /**
+   * Its id in the remote branch (short), or `None` when that hasn't got it.
+   */
+  now: string | null;
+  summary: string;
+  /**
+   * Its changes differ a little there: changed while it was rebased, to fit what's under it.
+   */
+  changed: boolean;
+};
+
+/**
+ * A branch and its remote branch, rebased elsewhere: each has commits the other hasn't, and
+ * some of the branch's are in the remote branch as new versions.
+ */
+export type RebasedUpstream = {
+  branch: string;
+  /**
+   * Like `origin/fix/door`.
+   */
+  upstream: string;
+  /**
+   * Where the branch and its remote branch are (full ids).
+   */
+  from: string;
+  to: string;
+  /**
+   * The branch's own commits (those not in the remote branch as they are), oldest first.
+   */
+  commits: Array<RebasedCommit>;
+  /**
+   * Whether the branch is checked out.
+   */
+  current: boolean;
+};
+
+/**
  * A pull or merge request, for Team activity's figures.
  */
 export type RecentRequest = {
@@ -2427,6 +2522,11 @@ export type RefLabel = {
    */
   aheadCommits?: number;
   behindCommits?: number;
+  /**
+   * For a local branch that has diverged from its remote branch, which was rebased with
+   * some of its commits.
+   */
+  rebased?: Rebased;
 };
 
 /**
@@ -2704,6 +2804,10 @@ export type RepoSnapshot = {
    * After a squash merge: the message prepared for committing it.
    */
   squashMessage: string | null;
+  /**
+   * For a repository inside WSL (on Windows): where it is there, and its git.
+   */
+  wsl: WslRepository | null;
 };
 
 /**
@@ -2963,6 +3067,10 @@ export type Rewrite = {
    * What does it, to start a sentence: "This interactive rebase".
    */
   what: string;
+  /**
+   * What happens to the branch's commits: "its commits get new ids".
+   */
+  how: string;
   /**
    * The button that goes ahead: "Start rebase".
    */
@@ -3878,4 +3986,24 @@ export type WrittenMessage = {
    * Some changes were cut short, to keep what's sent small.
    */
   shortened: boolean;
+};
+
+/**
+ * A repository inside WSL, the Windows Subsystem for Linux, whose git is the one installed
+ * in its distribution.
+ */
+export type WslRepository = {
+  /**
+   * The distribution it's in, like "Debian".
+   */
+  distro: string;
+  /**
+   * Its folder there, like "/home/sam/notebook".
+   */
+  path: string;
+  /**
+   * The version of git installed in the distribution. None when it has none, and
+   * Windows' own git runs instead, if there is one.
+   */
+  git: string | null;
 };

@@ -7,6 +7,16 @@ export const modKey = isMac ? "⌘" : "Ctrl+";
 export const isWindows = /Windows/.test(navigator.userAgent);
 
 /**
+ * How many canvas pixels to draw for each CSS pixel: the screen's pixel density, doubled below
+ * 200%. A graphics card (WebView2's on Windows) smooths the edges of thin curves in only a few
+ * steps, which shows at 100%; drawn twice as fine and scaled down by the browser, they're smooth.
+ */
+export function canvasScale(): number {
+  const ratio = window.devicePixelRatio || 1;
+  return ratio < 2 ? ratio * 2 : ratio;
+}
+
+/**
  * Keeps `--device-pixel` on the page at one screen pixel, in CSS pixels (1px at 100%, ⅔px at
  * 150%), for nudges that must be a part of a screen pixel whatever the display's scale: it
  * follows the window to a screen with another scale, and zooming in and out.

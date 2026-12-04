@@ -266,7 +266,8 @@ pub(super) fn apply_lines(
     let patch = partial_patch(&diff, &added, &removed, mode != LineMode::Stage)?;
 
     let saved = PatchFile::write(&patch)?;
-    let file_path = saved.path_str()?;
+    let file_path = git.path_arg(&saved.0)?;
+    let file_path = file_path.as_str();
     let mut apply = vec!["apply", "--whitespace=nowarn"];
     match mode {
         LineMode::Stage => apply.push("--cached"),
@@ -319,7 +320,7 @@ pub(super) fn restore_discarded_lines(
     }
     let patch = git.run_bytes(&["cat-file", "blob", reference], None)?;
     let saved = PatchFile::write(&patch)?;
-    git.run(&["apply", "--whitespace=nowarn", saved.path_str()?])
+    git.run(&["apply", "--whitespace=nowarn", &git.path_arg(&saved.0)?])
         .map_err(|e| format!("Couldn't put the lines back: the file has changed since. ({e})"))?;
     git.run(&["update-ref", "-d", reference])?;
     Ok("Put the discarded lines back".into())
@@ -345,13 +346,6 @@ impl PatchFile {
         ));
         std::fs::write(&path, patch).map_err(|e| format!("Couldn't write the patch: {e}"))?;
         Ok(PatchFile(path))
-    }
-
-    fn path_str(&self) -> Result<&str> {
-        Ok(self
-            .0
-            .to_str()
-            .ok_or("The temporary folder's path isn't text.")?)
     }
 }
 

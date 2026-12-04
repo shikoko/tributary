@@ -193,6 +193,22 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY --env release < ~/.tauri/tributary.key
 
 and put the public key in `tauri.conf.json`. Apps signed with the old key can't install updates signed with a new one, so they need to be reinstalled by hand once.
 
+### Code signing on Windows
+
+The Windows files are code-signed by [SignPath](https://signpath.io), with SignPath Foundation's certificate for open-source projects (the policy is on the website, `site/code-signing.html`). The Build workflow sends them to SignPath from each Windows job, a layer at a time, as each is put inside the next:
+
+1. the program (`tributary.exe`) and the uninstall window (`tributary-uninstall.exe`);
+2. the two installers made around them (just for you, and for everyone on the PC);
+3. the setup that carries the installers, which is what people download. It's signed for updates after this, so the update signature covers SignPath's.
+
+What SignPath may sign is the project's artifact configuration, kept in `.github/signpath/artifact-configuration.xml`: only those files, named so, with Tributary's name and the build's version in them. It's pasted into the SignPath project (Artifact Configurations → the default one → Edit). Change both together: SignPath refuses a request that doesn't match.
+
+The token SignPath's CI user signs in with is the `SIGNPATH_API_TOKEN` repository secret.
+
+For now it signs only with SignPath's test certificate, which Windows doesn't trust, when a build is started by hand: **Actions → Build → Run workflow**, with **Sign the Windows files with SignPath's test certificate** ticked. Releases will be signed with the real certificate, once SignPath has issued it, and each signing request will need the maintainer's approval in SignPath.
+
+The NSIS installers' own `uninstall.exe`, which the uninstall window runs, isn't signed: the installer writes it out as it installs.
+
 ### Third-party notices
 
 `THIRD_PARTY_NOTICES.txt` lists the licence of every Rust crate and npm package that goes into the app, and is installed with it (Help → Third-Party Licences opens it). The Build workflow makes it afresh before building; to update the copy in the repository after changing dependencies:
@@ -205,7 +221,7 @@ npm run notices
 
 The website is in `site/`: plain HTML, CSS and JavaScript, with no build step. Its fonts, logo and two pictures are in `site/assets/`; the only thing it asks for elsewhere is the latest release's list of files, from GitHub's API, for the download buttons. Open `site/index.html` in a browser to see it, or serve the folder with `python3 -m http.server --directory site`. It's dark only, follows the system's reduced motion setting, and its demos show made-up people and repositories, like the preview's.
 
-The Website workflow (`.github/workflows/website.yml`) publishes it on GitHub Pages when `site/` changes on develop, or when it's run from the Actions tab. Pages has to be switched on once, in the repository's Settings, Pages, Source: GitHub Actions; until then the workflow says so and publishes nothing. Each download button downloads its system's file from the latest release (the processor's, for Windows and Linux), found by its name: `_universal.dmg`, `_x64-setup.exe`, `_arm64-setup.exe`, `_amd64.AppImage` or `_aarch64.AppImage` at the end (`site/site.js`). So a release needs no change to the site, unless those names change. When GitHub can't be reached, the buttons go to the release's page.
+The Website workflow (`.github/workflows/website.yml`) publishes it on GitHub Pages on every merge into develop, every day, after a release is built, or when it's run from the Actions tab. Each time, it draws the README's badges (`.github/scripts/badges.mjs`, with shields.io's library, badge-maker) as SVG files in `site/badges/`: the latest release, how many times the installers were downloaded (by hand or by automatic updates, but not the update checks), the stars, how long ago develop last changed, and the ones that don't change (licence, systems, what it's built with). The README shows them from the website rather than from shields.io, whose badges often fail to load on GitHub: GitHub's image proxy gives up waiting for them. If GitHub's API doesn't answer, nothing is published, and the site and the badges stay as they were. The site is packed in one job (Pack) and published in another (Publish): when publishing fails, as it sometimes does when GitHub can't yet find what was just packed, **Re-run failed jobs** publishes what was packed. Packing it twice in the same run would leave Pages two copies, and it publishes neither. Pages has to be switched on once, in the repository's Settings, Pages, Source: GitHub Actions; until then the workflow says so and publishes nothing. Each download button downloads its system's file from the latest release (the processor's, for Windows and Linux), found by its name: `_universal.dmg`, `_x64-setup.exe`, `_arm64-setup.exe`, `_amd64.AppImage` or `_aarch64.AppImage` at the end (`site/site.js`). So a release needs no change to the site, unless those names change. When GitHub can't be reached, the buttons go to the release's page.
 
 ## Project layout
 

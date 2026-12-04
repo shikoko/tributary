@@ -1,13 +1,23 @@
 name: Website
 
-# The website in site/, on GitHub Pages: published when it changes on develop, or from the
-# Actions tab (Run workflow). It's plain files, so nothing is built. Pages needs switching
-# on once, in the repository's Settings, Pages, Source: GitHub Actions; until then this
-# says so and publishes nothing.
+# The website in site/, on GitHub Pages, with the README's badges (.github/scripts/badges.mjs).
+# Published:
+# - on every merge into develop: the site, and how long ago develop last changed;
+# - every day: the downloads and stars;
+# - after a release is built (on main): the latest release;
+# - or from the Actions tab (Run workflow).
+# The site is plain files, so nothing is built. Pages needs switching on once, in the
+# repository's Settings, Pages, Source: GitHub Actions; until then this says so and publishes
+# nothing.
 on:
   push:
     branches: [develop]
-    paths: [site/**, .github/workflows/website.yml]
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -21,13 +31,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Publish
+  # The site, with its badges drawn afresh, packed for Pages. Publishing it is a job of its
+  # own, so a publish that fails can be run again alone (Re-run failed jobs), with what was
+  # packed here: packing it again in the same run gives Pages two copies, and it takes neither.
+  pack:
+    name: Pack
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      pages-on: ${{ steps.pages.outputs.on }}
     steps:
       - name: Is Pages switched on?
         id: pages
@@ -44,6 +56,25 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.pages.outputs.on == 'true'
 
+      # The badges are drawn with shields.io's library (badge-maker), from package.json.
+      - uses: actions/setup-node@v7
+        if: steps.pages.outputs.on == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.pages.outputs.on == 'true'
+        run: npm ci --ignore-scripts
+
+      # If GitHub's API doesn't answer, nothing is published: the site and the badges stay as
+      # they were.
+      - name: Badges
+        if: steps.pages.outputs.on == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/badges.mjs site/badges
+
       - uses: actions/configure-pages@v6
         if: steps.pages.outputs.on == 'true'
 
@@ -52,6 +83,15 @@ jobs:
         with:
           path: site
 
+  publish:
+    name: Publish
+    needs: pack
+    if: needs.pack.outputs.pages-on == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5
-        if: steps.pages.outputs.on == 'true'

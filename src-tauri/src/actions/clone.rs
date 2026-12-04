@@ -101,9 +101,9 @@ pub fn clone_repository(
         )
         .into());
     }
-    let target_arg = target
-        .to_str()
-        .ok_or("The folder's path has characters git can't be given here.")?;
+    // git inside WSL, when the folder is there.
+    let git = Git::find(parent.to_owned())?;
+    let target_arg = git.path_arg(&target)?;
     let folders = options.checked_folders()?;
     let depth = match options.depth {
         Some(0) => return Err("Download at least one commit.".into()),
@@ -124,13 +124,12 @@ pub fn clone_repository(
             args.push("--shallow-submodules");
         }
     }
-    args.extend(["--", url, target_arg]);
+    args.extend(["--", url, &target_arg]);
     let env: &[(&str, &str)] = if options.skip_lfs {
         &[("GIT_LFS_SKIP_SMUDGE", "1")]
     } else {
         &[]
     };
-    let git = Git::find(parent.to_owned())?;
     let cloned = git
         .run_progress_with_env(&args, env, on_progress)
         .and_then(|_| {

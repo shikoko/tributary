@@ -87,7 +87,7 @@ fn is_true(value: Option<String>) -> bool {
 
 fn git_dir(git: &Git) -> Result<std::path::PathBuf> {
     let dir = git.run(&["rev-parse", "--git-common-dir"])?;
-    Ok(git.workdir().join(dir.trim()))
+    Ok(git.workdir().join(git.local_path(dir.trim())))
 }
 
 /// The repository's size and speed-ups.

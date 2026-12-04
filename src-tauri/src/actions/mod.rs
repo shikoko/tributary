@@ -26,6 +26,7 @@ mod ignored;
 mod lfs;
 mod lfs_count;
 mod lfs_health;
+mod lfs_prefetch;
 mod lfs_settings;
 mod local_history;
 mod merge_check;
@@ -33,6 +34,7 @@ mod partial;
 mod patches;
 mod prune;
 mod push_branches;
+mod rebased;
 mod releases;
 mod remembered;
 mod remote;
@@ -89,6 +91,7 @@ pub use identity::{CommitTemplate, RepoIdentity, commit_template, repo_identity}
 pub use ignored::{IgnoreReason, IgnoreRule, ignore_reason};
 pub use lfs::{FileChecks, LargeFile, LfsStorage, file_checks, lfs_storage_of};
 pub use lfs_health::{LfsHealth, lfs_health};
+pub use lfs_prefetch::prefetch_lfs;
 pub use lfs_settings::{LfsFolder, LfsSettings, LfsSuggestion, lfs_settings};
 pub use local_history::{Snapshot, SnapshotFile, local_history, take_snapshot};
 pub use merge_check::{MergeCheck, MergeOutcome, merge_check};
@@ -98,6 +101,7 @@ pub use prune::{
     CommitBrief, LostCommits, PruneCandidate, PruneInfo, lost_commits, prune_candidates,
 };
 pub use push_branches::{BranchToPush, BranchesToPush, PushReason, branches_to_push};
+pub use rebased::{RebasedCommit, RebasedUpstream, rebased_upstream};
 pub use releases::{ReleaseItem, ReleaseNotes, release_notes};
 pub use remembered::{
     MoveCheck, RememberedBranch, RememberedChoice, move_check, set_aside_branches,
@@ -140,6 +144,22 @@ pub enum Action {
     CheckoutBranch { name: String },
     /// Create a local branch tracking a remote branch like `origin/feature`, and switch to it.
     CheckoutRemoteBranch { name: String },
+    /// Take the version of `branch` its remote branch has, rebased elsewhere: move it from
+    /// `from` to `to`, with `keep` (its commits that version hasn't got, oldest first) on top,
+    /// and check it out when `checkout`. Its own version is kept in Restore.
+    TakeUpstream {
+        branch: String,
+        from: String,
+        to: String,
+        keep: Vec<String>,
+        checkout: bool,
+    },
+    /// Move `branch` from `from` back to `to`, which undoes [`Action::TakeUpstream`].
+    MoveBranch {
+        branch: String,
+        from: String,
+        to: String,
+    },
     /// Check out a commit without a branch (detached HEAD).
     CheckoutCommit { id: String },
     /// Create a branch at a commit, and optionally switch to it.
@@ -322,6 +342,25 @@ pub enum Action {
     /// Fold the staged changes into an earlier commit of the checked-out branch: commit
     /// them as a fixup of it, then rebase the commits after it with the fixup squashed in.
     FixupInto { id: String },
+    /// Give commit `id` of the checked-out branch a new message. The newest one is amended
+    /// (what's staged stays out of it); for an older one, the commits after it are made again
+    /// on top of it, with uncommitted changes put aside meanwhile.
+    EditMessage { id: String, message: String },
+    /// Stop on commit `id` of the checked-out branch with its changes staged, to change
+    /// what it holds; uncommitted changes are put aside meanwhile. Saved with
+    /// [`Action::SaveEditedCommit`], or given up with [`Action::AbortOperation`].
+    EditContents { id: String },
+    /// Commit the staged changes as the commit being edited (its author and date kept),
+    /// then make the commits after it again on top. `branch` and `tip` are where the edit
+    /// started from (the operation's), to undo it with.
+    SaveEditedCommit {
+        message: String,
+        #[ts(as = "Option<_>", optional)]
+        #[serde(default, rename = "noVerify")]
+        no_verify: bool,
+        branch: String,
+        tip: String,
+    },
     /// Split a commit of the checked-out branch in two: `paths` (some of its files) move into
     /// a new commit right after it, with message `second`; it keeps the rest, with `first`.
     SplitCommit {
@@ -639,6 +678,10 @@ pub struct Outcome {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub undo: Option<Action>,
+    /// The commit it made in place of the one it was about (with a new message), to show.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
 }
 
 /// What an action reports besides its message.
@@ -647,6 +690,7 @@ struct Extra {
     pull_request: Option<String>,
     backup: Option<String>,
     pushed_files: Vec<String>,
+    commit: Option<String>,
 }
 
 /// Run `action` and return a short message saying what happened.
@@ -671,6 +715,7 @@ pub fn run_with_progress(
         backup: extra.backup,
         pushed_files: extra.pushed_files,
         undo,
+        commit: extra.commit,
     })
 }
 
@@ -705,6 +750,26 @@ fn perform(
         }
         Action::CheckoutRemoteBranch { name } => {
             branches::checkout_remote_branch(&repo, &git, name, on_progress)
+        }
+        Action::TakeUpstream {
+            branch,
+            from,
+            to,
+            keep,
+            checkout,
+        } => rebased::take_upstream(
+            &repo,
+            &git,
+            branch,
+            from,
+            to,
+            keep,
+            checkout,
+            on_progress,
+            extra,
+        ),
+        Action::MoveBranch { branch, from, to } => {
+            rebased::move_branch(&repo, &git, branch, from, to, on_progress)
         }
         Action::CheckoutCommit { id } => branches::checkout_commit(&repo, &git, id, on_progress),
         Action::CreateBranch { name, id, checkout } => {
@@ -795,7 +860,7 @@ fn perform(
         Action::Stage { paths } => changes::stage(&git, paths),
         Action::StageIgnored { paths } => ignored::stage_ignored(&git, paths),
         Action::Unstage { paths } => changes::unstage(&repo, &git, paths),
-        Action::StageAll => changes::stage_all(&git),
+        Action::StageAll => changes::stage_all(&repo, &git),
         Action::UnstageAll => changes::unstage_all(&repo, &git),
         Action::Commit {
             message,
@@ -839,6 +904,16 @@ fn perform(
             history::interactive_rebase(&repo, &git, onto, steps)
         }
         Action::FixupInto { id } => history::fixup_into(&repo, &git, id),
+        Action::EditMessage { id, message } => {
+            history::edit_message(&repo, &git, id, message, extra)
+        }
+        Action::EditContents { id } => history::edit_contents(&repo, &git, id),
+        Action::SaveEditedCommit {
+            message,
+            no_verify,
+            branch,
+            tip,
+        } => history::save_edited_commit(&repo, &git, message, no_verify, branch, tip, extra),
         Action::SplitCommit {
             id,
             paths,

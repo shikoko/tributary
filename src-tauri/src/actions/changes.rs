@@ -37,9 +37,21 @@ pub(super) fn unstage(repo: &gix::Repository, git: &Git, paths: Vec<String>) -> 
     Ok(format!("Unstaged {}", count(paths.len(), "file")))
 }
 
-/// Stage every change, including untracked files.
-pub(super) fn stage_all(git: &Git) -> Result<String> {
-    git.run(&["add", "--all"])?;
+/// Stage every change, including untracked files. While a commit is being edited,
+/// submodules only as they were before aren't staged
+/// ([`crate::repo::submodules_as_before_editing`]).
+pub(super) fn stage_all(repo: &gix::Repository, git: &Git) -> Result<String> {
+    let left = crate::repo::submodules_as_before_editing(repo);
+    let excluded: Vec<String> = left
+        .iter()
+        .map(|path| format!(":(exclude,literal){path}"))
+        .collect();
+    let mut args = vec!["add", "--all"];
+    if !excluded.is_empty() {
+        args.extend(["--", "."]);
+        args.extend(excluded.iter().map(String::as_str));
+    }
+    git.run(&args)?;
     Ok("Staged all changes".into())
 }
 

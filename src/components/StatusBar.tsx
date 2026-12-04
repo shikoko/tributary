@@ -3,7 +3,7 @@ import type { RepoSnapshot } from "../api";
 import { plural, relativeTime } from "../lib/format";
 import { isMac } from "../lib/platform";
 import { useLinkUrl } from "../lib/linkPreview";
-import { ActivityIcon, BranchIcon, BroomIcon, CloseIcon, CloudIcon, CommitIcon, ExternalLinkIcon, EyeOffIcon, FolderIcon, TeamIcon } from "./Icons";
+import { ActivityIcon, BranchIcon, BroomIcon, CloseIcon, CloudIcon, CommitIcon, ExternalLinkIcon, EyeOffIcon, FolderIcon, PencilIcon, TeamIcon, TerminalIcon } from "./Icons";
 
 interface Props {
   snapshot: RepoSnapshot;
@@ -48,6 +48,8 @@ export function StatusBar(props: Props) {
   // While a link is pointed at, the page it opens, in place of the rest, as browsers show it.
   const link = useLinkUrl();
   const commits = snapshot.commits.filter((commit) => commit.kind === "commit").length;
+  // Editing a commit's contents is a rebase underneath, said as what it is.
+  const editing = Boolean(snapshot.operation?.editing);
   const fetched = snapshot.lastFetched ? `Fetched ${relativeTime(snapshot.lastFetched)}` : "Never fetched";
   return (
     <footer className={`status-bar${link ? " showing-link" : ""}`}>
@@ -57,10 +59,17 @@ export function StatusBar(props: Props) {
           <span className="button-label">{link}</span>
         </span>
       )}
-      <span className="status-item strong" title={snapshot.headBranch ? `On ${snapshot.headBranch}` : "Detached HEAD"}>
-        {snapshot.headBranch ? <BranchIcon size={12} /> : <CommitIcon size={12} />}
-        <span className="button-label">{snapshot.headBranch ?? `HEAD at ${snapshot.headCommit?.slice(0, 7) ?? "nothing"}`}</span>
-      </span>
+      {editing ? (
+        <span className="status-item strong" title="A commit's contents are being edited">
+          <PencilIcon size={12} />
+          <span className="button-label">Editing a commit of {snapshot.operation?.branch}</span>
+        </span>
+      ) : (
+        <span className="status-item strong" title={snapshot.headBranch ? `On ${snapshot.headBranch}` : "Detached HEAD"}>
+          {snapshot.headBranch ? <BranchIcon size={12} /> : <CommitIcon size={12} />}
+          <span className="button-label">{snapshot.headBranch ?? `HEAD at ${snapshot.headCommit?.slice(0, 7) ?? "nothing"}`}</span>
+        </span>
+      )}
       {snapshot.headBranch &&
         (snapshot.upstream ? (
           <span className="status-item" title={`${ahead} to push, ${behind} to pull`}>
@@ -97,7 +106,7 @@ export function StatusBar(props: Props) {
           </button>
         </span>
       )}
-      {props.elsewhere && (
+      {props.elsewhere && !editing && (
         <button
           className={`status-item status-button elsewhere${props.elsewhere.assets ? " assets" : ""}`}
           data-tour="elsewhere"
@@ -110,7 +119,7 @@ export function StatusBar(props: Props) {
         </button>
       )}
       {running && <span className="status-item running"><span className="button-label">{running}…</span></span>}
-      {snapshot.operation && (
+      {snapshot.operation && !editing && (
         <span className="status-item warning">
           <span className="button-label">
             {{ merge: "Merge", rebase: "Rebase", cherryPick: "Cherry-pick", revert: "Revert", applyPatches: "Applying patches", other: "Git operation" }[snapshot.operation.kind]}
@@ -152,9 +161,23 @@ export function StatusBar(props: Props) {
         <span className="button-label">Activity</span>
         {activityFailed && <span className="status-dot" aria-label="The last command failed" />}
       </button>
+      {snapshot.wsl && (
+        <span
+          className={`wsl-chip${snapshot.wsl.git ? "" : " fallback"}`}
+          title={
+            snapshot.wsl.git
+              ? `Uses git ${snapshot.wsl.git} from ${snapshot.wsl.distro} (WSL)`
+              : `git isn't installed in ${snapshot.wsl.distro} (WSL), so Git for Windows is used`
+          }
+        >
+          <TerminalIcon size={12} />
+          <span className="chip-text">{snapshot.wsl.distro}</span>
+        </span>
+      )}
       <button className="status-item status-button path" onClick={props.onReveal} title={isMac ? "Show in Finder" : "Show in Explorer"}>
         <FolderIcon size={12} />
-        <span className="status-path">{snapshot.path}</span>
+        {/* Inside WSL, the folder as it's known there. */}
+        <span className="status-path">{snapshot.wsl?.path ?? snapshot.path}</span>
       </button>
     </footer>
   );

@@ -1,5 +1,5 @@
 // What the menus need from the app, and helpers they share with the dialogs.
-import type { Action, CommitRow, Lock, PullRequest, RepoSnapshot, Rewrite, Stacked, Visibility, Worktree } from "../api";
+import type { Action, CommitRow, Lock, PullRequest, RebasedUpstream, RepoSnapshot, Rewrite, Stacked, Visibility, Worktree } from "../api";
 import type { PullRequestLookup } from "../lib/pullRequests";
 import { type RefPill } from "../lib/refs";
 import { shortId } from "../lib/format";
@@ -28,11 +28,18 @@ export type OpenDialog =
   /** `restoreId`: what the tag points at (its tag object, when annotated), to undo. */
   | { kind: "deleteTag"; name: string; restoreId: string }
   | { kind: "deleteRemoteTag"; name: string; remote: string }
+  /** Give up editing a commit's contents (`summary`: its first line): what changed is lost. */
+  | { kind: "stopEditing"; summary: string }
   /** The tags the remote doesn't have yet, to choose which to push. */
   | { kind: "pushTags" }
   | { kind: "pushBranches" }
   /** After a fetch: branches the remote no longer has, with work found nowhere else here. */
   | { kind: "keepRemembered" }
+  /**
+   * A branch whose remote branch was rebased elsewhere with its commits: take that version
+   * (with those it hasn't got on top), and check the branch out after when `checkout`.
+   */
+  | { kind: "takeUpstream"; found: RebasedUpstream; checkout: boolean }
   | { kind: "clone" }
   /** Clean up local branches that are gone from the remote or merged. */
   | { kind: "prune" }
@@ -94,6 +101,8 @@ export interface MenuContext {
   hasChecks: (id: string) => boolean;
   /** Show a commit's checks, each run as a graph of its jobs. */
   showChecks: (commit: CommitRow) => void;
+  /** Edit a commit's message, in the details panel: `later` commits after it are made again. */
+  editMessage: (commit: CommitRow, later: number) => void;
   /** The branch a local branch is built on, when that's another unmerged branch. */
   stackOf: (branch: string) => Stacked | undefined;
   /** Highlight the history of a branch, tag or commit. */

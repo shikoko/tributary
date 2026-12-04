@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use std::process::Stdio;
 use std::time::Duration;
 
-use super::{Git, QUIET, command};
+use super::{Git, QUIET};
 use crate::error::{Error, Result};
 
 /// A user name and password (or token) for a host.
@@ -75,16 +75,16 @@ impl Git {
 
     /// `git credential fill`, which only asks the user anything when `interactive`.
     fn fill_command(&self, interactive: bool) -> std::process::Command {
-        let mut child = command(&self.executable);
+        let quiet: &[(&str, &str)] = if interactive { &[] } else { &QUIET };
+        let env: Vec<(&str, &str)> = [("GIT_TERMINAL_PROMPT", "0")]
+            .into_iter()
+            .chain(quiet.iter().copied())
+            .collect();
+        let mut child = self.plain(&["credential", "fill"], &env);
         child
-            .args(["credential", "fill"])
-            .env("GIT_TERMINAL_PROMPT", "0")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        if !interactive {
-            child.envs(QUIET);
-        }
         child
     }
 
@@ -120,10 +120,12 @@ impl Git {
     }
 
     fn credential_command(&self, verb: &str, input: &str) -> Result<()> {
-        let mut child = command(&self.executable)
-            .args(["credential", verb])
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .envs(QUIET)
+        let env: Vec<(&str, &str)> = [("GIT_TERMINAL_PROMPT", "0")]
+            .into_iter()
+            .chain(QUIET)
+            .collect();
+        let mut child = self
+            .plain(&["credential", verb], &env)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -165,16 +167,21 @@ mod tests {
     fn looks_up_a_sign_in_without_ever_asking() {
         let git = Git {
             executable: PathBuf::from("git"),
+            wsl: None,
             workdir: std::env::temp_dir(),
             background: false,
         };
         // Quietly: no password window (KDE's ksshaskpass, from SSH_ASKPASS, opened at
-        // startup), and no Git Credential Manager window.
+        // startup), and no Git Credential Manager window (its GitLab one opened at startup).
         let quiet = git.fill_command(false);
         assert_eq!(env(&quiet, "GIT_ASKPASS"), Some(Some(OsStr::new(""))));
         assert_eq!(
             env(&quiet, "GCM_INTERACTIVE"),
             Some(Some(OsStr::new("never")))
+        );
+        assert_eq!(
+            env(&quiet, "GCM_GUI_PROMPT"),
+            Some(Some(OsStr::new("false")))
         );
         assert_eq!(
             env(&quiet, "GIT_TERMINAL_PROMPT"),
@@ -184,6 +191,7 @@ mod tests {
         let asked = git.fill_command(true);
         assert_eq!(env(&asked, "GIT_ASKPASS"), None);
         assert_eq!(env(&asked, "GCM_INTERACTIVE"), None);
+        assert_eq!(env(&asked, "GCM_GUI_PROMPT"), None);
     }
 
     #[test]

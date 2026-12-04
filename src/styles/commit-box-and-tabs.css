@@ -52,6 +52,11 @@
   border-bottom-right-radius: 0;
 }
 
+/* Saving an edited commit: one button, as wide as the panel. */
+.commit-row-controls > .save-edited {
+  justify-content: center;
+}
+
 .commit-split > .commit-more {
   flex: none;
   padding: 0 var(--space-8);

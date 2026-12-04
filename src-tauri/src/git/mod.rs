@@ -6,6 +6,7 @@ mod credentials;
 pub mod install;
 pub mod lfs_progress;
 mod progress;
+pub(crate) mod wsl;
 
 use std::collections::HashSet;
 use std::io::Read;
@@ -30,6 +31,8 @@ pub(crate) struct Git {
     workdir: PathBuf,
     /// Running on Tributary's own initiative, not because the user asked (for the log).
     background: bool,
+    /// For a repository inside WSL: the distribution whose git runs, and where it is there.
+    wsl: Option<wsl::Inside>,
 }
 
 impl Git {
@@ -58,15 +61,113 @@ impl Git {
     }
 
     /// The user's git, to run in `workdir`: the one found before (see [`install`], which
-    /// knows where to look, and never runs Apple's placeholder git).
+    /// knows where to look, and never runs Apple's placeholder git). For a repository inside
+    /// WSL, the git installed there (Windows' own when it has none).
     pub(crate) fn find(workdir: PathBuf) -> Result<Self, Error> {
+        let inside = match wsl::inside(&workdir) {
+            Some(Ok(inside)) => Some(inside),
+            Some(Err(distro)) if install::executable().is_none() => {
+                return Err(format!(
+                    "git isn't installed in {distro} (WSL). Install it there (sudo apt install git), then try again."
+                )
+                .into());
+            }
+            _ => None,
+        };
+        if let Some(inside) = inside {
+            return Ok(Git {
+                executable: PathBuf::from("git"),
+                workdir,
+                background: false,
+                wsl: Some(inside),
+            });
+        }
         let executable = install::executable()
             .ok_or("This needs git, which wasn't found. Install it from https://git-scm.com and try again.")?;
         Ok(Git {
             executable,
             workdir,
             background: false,
+            wsl: None,
         })
+    }
+
+    /// git with `args`, in the working tree, with `env` set.
+    fn command(&self, args: &[&str], env: &[(&str, &str)]) -> Command {
+        let mut git = command(&self.executable);
+        git.arg("-C");
+        match &self.wsl {
+            Some(inside) => git.arg(&inside.location.path),
+            None => git.arg(&self.workdir),
+        };
+        git.args(args).envs(env.iter().copied());
+        match &self.wsl {
+            Some(inside) => inside.distro.wrap(&git),
+            None => git,
+        }
+    }
+
+    /// git with `args` and `env`, not run in any folder in particular (`git credential`).
+    pub(super) fn plain(&self, args: &[&str], env: &[(&str, &str)]) -> Command {
+        let mut git = command(&self.executable);
+        git.args(args).envs(env.iter().copied());
+        match &self.wsl {
+            Some(inside) => inside.distro.wrap(&git),
+            None => git,
+        }
+    }
+
+    /// git with `args`, started in `folder` rather than the working tree (like
+    /// `git diff --no-index` on two files somewhere else).
+    pub(crate) fn command_in(
+        &self,
+        folder: &Path,
+        args: &[&str],
+        env: &[(&str, &str)],
+    ) -> Result<Command> {
+        let mut git = command(&self.executable);
+        git.args(args).envs(env.iter().copied()).current_dir(folder);
+        match &self.wsl {
+            Some(inside) => {
+                self.path_arg(folder)?;
+                Ok(inside.distro.wrap(&git))
+            }
+            None => Ok(git),
+        }
+    }
+
+    /// `path` (a file or folder on this computer) as git takes it, in an argument or a
+    /// variable: for a repository inside WSL, the path there.
+    pub(crate) fn path_arg(&self, path: &Path) -> Result<String> {
+        match &self.wsl {
+            Some(inside) => inside.distro.linux_path(path).ok_or_else(|| {
+                Error::from(format!(
+                    "{} can't be reached from {}, where this repository's git runs.",
+                    path.display(),
+                    inside.distro.name
+                ))
+            }),
+            None => Ok(path
+                .to_str()
+                .ok_or("The path has characters git can't be given here.")?
+                .to_owned()),
+        }
+    }
+
+    /// A path git printed, as this computer reaches it.
+    pub(crate) fn local_path(&self, printed: &str) -> PathBuf {
+        match &self.wsl {
+            Some(inside) => inside.distro.windows_path(&inside.location.share, printed),
+            None => PathBuf::from(printed),
+        }
+    }
+
+    /// git, as a script git runs (a rebase's `exec` line) names it.
+    pub(crate) fn script_program(&self) -> String {
+        match &self.wsl {
+            Some(_) => "git".to_owned(),
+            None => self.executable.to_string_lossy().into_owned(),
+        }
     }
 
     /// Run git with `args`, returning its output, or its error message.
@@ -81,12 +182,12 @@ impl Git {
         self.wait_for_index();
         let _working = Working::start();
         let (started, took) = (SystemTime::now(), Instant::now());
-        let output = command(&self.executable)
-            .arg("-C")
-            .arg(&self.workdir)
-            .args(args)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .envs(self.quiet().iter().copied())
+        let env: Vec<(&str, &str)> = [("GIT_TERMINAL_PROMPT", "0")]
+            .into_iter()
+            .chain(self.quiet().iter().copied())
+            .collect();
+        let output = self
+            .command(args, &env)
             .output()
             .map_err(|e| format!("Could not run git: {e}"))?;
         let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -106,16 +207,19 @@ impl Git {
         self.wait_for_index();
         let _working = Working::start();
         let (started, took) = (SystemTime::now(), Instant::now());
-        let output = command(&self.executable)
-            .arg("-C")
-            .arg(&self.workdir)
-            .args(args)
-            .envs(env.iter().copied())
-            .envs(self.quiet().iter().copied())
+        let env: Vec<(&str, &str)> = env
+            .iter()
+            .copied()
+            .chain(self.quiet().iter().copied())
             // Nobody can answer a prompt or edit a message here: fail or accept the default.
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_EDITOR", "true")
-            .env("GIT_MERGE_AUTOEDIT", "no")
+            .chain([
+                ("GIT_TERMINAL_PROMPT", "0"),
+                ("GIT_EDITOR", "true"),
+                ("GIT_MERGE_AUTOEDIT", "no"),
+            ])
+            .collect();
+        let output = self
+            .command(args, &env)
             .output()
             .map_err(|e| format!("Could not run git: {e}"))?;
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -137,12 +241,12 @@ impl Git {
     /// what it printed, which may not be text. Feeds it `input`, if there is any.
     pub(crate) fn run_bytes(&self, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>> {
         use std::io::Write;
-        let mut child = command(&self.executable)
-            .arg("-C")
-            .arg(&self.workdir)
-            .args(args)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .envs(self.quiet().iter().copied())
+        let env: Vec<(&str, &str)> = [("GIT_TERMINAL_PROMPT", "0")]
+            .into_iter()
+            .chain(self.quiet().iter().copied())
+            .collect();
+        let mut child = self
+            .command(args, &env)
             .stdin(if input.is_some() {
                 Stdio::piped()
             } else {
@@ -176,11 +280,8 @@ impl Git {
     /// report it.
     pub(crate) fn spawn(&self, args: &[&str], settle: std::time::Duration) -> Result<()> {
         let (started, took) = (SystemTime::now(), Instant::now());
-        let mut child = command(&self.executable)
-            .arg("-C")
-            .arg(&self.workdir)
-            .args(args)
-            .env("GIT_TERMINAL_PROMPT", "0")
+        let mut child = self
+            .command(args, &[("GIT_TERMINAL_PROMPT", "0")])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -381,11 +482,14 @@ pub fn working() -> bool {
 /// ask the user anything. Every command already has git's terminal prompt off; this also
 /// keeps its password window closed (an empty `GIT_ASKPASS` stops git from falling back to
 /// `core.askPass` or `SSH_ASKPASS`, which KDE sets to ksshaskpass, so a lookup at startup
-/// asked for a GitHub username), and ssh's and Git Credential Manager's.
-pub(crate) const QUIET: [(&str, &str); 3] = [
+/// asked for a GitHub username), and ssh's and Git Credential Manager's. Git Credential
+/// Manager gets both "never ask" and "no windows": before 2.1, its GitLab sign-in opened its
+/// window without checking the first, so a lookup for gitlab.com at startup asked to sign in.
+pub(crate) const QUIET: [(&str, &str); 4] = [
     ("GIT_ASKPASS", ""),
     ("SSH_ASKPASS_REQUIRE", "never"),
     ("GCM_INTERACTIVE", "never"),
+    ("GCM_GUI_PROMPT", "false"),
 ];
 
 pub(crate) fn command(executable: &Path) -> Command {
@@ -489,11 +593,74 @@ mod tests {
         // Background work is quiet; what someone asked for may still ask them.
         let git = Git {
             executable: PathBuf::from("git"),
+            wsl: None,
             workdir: folder,
             background: false,
         };
         assert!(git.quiet().is_empty());
         assert_eq!(git.in_background().quiet(), &QUIET);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn quiet_work_never_opens_git_credential_manager_s_window() {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::env::temp_dir().join(format!("tributary-gcm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        // A credential helper that behaves as Git Credential Manager did for GitLab before
+        // 2.1: it opens its sign-in window (leaving a mark) unless told to open no windows,
+        // whatever GCM_INTERACTIVE says.
+        let mark = folder.join("asked");
+        let helper = folder.join("helper.sh");
+        std::fs::write(
+            &helper,
+            format!(
+                "#!/bin/sh\n[ \"$1\" = get ] || exit 0\ncat > /dev/null\n\
+                 [ \"$GCM_GUI_PROMPT\" = false ] && exit 0\n\
+                 touch '{}'\necho username=sam\necho password=token\n",
+                mark.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let fill = |quiet: &[(&str, &str)]| {
+            let mut child = command(Path::new("git"))
+                .args([
+                    "-c",
+                    "credential.helper=",
+                    "-c",
+                    &format!("credential.helper={}", helper.display()),
+                    "credential",
+                    "fill",
+                ])
+                .env("GIT_TERMINAL_PROMPT", "0")
+                .envs(quiet.iter().copied())
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            let mut stdin = child.stdin.take().unwrap();
+            stdin
+                .write_all(b"protocol=https\nhost=gitlab.com\n\n")
+                .unwrap();
+            drop(stdin);
+            String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).into_owned()
+        };
+
+        // Asked for, the window opens.
+        assert!(fill(&[]).contains("password=token"));
+        assert!(mark.exists(), "the helper didn't open its window");
+        // Quietly, it doesn't, and there's no sign-in.
+        std::fs::remove_file(&mark).unwrap();
+        assert!(!fill(&QUIET).contains("password"));
+        assert!(
+            !mark.exists(),
+            "quiet work opened Git Credential Manager's window"
+        );
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
@@ -509,6 +676,7 @@ mod tests {
         // A command someone asked for waits until the refresh is done.
         let git = Git {
             executable: PathBuf::from("git"),
+            wsl: None,
             workdir: folder.clone(),
             background: false,
         };

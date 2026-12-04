@@ -11,7 +11,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::activity::record;
-use super::{Git, command, error_message, lfs_progress, read_lines};
+use super::{Git, error_message, lfs_progress, read_lines};
 use crate::error::{Error, Result};
 
 /// How far a fetch, pull or push has got.
@@ -245,16 +245,19 @@ impl Git {
             std::env::temp_dir().join(format!("tributary-lfs-{}-{id}.log", std::process::id()));
         let _ = std::fs::remove_file(&lfs_log);
         let mut lfs = lfs_progress::ProgressLog::new(lfs_log.clone());
-        let mut child = command(&self.executable)
-            .arg("-C")
-            .arg(&self.workdir)
-            .args(args)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_EDITOR", "true")
-            .env("GIT_MERGE_AUTOEDIT", "no")
-            .env("GIT_LFS_PROGRESS", &lfs_log)
-            .env("GIT_LFS_FORCE_PROGRESS", "1")
-            .envs(env.iter().copied())
+        let lfs_log_arg = self.path_arg(&lfs_log)?;
+        let env: Vec<(&str, &str)> = [
+            ("GIT_TERMINAL_PROMPT", "0"),
+            ("GIT_EDITOR", "true"),
+            ("GIT_MERGE_AUTOEDIT", "no"),
+            ("GIT_LFS_PROGRESS", lfs_log_arg.as_str()),
+            ("GIT_LFS_FORCE_PROGRESS", "1"),
+        ]
+        .into_iter()
+        .chain(env.iter().copied())
+        .collect();
+        let mut child = self
+            .command(args, &env)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

@@ -1,9 +1,10 @@
 import type { ForksControl } from "./ListOverlays";
+import { useEditingDraft } from "./useEditingDraft";
 import { useContext, useEffect, useRef, useState, useMemo, type ComponentProps, type ReactNode } from "react";
 import { onCommitDrop } from "../lib/drag";
 import { usePresence } from "../lib/usePresence";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { fullRefName, PAGE_SIZE, teamPulse, type Action, type CommitRow, type DiffSource, type FileChange, type FileChecks, type Lock, type Overlap, type PullRequest, type RepoSnapshot, type RequestConversation, type RequestDetails, type Worktree } from "../api";
+import { fullRefName, PAGE_SIZE, rebasedUpstream, teamPulse, type Action, type CommitRow, type DiffSource, type FileChange, type FileChecks, type Lock, type Overlap, type PullRequest, type RepoSnapshot, type RequestConversation, type RequestDetails, type Worktree } from "../api";
 import { isShown } from "../lib/diffTargets";
 import { withCoAuthor } from "../lib/commitMessage";
 import type { LfsLocks } from "../lib/locks";
@@ -137,6 +138,7 @@ export function RepositoryView(props: Props) {
   const { snapshot, repo, selection, search, highlight, actions, settings, preferences, counts, lfs, menu, openDialog } = props;
   const { act, running, runningLabel } = actions;
   const { select, byId, selectedIds, selectedCommits } = selection;
+  useEditingDraft(snapshot, props.draft, select);
   const { sidebarOpen, setSidebarOpen, sidebarWidth, setSidebarWidth, detailsWidth, setDetailsWidth, activityOpen, setActivityOpen } = preferences;
   // Where the history starts across the window, for the search box to start there too. It
   // moves with the sidebar (shown, hidden, a strip, resized) and the window.
@@ -186,6 +188,10 @@ export function RepositoryView(props: Props) {
   const [rewrite, setRewrite] = useState<RewriteShown | null>(null);
   /** A commit whose checks are shown over the list, each run as a graph. */
   const [checksOf, setChecksOf] = useState<ChecksOf | null>(null);
+  // A commit whose message is edited in the details panel, in place of it, and how many
+  // commits after it are made again; it ends when another commit is shown.
+  const [editingMessage, setEditingMessage] = useState<{ id: string; later: number } | null>(null);
+  if (editingMessage && selection.selectedId !== editingMessage.id) setEditingMessage(null);
   // The failed check whose log is shown (CheckWhy), from wherever it was asked for.
   const [why, setWhy] = useState<WhyCheck | null>(null);
   const shownIn = useRef(snapshot.path);
@@ -274,6 +280,13 @@ export function RepositoryView(props: Props) {
     showRequest: props.onShowRequest,
     showRewrite: setRewrite,
     showChecks: setChecksOf,
+    editMessage: (commit, later) => {
+      // In the details panel, with the commit shown there.
+      if (props.request) props.onCloseRequest();
+      if (comparing.request) comparing.compare(null);
+      select(commit.id);
+      setEditingMessage({ id: commit.id, later });
+    },
     stacks,
     highlight,
     settings,
@@ -293,7 +306,24 @@ export function RepositoryView(props: Props) {
   const lockMenu = (lock: Lock, x: number, y: number) => menu.show(x, y, lockMenuItems(fileMenuContext, lock));
   const checkout = (entry: { pill: Parameters<typeof checkoutFor>[1]; commit: CommitRow | undefined }) => {
     const action = entry.commit && checkoutFor(ctx, entry.pill, entry.commit);
-    if (action && canChange) act(action);
+    if (!action || !canChange) return;
+    // A remote branch whose local branch has diverged from it: when it was rebased elsewhere
+    // with the local branch's commits, its version is offered in their place first.
+    const diverged =
+      action.kind === "checkoutRemoteBranch"
+        ? [...counts.aheadBehind].find(([, sync]) => sync.upstream === action.name && sync.ahead > 0 && sync.behind > 0)?.[0]
+        : undefined;
+    if (!diverged) {
+      act(action);
+      return;
+    }
+    rebasedUpstream(snapshot.path, diverged).then(
+      (found) => {
+        if (found) openDialog({ kind: "takeUpstream", found, checkout: true });
+        else act(action);
+      },
+      () => act(action),
+    );
   };
   const sidebarMenu = (entry: RefEntry, x: number, y: number) => {
     const name = fullRefName(entry);
@@ -470,6 +500,8 @@ export function RepositoryView(props: Props) {
       <DetailsPane
         notify={(text) => props.notify({ text })}
         onShowChecks={setChecksOf}
+        editingMessage={editingMessage}
+        onStopEditing={() => setEditingMessage(null)}
         snapshot={snapshot}
         selection={selection}
         actions={actions}
@@ -533,6 +565,7 @@ export function RepositoryView(props: Props) {
       props.openSettings("Accounts");
     },
     openSettings: (section) => props.openSettings(section),
+    showRewrite: (branch) => setRewrite({ branch, base: null }),
   };
 
   return (
@@ -597,6 +630,7 @@ export function RepositoryView(props: Props) {
           props.lockRelease.release();
         }}
         showWholeHistory={() => preferences.setFirstParentOnly(false)}
+        openDialog={openDialog}
       />
       {preferences.simpleMode ? (
         <SimpleView

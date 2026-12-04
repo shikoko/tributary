@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{TempRepo, files, head, outcome, parents, read, run, with_identity};
+use common::{TempRepo, files, head, outcome, parents, read, run, stash_count, with_identity};
 use tributary_lib::actions::{Action, MergeMode, Side};
 use tributary_lib::repo::{FileStatus, OperationKind};
 use tributary_lib::{actions, repo};
@@ -749,6 +749,272 @@ fn fixes_up_an_earlier_commit_with_the_staged_changes() {
     repo.git(&["add", "b.txt"]);
     let elsewhere = run(&repo, Action::FixupInto { id: side });
     assert!(elsewhere.unwrap_err().contains("isn't part of"));
+}
+
+#[test]
+fn edits_a_commit_message_keeping_the_changes_where_they_are() {
+    let mut repo = TempRepo::new("edit-message");
+    with_identity(&repo);
+    let first = repo.commit("a.txt", "First");
+    let second = repo.commit("b.txt", "Second");
+    let third = repo.commit("c.txt", "Third");
+    // A branch built on main's last commit, moved along when it's made again.
+    repo.git(&["branch", "stacked"]);
+
+    let empty = run(
+        &repo,
+        Action::EditMessage {
+            id: third.clone(),
+            message: " \n".into(),
+        },
+    );
+    assert!(empty.unwrap_err().contains("Write the new message"));
+
+    // The newest commit: amended, with what's staged left out of it.
+    std::fs::write(repo.path().join("c.txt"), "staged, not part of it").unwrap();
+    repo.git(&["add", "c.txt"]);
+    let done = outcome(
+        &repo,
+        Action::EditMessage {
+            id: third.clone(),
+            message: "Third, reworded\n\nWith a description.".into(),
+        },
+    );
+    assert_eq!(done.message, "Edited the message: Third, reworded");
+    assert_eq!(done.commit, Some(head(&repo)));
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]),
+        "Third, reworded\n\nWith a description."
+    );
+    assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), second);
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD^{tree}"]),
+        repo.git(&["rev-parse", &format!("{third}^{{tree}}")])
+    );
+    assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "c.txt");
+
+    // Undone, it's back on the commit it was, with what's staged still staged.
+    let undo = run(&repo, done.undo.expect("a new message can be undone")).unwrap();
+    assert_eq!(
+        undo,
+        format!("Moved main back to {}; the changes are staged", &third[..7])
+    );
+    assert_eq!(head(&repo), third);
+    assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "c.txt");
+    repo.git(&["reset", "--quiet"]);
+    repo.git(&["checkout", "--quiet", "--", "c.txt"]);
+
+    // An older one: the commits after it are made again on top of it, with what isn't
+    // committed put aside meanwhile.
+    std::fs::write(repo.path().join("a.txt"), "still working on it").unwrap();
+    let done = outcome(
+        &repo,
+        Action::EditMessage {
+            id: second.clone(),
+            message: "Second, reworded".into(),
+        },
+    );
+    assert_eq!(
+        done.message,
+        "Edited the message: Second, reworded, and moved stacked along"
+    );
+    assert_eq!(
+        repo.git(&["log", "--format=%s"]),
+        "Third\nSecond, reworded\nFirst"
+    );
+    assert_eq!(done.commit, Some(repo.git(&["rev-parse", "HEAD~1"])));
+    assert_eq!(repo.git(&["rev-parse", "stacked"]), head(&repo));
+    assert_eq!(read(&repo, "a.txt"), "still working on it");
+    assert_eq!(repo.git(&["status", "--porcelain"]), "M a.txt");
+    // Undone, the branch is back where it was, the changes still not committed.
+    let undo = run(&repo, done.undo.expect("a new message can be undone")).unwrap();
+    assert_eq!(undo, format!("Moved main back to {}", &third[..7]));
+    assert_eq!(head(&repo), third);
+    assert_eq!(repo.git(&["status", "--porcelain"]), "M a.txt");
+
+    // The very first commit, too.
+    let done = outcome(
+        &repo,
+        Action::EditMessage {
+            id: first,
+            message: "First, reworded".into(),
+        },
+    );
+    assert_eq!(
+        repo.git(&["log", "--format=%s"]),
+        "Third\nSecond\nFirst, reworded"
+    );
+    assert_eq!(done.commit, Some(repo.git(&["rev-parse", "HEAD~2"])));
+
+    // A merge, before the newest commit: refused.
+    repo.git(&["switch", "--quiet", "--create", "side", "HEAD~1"]);
+    repo.commit("side.txt", "Side");
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.git(&["merge", "--quiet", "--no-edit", "--no-ff", "side"]);
+    let merge = head(&repo);
+    repo.commit("d.txt", "Fourth");
+    let refused = run(
+        &repo,
+        Action::EditMessage {
+            id: merge,
+            message: "Merged".into(),
+        },
+    );
+    assert!(refused.unwrap_err().contains("merge commit"));
+}
+
+#[test]
+fn edits_a_commits_contents_then_makes_the_later_ones_again() {
+    let mut repo = TempRepo::new("edit-contents");
+    with_identity(&repo);
+    let first = repo.commit("a.txt", "First");
+    let second = repo.commit("b.txt", "Second");
+    let third = repo.commit("c.txt", "Third");
+    // A branch built on main's last commit, moved along when it's made again.
+    repo.git(&["branch", "stacked"]);
+    // Not committed, staged or new: put aside while editing, and put back after.
+    std::fs::write(repo.path().join("a.txt"), "still working on it").unwrap();
+    repo.git(&["add", "a.txt"]);
+    std::fs::write(repo.path().join("draft.txt"), "a new file").unwrap();
+    let save = |message: &str| Action::SaveEditedCommit {
+        message: message.into(),
+        no_verify: false,
+        branch: "main".into(),
+        tip: third.clone(),
+    };
+
+    let refused = run(&repo, Action::EditContents { id: first.clone() });
+    assert!(refused.unwrap_err().contains("first commit"));
+
+    // Stopped on its parent, with its changes staged.
+    let message = run(&repo, Action::EditContents { id: second.clone() }).unwrap();
+    assert_eq!(message, format!("Editing {} Second", &second[..7]));
+    assert_eq!(head(&repo), first);
+    // Only its own changes are there.
+    assert_eq!(repo.git(&["status", "--porcelain"]), "A  b.txt");
+    assert_eq!(stash_count(&repo), 1);
+    let operation = repo::load(repo.path(), 100, false)
+        .unwrap()
+        .operation
+        .unwrap();
+    assert_eq!(operation.kind, OperationKind::Rebase);
+    assert_eq!(operation.branch.as_deref(), Some("main"));
+    let editing = operation.editing.expect("a commit being edited");
+    assert_eq!(editing.id, second);
+    assert_eq!(editing.message, "Second");
+    assert_eq!(editing.author_name, "Test Author");
+    assert_eq!(editing.tip, third);
+    assert_eq!(editing.later, vec![third.clone()]);
+
+    repo.git(&["reset", "--quiet"]);
+    let nothing = run(&repo, save("Second"));
+    assert!(nothing.unwrap_err().contains("Nothing is staged"));
+
+    // Changed and added to, with a file left out of it.
+    std::fs::write(repo.path().join("b.txt"), "b, changed").unwrap();
+    std::fs::write(repo.path().join("new.txt"), "new").unwrap();
+    std::fs::write(repo.path().join("notes.txt"), "left out").unwrap();
+    repo.git(&["add", "b.txt", "new.txt"]);
+    let done = outcome(&repo, save("Second, with more\n\nAnd a description."));
+    assert_eq!(
+        done.message,
+        "Saved the edited commit: Second, with more, and moved stacked along"
+    );
+    assert_eq!(
+        repo.git(&["log", "--format=%s", "main"]),
+        "Third\nSecond, with more\nFirst"
+    );
+    assert_eq!(done.commit, Some(repo.git(&["rev-parse", "HEAD~1"])));
+    assert_eq!(repo.git(&["show", "HEAD~1:b.txt"]), "b, changed");
+    assert_eq!(repo.git(&["show", "HEAD~1:new.txt"]), "new");
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B", "HEAD~1"]),
+        "Second, with more\n\nAnd a description."
+    );
+    // Its author and date are as they were.
+    let author = |id: &str| repo.git(&["log", "-1", "--format=%an %ae %ad", "--date=raw", id]);
+    assert_eq!(author("HEAD~1"), author(&second));
+    assert_eq!(repo.git(&["rev-parse", "stacked"]), head(&repo));
+    // What wasn't committed is back, and what was left out of it stays uncommitted.
+    assert_eq!(read(&repo, "a.txt"), "still working on it");
+    let as_before = "M  a.txt\n?? draft.txt\n?? notes.txt";
+    assert_eq!(repo.git(&["status", "--porcelain"]), as_before);
+    assert_eq!(stash_count(&repo), 0);
+    assert!(
+        repo::load(repo.path(), 100, false)
+            .unwrap()
+            .operation
+            .is_none()
+    );
+
+    // Undone, the branch is back where it was, the changes still not committed.
+    let undo = run(&repo, done.undo.expect("saving can be undone")).unwrap();
+    assert_eq!(undo, format!("Moved main back to {}", &third[..7]));
+    assert_eq!(head(&repo), third);
+    assert_eq!(repo.git(&["status", "--porcelain"]), as_before);
+
+    // The newest commit, given up: back as it was, with what was put aside, and what
+    // changed while editing is gone.
+    run(&repo, Action::EditContents { id: third.clone() }).unwrap();
+    assert_eq!(head(&repo), second);
+    assert_eq!(repo.git(&["status", "--porcelain"]), "A  c.txt");
+    std::fs::write(repo.path().join("c.txt"), "changed while editing").unwrap();
+    let stopped = run(&repo, Action::AbortOperation).unwrap();
+    assert_eq!(stopped, "Stopped editing: the commit is as it was");
+    assert_eq!(head(&repo), third);
+    assert_eq!(read(&repo, "c.txt"), "Third");
+    assert_eq!(repo.git(&["status", "--porcelain"]), as_before);
+    assert_eq!(stash_count(&repo), 0);
+}
+
+#[test]
+fn puts_changes_back_after_an_edited_commits_conflicts() {
+    let mut repo = TempRepo::new("edit-contents-conflict");
+    with_identity(&repo);
+    repo.commit("a.txt", "First");
+    let second = repo.commit("b.txt", "Second");
+    // Changes the line the edit changes too.
+    std::fs::write(repo.path().join("b.txt"), "b, as the third has it").unwrap();
+    repo.git(&["add", "b.txt"]);
+    repo.git(&["commit", "--quiet", "-m", "Third"]);
+    let third = head(&repo);
+    std::fs::write(repo.path().join("draft.txt"), "not committed").unwrap();
+
+    run(&repo, Action::EditContents { id: second.clone() }).unwrap();
+    std::fs::write(repo.path().join("b.txt"), "b, as edited").unwrap();
+    std::fs::write(repo.path().join("left-out.txt"), "left out").unwrap();
+    repo.git(&["add", "b.txt"]);
+    let stopped = run(
+        &repo,
+        Action::SaveEditedCommit {
+            message: "Second".into(),
+            no_verify: false,
+            branch: "main".into(),
+            tip: third.clone(),
+        },
+    )
+    .unwrap_err();
+    assert!(
+        stopped.contains("put aside in the stash list until it's done"),
+        "{stopped}"
+    );
+    // Put aside while the conflict is resolved, and back once it's finished.
+    assert_eq!(stash_count(&repo), 2);
+    std::fs::write(repo.path().join("b.txt"), "b, both").unwrap();
+    repo.git(&["add", "b.txt"]);
+    let done = run(&repo, Action::ContinueOperation).unwrap();
+    assert_eq!(done, "Finished the rebase");
+    assert_eq!(
+        repo.git(&["log", "--format=%s", "main"]),
+        "Third\nSecond\nFirst"
+    );
+    assert_eq!(repo.git(&["show", "HEAD~1:b.txt"]), "b, as edited");
+    assert_eq!(read(&repo, "b.txt"), "b, both");
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]),
+        "?? draft.txt\n?? left-out.txt"
+    );
+    assert_eq!(stash_count(&repo), 0);
 }
 
 #[test]

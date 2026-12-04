@@ -1,10 +1,10 @@
-// The smoke test: Worktrees, shortcuts, menus, the smallest window, signing in, who you commit as, signing, remotes, diagnostics and updates.
+// The smoke test: Worktrees, shortcuts, menus, the smallest window, signing in, who you commit as, signing, remotes, diagnostics, updates and WSL.
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { crowded } from "../../fits.mjs";
 import { demoEnv } from "../../demo.mjs";
+import { removeFolder, tempFolder } from "../folders.mjs";
 
 export default async function ({ page, demos, folder, preview, step, restoreSize, accessible, expect, toast, dismissToast, row, openNotebook }) {
   await openNotebook();
@@ -311,7 +311,7 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
       return;
     }
     // A throwaway key, in a short folder (GPG's agent puts its socket there), used through gpg.program.
-    const home = mkdtempSync(join(tmpdir(), "trg"));
+    const home = tempFolder("trg");
     chmodSync(home, 0o700);
     const made = spawnSync("gpg", ["--batch", "--pinentry-mode", "loopback", "--passphrase", "", "--quick-gen-key", "Maya Chen <maya@example.com>", "ed25519", "sign", "never"], {
       env: { ...process.env, GNUPGHOME: home },
@@ -349,7 +349,7 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
       git("reset", "-q", "--soft", "HEAD~1");
       for (const key of ["commit.gpgsign", "gpg.format", "user.signingkey", "gpg.program"]) spawnSync("git", ["-C", demos.notebook, "config", "--local", "--unset", key]);
       spawnSync("gpgconf", ["--kill", "gpg-agent"], { env: { ...process.env, GNUPGHOME: home } });
-      rmSync(home, { recursive: true, force: true });
+      removeFolder(home);
       await page.keyboard.press("F5");
     }
   });
@@ -441,5 +441,42 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     const notice = await toast();
     expect(/Tributary 9\.9\.0 is ready/.test(notice), `toast "${notice}"`);
     await dismissToast();
+  });
+
+  await step("shows the WSL distribution whose git runs, and asks for git there when it has none", async () => {
+    const debian = { distro: "Debian", path: "/home/sam/notebook", git: "2.47.3" };
+    await page.evaluate((wsl) => (window.__PREVIEW__.wsl = wsl), debian);
+    await page.keyboard.press("F5");
+    const chip = page.locator(".status-bar .wsl-chip");
+    await chip.waitFor({ timeout: 10_000 });
+    expect((await chip.getAttribute("title")) === "Uses git 2.47.3 from Debian (WSL)", `the chip says "${await chip.getAttribute("title")}"`);
+    expect((await page.locator(".status-bar .status-path").textContent()) === debian.path, "the folder isn't shown as Debian knows it");
+    await accessible("the WSL chip", page, { within: ".status-bar" });
+
+    // Neither Debian nor Windows has git: what to do, in Debian. Faked from the start, as the
+    // app asks where git is when it opens, through sessionStorage, which outlives reloading.
+    await page.addInitScript(() => {
+      const fakes = sessionStorage.getItem("smoke.fakes");
+      if (fakes) Object.assign(window.__PREVIEW__, JSON.parse(fakes));
+    });
+    const noGit = { path: null, version: null, old: false, needsCommandLineTools: false };
+    await page.evaluate((fakes) => sessionStorage.setItem("smoke.fakes", JSON.stringify(fakes)), { wsl: { ...debian, git: null }, gitInstall: noGit });
+    await page.reload();
+    await page.locator(".status-bar .wsl-chip.fallback").waitFor({ timeout: 15_000 });
+    const banner = page.locator(".git-needed-banner");
+    await banner.waitFor({ timeout: 5000 });
+    const says = await banner.textContent();
+    expect(/git isn't installed in Debian \(WSL\)/.test(says) && !/this PC|this Mac/.test(says), `the banner says "${says}"`);
+    await accessible("the banner asking for git in WSL", page, { within: ".git-needed-banner" });
+    // Installed there: checking again finds it, and the banner goes.
+    await page.evaluate((wsl) => (window.__PREVIEW__.wsl = wsl), debian);
+    await banner.getByRole("button", { name: "Check again" }).click();
+    await banner.waitFor({ state: "detached", timeout: 10_000 });
+    await page.locator(".status-bar .wsl-chip:not(.fallback)").waitFor({ timeout: 5000 });
+
+    await page.evaluate(() => sessionStorage.removeItem("smoke.fakes"));
+    await page.reload();
+    await page.waitForSelector(".commit-row", { timeout: 15_000 });
+    expect((await page.locator(".status-bar .wsl-chip").count()) === 0, "the WSL chip stayed");
   });
 }

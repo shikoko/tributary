@@ -25,6 +25,7 @@ import {
   type ThemeChoice,
 } from "../lib/appearance";
 import { BlockHeading, BranchWays, ColourSwatch, KindsTable } from "./BranchColourRows";
+import { canvasScale } from "../lib/platform";
 import { turn } from "./graphPainter";
 import { CheckIcon, PlusIcon } from "./Icons";
 import { NameList, type SettingRow } from "./SettingsDialog";
@@ -233,7 +234,7 @@ function BendSample({ style, lanes }: { style: CurveStyle; lanes: string[] }) {
     const context = element?.getContext("2d");
     if (!element || !context) return;
     const [first, second, third] = colours.split(" ");
-    const scale = window.devicePixelRatio || 1;
+    const scale = canvasScale();
     element.width = BEND_SAMPLE.width * scale;
     element.height = BEND_SAMPLE.height * scale;
     context.scale(scale, scale);

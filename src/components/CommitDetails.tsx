@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { commitDetails, type CommitDetails, type CommitRow, type CommitSignature, type FileChange, type Lock, type Person, type WebRemote } from "../api";
 import { useCommitColour } from "../app/useGraphColours";
 import { dateInZone, fullDate, shortId, utcOffset } from "../lib/format";
@@ -54,6 +54,12 @@ interface Props {
   notify?: (text: string) => void;
   /** Show the commit's checks, each run as a graph of its jobs. */
   onShowChecks?: () => void;
+  /** Its message is being edited, in place of it: how many commits after it are made again. */
+  editing?: { later: number; branch: string };
+  /** Something's running, so the new message waits. */
+  busy?: boolean;
+  onSaveMessage?: (message: string) => void;
+  onStopEditing?: () => void;
 }
 
 export interface DetailsAction {
@@ -174,6 +180,19 @@ export function CommitDetailsPanel(props: Props) {
                 <RefPills refs={commit.refs} color={commitColour} />
               </div>
             )}
+            {props.editing && details ? (
+              <MessageEditor
+                key={commit.id}
+                summary={details.summary}
+                body={details.body}
+                later={props.editing.later}
+                branch={props.editing.branch}
+                busy={props.busy ?? false}
+                onSave={(message) => props.onSaveMessage?.(message)}
+                onCancel={() => props.onStopEditing?.()}
+              />
+            ) : (
+            <>
             <h2 className="details-summary">
               <MessageText text={details?.summary ?? commit.summary} remote={remote} resolveCommit={resolveCommit} onSelectCommit={onSelect} />
             </h2>
@@ -193,6 +212,8 @@ export function CommitDetailsPanel(props: Props) {
               </div>
             )}
             <MentionedIssues mentions={mentions} />
+            </>
+            )}
           </section>
 
           {/* What the site says about it: its pull requests and its checks, as cards. */}
@@ -354,5 +375,83 @@ function SignatureMark({ signature }: { signature: CommitSignature }) {
       </span>
       {signer && <span className="signature-signer">{signer}</span>}
     </span>
+  );
+}
+
+/**
+ * A commit's message, to write again: its summary and description, as in the commit box,
+ * in place of the message. Saving makes the commit again (and the ones after it, on top).
+ */
+function MessageEditor(props: {
+  summary: string;
+  body: string;
+  later: number;
+  branch: string;
+  busy: boolean;
+  onSave: (message: string) => void;
+  onCancel: () => void;
+}) {
+  const [summary, setSummary] = useState(props.summary);
+  const [description, setDescription] = useState(props.body);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const changed = summary.trim() !== props.summary.trim() || description.trim() !== props.body.trim();
+  const ready = summary.trim() !== "" && changed && !props.busy;
+  const save = () => {
+    if (ready) props.onSave(description.trim() ? `${summary.trim()}\n\n${description.trim()}` : summary.trim());
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      save();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      props.onCancel();
+    }
+  };
+  const later = props.later === 1 ? "The commit after it is" : `The ${props.later} commits after it are`;
+  return (
+    <div className="message-edit" role="group" aria-label="Edit the commit's message" onKeyDown={onKeyDown}>
+      <div className="summary-field">
+        <input
+          ref={input}
+          className="text-input"
+          value={summary}
+          onChange={(event) => setSummary(event.target.value)}
+          placeholder="Commit summary"
+          aria-label="Commit summary"
+          spellCheck
+        />
+        {summary.length > 0 && (
+          <span
+            className={`summary-count${summary.length > 72 ? " over" : summary.length > 50 ? " long" : ""}`}
+            title="Summaries up to 50 characters (72 at most) show in full in most places"
+          >
+            {summary.length}
+          </span>
+        )}
+      </div>
+      <textarea
+        className="text-input"
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+        placeholder="Description (optional)"
+        aria-label="Commit description"
+        rows={4}
+        spellCheck
+      />
+      <p className="message-edit-note">
+        {props.later > 0 && `${later} made again on top of it. `}Tributary keeps a backup of where {props.branch} was.
+      </p>
+      <div className="message-edit-buttons">
+        <Button kind="secondary" onClick={props.onCancel}>
+          Cancel
+        </Button>
+        <Button kind="primary" onClick={save} disabled={!ready}>
+          Save message
+        </Button>
+      </div>
+    </div>
   );
 }

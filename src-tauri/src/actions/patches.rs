@@ -126,7 +126,7 @@ pub fn patch_info(path: &Path, file: &Path) -> Result<PatchInfo> {
         .to_owned();
     let git = Git::find(workdir)?.in_background();
     let text = read_patch(file)?;
-    let file_arg = file.to_string_lossy();
+    let file_arg = git.path_arg(file)?;
     let files = git
         .run(&["apply", "--numstat", "--", &file_arg])
         .map(|output| numstat(&output))
@@ -231,6 +231,7 @@ pub(super) fn apply_patch(git: &Git, file: String, as_commits: bool) -> Result<S
         return Err(format!("There's no {file}.").into());
     }
     let name = name_of(path);
+    let file = git.path_arg(path)?;
     if as_commits {
         let text = read_patch(path)?;
         let commits = commits_in(&text).len();
@@ -243,7 +244,7 @@ pub(super) fn apply_patch(git: &Git, file: String, as_commits: bool) -> Result<S
         git.run(&["am", "--3way", "--", &file]).map_err(|error| {
             let stopped = git
                 .run(&["rev-parse", "--git-path", "rebase-apply"])
-                .is_ok_and(|folder| git.workdir().join(folder.trim()).is_dir());
+                .is_ok_and(|folder| git.workdir().join(git.local_path(folder.trim())).is_dir());
             if stopped {
                 Error::known(
                     ErrorKind::Conflicts,

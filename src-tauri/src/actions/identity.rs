@@ -86,7 +86,7 @@ const OUR_TEMPLATE: &str = "tributary-commit-template.txt";
 
 fn our_template(git: &Git) -> Option<std::path::PathBuf> {
     let dir = git.run(&["rev-parse", "--absolute-git-dir"]).ok()?;
-    Some(Path::new(dir.trim()).join(OUR_TEMPLATE))
+    Some(git.local_path(dir.trim()).join(OUR_TEMPLATE))
 }
 
 /// The commit message template that applies to the repository at `path`.
@@ -103,10 +103,11 @@ pub fn commit_template(path: &Path) -> Result<CommitTemplate, Error> {
         return Ok(CommitTemplate::default());
     };
     // A relative path is the repository's own file.
-    let full = if Path::new(&file).is_absolute() {
-        std::path::PathBuf::from(&file)
+    let full = git.local_path(&file);
+    let full = if full.is_absolute() {
+        full
     } else {
-        folder.join(&file)
+        folder.join(full)
     };
     let ours = our_template(&git).is_some_and(|our| our == full);
     Ok(CommitTemplate {
@@ -124,7 +125,7 @@ pub(super) fn set_commit_template(git: &Git, text: String) -> Result<String> {
             .run(&["config", "--local", "--path", "--get", "commit.template"])
             .ok()
             .map(|value| value.trim().to_owned());
-        if configured.is_some_and(|value| Path::new(&value) == file) {
+        if configured.is_some_and(|value| git.local_path(&value) == file) {
             git.run(&["config", "--local", "--unset", "commit.template"])?;
         }
         let _ = std::fs::remove_file(&file);
@@ -139,7 +140,7 @@ pub(super) fn set_commit_template(git: &Git, text: String) -> Result<String> {
         "config",
         "--local",
         "commit.template",
-        &file.to_string_lossy(),
+        &git.path_arg(&file)?,
     ])?;
     Ok("New commits here start from the template".to_owned())
 }

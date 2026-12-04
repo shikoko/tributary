@@ -188,7 +188,9 @@ export function useActions({ snapshot, load, protectedHead, openDialog, setError
         const worktree = why?.kind === "checkedOutElsewhere" ? why.path : undefined;
         // A hook stopped it: offer to go ahead without it.
         const skipHooks: Action | undefined =
-          why?.kind === "hookFailed" && (action.kind === "commit" || action.kind === "push") ? { ...action, noVerify: true } : undefined;
+          why?.kind === "hookFailed" && (action.kind === "commit" || action.kind === "saveEditedCommit" || action.kind === "push")
+            ? { ...action, noVerify: true }
+            : undefined;
         // Too little disk space, it seemed: offer to go ahead all the same.
         const anyway: Action | undefined = why?.kind === "notEnoughSpace" && action.kind !== "anyDiskSpace" ? { kind: "anyDiskSpace", action } : undefined;
         setError({ message, kind: why, retry: anyway ? undefined : retry, worktree, skipHooks, anyway, action, upstreamWas: before.upstream?.commit ?? null });

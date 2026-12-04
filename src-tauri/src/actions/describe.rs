@@ -46,6 +46,8 @@ impl Running {
 pub struct Rewrite {
     /// What does it, to start a sentence: "This interactive rebase".
     pub what: String,
+    /// What happens to the branch's commits: "its commits get new ids".
+    pub how: String,
     /// The button that goes ahead: "Start rebase".
     pub confirm: String,
 }
@@ -74,8 +76,14 @@ impl Action {
         let running = self.running();
         ActionInfo {
             running,
-            label: running.map(|running| match self.checkout_target() {
-                Some(target) if running == Running::Checkout => format!("Checking out {target}"),
+            label: running.map(|running| match (self, self.checkout_target()) {
+                (Action::TakeUpstream { branch, .. }, _) => {
+                    format!("Updating {branch} to its rebased version")
+                }
+                (Action::MoveBranch { branch, .. }, _) => format!("Moving {branch} back"),
+                (_, Some(target)) if running == Running::Checkout => {
+                    format!("Checking out {target}")
+                }
                 _ if matches!(self, Action::Push { force: true, .. }) => "Force pushing".into(),
                 _ => running.label().into(),
             }),
@@ -92,6 +100,8 @@ impl Action {
                     | Action::CheckoutRemoteBranch { .. }
                     | Action::CheckoutCommit { .. }
                     | Action::CreateBranch { .. }
+                    | Action::TakeUpstream { .. }
+                    | Action::MoveBranch { .. }
                     | Action::Merge { .. }
                     | Action::Rebase { .. }
                     | Action::CherryPick { .. }
@@ -133,6 +143,9 @@ impl Action {
             | Action::CheckoutRemoteBranch { .. }
             | Action::CheckoutCommit { .. } => Some(Running::Checkout),
             Action::CreateBranch { checkout, .. } => checkout.then_some(Running::Checkout),
+            // Checked out, the files are updated, with their Git LFS files downloaded first;
+            // otherwise it's over at once.
+            Action::TakeUpstream { .. } | Action::MoveBranch { .. } => Some(Running::Checkout),
             Action::DiscardFiles { .. } | Action::DiscardAll => Some(Running::Discard),
             // As the action it runs again.
             Action::StashAndRetry { action, .. } => action.running(),
@@ -172,6 +185,9 @@ impl Action {
             | Action::RevertMany { .. }
             | Action::InteractiveRebase { .. }
             | Action::FixupInto { .. }
+            | Action::EditMessage { .. }
+            | Action::EditContents { .. }
+            | Action::SaveEditedCommit { .. }
             | Action::SplitCommit { .. }
             | Action::MigrateToLfs { .. }
             | Action::Restack { .. }
@@ -246,17 +262,31 @@ impl Action {
 
     /// How it rewrites the checked-out branch's history, if it does.
     fn rewrites(&self) -> Option<Rewrite> {
-        let (what, confirm) = match self {
-            Action::Rebase { .. } => ("Rebasing", "Rebase"),
-            Action::InteractiveRebase { .. } => ("This interactive rebase", "Start rebase"),
-            Action::FixupInto { .. } => ("Fixing up an earlier commit", "Fix it up"),
-            Action::SplitCommit { .. } => ("Splitting a commit", "Split it"),
-            Action::Restack { .. } => ("Moving it onto the new branch below", "Move it"),
-            Action::MigrateToLfs { .. } => ("Moving files into Git LFS", "Rewrite it"),
+        const NEW_IDS: &str = "its commits get new ids";
+        let (what, how, confirm) = match self {
+            Action::Rebase { .. } => ("Rebasing", NEW_IDS, "Rebase"),
+            Action::InteractiveRebase { .. } => {
+                ("This interactive rebase", NEW_IDS, "Start rebase")
+            }
+            Action::FixupInto { .. } => ("Fixing up an earlier commit", NEW_IDS, "Fix it up"),
+            Action::EditMessage { .. } => ("Editing a commit's message", NEW_IDS, "Save message"),
+            // Asked before editing starts, not when it's saved: the work is done by then.
+            Action::EditContents { .. } => ("Editing a commit's contents", NEW_IDS, "Edit it"),
+            Action::SplitCommit { .. } => ("Splitting a commit", NEW_IDS, "Split it"),
+            Action::Restack { .. } => ("Moving it onto the new branch below", NEW_IDS, "Move it"),
+            Action::MigrateToLfs { .. } => ("Moving files into Git LFS", NEW_IDS, "Rewrite it"),
+            // An undo runs without asking (a commit's undo is one), so only a soft reset
+            // chosen from a commit's menu asks.
+            Action::ResetSoft { .. } => (
+                "Soft resetting",
+                "the commits after the one you chose come off it",
+                "Reset it",
+            ),
             _ => return None,
         };
         Some(Rewrite {
             what: what.into(),
+            how: how.into(),
             confirm: confirm.into(),
         })
     }
@@ -325,11 +355,31 @@ pub fn undo(action: &Action, before: &Before, backup: Option<&str>) -> Option<Ac
         Action::CherryPickOnto { branch, .. } if before.branch.as_ref() == Some(branch) => {
             reset_hard()
         }
-        // The files are as they were (split), or the staged changes go back to being staged
-        // (commit): moving the branch back is enough.
-        Action::SplitCommit { .. } | Action::Commit { .. } | Action::FixupInto { .. } => {
-            reset_soft()
-        }
+        // The files are as they were (split, a new message), or the staged changes go back to
+        // being staged (commit), or what a soft reset staged goes back into its commits:
+        // moving the branch back is enough.
+        Action::SplitCommit { .. }
+        | Action::EditMessage { .. }
+        | Action::Commit { .. }
+        | Action::FixupInto { .. }
+        | Action::ResetSoft { .. } => reset_soft(),
+        // Moved back where it was, from where it went (in the backup).
+        Action::TakeUpstream { branch, from, .. } => backup.map(|tip| Action::MoveBranch {
+            branch: branch.clone(),
+            from: tip.into(),
+            to: from.clone(),
+        }),
+        // Back to where it was before editing, from where saving left it (in the backup).
+        Action::SaveEditedCommit { branch, tip, .. } => backup.map(|saved| Action::MoveBranch {
+            branch: branch.clone(),
+            from: saved.into(),
+            to: tip.clone(),
+        }),
+        Action::MoveBranch { branch, from, to } => Some(Action::MoveBranch {
+            branch: branch.clone(),
+            from: to.clone(),
+            to: from.clone(),
+        }),
         // Branches that weren't deleted are skipped when restoring.
         Action::DeleteBranches { branches } => Some(Action::RestoreBranches {
             branches: branches.clone(),
@@ -401,6 +451,28 @@ mod tests {
         let info = checkout.info();
         assert_eq!(info.label.as_deref(), Some("Checking out art/barber"));
         assert!(!info.cancellable && !info.remote && info.retryable);
+        // Taking a rebased branch's version, and moving it back, update the files as a
+        // checkout does, with their own words.
+        let take = Action::TakeUpstream {
+            branch: "rooms".into(),
+            from: "a".into(),
+            to: "b".into(),
+            keep: vec![],
+            checkout: false,
+        };
+        let info = take.info();
+        assert_eq!(info.running, Some(Running::Checkout));
+        assert_eq!(
+            info.label.as_deref(),
+            Some("Updating rooms to its rebased version")
+        );
+        assert!(info.retryable);
+        let back = Action::MoveBranch {
+            branch: "rooms".into(),
+            from: "b".into(),
+            to: "a".into(),
+        };
+        assert_eq!(back.info().label.as_deref(), Some("Moving rooms back"));
         assert_eq!(Action::StageAll.info().running, None);
     }
 
@@ -429,6 +501,25 @@ mod tests {
             Some("Rebase".into())
         );
         assert_eq!(Action::Pull.info().rewrites, None);
+        let soft = Action::ResetSoft { id: "c1".into() }
+            .info()
+            .rewrites
+            .unwrap();
+        assert_eq!(soft.confirm, "Reset it");
+        assert!(soft.how.contains("come off"), "{}", soft.how);
+        let edit = Action::EditMessage {
+            id: "c1".into(),
+            message: "New".into(),
+        };
+        assert_eq!(
+            edit.info().rewrites.map(|r| r.confirm),
+            Some("Save message".into())
+        );
+        // Its files are as they were: moving the branch back undoes it.
+        assert_eq!(
+            undo(&edit, &on_branch(), None),
+            Some(Action::ResetSoft { id: "c3".into() })
+        );
     }
 
     #[test]
@@ -466,6 +557,12 @@ mod tests {
         };
         assert_eq!(
             undo(&commit, &on_branch(), None),
+            Some(Action::ResetSoft { id: "c3".into() })
+        );
+        // A soft reset goes back the same way: what it staged returns into its commits.
+        let soft = Action::ResetSoft { id: "c1".into() };
+        assert_eq!(
+            undo(&soft, &on_branch(), None),
             Some(Action::ResetSoft { id: "c3".into() })
         );
     }

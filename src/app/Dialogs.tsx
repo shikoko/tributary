@@ -9,6 +9,7 @@ import { ForcePushDialog } from "../components/ForcePushDialog";
 import { ChooseUpstreamDialog } from "../components/ChooseUpstreamDialog";
 import { PushBranchesDialog } from "../components/PushBranchesDialog";
 import { KeepRememberedDialog } from "../components/KeepRememberedDialog";
+import { TakeUpstreamDialog } from "../components/TakeUpstreamDialog";
 import { PushTagsDialog } from "../components/PushTagsDialog";
 import { InteractiveRebaseDialog } from "../components/InteractiveRebaseDialog";
 import { PruneLfsDialog } from "../components/LfsCleanup";
@@ -315,6 +316,30 @@ function KeepRemembered(_: Shown<"keepRemembered">) {
   );
 }
 
+function TakeUpstream({ dialog }: Shown<"takeUpstream">) {
+  const { act, closeDialog, showRewrite } = useOpenRepository();
+  const { found, checkout } = dialog;
+  return (
+    <TakeUpstreamDialog
+      found={found}
+      onCancel={closeDialog}
+      onKeepMine={() => {
+        closeDialog();
+        // Opened by a double-click on the remote branch: check the branch out, as it is.
+        if (checkout && !found.current) act({ kind: "checkoutBranch", name: found.branch });
+      }}
+      onTake={(keep) => {
+        closeDialog();
+        act({ kind: "takeUpstream", branch: found.branch, from: found.from, to: found.to, keep, checkout: checkout && !found.current });
+      }}
+      onShowChanges={() => {
+        closeDialog();
+        showRewrite(found.upstream);
+      }}
+    />
+  );
+}
+
 function Restore(_: Shown<"restore">) {
   const { act, closeDialog, snapshot } = useOpenRepository();
   return (
@@ -335,7 +360,7 @@ function ProtectedAction({ dialog }: Shown<"protectedAction">) {
     <ProtectedActionDialog
       branch={dialog.branch}
       title={`Rewrite ${dialog.branch}?`}
-      explanation={`${dialog.rewrite.what} rewrites ${dialog.branch}'s history: its commits get new ids, so anyone who already has them will have to reconcile. Tributary keeps a backup of where it was.`}
+      explanation={`${dialog.rewrite.what} rewrites ${dialog.branch}'s history: ${dialog.rewrite.how}, so anyone who already has them will have to reconcile. Tributary keeps a backup of where it was.`}
       confirmLabel={dialog.rewrite.confirm}
       onCancel={() => closeDialog()}
       onConfirm={() => {
@@ -466,6 +491,27 @@ function DeleteTag({ dialog }: Shown<"deleteTag">) {
       onDone={(message) => finished(message, { kind: "restoreTag", name: dialog.name, id: dialog.restoreId })}
     >
       <p>The tag is removed from this repository. Copies of it on remotes are kept.</p>
+    </ConfirmDialog>
+  );
+}
+
+function StopEditing({ dialog }: Shown<"stopEditing">) {
+  const { closeDialog, finished, snapshot } = useOpenRepository();
+  return (
+    <ConfirmDialog
+      repoPath={snapshot.path}
+      title="Stop editing this commit?"
+      confirmLabel="Stop editing"
+      busyLabel="Stopping…"
+      danger
+      action={{ kind: "abortOperation" }}
+      onCancel={() => closeDialog()}
+      onDone={(message) => finished(message)}
+    >
+      <p>
+        <strong>{dialog.summary}</strong> goes back to how it was, and so do the commits after it. Anything you changed while
+        editing it is lost.
+      </p>
     </ConfirmDialog>
   );
 }
@@ -641,9 +687,11 @@ const DIALOGS: { [K in Kind]: (props: Shown<K>) => React.ReactNode } = {
   deleteRemoteBranch: DeleteRemoteBranch,
   deleteTag: DeleteTag,
   deleteRemoteTag: DeleteRemoteTag,
+  stopEditing: StopEditing,
   pushTags: PushTags,
   pushBranches: PushBranches,
   keepRemembered: KeepRemembered,
+  takeUpstream: TakeUpstream,
   forceUnlock: ForceUnlock,
   applyPatch: ApplyPatch,
   recover: Recover,
