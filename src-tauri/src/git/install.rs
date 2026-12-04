@@ -42,6 +42,8 @@ pub fn installed() -> GitInstall {
 
 /// Look for git again (it may have been installed since).
 pub fn look_again() -> GitInstall {
+    // And in WSL's distributions, for repositories there.
+    super::wsl::forget();
     let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
     *found = Some(look());
     found.clone().unwrap_or_else(look)

@@ -263,7 +263,7 @@ fn info_attributes(git: &Git) -> Result<PathBuf> {
     let common = git.run(&["rev-parse", "--git-common-dir"])?;
     Ok(git
         .workdir()
-        .join(common.trim())
+        .join(git.local_path(common.trim()))
         .join("info")
         .join("attributes"))
 }

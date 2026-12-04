@@ -33,10 +33,11 @@ pub(super) fn add_worktree(
     if !folder.parent().is_some_and(Path::is_dir) {
         return Err(format!("The folder {path} would go in doesn't exist.").into());
     }
+    let folder = git.path_arg(folder)?;
     if create {
         check_new_branch_name(repo, git, &branch)?;
         let start = commit_id(repo, start.as_deref().unwrap_or_default())?.to_string();
-        git.run(&["worktree", "add", "-b", &branch, "--", &path, &start])?;
+        git.run(&["worktree", "add", "-b", &branch, "--", &folder, &start])?;
         Ok(format!("Made the branch {branch} in a new worktree"))
     } else {
         if branch.starts_with('-') || ref_id(repo, &format!("refs/heads/{branch}")).is_none() {
@@ -49,7 +50,7 @@ pub(super) fn add_worktree(
                 message,
             ));
         }
-        git.run(&["worktree", "add", "--", &path, &branch])?;
+        git.run(&["worktree", "add", "--", &folder, &branch])?;
         Ok(format!("Checked out {branch} in a new worktree"))
     }
 }

@@ -18,6 +18,9 @@
 //                  instead of asking Jira, Linear, GitHub or GitLab
 //   recentRequests the pull requests Team activity counts, instead of asking GitHub
 //   checkLog       why a failed check failed (a CheckLog), instead of the demo's loudness log
+//   wsl            where repositories are inside WSL, as their snapshots say it (a
+//                  WslRepository, like { distro: "Debian", path: "/home/sam/notebook",
+//                  git: "2.47.3" }), as if they were there
 // and read what happened from it afterwards: opened (links and revealed files), notified.
 (() => {
   const preview = (window.__PREVIEW__ = {
@@ -363,6 +366,11 @@
     // Why a check failed: steered by checkLog (a CheckLog), or the demo's loudness check.
     check_log: ({ url }) => ((preview.askedLogs ??= []).push(url), preview.checkLog || DEMO_CHECK_LOG),
     rerun_job: ({ url }) => ((preview.reranJobs ??= []).push(url), "Running the job again"),
+    // Repositories as if they were inside WSL, when faked.
+    open_repository: async (args) => {
+      const snapshot = await server("open_repository", args);
+      return preview.wsl ? { ...snapshot, wsl: structuredClone(preview.wsl) } : snapshot;
+    },
     // A computer without git, or with an old one, when faked.
     git_install: () => preview.gitInstall ?? server("git_install", {}),
     look_for_git: () => preview.gitInstall ?? server("look_for_git", {}),

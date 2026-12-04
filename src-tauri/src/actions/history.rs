@@ -780,7 +780,7 @@ fn rewrite(
     let folder = repo.git_dir().join("tributary-rebase");
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).map_err(|e| format!("Could not prepare the rebase: {e}"))?;
-    let executable = sh_quote(&git.executable().to_string_lossy());
+    let executable = sh_quote(&git.script_program());
     // Other branches pointing at these commits (stacked on them): moved along with them,
     // as git's own --update-refs does, by an update-ref line after each one's commit.
     let update_refs = updates_refs(git);
@@ -811,7 +811,7 @@ fn rewrite(
                 let file = folder.join(format!("message-{index}.txt"));
                 std::fs::write(&file, message)
                     .map_err(|e| format!("Could not prepare the rebase: {e}"))?;
-                let file = sh_quote(&file.to_string_lossy());
+                let file = sh_quote(&git.path_arg(&file)?);
                 todo.push_str(&format!(
                     "pick {id}\nexec {executable} commit --amend --quiet --allow-empty --cleanup=strip --file {file}\n"
                 ));
@@ -827,7 +827,7 @@ fn rewrite(
     let todo_file = folder.join("todo");
     std::fs::write(&todo_file, todo).map_err(|e| format!("Could not prepare the rebase: {e}"))?;
     // git hands its to-do file to this "editor", which replaces it with ours.
-    let editor = format!("cp {}", sh_quote(&todo_file.to_string_lossy()));
+    let editor = format!("cp {}", sh_quote(&git.path_arg(&todo_file)?));
     let mut args = vec!["rebase", "--interactive", "--no-autosquash"];
     if update_refs {
         args.push("--update-refs");

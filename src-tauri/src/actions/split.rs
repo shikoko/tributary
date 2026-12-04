@@ -54,7 +54,7 @@ fn commit(
 ) -> Result<String> {
     let file = folder.join("message");
     std::fs::write(&file, message).map_err(|e| format!("Couldn't split the commit: {e}"))?;
-    let file = file.to_string_lossy().into_owned();
+    let file = git.path_arg(&file)?;
     let id = git.run_with_env(
         &["commit-tree", tree, "-p", parent, "-F", &file],
         &[
@@ -151,7 +151,7 @@ pub(super) fn split_commit(
     let result = (|| -> Result<(String, Vec<(String, String)>)> {
         // The first commit's files: the commit's, with the files moving out as they were
         // before it. Worked out in an index of its own, so the real one isn't touched.
-        let index = folder.join("index").to_string_lossy().into_owned();
+        let index = git.path_arg(&folder.join("index"))?;
         let env = [("GIT_INDEX_FILE", index.as_str()), LITERAL[0]];
         git.run_with_env(&["read-tree", &target], &env)?;
         for batch in in_batches(&paths) {

@@ -60,7 +60,7 @@ fn fetch(path: &Path, commit: &str) -> Result<()> {
         .run(&["rev-parse", "--verify", "--quiet", &format!("{id}^")])
         .ok()
         .map(|parent| parent.trim().to_owned());
-    let common = PathBuf::from(git.run(&["rev-parse", "--git-common-dir"])?.trim());
+    let common = git.local_path(git.run(&["rev-parse", "--git-common-dir"])?.trim());
     let common = if common.is_absolute() {
         common
     } else {

@@ -31,7 +31,7 @@ import { useLeftOpen } from "./app/useLeftOpen";
 import { useUpdateNotice } from "./app/useUpdateNotice";
 import { useViewFade } from "./app/useViewFade";
 import { useGitInstall } from "./app/useGitInstall";
-import { GitNeededBanner } from "./components/GitNeeded";
+import { GitNeededBanner, WslGitNeededBanner } from "./components/GitNeeded";
 import { busyTabs, useActions } from "./app/useActions";
 import { useBackgroundFetch } from "./app/useBackgroundFetch";
 import { useLocalHistory } from "./app/useLocalHistory";
@@ -583,7 +583,14 @@ export default function App() {
               busy={busyTabs(actions.runs)}
             />
           )}
-          {snapshot && git.missing && <GitNeededBanner install={git} />}
+          {snapshot &&
+            git.missing &&
+            // Inside WSL, the distribution's own git runs when it has one.
+            (snapshot.wsl ? (
+              !snapshot.wsl.git && <WslGitNeededBanner install={git} distro={snapshot.wsl.distro} checked={repo.refresh} />
+            ) : (
+              <GitNeededBanner install={git} />
+            ))}
           {snapshot ? (
             <RepositoryView
               snapshot={snapshot}

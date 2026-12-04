@@ -107,8 +107,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ fromJSON('{"Linux":"ubuntu-24.04","macOS":"macos-latest","Windows":"windows-latest"}')[matrix.system] }}
-    # Windows took 10 minutes at most; more without its cache.
-    timeout-minutes: 30
+    # Windows took 10 minutes at most, and a few more setting up WSL; more without its cache.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -154,6 +154,41 @@ jobs:
 
       - name: Tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --workspace --locked
+
+      # Repositories inside WSL run git there (src-tauri/tests/wsl.rs): a Debian with git and
+      # Git LFS, who you are set only in its own git config, and Windows' drives somewhere
+      # other than the usual /mnt/; and an Alpine without git.
+      - name: WSL
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        uses: Vampire/setup-wsl@v7
+        with:
+          distribution: Debian-13
+          additional-packages: git git-lfs
+          wsl-conf: |
+            [automount]
+            root = /drives/
+
+      - name: WSL's git config
+        if: runner.os == 'Windows'
+        run: >-
+          wsl.exe --distribution Debian-13 --exec sh -c
+          'git config --global user.name "WSL Sam" && git config --global user.email sam@wsl.example && git lfs install --skip-repo'
+
+      - name: WSL without git
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        uses: Vampire/setup-wsl@v7
+        with:
+          distribution: Alpine-3.24
+          set-as-default: 'false'
+
+      - name: WSL tests
+        if: runner.os == 'Windows'
+        env:
+          TRIBUTARY_WSL_DISTRO: Debian-13
+          TRIBUTARY_WSL_BARE_DISTRO: Alpine-3.24
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test wsl -- --nocapture
 
   # The preview (the app's pages over a stand-in for the desktop side) with demo
   # repositories, clicked through in Chromium.
