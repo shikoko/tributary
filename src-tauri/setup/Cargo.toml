@@ -20,7 +20,7 @@ serde_json = "1"
 
 # Where Tributary is installed already, from its uninstall entry.
 [target.'cfg(windows)'.dependencies]
-windows-registry = "0.100"
+windows-registry = "0.101"
 
 [features]
 # The window's page built into the program (as in a release), rather than from a dev server:
