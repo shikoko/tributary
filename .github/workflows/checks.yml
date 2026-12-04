@@ -156,32 +156,11 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml --workspace --locked
 
       # Repositories inside WSL run git there (src-tauri/tests/wsl.rs): a Debian with git and
-      # Git LFS, who you are set only in its own git config, and Windows' drives somewhere
-      # other than the usual /mnt/; and an Alpine without git.
+      # an Alpine without.
       - name: WSL
         if: runner.os == 'Windows'
         timeout-minutes: 15
-        uses: Vampire/setup-wsl@v7
-        with:
-          distribution: Debian-13
-          additional-packages: git git-lfs
-          wsl-conf: |
-            [automount]
-            root = /drives/
-
-      - name: WSL's git config
-        if: runner.os == 'Windows'
-        run: >-
-          wsl.exe --distribution Debian-13 --exec sh -c
-          'git config --global user.name "WSL Sam" && git config --global user.email sam@wsl.example && git lfs install --skip-repo'
-
-      - name: WSL without git
-        if: runner.os == 'Windows'
-        timeout-minutes: 10
-        uses: Vampire/setup-wsl@v7
-        with:
-          distribution: Alpine-3.24
-          set-as-default: 'false'
+        run: .github/scripts/wsl.sh
 
       - name: WSL tests
         if: runner.os == 'Windows'
