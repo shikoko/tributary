@@ -186,6 +186,8 @@ impl Action {
             | Action::InteractiveRebase { .. }
             | Action::FixupInto { .. }
             | Action::EditMessage { .. }
+            | Action::EditContents { .. }
+            | Action::SaveEditedCommit { .. }
             | Action::SplitCommit { .. }
             | Action::MigrateToLfs { .. }
             | Action::Restack { .. }
@@ -268,6 +270,8 @@ impl Action {
             }
             Action::FixupInto { .. } => ("Fixing up an earlier commit", NEW_IDS, "Fix it up"),
             Action::EditMessage { .. } => ("Editing a commit's message", NEW_IDS, "Save message"),
+            // Asked before editing starts, not when it's saved: the work is done by then.
+            Action::EditContents { .. } => ("Editing a commit's contents", NEW_IDS, "Edit it"),
             Action::SplitCommit { .. } => ("Splitting a commit", NEW_IDS, "Split it"),
             Action::Restack { .. } => ("Moving it onto the new branch below", NEW_IDS, "Move it"),
             Action::MigrateToLfs { .. } => ("Moving files into Git LFS", NEW_IDS, "Rewrite it"),
@@ -364,6 +368,12 @@ pub fn undo(action: &Action, before: &Before, backup: Option<&str>) -> Option<Ac
             branch: branch.clone(),
             from: tip.into(),
             to: from.clone(),
+        }),
+        // Back to where it was before editing, from where saving left it (in the backup).
+        Action::SaveEditedCommit { branch, tip, .. } => backup.map(|saved| Action::MoveBranch {
+            branch: branch.clone(),
+            from: saved.into(),
+            to: tip.clone(),
         }),
         Action::MoveBranch { branch, from, to } => Some(Action::MoveBranch {
             branch: branch.clone(),

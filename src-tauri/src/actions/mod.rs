@@ -346,6 +346,21 @@ pub enum Action {
     /// (what's staged stays out of it); for an older one, the commits after it are made again
     /// on top of it, with uncommitted changes put aside meanwhile.
     EditMessage { id: String, message: String },
+    /// Stop on commit `id` of the checked-out branch with its changes staged, to change
+    /// what it holds; uncommitted changes are put aside meanwhile. Saved with
+    /// [`Action::SaveEditedCommit`], or given up with [`Action::AbortOperation`].
+    EditContents { id: String },
+    /// Commit the staged changes as the commit being edited (its author and date kept),
+    /// then make the commits after it again on top. `branch` and `tip` are where the edit
+    /// started from (the operation's), to undo it with.
+    SaveEditedCommit {
+        message: String,
+        #[ts(as = "Option<_>", optional)]
+        #[serde(default, rename = "noVerify")]
+        no_verify: bool,
+        branch: String,
+        tip: String,
+    },
     /// Split a commit of the checked-out branch in two: `paths` (some of its files) move into
     /// a new commit right after it, with message `second`; it keeps the rest, with `first`.
     SplitCommit {
@@ -845,7 +860,7 @@ fn perform(
         Action::Stage { paths } => changes::stage(&git, paths),
         Action::StageIgnored { paths } => ignored::stage_ignored(&git, paths),
         Action::Unstage { paths } => changes::unstage(&repo, &git, paths),
-        Action::StageAll => changes::stage_all(&git),
+        Action::StageAll => changes::stage_all(&repo, &git),
         Action::UnstageAll => changes::unstage_all(&repo, &git),
         Action::Commit {
             message,
@@ -892,6 +907,13 @@ fn perform(
         Action::EditMessage { id, message } => {
             history::edit_message(&repo, &git, id, message, extra)
         }
+        Action::EditContents { id } => history::edit_contents(&repo, &git, id),
+        Action::SaveEditedCommit {
+            message,
+            no_verify,
+            branch,
+            tip,
+        } => history::save_edited_commit(&repo, &git, message, no_verify, branch, tip, extra),
         Action::SplitCommit {
             id,
             paths,

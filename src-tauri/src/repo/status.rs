@@ -200,8 +200,42 @@ pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> 
 
 /// Submodules checked out at another commit than the one staged for them: a change to
 /// stage (after new commits in them) or to undo by updating them (after a pull). Only
-/// their commits are compared, not the files in them.
+/// their commits are compared, not the files in them. Those only as they were before a
+/// commit was edited aren't one ([`submodules_as_before_editing`]).
 fn moved_submodules(repo: &gix::Repository, index: &gix::index::State) -> Vec<String> {
+    let before_editing = editing_tip_tree(repo);
+    submodule_heads(repo, index)
+        .into_iter()
+        .filter(|(path, head)| {
+            before_editing
+                .as_ref()
+                .is_none_or(|tree| recorded(tree, path) != Some(*head))
+        })
+        .map(|(path, _)| path)
+        .collect()
+}
+
+/// While a commit is being edited: the submodules checked out at the commit its branch's
+/// newest commit records for them. The rebase that stopped for it doesn't move submodules,
+/// so they look changed, but nothing was changed in them: they aren't listed as a change
+/// to it, or staged with "Stage all".
+pub fn submodules_as_before_editing(repo: &gix::Repository) -> Vec<String> {
+    let (Some(tree), Ok(index)) = (editing_tip_tree(repo), repo.index_or_empty()) else {
+        return Vec::new();
+    };
+    submodule_heads(repo, &index)
+        .into_iter()
+        .filter(|(path, head)| recorded(&tree, path) == Some(*head))
+        .map(|(path, _)| path)
+        .collect()
+}
+
+/// Each submodule checked out at another commit than the one staged for it, with that
+/// commit.
+fn submodule_heads(
+    repo: &gix::Repository,
+    index: &gix::index::State,
+) -> Vec<(String, gix::ObjectId)> {
     let Some(workdir) = repo.workdir() else {
         return Vec::new();
     };
@@ -217,9 +251,25 @@ fn moved_submodules(repo: &gix::Repository, index: &gix::index::State) -> Vec<St
                 return None;
             }
             let head = gix::open(&folder).ok()?.head_id().ok()?.detach();
-            (head != entry.id).then_some(path)
+            (head != entry.id).then_some((path, head))
         })
         .collect()
+}
+
+/// While a commit is being edited, the files of its branch's newest commit (where the
+/// rebase that stopped for it started).
+fn editing_tip_tree(repo: &gix::Repository) -> Option<gix::Tree<'_>> {
+    if !repo.git_dir().join(super::EDITING_MARKER).exists() {
+        return None;
+    }
+    let tip = std::fs::read_to_string(repo.git_dir().join("rebase-merge/orig-head")).ok()?;
+    let tip = gix::ObjectId::from_hex(tip.trim().as_bytes()).ok()?;
+    repo.find_commit(tip).ok()?.tree().ok()
+}
+
+/// The commit `tree` records for the submodule at `path`.
+fn recorded(tree: &gix::Tree<'_>, path: &str) -> Option<gix::ObjectId> {
+    Some(tree.lookup_entry_by_path(path).ok()??.object_id())
 }
 
 /// Each new folder in `changes` ("Art/Sketches/") replaced by the new files in it, unless it

@@ -495,3 +495,24 @@ body:not(.resizing):not(.list-resizing) .commit-list:not(.graph-growing) .graph-
     opacity: 0;
   }
 }
+
+/* Editing a commit's contents: the uncommitted changes are its, it's shown as it was, and the
+   commits after it are made again when it's saved. */
+/* Its size is a small chip's (chips.css). */
+.edit-tag {
+  flex: none;
+  margin-left: var(--space-8);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+}
+
+.edit-tag.editing {
+  border-color: rgb(var(--info-rgb) / 0.6);
+  background: rgb(var(--info-rgb) / 0.12);
+  color: var(--info-text);
+}
+
+.commit-row.as-it-was .summary {
+  color: var(--text-faint);
+}

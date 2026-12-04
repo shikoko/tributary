@@ -18,6 +18,30 @@ pub struct Operation {
     /// rebased onto), like "main" and "feat/x" or "commit a1b2c3d".
     pub mine: Option<String>,
     pub theirs: Option<String>,
+    /// A rebase stopped for a commit's contents to be edited: its changes are staged, to
+    /// be saved as it from the commit box.
+    pub editing: Option<EditingCommit>,
+}
+
+/// The file in git's rebase folder that says the rebase stopped for a commit's contents to
+/// be edited (see `edit_contents`): the commit's id.
+pub const EDITING_MARKER: &str = "rebase-merge/tributary-editing";
+
+/// A commit whose contents are being edited, as it was.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct EditingCommit {
+    pub id: String,
+    /// Its whole message, for the commit box.
+    pub message: String,
+    pub author_name: String,
+    pub author_email: String,
+    /// When it was written, in seconds since 1970.
+    pub time: i64,
+    /// The branch's tip before editing: where Undo puts it back after saving.
+    pub tip: String,
+    /// The commits after it, made again on top of it when it's saved (oldest first).
+    pub later: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -121,12 +145,58 @@ pub(crate) fn operation(repo: &gix::Repository) -> Option<Operation> {
         ),
         OperationKind::Other => (None, None),
     };
+    let editing = (kind == OperationKind::Rebase)
+        .then(|| editing(repo))
+        .flatten();
     Some(Operation {
         kind,
         message,
         branch,
         mine,
         theirs,
+        editing,
+    })
+}
+
+/// The commit being edited, while the rebase is stopped for it: its marker is there and
+/// HEAD is on its parent (nothing committed on it since).
+pub fn editing(repo: &gix::Repository) -> Option<EditingCommit> {
+    let git_dir = repo.git_dir();
+    let text = std::fs::read_to_string(git_dir.join(EDITING_MARKER)).ok()?;
+    let id = ObjectId::from_hex(text.trim().as_bytes()).ok()?;
+    let commit = repo.find_commit(id).ok()?;
+    let parent = commit.parent_ids().next()?.detach();
+    if repo.head_id().ok()?.detach() != parent {
+        return None;
+    }
+    let tip = std::fs::read_to_string(git_dir.join("rebase-merge/orig-head")).ok()?;
+    let tip = ObjectId::from_hex(tip.trim().as_bytes()).ok()?;
+    // The commits still to be picked, in order: the ones after it.
+    let later = std::fs::read_to_string(git_dir.join("rebase-merge/git-rebase-todo"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            matches!(words.next(), Some("pick" | "p"))
+                .then(|| words.next())
+                .flatten()
+                .and_then(|id| ObjectId::from_hex(id.as_bytes()).ok())
+                .map(|id| id.to_string())
+        })
+        .collect();
+    let author = commit.author().ok()?;
+    Some(EditingCommit {
+        id: id.to_string(),
+        message: commit
+            .message_raw()
+            .ok()
+            .map(|message| message.to_str_lossy().trim().to_owned())
+            .unwrap_or_default(),
+        author_name: author.name.to_str_lossy().trim().to_owned(),
+        author_email: author.email.to_str_lossy().trim().to_owned(),
+        time: author.seconds(),
+        tip: tip.to_string(),
+        later,
     })
 }
 

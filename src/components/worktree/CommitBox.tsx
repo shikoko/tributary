@@ -15,6 +15,11 @@ export interface CommitDraft {
   summary: string;
   description: string;
   amend: boolean;
+  /**
+   * While a commit's contents are edited (its id), the message is its, and what was being
+   * written before is kept, to come back after.
+   */
+  editing?: { id: string; before: CommitDraft };
 }
 
 export const EMPTY_DRAFT: CommitDraft = { summary: "", description: "", amend: false };
@@ -80,8 +85,11 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
   };
   const target = newBranch === null ? null : newBranch.trim();
 
+  // A commit's contents being edited: this saves it, with its message (filled in by
+  // useEditingDraft), and the commits after it are made again.
+  const editing = snapshot.operation?.editing ?? null;
   // During a merge, cherry-pick or revert, or after a squash merge, start from the message git prepared.
-  const prepared = snapshot.operation?.message ?? snapshot.squashMessage ?? null;
+  const prepared = editing?.message ?? snapshot.operation?.message ?? snapshot.squashMessage ?? null;
   useEffect(() => {
     if (!prepared || draft.summary || draft.description) return;
     const [summary, ...rest] = prepared.split("\n");
@@ -149,7 +157,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
     (stagedCount > 0 || draft.amend) &&
     !snapshot.bare &&
     target !== "";
-  const summary = withKey && !draft.amend ? withIssueKey(draft.summary.trim(), issueKey) : draft.summary.trim();
+  const summary = withKey && !draft.amend && !editing ? withIssueKey(draft.summary.trim(), issueKey) : draft.summary.trim();
   const commit = async (anyway = false) => {
     if (!canCommit) return;
     // Big files committed outside Git LFS stay in every clone forever, and names that don't
@@ -170,6 +178,12 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
       setNewBranch(null);
     }
     const message = draft.description.trim() ? `${summary}\n\n${draft.description.trim()}` : summary;
+    if (editing) {
+      // Saved, the message that was being written before comes back (useEditingDraft).
+      await run({ kind: "saveEditedCommit", message, branch: snapshot.operation?.branch ?? "", tip: editing.tip });
+      setCommitting(false);
+      return;
+    }
     const done = await run({ kind: "commit", message, amend: draft.amend });
     setCommitting(false);
     if (done) {
@@ -195,7 +209,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
       {messageTools}
       {ai.offer}
       <div className={`summary-field${ai.button ? " with-ai" : ""}`}>
-        {issueKey && !draft.amend && !draft.summary.toUpperCase().includes(issueKey) && (
+        {issueKey && !draft.amend && !editing && !draft.summary.toUpperCase().includes(issueKey) && (
           <button
             type="button"
             className={`summary-key${withKey ? " on" : ""}`}
@@ -261,7 +275,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
             Cancel
           </Button>
           <button className="danger-outline-button small" onClick={() => commit(true)}>
-            Commit anyway
+            <span className="button-label">{editing ? "Save anyway" : "Commit anyway"}</span>
           </button>
         </div>
       )}
@@ -310,6 +324,25 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
           </Button>
         </div>
       )}
+      {editing ? (
+        <div className="commit-row-controls">
+          <Button
+            kind="primary"
+            className="commit-button save-edited"
+            onClick={() => commit()}
+            disabled={!canCommit}
+            title={
+              stagedCount === 0
+                ? "Stage what the commit should hold first"
+                : `Save it as the commit${
+                    editing.later.length > 0 ? `, and make the ${plural(editing.later.length, "commit")} after it again on top` : ""
+                  } (${modKey}Enter)`
+            }
+          >
+            {committing ? "Saving…" : "Save commit"}
+          </Button>
+        </div>
+      ) : (
       <div className="commit-row-controls">
         <label className="checkbox" title="Replace the last commit with these changes and this message">
           <input
@@ -367,6 +400,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
           </Button>
         </div>
       </div>
+      )}
       {menu && (
         <ContextMenu
           x={menu.x}

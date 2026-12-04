@@ -163,8 +163,10 @@ export async function startSession({ browser, browserName, userAgent, axeSource,
     await session.centred(where, frame);
   };
 
-  session.toast = async () => {
+  /** The toast's words: once it says `saying`, when given (an earlier one can still be up). */
+  session.toast = async (saying) => {
     const element = page.locator(".toast");
+    if (saying) await page.locator(".toast", { hasText: saying }).waitFor({ timeout: 15_000 }).catch(() => {});
     await element.waitFor({ timeout: 15_000 });
     return (await element.innerText()).replace(/\s+/g, " ");
   };

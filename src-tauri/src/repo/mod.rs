@@ -20,7 +20,7 @@ use crate::error::{Error, Result};
 pub use bisect::Bisect;
 pub use compare::{Comparison, compare};
 pub use details::{CommitDetails, CommitSignature, Person, SignatureStatus, details};
-pub use operation::{Operation, OperationKind};
+pub use operation::{EDITING_MARKER, EditingCommit, Operation, OperationKind, editing};
 pub use reflog::{ReflogEntry, reflog};
 pub(crate) use refs::web_remotes;
 pub use refs::{HiddenRef, Rebased, RefKind, RefLabel, Upstream, is_long_lived_branch};
@@ -29,7 +29,9 @@ pub use snapshot::{
     CommitRow, Identity, LoadOptions, MAX_LIMIT, RepoSnapshot, RowKind, WORKTREE_ID, load,
     load_with,
 };
-pub use status::{FileChange, FileStatus, NEW_FOLDER_FILES_LISTED, WorktreeStatus};
+pub use status::{
+    FileChange, FileStatus, NEW_FOLDER_FILES_LISTED, WorktreeStatus, submodules_as_before_editing,
+};
 pub use summary::{RepoSummary, summary};
 pub use worktrees::{Worktree, worktrees};
 

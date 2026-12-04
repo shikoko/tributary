@@ -23,6 +23,24 @@ const NAMES = { merge: "merge", rebase: "rebase", cherryPick: "cherry-pick", rev
 /** Shown while a merge, rebase, cherry-pick or revert waits for conflicts to be resolved. */
 export function OperationBar({ operation, branch, conflicts, sides, busy, onContinue, onSkip, onAbort, onShowFiles, onKeepAll }: Props) {
   const name = NAMES[operation.kind];
+  // Stopped for a commit's contents to be edited: it's saved from the commit box.
+  if (operation.editing) {
+    return (
+      <div className="operation-bar editing" role="status">
+        <span className="operation-text">
+          <span className="operation-title">
+            Editing a commit of <strong>{branch}</strong>.
+          </span>{" "}
+          Change its files, then save it in the panel on the right.
+        </span>
+        <span className="operation-buttons">
+          <button className="danger-outline-button" onClick={onAbort} disabled={busy} title="Put the commit back as it was, and anything changed while editing it">
+            <span className="button-label">Stop editing</span>
+          </button>
+        </span>
+      </div>
+    );
+  }
   if (operation.kind === "other") {
     return (
       <div className="operation-bar" role="status">

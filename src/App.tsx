@@ -8,6 +8,7 @@ import { usePullRequestNews } from "./app/usePullRequestNews";
 import { useSpeedOffer } from "./app/useSpeedOffer";
 import { makeLookup, PullRequestsContext, requestNumber, usePullRequests } from "./lib/pullRequests";
 import { BisectMarksContext, bisectMarks } from "./lib/bisect";
+import { EditingMarksContext, editingMarks } from "./lib/editingMarks";
 import { CiStatesContext, useCiStates } from "./lib/ciStates";
 import { useUpdates } from "./lib/updates";
 import type { OpenDialog } from "./menus";
@@ -228,6 +229,7 @@ export default function App() {
   const overlaps = useChangedElsewhere(snapshot);
   const prs = usePullRequests(repoPath, Boolean(snapshot?.webRemotes.some((remote) => remote.host === "github" || remote.host === "gitlab")));
   const marks = useMemo(() => bisectMarks(snapshot?.bisect), [snapshot?.bisect]);
+  const editing = useMemo(() => editingMarks(snapshot?.operation?.editing), [snapshot?.operation?.editing]);
   const prLookup = useMemo(() => makeLookup(prs.list, showRequest), [prs.list, showRequest]);
   const localBranches = useMemo(
     () => new Set((snapshot?.commits ?? []).flatMap((commit) => commit.refs.filter((ref) => ref.kind === "branch").map((ref) => ref.name))),
@@ -541,6 +543,7 @@ export default function App() {
     <ThemeContext.Provider value={theme}>
     <BranchSyncContext.Provider value={counts.aheadBehind}>
     <BisectMarksContext.Provider value={marks}>
+    <EditingMarksContext.Provider value={editing}>
     <CiStatesContext.Provider value={ciStates}>
     <ProfilePictures.Provider value={preferences.profilePictures ? repoPath : null}>
       <PullRequestsContext.Provider value={prLookup}>
@@ -677,6 +680,7 @@ export default function App() {
       </PullRequestsContext.Provider>
     </ProfilePictures.Provider>
     </CiStatesContext.Provider>
+    </EditingMarksContext.Provider>
     </BisectMarksContext.Provider>
     </BranchSyncContext.Provider>
     </ThemeContext.Provider>

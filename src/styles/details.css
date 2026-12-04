@@ -779,3 +779,39 @@ button.commit-check-row:hover svg {
   padding: 0 var(--space-8);
   font-size: var(--type-xs);
 }
+
+/* The commit whose contents are being edited, above its staged changes. */
+.editing-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  margin: var(--space-4) 0 var(--space-10);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid rgb(var(--info-rgb) / 0.4);
+  border-radius: var(--radius-md);
+  background: rgb(var(--info-rgb) / 0.08);
+  line-height: 1.45;
+}
+
+.editing-card > svg {
+  flex: none;
+  margin-top: var(--space-2);
+  color: var(--info-text);
+}
+
+.editing-card-summary {
+  color: var(--text);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.editing-card-meta {
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+.editing-card-note {
+  margin: var(--space-6) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+}

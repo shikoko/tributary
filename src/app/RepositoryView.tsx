@@ -1,4 +1,5 @@
 import type { ForksControl } from "./ListOverlays";
+import { useEditingDraft } from "./useEditingDraft";
 import { useContext, useEffect, useRef, useState, useMemo, type ComponentProps, type ReactNode } from "react";
 import { onCommitDrop } from "../lib/drag";
 import { usePresence } from "../lib/usePresence";
@@ -137,6 +138,7 @@ export function RepositoryView(props: Props) {
   const { snapshot, repo, selection, search, highlight, actions, settings, preferences, counts, lfs, menu, openDialog } = props;
   const { act, running, runningLabel } = actions;
   const { select, byId, selectedIds, selectedCommits } = selection;
+  useEditingDraft(snapshot, props.draft, select);
   const { sidebarOpen, setSidebarOpen, sidebarWidth, setSidebarWidth, detailsWidth, setDetailsWidth, activityOpen, setActivityOpen } = preferences;
   // Where the history starts across the window, for the search box to start there too. It
   // moves with the sidebar (shown, hidden, a strip, resized) and the window.
@@ -628,6 +630,7 @@ export function RepositoryView(props: Props) {
           props.lockRelease.release();
         }}
         showWholeHistory={() => preferences.setFirstParentOnly(false)}
+        openDialog={openDialog}
       />
       {preferences.simpleMode ? (
         <SimpleView
