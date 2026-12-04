@@ -46,6 +46,9 @@ interface Props {
   notify: (text: string) => void;
   /** Show a commit's checks, each run as a graph of its jobs. */
   onShowChecks: (commit: CommitRow) => void;
+  /** A commit whose message is edited, in place of it: how many commits after it are made again. */
+  editingMessage: { id: string; later: number } | null;
+  onStopEditing: () => void;
 }
 
 /**
@@ -122,6 +125,10 @@ export function DetailsPane(props: Props) {
       lockOf={locks ? (path) => locks.get(path) : undefined}
       notify={props.notify}
       onShowChecks={() => props.onShowChecks(selected)}
+      editing={props.editingMessage?.id === selected.id ? { later: props.editingMessage.later, branch: snapshot.headBranch ?? "HEAD" } : undefined}
+      busy={running !== null}
+      onSaveMessage={(message) => void act({ kind: "editMessage", id: selected.id, message })}
+      onStopEditing={props.onStopEditing}
     />
   );
 }

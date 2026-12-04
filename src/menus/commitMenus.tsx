@@ -19,6 +19,7 @@ import {
   WorkflowIcon,
   RewriteIcon,
   FixupIcon,
+  PencilIcon,
   CheckIcon,
   CloseIcon,
   SkipIcon,
@@ -183,13 +184,29 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
     },
   );
   const rewritable = ctx.rewritable(commit);
+  // A new message: the newest commit is amended; after an older one, the commits are made again.
+  const editBlocked = !snapshot.headBranch
+    ? "check out a branch first"
+    : isHead
+      ? null
+      : commit.parents.length > 1
+        ? "a merge commit's only while it's the newest"
+        : typeof rewritable === "string"
+          ? rewritable
+          : null;
+  items.push({
+    label: editBlocked ? `Edit this commit's message: ${editBlocked}` : "Edit this commit's message…",
+    icon: <PencilIcon />,
+    separated: true,
+    disabled: busy || editBlocked !== null,
+    onSelect: () => ctx.editMessage(commit, typeof rewritable === "string" ? 0 : rewritable.length),
+  });
   items.push({
     label:
       typeof rewritable === "string"
         ? `Interactive rebase: ${rewritable}`
         : `Interactive rebase of the ${rewritable.length === 1 ? "commit" : `${rewritable.length} commits`} after this…`,
     icon: <RewriteIcon />,
-    separated: true,
     disabled: busy || typeof rewritable === "string",
     onSelect: () => typeof rewritable !== "string" && ctx.open({ kind: "interactiveRebase", onto: commit, commits: rewritable }),
   });

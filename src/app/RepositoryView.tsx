@@ -186,6 +186,10 @@ export function RepositoryView(props: Props) {
   const [rewrite, setRewrite] = useState<RewriteShown | null>(null);
   /** A commit whose checks are shown over the list, each run as a graph. */
   const [checksOf, setChecksOf] = useState<ChecksOf | null>(null);
+  // A commit whose message is edited in the details panel, in place of it, and how many
+  // commits after it are made again; it ends when another commit is shown.
+  const [editingMessage, setEditingMessage] = useState<{ id: string; later: number } | null>(null);
+  if (editingMessage && selection.selectedId !== editingMessage.id) setEditingMessage(null);
   // The failed check whose log is shown (CheckWhy), from wherever it was asked for.
   const [why, setWhy] = useState<WhyCheck | null>(null);
   const shownIn = useRef(snapshot.path);
@@ -274,6 +278,13 @@ export function RepositoryView(props: Props) {
     showRequest: props.onShowRequest,
     showRewrite: setRewrite,
     showChecks: setChecksOf,
+    editMessage: (commit, later) => {
+      // In the details panel, with the commit shown there.
+      if (props.request) props.onCloseRequest();
+      if (comparing.request) comparing.compare(null);
+      select(commit.id);
+      setEditingMessage({ id: commit.id, later });
+    },
     stacks,
     highlight,
     settings,
@@ -487,6 +498,8 @@ export function RepositoryView(props: Props) {
       <DetailsPane
         notify={(text) => props.notify({ text })}
         onShowChecks={setChecksOf}
+        editingMessage={editingMessage}
+        onStopEditing={() => setEditingMessage(null)}
         snapshot={snapshot}
         selection={selection}
         actions={actions}

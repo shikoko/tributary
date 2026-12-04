@@ -215,6 +215,41 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await dismissToast();
   });
 
+  await step("edits an older commit's message in the details panel, and undoes it", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const tip = git("rev-parse", "main");
+    const open = async () => {
+      await row("Fix the note counter in the sidebar").click({ button: "right" });
+      await page.locator(".menu-item", { hasText: "Edit this commit's message…" }).click();
+      return page.getByLabel("Commit summary");
+    };
+    // Esc puts the message back as it was.
+    await open();
+    await page.keyboard.press("Escape");
+    await page.locator(".message-edit").waitFor({ state: "detached", timeout: 5000 });
+    const summary = await open();
+    const note = await page.locator(".message-edit-note").innerText();
+    expect(note.startsWith("The 2 commits after it are made again on top of it."), `the note says "${note}"`);
+    expect((await summary.inputValue()) === "Fix the note counter in the sidebar", "the summary didn't start from the commit's");
+    await summary.fill("Fix the note counter in nested folders");
+    await accessible("editing a commit's message");
+    await page.locator(".message-edit").getByRole("button", { name: "Save message" }).click();
+    // main is protected: its name is typed first.
+    await page.getByLabel("Type main to confirm").fill("main");
+    await page.locator(".dialog").getByRole("button", { name: "Save message" }).click();
+    const said = await toast();
+    expect(said.startsWith("Edited the message: Fix the note counter in nested folders"), `the toast says "${said}"`);
+    expect(git("log", "--format=%s", "-3").split("\n")[2] === "Fix the note counter in nested folders", "main's history didn't get the new message");
+    // The commit made in its place is the one shown.
+    await page.locator(".details-summary", { hasText: "Fix the note counter in nested folders" }).waitFor({ timeout: 5000 });
+    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    for (const until = Date.now() + 10_000; git("rev-parse", "main") !== tip; ) {
+      expect(Date.now() < until, "undo didn't put main back");
+      await page.waitForTimeout(200);
+    }
+    await dismissToast();
+  });
+
   await step("offers a hard reset from a branch label, and uses your own colours", async () => {
     await page.locator(".commit-list .ref-pill:is([title^='Branch feature/export (local'], [data-hint^='Branch feature/export (local'])").first().click({ button: "right" });
     await page.locator(".menu-item", { hasText: "Hard reset main to feature/export…" }).waitFor({ timeout: 5000 });

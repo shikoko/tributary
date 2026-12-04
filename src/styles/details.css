@@ -187,6 +187,37 @@
   overflow-wrap: anywhere;
 }
 
+/* A commit's message written again, in place of it: the commit box's fields. */
+.message-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.message-edit .text-input {
+  font-family: var(--font);
+}
+
+.message-edit textarea.text-input {
+  height: auto;
+  min-height: 56px;
+  padding: var(--space-8) var(--space-10);
+  resize: vertical;
+}
+
+.message-edit-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+}
+
+.message-edit-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
+
 /* The message's body, reflowed into paragraphs, list items and code (see lib/message.ts). */
 .details-body {
   display: flex;
