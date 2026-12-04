@@ -38,6 +38,11 @@ export interface PaintOptions extends GraphMetrics {
   pictureSize?: number;
   /** A branch's lanes, lit up: the pointer is on one of its labels. */
   litLanes?: Lane[];
+  /**
+   * The canvas's pixels to a screen pixel, when it's drawn finer than the screen: glows are
+   * blurred in the canvas's pixels (whatever its scale), so theirs grow with it.
+   */
+  blurScale?: number;
 }
 
 
@@ -317,7 +322,7 @@ export function paintGraph(
       ctx.strokeStyle = core;
       ctx.shadowColor = light ? withAlpha(color, 0.6) : color;
       for (const blur of [14, 6]) {
-        ctx.shadowBlur = blur;
+        ctx.shadowBlur = blur * (options.blurScale ?? 1);
         ctx.stroke(path);
       }
       ctx.restore();
@@ -340,7 +345,7 @@ export function paintGraph(
       ctx.beginPath();
       ctx.arc(x(commit.graph.column), (slot - first) * rowHeight + rowHeight / 2, radius, 0, Math.PI * 2);
       ctx.fillStyle = picture ? color : core;
-      ctx.shadowBlur = picture ? 16 : 12;
+      ctx.shadowBlur = (picture ? 16 : 12) * (options.blurScale ?? 1);
       ctx.fill();
     }
     ctx.restore();

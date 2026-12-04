@@ -5,12 +5,15 @@ import type { CanvasColors, CurveStyle } from "../../lib/appearance";
 import type { GraphColours } from "../../lib/branchColours";
 import type { Slot } from "../../lib/days";
 import type { Lane } from "../../lib/lanes";
+import { canvasScale } from "../../lib/platform";
 import { paintGraph } from "../graphPainter";
 import { DENSE_ROW_HEIGHT, GRAPH_PADDING, nodeAvatarSize } from "./layout";
 
-/** Size a canvas for the screen's pixel density, and get it ready to draw in CSS pixels. */
-function prepare(element: HTMLCanvasElement, width: number, height: number) {
-  const ratio = window.devicePixelRatio || 1;
+/**
+ * Size a canvas for `ratio` of its pixels to a CSS pixel (the screen's pixel density unless
+ * given), and get it ready to draw in CSS pixels.
+ */
+function prepare(element: HTMLCanvasElement, width: number, height: number, ratio = window.devicePixelRatio || 1) {
   const pixelWidth = Math.ceil(width * ratio);
   const pixelHeight = Math.ceil(height * ratio);
   if (element.width !== pixelWidth) element.width = pixelWidth;
@@ -51,7 +54,9 @@ export function useGraphCanvas(canvas: RefObject<HTMLCanvasElement | null>, inpu
   const { commits, slots, first, last, width, rowHeight, headId, selectedId, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes } = input;
   useLayoutEffect(() => {
     if (!canvas.current) return;
-    const ctx = prepare(canvas.current, width, Math.max(0, last - first) * rowHeight);
+    // Finer than the screen below 200%, for smooth curves (see canvasScale).
+    const scale = canvasScale();
+    const ctx = prepare(canvas.current, width, Math.max(0, last - first) * rowHeight, scale);
     if (!ctx) return;
     paintGraph(ctx, commits, slots, first, last, {
       rowHeight,
@@ -69,6 +74,7 @@ export function useGraphCanvas(canvas: RefObject<HTMLCanvasElement | null>, inpu
       avatars,
       pictureSize: nodeAvatarSize(rowHeight === DENSE_ROW_HEIGHT),
       litLanes,
+      blurScale: scale / (window.devicePixelRatio || 1),
     });
   }, [canvas, commits, slots, first, last, width, headId, selectedId, rowHeight, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes]);
 }
