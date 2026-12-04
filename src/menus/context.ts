@@ -99,6 +99,8 @@ export interface MenuContext {
   hasChecks: (id: string) => boolean;
   /** Show a commit's checks, each run as a graph of its jobs. */
   showChecks: (commit: CommitRow) => void;
+  /** Edit a commit's message, in the details panel: `later` commits after it are made again. */
+  editMessage: (commit: CommitRow, later: number) => void;
   /** The branch a local branch is built on, when that's another unmerged branch. */
   stackOf: (branch: string) => Stacked | undefined;
   /** Highlight the history of a branch, tag or commit. */

@@ -342,6 +342,10 @@ pub enum Action {
     /// Fold the staged changes into an earlier commit of the checked-out branch: commit
     /// them as a fixup of it, then rebase the commits after it with the fixup squashed in.
     FixupInto { id: String },
+    /// Give commit `id` of the checked-out branch a new message. The newest one is amended
+    /// (what's staged stays out of it); for an older one, the commits after it are made again
+    /// on top of it, with uncommitted changes put aside meanwhile.
+    EditMessage { id: String, message: String },
     /// Split a commit of the checked-out branch in two: `paths` (some of its files) move into
     /// a new commit right after it, with message `second`; it keeps the rest, with `first`.
     SplitCommit {
@@ -659,6 +663,10 @@ pub struct Outcome {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub undo: Option<Action>,
+    /// The commit it made in place of the one it was about (with a new message), to show.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
 }
 
 /// What an action reports besides its message.
@@ -667,6 +675,7 @@ struct Extra {
     pull_request: Option<String>,
     backup: Option<String>,
     pushed_files: Vec<String>,
+    commit: Option<String>,
 }
 
 /// Run `action` and return a short message saying what happened.
@@ -691,6 +700,7 @@ pub fn run_with_progress(
         backup: extra.backup,
         pushed_files: extra.pushed_files,
         undo,
+        commit: extra.commit,
     })
 }
 
@@ -879,6 +889,9 @@ fn perform(
             history::interactive_rebase(&repo, &git, onto, steps)
         }
         Action::FixupInto { id } => history::fixup_into(&repo, &git, id),
+        Action::EditMessage { id, message } => {
+            history::edit_message(&repo, &git, id, message, extra)
+        }
         Action::SplitCommit {
             id,
             paths,

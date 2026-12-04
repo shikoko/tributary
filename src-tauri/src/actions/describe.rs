@@ -185,6 +185,7 @@ impl Action {
             | Action::RevertMany { .. }
             | Action::InteractiveRebase { .. }
             | Action::FixupInto { .. }
+            | Action::EditMessage { .. }
             | Action::SplitCommit { .. }
             | Action::MigrateToLfs { .. }
             | Action::Restack { .. }
@@ -266,6 +267,7 @@ impl Action {
                 ("This interactive rebase", NEW_IDS, "Start rebase")
             }
             Action::FixupInto { .. } => ("Fixing up an earlier commit", NEW_IDS, "Fix it up"),
+            Action::EditMessage { .. } => ("Editing a commit's message", NEW_IDS, "Save message"),
             Action::SplitCommit { .. } => ("Splitting a commit", NEW_IDS, "Split it"),
             Action::Restack { .. } => ("Moving it onto the new branch below", NEW_IDS, "Move it"),
             Action::MigrateToLfs { .. } => ("Moving files into Git LFS", NEW_IDS, "Rewrite it"),
@@ -349,10 +351,11 @@ pub fn undo(action: &Action, before: &Before, backup: Option<&str>) -> Option<Ac
         Action::CherryPickOnto { branch, .. } if before.branch.as_ref() == Some(branch) => {
             reset_hard()
         }
-        // The files are as they were (split), or the staged changes go back to being staged
-        // (commit), or what a soft reset staged goes back into its commits: moving the
-        // branch back is enough.
+        // The files are as they were (split, a new message), or the staged changes go back to
+        // being staged (commit), or what a soft reset staged goes back into its commits:
+        // moving the branch back is enough.
         Action::SplitCommit { .. }
+        | Action::EditMessage { .. }
         | Action::Commit { .. }
         | Action::FixupInto { .. }
         | Action::ResetSoft { .. } => reset_soft(),
@@ -494,6 +497,19 @@ mod tests {
             .unwrap();
         assert_eq!(soft.confirm, "Reset it");
         assert!(soft.how.contains("come off"), "{}", soft.how);
+        let edit = Action::EditMessage {
+            id: "c1".into(),
+            message: "New".into(),
+        };
+        assert_eq!(
+            edit.info().rewrites.map(|r| r.confirm),
+            Some("Save message".into())
+        );
+        // Its files are as they were: moving the branch back undoes it.
+        assert_eq!(
+            undo(&edit, &on_branch(), None),
+            Some(Action::ResetSoft { id: "c3".into() })
+        );
     }
 
     #[test]

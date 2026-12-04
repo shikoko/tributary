@@ -236,9 +236,16 @@ pub(super) fn reset_soft(repo: &gix::Repository, git: &Git, id: String) -> Resul
     if let Some(before) = before.filter(|before| *before != id) {
         back_up(repo, git, &full_name, BackupEvent::Reset, before);
     }
+    // Undoing a new message moves the branch back with nothing to stage.
+    let staged = git.run(&["diff", "--cached", "--quiet"]).is_err();
     Ok(format!(
-        "Moved {branch} back to {}; the changes are staged",
-        id.to_hex_with_len(7)
+        "Moved {branch} back to {}{}",
+        id.to_hex_with_len(7),
+        if staged {
+            "; the changes are staged"
+        } else {
+            ""
+        }
     ))
 }
 

@@ -294,7 +294,7 @@ pub(super) fn interactive_rebase(
         .as_ref()
         .and_then(|branch| ref_id(repo, &format!("refs/heads/{branch}")));
     let tips = branch_tips(git);
-    let result = rewrite(repo, git, &onto, &steps);
+    let result = rewrite(repo, git, Some(&onto), &steps, false);
     let Some(branch) = branch else {
         return result;
     };
@@ -360,23 +360,119 @@ pub(super) fn fixup_into(repo: &gix::Repository, git: &Git, id: String) -> Resul
     ))
 }
 
-/// Rewrite the commits after `onto`: git's own interactive rebase, with the to-do list
-/// written for it instead of edited by hand.
+/// Give commit `id` of the checked-out branch a new message. The newest one is amended,
+/// leaving what's staged out of it; an older one is reworded by an interactive rebase that
+/// makes the commits after it again on top of it (and moves the branches built on them
+/// along). Its files don't change, so uncommitted changes are put aside meanwhile.
+pub(super) fn edit_message(
+    repo: &gix::Repository,
+    git: &Git,
+    id: String,
+    message: String,
+    extra: &mut Extra,
+) -> Result<String> {
+    let message = message.trim();
+    if message.is_empty() {
+        return Err("Write the new message first.".into());
+    }
+    let summary = message.lines().next().unwrap_or_default();
+    let branch = current_branch(repo)?;
+    let id = commit_id(repo, &id)?;
+    let target = id.to_string();
+    let short_id = id.to_hex_with_len(7).to_string();
+    let before = ref_id(repo, &format!("refs/heads/{branch}"));
+    if before == Some(id) {
+        git.run(&[
+            "commit",
+            "--amend",
+            "--only",
+            "--allow-empty",
+            "--quiet",
+            "--cleanup=strip",
+            "--message",
+            message,
+        ])
+        .map_err(|error| super::hooks::explain(git, error, false))?;
+        back_up_rewrite(repo, git, &branch, before);
+        extra.commit = git
+            .run(&["rev-parse", "HEAD"])
+            .ok()
+            .map(|id| id.trim().to_owned());
+        return Ok(format!("Edited the message: {summary}"));
+    }
+    if git
+        .run(&["merge-base", "--is-ancestor", &target, "HEAD"])
+        .is_err()
+    {
+        return Err(format!("{short_id} isn't part of {branch}'s history.").into());
+    }
+    if is_merge(repo, id) {
+        return Err(
+            "A merge commit's message can only be edited while it's the newest commit.".into(),
+        );
+    }
+    let later: Vec<String> = git
+        .run(&["rev-list", "--reverse", &format!("{target}..HEAD")])?
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let parent = repo
+        .find_commit(id)
+        .map_err(|e| format!("Could not read {short_id}: {e}"))?
+        .parent_ids()
+        .next()
+        .map(|parent| parent.detach().to_string());
+    let steps: Vec<RebaseStep> = std::iter::once(RebaseStep {
+        id: target,
+        action: StepAction::Reword,
+        message: Some(message.to_owned()),
+    })
+    .chain(later.iter().map(|id| RebaseStep {
+        id: id.clone(),
+        action: StepAction::Pick,
+        message: None,
+    }))
+    .collect();
+    let tips = branch_tips(git);
+    let result = rewrite(repo, git, parent.as_deref(), &steps, true);
+    back_up_rewrite(repo, git, &branch, before);
+    let moved = moved_along(repo, git, &branch, &tips);
+    result?;
+    // The commits after it are made again on top of it, as many as before.
+    extra.commit = git
+        .run(&["rev-parse", &format!("HEAD~{}", later.len())])
+        .ok()
+        .map(|id| id.trim().to_owned());
+    Ok(format!(
+        "Edited the message: {summary}{}",
+        and_moved(&moved)
+    ))
+}
+
+/// Rewrite the commits after `onto` (every commit, from the first, without it): git's own
+/// interactive rebase, with the to-do list written for it instead of edited by hand. With
+/// `autostash`, uncommitted changes are put aside while it runs, and put back after.
 fn rewrite(
     repo: &gix::Repository,
     git: &Git,
-    onto: &str,
+    onto: Option<&str>,
     steps: &[RebaseStep],
+    autostash: bool,
 ) -> Result<String, Error> {
     let branch = current_branch(repo)?;
-    let onto = commit_id(repo, onto)?.to_string();
-    if git
-        .run(&["merge-base", "--is-ancestor", &onto, "HEAD"])
-        .is_err()
+    let onto = onto
+        .map(|onto| commit_id(repo, onto).map(|id| id.to_string()))
+        .transpose()?;
+    if let Some(onto) = &onto
+        && git
+            .run(&["merge-base", "--is-ancestor", onto, "HEAD"])
+            .is_err()
     {
         return Err(format!("{} isn't part of {branch}'s history.", &onto[..7]).into());
     }
-    let range = format!("{onto}..HEAD");
+    let range = onto
+        .as_ref()
+        .map_or_else(|| "HEAD".to_owned(), |onto| format!("{onto}..HEAD"));
     if !git
         .run(&["rev-list", "--merges", &range])?
         .trim()
@@ -471,7 +567,10 @@ fn rewrite(
     if update_refs {
         args.push("--update-refs");
     }
-    args.push(&onto);
+    if autostash {
+        args.push("--autostash");
+    }
+    args.push(onto.as_deref().unwrap_or("--root"));
     git.run_with_env(&args, &[("GIT_SEQUENCE_EDITOR", &editor)])?;
     let _ = std::fs::remove_dir_all(&folder);
     Ok(format!("Rewrote {}'s history", branch))

@@ -97,6 +97,7 @@ export type Action =
   | { kind: "revertMany"; ids: Array<string> }
   | { kind: "interactiveRebase"; onto: string; steps: Array<RebaseStep> }
   | { kind: "fixupInto"; id: string }
+  | { kind: "editMessage"; id: string; message: string }
   | { kind: "splitCommit"; id: string; paths: Array<string>; first: string; second: string }
   | { kind: "migrateToLfs"; patterns: Array<string>; everything?: boolean }
   | { kind: "restack"; onto: string; old: string }
@@ -2172,6 +2173,10 @@ export type Outcome = {
    * What undoes it, when something does.
    */
   undo?: Action;
+  /**
+   * The commit it made in place of the one it was about (with a new message), to show.
+   */
+  commit?: string;
 };
 
 /**

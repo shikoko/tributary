@@ -752,6 +752,118 @@ fn fixes_up_an_earlier_commit_with_the_staged_changes() {
 }
 
 #[test]
+fn edits_a_commit_message_keeping_the_changes_where_they_are() {
+    let mut repo = TempRepo::new("edit-message");
+    with_identity(&repo);
+    let first = repo.commit("a.txt", "First");
+    let second = repo.commit("b.txt", "Second");
+    let third = repo.commit("c.txt", "Third");
+    // A branch built on main's last commit, moved along when it's made again.
+    repo.git(&["branch", "stacked"]);
+
+    let empty = run(
+        &repo,
+        Action::EditMessage {
+            id: third.clone(),
+            message: " \n".into(),
+        },
+    );
+    assert!(empty.unwrap_err().contains("Write the new message"));
+
+    // The newest commit: amended, with what's staged left out of it.
+    std::fs::write(repo.path().join("c.txt"), "staged, not part of it").unwrap();
+    repo.git(&["add", "c.txt"]);
+    let done = outcome(
+        &repo,
+        Action::EditMessage {
+            id: third.clone(),
+            message: "Third, reworded\n\nWith a description.".into(),
+        },
+    );
+    assert_eq!(done.message, "Edited the message: Third, reworded");
+    assert_eq!(done.commit, Some(head(&repo)));
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]),
+        "Third, reworded\n\nWith a description."
+    );
+    assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), second);
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD^{tree}"]),
+        repo.git(&["rev-parse", &format!("{third}^{{tree}}")])
+    );
+    assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "c.txt");
+
+    // Undone, it's back on the commit it was, with what's staged still staged.
+    let undo = run(&repo, done.undo.expect("a new message can be undone")).unwrap();
+    assert_eq!(
+        undo,
+        format!("Moved main back to {}; the changes are staged", &third[..7])
+    );
+    assert_eq!(head(&repo), third);
+    assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "c.txt");
+    repo.git(&["reset", "--quiet"]);
+    repo.git(&["checkout", "--quiet", "--", "c.txt"]);
+
+    // An older one: the commits after it are made again on top of it, with what isn't
+    // committed put aside meanwhile.
+    std::fs::write(repo.path().join("a.txt"), "still working on it").unwrap();
+    let done = outcome(
+        &repo,
+        Action::EditMessage {
+            id: second.clone(),
+            message: "Second, reworded".into(),
+        },
+    );
+    assert_eq!(
+        done.message,
+        "Edited the message: Second, reworded, and moved stacked along"
+    );
+    assert_eq!(
+        repo.git(&["log", "--format=%s"]),
+        "Third\nSecond, reworded\nFirst"
+    );
+    assert_eq!(done.commit, Some(repo.git(&["rev-parse", "HEAD~1"])));
+    assert_eq!(repo.git(&["rev-parse", "stacked"]), head(&repo));
+    assert_eq!(read(&repo, "a.txt"), "still working on it");
+    assert_eq!(repo.git(&["status", "--porcelain"]), "M a.txt");
+    // Undone, the branch is back where it was, the changes still not committed.
+    let undo = run(&repo, done.undo.expect("a new message can be undone")).unwrap();
+    assert_eq!(undo, format!("Moved main back to {}", &third[..7]));
+    assert_eq!(head(&repo), third);
+    assert_eq!(repo.git(&["status", "--porcelain"]), "M a.txt");
+
+    // The very first commit, too.
+    let done = outcome(
+        &repo,
+        Action::EditMessage {
+            id: first,
+            message: "First, reworded".into(),
+        },
+    );
+    assert_eq!(
+        repo.git(&["log", "--format=%s"]),
+        "Third\nSecond\nFirst, reworded"
+    );
+    assert_eq!(done.commit, Some(repo.git(&["rev-parse", "HEAD~2"])));
+
+    // A merge, before the newest commit: refused.
+    repo.git(&["switch", "--quiet", "--create", "side", "HEAD~1"]);
+    repo.commit("side.txt", "Side");
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.git(&["merge", "--quiet", "--no-edit", "--no-ff", "side"]);
+    let merge = head(&repo);
+    repo.commit("d.txt", "Fourth");
+    let refused = run(
+        &repo,
+        Action::EditMessage {
+            id: merge,
+            message: "Merged".into(),
+        },
+    );
+    assert!(refused.unwrap_err().contains("merge commit"));
+}
+
+#[test]
 fn bisects_to_the_first_bad_commit() {
     use actions::Verdict;
     let mut repo = TempRepo::new("bisect");

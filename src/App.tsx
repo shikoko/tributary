@@ -276,6 +276,8 @@ export default function App() {
       if (remote) prs.refresh(true);
       if (action.kind === "push" && outcome?.pushedFiles) lockRelease.pushedFiles(outcome.pushedFiles);
       submodules.ran(action);
+      // A commit made in place of the one shown (with a new message): shown instead.
+      if (outcome?.commit) selection.select(outcome.commit);
       // A fetch you asked for set aside branches the remote no longer has, with work found
       // nowhere else here: asked about now (a background fetch's wait for one you ask for).
       if (outcome && snapshot && ((action.kind === "fetch" && !action.background) || action.kind === "fetchLatest")) {

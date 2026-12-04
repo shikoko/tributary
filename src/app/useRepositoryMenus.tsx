@@ -32,6 +32,8 @@ interface Options {
   showRewrite: (rewrite: { branch: string; base: string | null }) => void;
   /** Show a commit's checks, each run as a graph of its jobs. */
   showChecks: (commit: CommitRow) => void;
+  /** Edit a commit's message, in the details panel: `later` commits after it are made again. */
+  editMessage: (commit: CommitRow, later: number) => void;
   /** Branches built on other unmerged branches. */
   stacks: Map<string, Stacked>;
   highlight: Highlight;
@@ -59,6 +61,7 @@ export function useRepositoryMenus({
   showRequest,
   showRewrite,
   showChecks,
+  editMessage,
   stacks,
   highlight,
   settings,
@@ -89,6 +92,7 @@ export function useRepositoryMenus({
     showRewrite,
     hasChecks: (id) => ciStates.has(id),
     showChecks,
+    editMessage,
     stackOf: (branch: string) => stacks.get(branch),
     focus: highlight.highlightHistory,
     focusAuthor: highlight.highlightAuthor,
