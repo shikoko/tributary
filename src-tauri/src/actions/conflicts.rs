@@ -7,10 +7,12 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::Side;
+use super::history::{clashed, put_aside_ids, put_back_when_done};
 use super::support::{LITERAL, describe_files, file_name, in_batches};
 use super::validate::{check_file_paths, in_progress};
 use crate::error::{Error, Result};
 use crate::git::Git;
+use crate::repo::EDITING_MARKER;
 
 /// Conflicted files bigger than this are left to a merge tool.
 const MAX_CONFLICT_BYTES: u64 = 5 * 1024 * 1024;
@@ -138,12 +140,17 @@ pub(super) fn recreate_conflicts(
 }
 
 /// Carry on with a merge, rebase, cherry-pick or revert after resolving conflicts.
+/// Changes put aside while a commit was edited go back once the rebase is over.
 pub(super) fn continue_operation(repo: &gix::Repository, git: &Git) -> Result<String> {
     let operation = in_progress(repo)?;
+    let put = put_aside_ids(repo);
     if operation == "merge" {
         git.run(&["commit", "--no-edit", "--quiet"])?;
     } else {
-        git.run(&[operation, "--continue"])?;
+        let result = git.run(&[operation, "--continue"]);
+        let put_back = put_back_when_done(repo, git, &put);
+        result?;
+        return Ok(format!("Finished the {operation}{}", clashed(put_back)));
     }
     Ok(if operation == "am" {
         "Carried on applying the patches".to_owned()
@@ -158,22 +165,38 @@ pub(super) fn skip_commit(repo: &gix::Repository, git: &Git) -> Result<String> {
     if operation == "merge" {
         return Err("A merge can't skip commits. Abort it instead.".into());
     }
-    git.run(&[operation, "--skip"])?;
+    let put = put_aside_ids(repo);
+    let result = git.run(&[operation, "--skip"]);
+    let put_back = put_back_when_done(repo, git, &put);
+    result?;
     Ok(if operation == "am" {
         "Skipped the patch and carried on with the next".to_owned()
     } else {
-        format!("Skipped the commit and carried on with the {operation}")
+        format!(
+            "Skipped the commit and carried on with the {operation}{}",
+            clashed(put_back)
+        )
     })
 }
 
-/// Give up on a merge, rebase, cherry-pick or revert, going back to how things were.
+/// Give up on a merge, rebase, cherry-pick or revert, going back to how things were. Giving
+/// up editing a commit puts it back as it was, with the changes put aside for it.
 pub(super) fn abort_operation(repo: &gix::Repository, git: &Git) -> Result<String> {
     let operation = in_progress(repo)?;
-    git.run(&[operation, "--abort"])?;
+    let editing = repo.git_dir().join(EDITING_MARKER).exists();
+    let put = put_aside_ids(repo);
+    let result = git.run(&[operation, "--abort"]);
+    let put_back = put_back_when_done(repo, git, &put);
+    result?;
     Ok(if operation == "am" {
         "Stopped applying the patches, and went back to before".to_owned()
+    } else if editing {
+        format!(
+            "Stopped editing: the commit is as it was{}",
+            clashed(put_back)
+        )
     } else {
-        format!("Aborted the {operation}")
+        format!("Aborted the {operation}{}", clashed(put_back))
     })
 }
 

@@ -28,6 +28,8 @@ export type OpenDialog =
   /** `restoreId`: what the tag points at (its tag object, when annotated), to undo. */
   | { kind: "deleteTag"; name: string; restoreId: string }
   | { kind: "deleteRemoteTag"; name: string; remote: string }
+  /** Give up editing a commit's contents (`summary`: its first line): what changed is lost. */
+  | { kind: "stopEditing"; summary: string }
   /** The tags the remote doesn't have yet, to choose which to push. */
   | { kind: "pushTags" }
   | { kind: "pushBranches" }

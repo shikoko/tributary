@@ -495,6 +495,27 @@ function DeleteTag({ dialog }: Shown<"deleteTag">) {
   );
 }
 
+function StopEditing({ dialog }: Shown<"stopEditing">) {
+  const { closeDialog, finished, snapshot } = useOpenRepository();
+  return (
+    <ConfirmDialog
+      repoPath={snapshot.path}
+      title="Stop editing this commit?"
+      confirmLabel="Stop editing"
+      busyLabel="Stopping…"
+      danger
+      action={{ kind: "abortOperation" }}
+      onCancel={() => closeDialog()}
+      onDone={(message) => finished(message)}
+    >
+      <p>
+        <strong>{dialog.summary}</strong> goes back to how it was, and so do the commits after it. Anything you changed while
+        editing it is lost.
+      </p>
+    </ConfirmDialog>
+  );
+}
+
 function DeleteRemoteTag({ dialog }: Shown<"deleteRemoteTag">) {
   const { closeDialog, finished, snapshot } = useOpenRepository();
   return (
@@ -666,6 +687,7 @@ const DIALOGS: { [K in Kind]: (props: Shown<K>) => React.ReactNode } = {
   deleteRemoteBranch: DeleteRemoteBranch,
   deleteTag: DeleteTag,
   deleteRemoteTag: DeleteRemoteTag,
+  stopEditing: StopEditing,
   pushTags: PushTags,
   pushBranches: PushBranches,
   keepRemembered: KeepRemembered,

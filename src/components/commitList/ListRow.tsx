@@ -1,5 +1,6 @@
 import { memo, useContext, type CSSProperties, type MouseEvent, type RefObject } from "react";
 import { BisectMarksContext, type BisectMark } from "../../lib/bisect";
+import { EditingMarksContext } from "../../lib/editingMarks";
 import { CiStatesContext, describeCiState } from "../../lib/ciStates";
 
 const BISECT_TITLES: Record<BisectMark, string> = {
@@ -19,6 +20,7 @@ import { compactTime, fullDate, shortId } from "../../lib/format";
 import type { RefPill } from "../../lib/refs";
 import type { SelectHow } from "../../lib/selection";
 import { Avatar } from "../Avatar";
+import { PencilIcon } from "../Icons";
 import { HintsInCardContext, useHint } from "../hints";
 import { ChangeCounts } from "../ChangeCounts";
 import { laneX, type GraphMetrics } from "../graphPainter";
@@ -82,6 +84,11 @@ export const ListRow = memo(function ListRow(props: RowProps) {
   const { commit, top, height, metrics, lanes, visible, options, ciDots, changes, narrow, dense, handlers } = props;
   const { selected, primary, dimmed, authorNode, head, lit, arrival } = props;
   const bisectMark = useContext(BisectMarksContext).get(commit.id);
+  // A commit's contents being edited: its changes are the uncommitted ones (with its summary),
+  // it's shown as it was, and the commits after it are made again when it's saved.
+  const editingMarks = useContext(EditingMarksContext);
+  const editMark = editingMarks.byId.get(commit.id);
+  const editing = commit.kind === "worktree" ? editingMarks.editing : null;
   const ci = useContext(CiStatesContext).get(commit.id);
   const on = () => handlers.current!;
   const onSelect = (id: string, how?: SelectHow) => on().onSelect(id, how);
@@ -102,7 +109,7 @@ export const ListRow = memo(function ListRow(props: RowProps) {
   return (
     <div
       id={`commit-${commit.id}`}
-      className={`commit-row${selected ? " selected" : ""}${primary ? " primary" : ""}${dimmed ? " dimmed" : ""}`}
+      className={`commit-row${selected ? " selected" : ""}${primary ? " primary" : ""}${dimmed ? " dimmed" : ""}${editMark === "asItWas" ? " as-it-was" : ""}`}
       data-tour={commit.kind === "worktree" ? "changes" : undefined}
       style={{
         top,
@@ -198,7 +205,19 @@ export const ListRow = memo(function ListRow(props: RowProps) {
       {commit.kind === "worktree" ? (
         <>
           <div className="cell description">
-            <span className="summary wip">Uncommitted changes</span>
+            {editing ? (
+              <>
+                <span className="summary wip" title={inCard ? undefined : editing.message.split("\n")[0]}>
+                  {editing.message.split("\n")[0] || "(no message)"}
+                </span>
+                <span className="edit-tag editing" {...hint("The commit being edited: its changes are these, staged")}>
+                  <PencilIcon size={11} />
+                  <span className="chip-text">editing</span>
+                </span>
+              </>
+            ) : (
+              <span className="summary wip">Uncommitted changes</span>
+            )}
             {changes && <ChangeCounts counts={changes} />}
           </div>
           {visible.author && <div />}
@@ -219,6 +238,18 @@ export const ListRow = memo(function ListRow(props: RowProps) {
             >
               {commit.summary || "(no message)"}
             </span>
+            {editMark && (
+              <span
+                className="edit-tag"
+                {...hint(
+                  editMark === "asItWas"
+                    ? "The commit being edited, as it was: saving it puts the edited one in its place"
+                    : "Made again on top of the edited commit when it's saved",
+                )}
+              >
+                <span className="chip-text">{editMark === "asItWas" ? "as it was" : "made again"}</span>
+              </span>
+            )}
           </div>
           {visible.author && (
             <div className="cell author" title={inCard ? undefined : `${commit.authorName} <${commit.authorEmail}>`}>

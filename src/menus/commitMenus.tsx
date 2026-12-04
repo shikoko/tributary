@@ -32,6 +32,7 @@ import {
   TagIcon,
   TrashIcon,
   CompareIcon,
+  DiffIcon,
   DownloadIcon,
   SplitCommitIcon } from "../components/Icons";
 import { worktreeOf, canResetTo, splitRemoteBranch, commitLabel, headSide, type MenuContext } from "./context";
@@ -200,6 +201,22 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
     separated: true,
     disabled: busy || editBlocked !== null,
     onSelect: () => ctx.editMessage(commit, typeof rewritable === "string" ? 0 : rewritable.length),
+  });
+  // Its changes, staged again to change; the commits after it are made again when it's saved.
+  const contentsBlocked = !snapshot.headBranch
+    ? "check out a branch first"
+    : commit.parents.length > 1
+      ? "not for a merge commit"
+      : commit.parents.length === 0
+        ? "not for the first commit"
+        : !isHead && typeof rewritable === "string"
+          ? rewritable
+          : null;
+  items.push({
+    label: contentsBlocked ? `Edit this commit's contents: ${contentsBlocked}` : "Edit this commit's contents…",
+    icon: <DiffIcon />,
+    disabled: busy || contentsBlocked !== null,
+    onSelect: () => ctx.run({ kind: "editContents", id: commit.id }),
   });
   items.push({
     label:

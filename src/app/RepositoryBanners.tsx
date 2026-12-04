@@ -20,6 +20,7 @@ import type { Repository } from "./useRepository";
 import type { RepositorySettings } from "./useRepositorySettings";
 import type { Selection } from "./useSelection";
 import type { Submodules } from "./useSubmodules";
+import type { OpenDialog } from "../menus";
 import { RepoErrorBanner } from "./RepoErrorBanner";
 import { Button } from "../components/ui/Button";
 
@@ -39,6 +40,7 @@ interface Props {
   alwaysUpdateSubmodules: (() => void) | null;
   /** Turn off "only the checked-out branch's own history". */
   showWholeHistory: () => void;
+  openDialog: (dialog: OpenDialog) => void;
   /** A commit was made from here (without hooks): the message box starts empty again. */
   onCommitted: () => void;
   /** What arrived since you were last here (useSinceLastHere), going to a commit, and dismissing it. */
@@ -85,7 +87,12 @@ export function RepositoryBanners(props: Props) {
           busy={running !== null}
           onContinue={() => act({ kind: "continueOperation" })}
           onSkip={() => act({ kind: "skipCommit" })}
-          onAbort={() => act({ kind: "abortOperation" })}
+          onAbort={() => {
+            // Giving up an edit loses what changed in it: asked first.
+            const editing = snapshot.operation?.editing;
+            if (editing) props.openDialog({ kind: "stopEditing", summary: editing.message.split("\n")[0] });
+            else void act({ kind: "abortOperation" });
+          }}
           onShowFiles={() => selection.select(WORKTREE_ID)}
         />
       )}

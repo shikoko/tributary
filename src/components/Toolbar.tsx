@@ -10,6 +10,7 @@ import {
   ChevronUpIcon,
   CloseIcon,
   CommitIcon,
+  PencilIcon,
   FetchIcon,
   ExternalLinkIcon,
   GearIcon,
@@ -132,7 +133,12 @@ export function Toolbar(props: Props) {
         >
           <SidebarIcon />
         </Button>
-        {snapshot.headBranch ? (
+        {snapshot.operation?.editing && snapshot.operation.branch ? (
+          <span className="head-chip detached editing" title="A commit's contents are being edited">
+            <PencilIcon size={14} />
+            <span className="head-chip-name chip-text">editing a commit of {snapshot.operation.branch}</span>
+          </span>
+        ) : snapshot.headBranch ? (
           <span className="head-chip" title="Checked out branch" data-tour="head">
             <BranchIcon size={14} />
             <span className="head-chip-name chip-text">{snapshot.headBranch}</span>

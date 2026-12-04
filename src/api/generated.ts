@@ -98,6 +98,8 @@ export type Action =
   | { kind: "interactiveRebase"; onto: string; steps: Array<RebaseStep> }
   | { kind: "fixupInto"; id: string }
   | { kind: "editMessage"; id: string; message: string }
+  | { kind: "editContents"; id: string }
+  | { kind: "saveEditedCommit"; message: string; noVerify?: boolean; branch: string; tip: string }
   | { kind: "splitCommit"; id: string; paths: Array<string>; first: string; second: string }
   | { kind: "migrateToLfs"; patterns: Array<string>; everything?: boolean }
   | { kind: "restack"; onto: string; old: string }
@@ -1097,6 +1099,31 @@ export type DiffToolSettings = {
  * How far the download has got, sent as `update-progress` events.
  */
 export type DownloadProgress = { downloaded: number; total: number | null };
+
+/**
+ * A commit whose contents are being edited, as it was.
+ */
+export type EditingCommit = {
+  id: string;
+  /**
+   * Its whole message, for the commit box.
+   */
+  message: string;
+  authorName: string;
+  authorEmail: string;
+  /**
+   * When it was written, in seconds since 1970.
+   */
+  time: number;
+  /**
+   * The branch's tip before editing: where Undo puts it back after saving.
+   */
+  tip: string;
+  /**
+   * The commits after it, made again on top of it when it's saved (oldest first).
+   */
+  later: Array<string>;
+};
 
 export type Engine = "unreal" | "unity";
 
@@ -2128,6 +2155,11 @@ export type Operation = {
    */
   mine: string | null;
   theirs: string | null;
+  /**
+   * A rebase stopped for a commit's contents to be edited: its changes are staged, to
+   * be saved as it from the commit box.
+   */
+  editing: EditingCommit | null;
 };
 
 export type OperationKind = "merge" | "rebase" | "cherryPick" | "revert" | "applyPatches" | "other";

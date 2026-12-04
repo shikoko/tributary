@@ -200,7 +200,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await page.getByLabel("Type main to confirm").fill("main");
     await accessible("soft resetting a protected branch");
     await page.getByRole("button", { name: "Reset it" }).click();
-    const said = await toast();
+    const said = await toast("Moved main back");
     expect(said.startsWith(`Moved main back to ${target.slice(0, 7)}; the changes are staged`), `the toast says "${said}"`);
     expect(git("rev-parse", "main") === target, "main didn't move back");
     // What the two commits changed is staged now.
@@ -212,6 +212,8 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
       expect(Date.now() < until, "undo didn't put main back");
       await page.waitForTimeout(200);
     }
+    // The undo's own toast, gone before the next step reads its own.
+    await toast(`Moved main back to ${tip.slice(0, 7)}`);
     await dismissToast();
   });
 
@@ -237,7 +239,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     // main is protected: its name is typed first.
     await page.getByLabel("Type main to confirm").fill("main");
     await page.locator(".dialog").getByRole("button", { name: "Save message" }).click();
-    const said = await toast();
+    const said = await toast("Edited the message");
     expect(said.startsWith("Edited the message: Fix the note counter in nested folders"), `the toast says "${said}"`);
     expect(git("log", "--format=%s", "-3").split("\n")[2] === "Fix the note counter in nested folders", "main's history didn't get the new message");
     // The commit made in its place is the one shown.
@@ -247,6 +249,70 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
       expect(Date.now() < until, "undo didn't put main back");
       await page.waitForTimeout(200);
     }
+    // The undo's own toast, gone before the next step reads its own.
+    await toast(`Moved main back to ${tip.slice(0, 7)}`);
+    await dismissToast();
+  });
+
+  await step("edits an older commit's contents in the details panel, saves it, undoes it, and gives up on it", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const tip = git("rev-parse", "main");
+    const before = git("status", "--porcelain");
+    const edit = async () => {
+      await row("Fix the note counter in the sidebar").click({ button: "right" });
+      await page.locator(".menu-item", { hasText: "Edit this commit's contents…" }).click();
+      // main is protected: its name is typed first.
+      await page.getByLabel("Type main to confirm").fill("main");
+      await page.getByRole("button", { name: "Edit it" }).click();
+      await page.locator(".operation-bar.editing").waitFor({ timeout: 15_000 });
+      await toast("Editing");
+      await dismissToast();
+    };
+    await edit();
+    // Only its own changes are there, staged; the uncommitted ones are put aside. The
+    // submodule, as main's newest commit has it, isn't one of them.
+    const status = git("status", "--porcelain", "--ignore-submodules=all");
+    expect(status === "A  src/ui/sidebar.tsx", `git status says "${status}"`);
+    expect((await page.locator(".details").getByText("editor-kit").count()) === 0, "the submodule is listed as a change");
+    const card = await page.locator(".editing-card").innerText();
+    expect(card.includes("the 2 commits after it are made again on top"), `the card says "${card}"`);
+    const summary = await page.getByLabel("Commit summary").inputValue();
+    expect(summary === "Fix the note counter in the sidebar", `the summary starts as "${summary}"`);
+    const tags = (await page.locator(".commit-list .edit-tag").allInnerTexts()).join(", ");
+    expect(tags === "editing, made again, made again, as it was", `the history says "${tags}"`);
+    // A file added to it.
+    writeFileSync(join(demos.notebook, "CHANGELOG-sidebar.md"), "The note counter counts notes in folders too.\n");
+    await page.keyboard.press("F5");
+    await page.locator(".details").getByRole("button", { name: "Stage all", exact: true }).click();
+    for (const until = Date.now() + 10_000; !git("diff", "--cached", "--name-only").includes("CHANGELOG-sidebar.md"); ) {
+      expect(Date.now() < until, "the new file wasn't staged");
+      await page.waitForTimeout(200);
+    }
+    await page.locator(".details").getByText("CHANGELOG-sidebar.md").first().waitFor({ timeout: 10_000 });
+    await accessible("editing a commit's contents");
+    await page.locator(".details").getByRole("button", { name: "Save commit" }).click();
+    const said = await toast("Saved the edited commit");
+    expect(said.startsWith("Saved the edited commit: Fix the note counter in the sidebar"), `the toast says "${said}"`);
+    const files = git("show", "--name-only", "--format=", "main~2").split("\n");
+    expect(files.includes("CHANGELOG-sidebar.md") && files.includes("src/ui/sidebar.tsx"), `the edited commit has ${files}`);
+    const made = git("log", "-1", "--format=%an: %s", "main~2");
+    expect(made === "Lena Fischer: Fix the note counter in the sidebar", `the edited commit is "${made}"`);
+    expect(git("status", "--porcelain") === before, "the uncommitted changes didn't come back as they were");
+    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    for (const until = Date.now() + 10_000; git("rev-parse", "main") !== tip; ) {
+      expect(Date.now() < until, "undo didn't put main back");
+      await page.waitForTimeout(200);
+    }
+    await toast(`Moved main back to ${tip.slice(0, 7)}`);
+    await dismissToast();
+    // Given up, it's as it was.
+    await edit();
+    await page.locator(".operation-bar.editing").getByRole("button", { name: "Stop editing" }).click();
+    await page.locator(".dialog").getByRole("button", { name: "Stop editing" }).click();
+    await toast("Stopped editing");
+    await page.locator(".operation-bar.editing").waitFor({ state: "detached", timeout: 10_000 });
+    expect(git("rev-parse", "main") === tip, "main moved");
+    expect(git("status", "--porcelain") === before, "the uncommitted changes didn't come back as they were");
     await dismissToast();
   });
 

@@ -10,6 +10,7 @@ import { CloseIcon, MinusIcon, PlusIcon, ShelfIcon, StashIcon, TrashIcon } from 
 import { ChangeWarnings } from "./worktree/ChangeWarnings";
 import { CommitBox, type CommitDraft } from "./worktree/CommitBox";
 import { ConflictList } from "./worktree/ConflictList";
+import { EditingCard } from "./worktree/EditingCard";
 import { ElsewhereWarning } from "./worktree/ElsewhereWarning";
 import { FileSection } from "./worktree/FileSection";
 import { Button } from "./ui/Button";
@@ -81,21 +82,24 @@ export function WorktreeDetailsPanel(props: Props) {
   const elsewhereOf = (path: string) => elsewhere.get(path);
   /** A renamed file is staged or unstaged with its old path. */
   const paths = (file: FileChange) => (file.oldPath ? [file.oldPath, file.path] : [file.path]);
+  // A commit's contents being edited: its changes are what's here. Stashing, shelving or
+  // discarding them would take them out of it ("Stop editing" puts it back instead).
+  const editing = snapshot.operation?.editing ?? null;
 
   return (
     <ActorNames.Provider value={actors}>
-      <aside className="details" aria-label="Uncommitted changes">
+      <aside className="details" aria-label={editing ? "Editing a commit" : "Uncommitted changes"}>
         <header className="details-header">
-          <span className="details-label">Working tree</span>
+          <span className="details-label">{editing ? "Editing a commit" : "Working tree"}</span>
           <span className="spacer" />
           {total > 1 && <FilesLayoutSwitch />}
-          <Button kind="icon" onClick={props.onShelve} disabled={busy} title="Shelve changes for the team…" aria-label="Shelve changes">
+          <Button kind="icon" onClick={props.onShelve} disabled={busy || editing !== null} title="Shelve changes for the team…" aria-label="Shelve changes">
             <ShelfIcon />
           </Button>
-          <Button kind="icon" onClick={props.onStash} disabled={busy} title="Stash changes…" aria-label="Stash changes">
+          <Button kind="icon" onClick={props.onStash} disabled={busy || editing !== null} title="Stash changes…" aria-label="Stash changes">
             <StashIcon />
           </Button>
-          <Button kind="icon" onClick={props.onDiscard} disabled={busy || !snapshot.headCommit} title="Discard all changes…" aria-label="Discard all changes">
+          <Button kind="icon" onClick={props.onDiscard} disabled={busy || !snapshot.headCommit || editing !== null} title="Discard all changes…" aria-label="Discard all changes">
             <TrashIcon />
           </Button>
           <Button kind="icon" onClick={props.onClose} title="Close (Esc)" aria-label="Close details">
@@ -104,7 +108,7 @@ export function WorktreeDetailsPanel(props: Props) {
         </header>
 
         <div className="details-scroll worktree">
-          <ElsewhereWarning overlaps={props.overlaps} onShow={props.onShowCommit} />
+          {editing ? <EditingCard editing={editing} /> : <ElsewhereWarning overlaps={props.overlaps} onShow={props.onShowCommit} />}
           <ChangeWarnings staged={status.staged} unstaged={status.unstaged} lockOf={lockOf} checks={checks} canLock={props.canLock} busy={busy} run={run} />
           {total > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={staged.length + allUnstaged.length} total={total} />}
           {conflicted.length > 0 && (
