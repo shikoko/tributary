@@ -2804,6 +2804,10 @@ export type RepoSnapshot = {
    * After a squash merge: the message prepared for committing it.
    */
   squashMessage: string | null;
+  /**
+   * For a repository inside WSL (on Windows): where it is there, and its git.
+   */
+  wsl: WslRepository | null;
 };
 
 /**
@@ -3982,4 +3986,24 @@ export type WrittenMessage = {
    * Some changes were cut short, to keep what's sent small.
    */
   shortened: boolean;
+};
+
+/**
+ * A repository inside WSL, the Windows Subsystem for Linux, whose git is the one installed
+ * in its distribution.
+ */
+export type WslRepository = {
+  /**
+   * The distribution it's in, like "Debian".
+   */
+  distro: string;
+  /**
+   * Its folder there, like "/home/sam/notebook".
+   */
+  path: string;
+  /**
+   * The version of git installed in the distribution. None when it has none, and
+   * Windows' own git runs instead, if there is one.
+   */
+  git: string | null;
 };

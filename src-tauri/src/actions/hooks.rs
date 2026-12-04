@@ -16,8 +16,8 @@ fn hooks_folder(git: &Git) -> Option<PathBuf> {
         .map(|path| path.trim().to_owned())
         .filter(|path| !path.is_empty());
     let folder = match configured {
-        Some(path) => PathBuf::from(path),
-        None => PathBuf::from(git.run(&["rev-parse", "--git-path", "hooks"]).ok()?.trim()),
+        Some(path) => git.local_path(&path),
+        None => git.local_path(git.run(&["rev-parse", "--git-path", "hooks"]).ok()?.trim()),
     };
     Some(if folder.is_absolute() {
         folder

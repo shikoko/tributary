@@ -3,7 +3,7 @@ import type { RepoSnapshot } from "../api";
 import { plural, relativeTime } from "../lib/format";
 import { isMac } from "../lib/platform";
 import { useLinkUrl } from "../lib/linkPreview";
-import { ActivityIcon, BranchIcon, BroomIcon, CloseIcon, CloudIcon, CommitIcon, ExternalLinkIcon, EyeOffIcon, FolderIcon, PencilIcon, TeamIcon } from "./Icons";
+import { ActivityIcon, BranchIcon, BroomIcon, CloseIcon, CloudIcon, CommitIcon, ExternalLinkIcon, EyeOffIcon, FolderIcon, PencilIcon, TeamIcon, TerminalIcon } from "./Icons";
 
 interface Props {
   snapshot: RepoSnapshot;
@@ -161,9 +161,23 @@ export function StatusBar(props: Props) {
         <span className="button-label">Activity</span>
         {activityFailed && <span className="status-dot" aria-label="The last command failed" />}
       </button>
+      {snapshot.wsl && (
+        <span
+          className={`wsl-chip${snapshot.wsl.git ? "" : " fallback"}`}
+          title={
+            snapshot.wsl.git
+              ? `Uses git ${snapshot.wsl.git} from ${snapshot.wsl.distro} (WSL)`
+              : `git isn't installed in ${snapshot.wsl.distro} (WSL), so Git for Windows is used`
+          }
+        >
+          <TerminalIcon size={12} />
+          <span className="chip-text">{snapshot.wsl.distro}</span>
+        </span>
+      )}
       <button className="status-item status-button path" onClick={props.onReveal} title={isMac ? "Show in Finder" : "Show in Explorer"}>
         <FolderIcon size={12} />
-        <span className="status-path">{snapshot.path}</span>
+        {/* Inside WSL, the folder as it's known there. */}
+        <span className="status-path">{snapshot.wsl?.path ?? snapshot.path}</span>
       </button>
     </footer>
   );

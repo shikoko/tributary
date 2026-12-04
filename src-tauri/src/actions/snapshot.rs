@@ -23,7 +23,7 @@ pub(super) fn snapshot_commit(
         std::process::id(),
         now_millis()
     ));
-    let result = commit_with_index(git, &index.to_string_lossy(), paths, message, env);
+    let result = commit_with_index(git, &git.path_arg(&index)?, paths, message, env);
     let _ = std::fs::remove_file(&index);
     result
 }

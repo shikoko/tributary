@@ -606,17 +606,16 @@ fn text_diff(
         .and_then(|_| std::fs::write(&a, &old))
         .and_then(|_| std::fs::write(&b, &new));
     let output = written.ok().and_then(|_| {
-        let mut command = crate::git::command(git.executable());
-        command
-            .current_dir(&folder)
-            .args(["diff", "--no-index", "--no-color", "--no-ext-diff"]);
+        let mut args = vec!["diff", "--no-index", "--no-color", "--no-ext-diff"];
         if ignore_whitespace {
-            command.arg("-w");
+            args.push("-w");
         }
-        command
-            .args(["--", "a", "b"])
-            .env("GIT_TERMINAL_PROMPT", "0");
-        let output = command.output().ok()?;
+        args.extend(["--", "a", "b"]);
+        let output = git
+            .command_in(&folder, &args, &[("GIT_TERMINAL_PROMPT", "0")])
+            .ok()?
+            .output()
+            .ok()?;
         // Exit code 1 means "they differ".
         matches!(output.status.code(), Some(0 | 1))
             .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
