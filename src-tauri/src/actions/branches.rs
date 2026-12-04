@@ -225,11 +225,17 @@ pub(super) fn create_branch(
     }
 }
 
-/// `git reset --soft <id>`: move the branch, keeping all changes staged.
+/// `git reset --soft <id>`: move the branch, keeping all changes staged. Where it was is
+/// kept, as a hard reset's is.
 pub(super) fn reset_soft(repo: &gix::Repository, git: &Git, id: String) -> Result<String> {
     let id = commit_id(repo, &id)?;
     let branch = current_branch(repo).unwrap_or_else(|_| "HEAD".into());
+    let full_name = format!("refs/heads/{branch}");
+    let before = ref_id(repo, &full_name);
     git.run(&["reset", "--soft", "--quiet", &id.to_string()])?;
+    if let Some(before) = before.filter(|before| *before != id) {
+        back_up(repo, git, &full_name, BackupEvent::Reset, before);
+    }
     Ok(format!(
         "Moved {branch} back to {}; the changes are staged",
         id.to_hex_with_len(7)

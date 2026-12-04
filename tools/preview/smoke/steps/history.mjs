@@ -1,4 +1,5 @@
 // The smoke test: Opening a repository, its commits and their files, checking out, stashing, fetching, tags, resets and wrapping lines.
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -184,6 +185,34 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await page.waitForFunction(() => ![...document.querySelectorAll(".ref-pill")].some((pill) => pill.textContent?.includes("v0.0.9")), null, { timeout: 10_000 });
     await dismissToast();
     await scrollList("top");
+  });
+
+  await step("soft resets main from a commit's menu, keeping the changes staged, and undoes it", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const lines = (text) => text.split("\n").filter(Boolean);
+    const tip = git("rev-parse", "main");
+    const target = git("rev-parse", "main~2");
+    await row("Fix the note counter in the sidebar").click({ button: "right" });
+    const item = page.locator(".menu-item", { hasText: "Soft reset main to this commit" });
+    await item.locator(".menu-detail", { hasText: "Keeps the changes of the commits after it" }).waitFor({ timeout: 5000 });
+    await item.click();
+    // main is protected: its name is typed first.
+    await page.getByLabel("Type main to confirm").fill("main");
+    await accessible("soft resetting a protected branch");
+    await page.getByRole("button", { name: "Reset it" }).click();
+    const said = await toast();
+    expect(said.startsWith(`Moved main back to ${target.slice(0, 7)}; the changes are staged`), `the toast says "${said}"`);
+    expect(git("rev-parse", "main") === target, "main didn't move back");
+    // What the two commits changed is staged now.
+    const staged = lines(git("diff", "--cached", "--name-only"));
+    const changed = lines(git("diff", "--name-only", target, tip));
+    expect(changed.every((file) => staged.includes(file)), `staged ${staged}, the commits changed ${changed}`);
+    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    for (const until = Date.now() + 10_000; git("rev-parse", "main") !== tip; ) {
+      expect(Date.now() < until, "undo didn't put main back");
+      await page.waitForTimeout(200);
+    }
+    await dismissToast();
   });
 
   await step("offers a hard reset from a branch label, and uses your own colours", async () => {

@@ -270,10 +270,18 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
       onSelect: () => void copyPatch(snapshot.path, [commit.id], ctx.notify),
     },
     {
+      // The commits after it come off the branch, their changes kept, staged.
+      label: `Soft reset ${snapshot.headBranch ?? "HEAD"} to this commit`,
+      icon: <ResetIcon />,
+      separated: true,
+      detail: "Keeps the changes of the commits after it",
+      disabled: !canChange || !canResetTo(snapshot, commit) || commit.id === snapshot.headCommit,
+      onSelect: () => ctx.run({ kind: "resetSoft", id: commit.id }),
+    },
+    {
       label: `Hard reset ${snapshot.headBranch ?? "HEAD"} to this commit…`,
       icon: <ResetIcon />,
       danger: true,
-      separated: true,
       disabled: !canChange || !canResetTo(snapshot, commit),
       onSelect: () => ctx.open({ kind: "reset", target: commit }),
     },
