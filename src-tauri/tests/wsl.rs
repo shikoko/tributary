@@ -334,7 +334,7 @@ fn syncs_clones_and_adds_worktrees() {
         path: worktree.display().to_string(),
         branch: "feature".into(),
         create: true,
-        start: Some("main".into()),
+        start: Some(ours.sh("git rev-parse HEAD")),
     });
     assert_eq!(
         std::fs::read_to_string(worktree.join("art.bin")).unwrap(),
