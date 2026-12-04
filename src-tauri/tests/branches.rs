@@ -35,6 +35,39 @@ fn hard_reset_moves_the_branch_and_discards_changes() {
 }
 
 #[test]
+fn soft_reset_keeps_the_changes_staged_backs_up_and_undoes() {
+    let mut repo = TempRepo::new("soft-reset");
+    let first = repo.commit("a.txt", "First");
+    repo.commit("a.txt", "Second");
+    let third = repo.commit("b.txt", "Third");
+    std::fs::write(repo.path().join("c.txt"), "uncommitted").unwrap();
+
+    let done = outcome(&repo, Action::ResetSoft { id: first.clone() });
+
+    assert_eq!(
+        done.message,
+        format!("Moved main back to {}; the changes are staged", &first[..7])
+    );
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), first);
+    // The two commits' changes are staged; what wasn't committed is left alone.
+    assert_eq!(
+        repo.git(&["diff", "--cached", "--name-only"]),
+        "a.txt\nb.txt"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("a.txt")).unwrap(),
+        "Second"
+    );
+    assert!(repo.path().join("c.txt").exists());
+    assert_eq!(find_backup(&repo, BackupEvent::Reset).id, third);
+
+    // Undone, the branch is back on its last commit, with nothing left staged.
+    run(&repo, done.undo.expect("a soft reset can be undone")).unwrap();
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), third);
+    assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "");
+}
+
+#[test]
 fn says_what_undoes_an_action_from_where_head_was() {
     let mut repo = TempRepo::new("undo");
     with_identity(&repo);

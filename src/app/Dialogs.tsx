@@ -360,7 +360,7 @@ function ProtectedAction({ dialog }: Shown<"protectedAction">) {
     <ProtectedActionDialog
       branch={dialog.branch}
       title={`Rewrite ${dialog.branch}?`}
-      explanation={`${dialog.rewrite.what} rewrites ${dialog.branch}'s history: its commits get new ids, so anyone who already has them will have to reconcile. Tributary keeps a backup of where it was.`}
+      explanation={`${dialog.rewrite.what} rewrites ${dialog.branch}'s history: ${dialog.rewrite.how}, so anyone who already has them will have to reconcile. Tributary keeps a backup of where it was.`}
       confirmLabel={dialog.rewrite.confirm}
       onCancel={() => closeDialog()}
       onConfirm={() => {

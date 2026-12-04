@@ -3027,6 +3027,10 @@ export type Rewrite = {
    */
   what: string;
   /**
+   * What happens to the branch's commits: "its commits get new ids".
+   */
+  how: string;
+  /**
    * The button that goes ahead: "Start rebase".
    */
   confirm: string;

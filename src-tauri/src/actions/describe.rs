@@ -46,6 +46,8 @@ impl Running {
 pub struct Rewrite {
     /// What does it, to start a sentence: "This interactive rebase".
     pub what: String,
+    /// What happens to the branch's commits: "its commits get new ids".
+    pub how: String,
     /// The button that goes ahead: "Start rebase".
     pub confirm: String,
 }
@@ -257,17 +259,28 @@ impl Action {
 
     /// How it rewrites the checked-out branch's history, if it does.
     fn rewrites(&self) -> Option<Rewrite> {
-        let (what, confirm) = match self {
-            Action::Rebase { .. } => ("Rebasing", "Rebase"),
-            Action::InteractiveRebase { .. } => ("This interactive rebase", "Start rebase"),
-            Action::FixupInto { .. } => ("Fixing up an earlier commit", "Fix it up"),
-            Action::SplitCommit { .. } => ("Splitting a commit", "Split it"),
-            Action::Restack { .. } => ("Moving it onto the new branch below", "Move it"),
-            Action::MigrateToLfs { .. } => ("Moving files into Git LFS", "Rewrite it"),
+        const NEW_IDS: &str = "its commits get new ids";
+        let (what, how, confirm) = match self {
+            Action::Rebase { .. } => ("Rebasing", NEW_IDS, "Rebase"),
+            Action::InteractiveRebase { .. } => {
+                ("This interactive rebase", NEW_IDS, "Start rebase")
+            }
+            Action::FixupInto { .. } => ("Fixing up an earlier commit", NEW_IDS, "Fix it up"),
+            Action::SplitCommit { .. } => ("Splitting a commit", NEW_IDS, "Split it"),
+            Action::Restack { .. } => ("Moving it onto the new branch below", NEW_IDS, "Move it"),
+            Action::MigrateToLfs { .. } => ("Moving files into Git LFS", NEW_IDS, "Rewrite it"),
+            // An undo runs without asking (a commit's undo is one), so only a soft reset
+            // chosen from a commit's menu asks.
+            Action::ResetSoft { .. } => (
+                "Soft resetting",
+                "the commits after the one you chose come off it",
+                "Reset it",
+            ),
             _ => return None,
         };
         Some(Rewrite {
             what: what.into(),
+            how: how.into(),
             confirm: confirm.into(),
         })
     }
@@ -337,10 +350,12 @@ pub fn undo(action: &Action, before: &Before, backup: Option<&str>) -> Option<Ac
             reset_hard()
         }
         // The files are as they were (split), or the staged changes go back to being staged
-        // (commit): moving the branch back is enough.
-        Action::SplitCommit { .. } | Action::Commit { .. } | Action::FixupInto { .. } => {
-            reset_soft()
-        }
+        // (commit), or what a soft reset staged goes back into its commits: moving the
+        // branch back is enough.
+        Action::SplitCommit { .. }
+        | Action::Commit { .. }
+        | Action::FixupInto { .. }
+        | Action::ResetSoft { .. } => reset_soft(),
         // Moved back where it was, from where it went (in the backup).
         Action::TakeUpstream { branch, from, .. } => backup.map(|tip| Action::MoveBranch {
             branch: branch.clone(),
@@ -473,6 +488,12 @@ mod tests {
             Some("Rebase".into())
         );
         assert_eq!(Action::Pull.info().rewrites, None);
+        let soft = Action::ResetSoft { id: "c1".into() }
+            .info()
+            .rewrites
+            .unwrap();
+        assert_eq!(soft.confirm, "Reset it");
+        assert!(soft.how.contains("come off"), "{}", soft.how);
     }
 
     #[test]
@@ -510,6 +531,12 @@ mod tests {
         };
         assert_eq!(
             undo(&commit, &on_branch(), None),
+            Some(Action::ResetSoft { id: "c3".into() })
+        );
+        // A soft reset goes back the same way: what it staged returns into its commits.
+        let soft = Action::ResetSoft { id: "c1".into() };
+        assert_eq!(
+            undo(&soft, &on_branch(), None),
             Some(Action::ResetSoft { id: "c3".into() })
         );
     }
