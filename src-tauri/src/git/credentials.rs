@@ -172,12 +172,16 @@ mod tests {
             background: false,
         };
         // Quietly: no password window (KDE's ksshaskpass, from SSH_ASKPASS, opened at
-        // startup), and no Git Credential Manager window.
+        // startup), and no Git Credential Manager window (its GitLab one opened at startup).
         let quiet = git.fill_command(false);
         assert_eq!(env(&quiet, "GIT_ASKPASS"), Some(Some(OsStr::new(""))));
         assert_eq!(
             env(&quiet, "GCM_INTERACTIVE"),
             Some(Some(OsStr::new("never")))
+        );
+        assert_eq!(
+            env(&quiet, "GCM_GUI_PROMPT"),
+            Some(Some(OsStr::new("false")))
         );
         assert_eq!(
             env(&quiet, "GIT_TERMINAL_PROMPT"),
@@ -187,6 +191,7 @@ mod tests {
         let asked = git.fill_command(true);
         assert_eq!(env(&asked, "GIT_ASKPASS"), None);
         assert_eq!(env(&asked, "GCM_INTERACTIVE"), None);
+        assert_eq!(env(&asked, "GCM_GUI_PROMPT"), None);
     }
 
     #[test]

@@ -482,11 +482,14 @@ pub fn working() -> bool {
 /// ask the user anything. Every command already has git's terminal prompt off; this also
 /// keeps its password window closed (an empty `GIT_ASKPASS` stops git from falling back to
 /// `core.askPass` or `SSH_ASKPASS`, which KDE sets to ksshaskpass, so a lookup at startup
-/// asked for a GitHub username), and ssh's and Git Credential Manager's.
-pub(crate) const QUIET: [(&str, &str); 3] = [
+/// asked for a GitHub username), and ssh's and Git Credential Manager's. Git Credential
+/// Manager gets both "never ask" and "no windows": before 2.1, its GitLab sign-in opened its
+/// window without checking the first, so a lookup for gitlab.com at startup asked to sign in.
+pub(crate) const QUIET: [(&str, &str); 4] = [
     ("GIT_ASKPASS", ""),
     ("SSH_ASKPASS_REQUIRE", "never"),
     ("GCM_INTERACTIVE", "never"),
+    ("GCM_GUI_PROMPT", "false"),
 ];
 
 pub(crate) fn command(executable: &Path) -> Command {
@@ -596,6 +599,68 @@ mod tests {
         };
         assert!(git.quiet().is_empty());
         assert_eq!(git.in_background().quiet(), &QUIET);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn quiet_work_never_opens_git_credential_manager_s_window() {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::env::temp_dir().join(format!("tributary-gcm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        // A credential helper that behaves as Git Credential Manager did for GitLab before
+        // 2.1: it opens its sign-in window (leaving a mark) unless told to open no windows,
+        // whatever GCM_INTERACTIVE says.
+        let mark = folder.join("asked");
+        let helper = folder.join("helper.sh");
+        std::fs::write(
+            &helper,
+            format!(
+                "#!/bin/sh\n[ \"$1\" = get ] || exit 0\ncat > /dev/null\n\
+                 [ \"$GCM_GUI_PROMPT\" = false ] && exit 0\n\
+                 touch '{}'\necho username=sam\necho password=token\n",
+                mark.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let fill = |quiet: &[(&str, &str)]| {
+            let mut child = command(Path::new("git"))
+                .args([
+                    "-c",
+                    "credential.helper=",
+                    "-c",
+                    &format!("credential.helper={}", helper.display()),
+                    "credential",
+                    "fill",
+                ])
+                .env("GIT_TERMINAL_PROMPT", "0")
+                .envs(quiet.iter().copied())
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            let mut stdin = child.stdin.take().unwrap();
+            stdin
+                .write_all(b"protocol=https\nhost=gitlab.com\n\n")
+                .unwrap();
+            drop(stdin);
+            String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).into_owned()
+        };
+
+        // Asked for, the window opens.
+        assert!(fill(&[]).contains("password=token"));
+        assert!(mark.exists(), "the helper didn't open its window");
+        // Quietly, it doesn't, and there's no sign-in.
+        std::fs::remove_file(&mark).unwrap();
+        assert!(!fill(&QUIET).contains("password"));
+        assert!(
+            !mark.exists(),
+            "quiet work opened Git Credential Manager's window"
+        );
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
