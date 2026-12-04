@@ -136,21 +136,21 @@ One line each here; the [feature guide](docs/features.md) has the details.
 → [More about the graph](docs/features.md#the-commit-graph)
 
 ### Changes and committing
-- Diffs coloured by syntax, in one column or side by side.
+- Diffs coloured by syntax, in one column or side by side, stepping to the same file in the older or newer commit.
 - Stage, unstage or discard whole files, hunks or single lines.
 - Changed files as a list or as a tree of their folders, with a whole folder staged at once.
 - The Commit button says which branch you commit to, and can commit to a new branch, named from the summary.
 - The branch's Jira or Linear issue in the summary, message templates and co-authors.
 - Commit messages written with AI from your staged changes, only when you ask: Claude, OpenAI or Gemini with your own key, or a model on your own computer.
-- Fix up or split earlier commits; signed commits with GPG or SSH.
+- Edit an earlier commit's message or contents, fix it up or split it; signed commits with GPG or SSH.
 - Warnings before committing file names that break on Windows or macOS, and missing Unity `.meta` files.
 
 → [More about changes](docs/features.md#changes-line-by-line) · [committing](docs/features.md#committing)
 
 ### Branches and history
 - Drag a branch onto another to merge or rebase, and see beforehand whether it would conflict.
-- Interactive rebase, cherry-pick, revert and hard reset.
-- Stacked branches, and what changed when a branch was force-pushed.
+- Interactive rebase, cherry-pick, revert, and hard or soft reset.
+- Stacked branches, and what changed when a branch was force-pushed; the remote's version of a branch rebased elsewhere, once it's clear none of your commits would be lost.
 - Tags with release notes; patches; pruning branches that are merged or gone.
 - Push the branches or tags a remote is missing, chosen from a list; moving a repository to a new address copies every branch across.
 
@@ -195,6 +195,7 @@ One line each here; the [feature guide](docs/features.md) has the details.
 
 ### Comfortable every day
 - Tabs you can drag into any order, worktrees and submodules; a start screen with every recent repository's state.
+- On Windows, repositories inside WSL use the git installed there, with its settings, SSH keys and hooks.
 - Workspaces for sets of tabs, with every open repository's branch and state at a glance.
 - A command palette and keyboard shortcuts for everything.
 - A View panel over the commits for the theme, the graph's look, and the list's columns and rows, each seen straight away.
