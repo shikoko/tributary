@@ -93,7 +93,7 @@
     <td width="50%" valign="top">
       <img src="docs/images/pull-request.png" alt="A pull request with its reviews, checks and conversation, and the files it changes beside it"><br>
       <b>Pull requests in the app</b><br>
-      Reviews, checks, comments and merging, on GitHub and GitLab.
+      Reviews, checks, comments and merging, on GitHub, GitLab and Codeberg.
     </td>
   </tr>
   <tr>
@@ -163,10 +163,10 @@ One line each here; the [feature guide](docs/features.md) has the details.
 → [More about investigating](docs/features.md#who-changed-what-and-why)
 
 ### Pull requests, CI and issues
-- Pull and merge requests in the app: open, review, comment and merge, and see an open one from its branch's commit.
+- Pull and merge requests in the app: open, review, comment and merge, and see an open one from its branch's commit. On Codeberg and other Forgejo servers too.
 - Checks drawn as streams flowing into the verdict, over a timeline of each workflow run.
 - CI status on every commit (merges show it on their own dot), and re-running failed jobs.
-- GitHub, GitLab, Jira and Linear issues, with branches named after them.
+- GitHub, GitLab, Codeberg, Jira and Linear issues, with branches named after them.
 - Code owners offered as reviewers when you open a pull request.
 - Your forks on GitHub: how far behind each is, and syncing them with their originals, by hand or by themselves.
 

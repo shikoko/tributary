@@ -1,6 +1,6 @@
 //! Issue trackers: the titles and states of issues that commit messages and branch names
 //! mention (like FEAST-12, or #12), and the open issues assigned to you, to start a branch
-//! from. GitHub and GitLab issues use the token git keeps for the site; Jira and Linear use
+//! from. GitHub, GitLab and Forgejo issues use the sign-in git keeps for the site; Jira and Linear use
 //! a key you sign in with, kept by git's credential helper too (Tributary doesn't keep it).
 
 use std::path::Path;
@@ -13,7 +13,7 @@ use ts_rs::TS;
 use crate::error::{Error, Result};
 use crate::git::{Credential, Git};
 use crate::github::client;
-use crate::requests::{Site, site};
+use crate::requests::{Site, site_of};
 
 /// Which tracker a repository's issues are in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -21,6 +21,8 @@ use crate::requests::{Site, site};
 pub enum TrackerKind {
     Github,
     Gitlab,
+    /// Codeberg's, or another Forgejo server's.
+    Forgejo,
     Jira,
     Linear,
 }
@@ -98,7 +100,7 @@ fn credential_host(tracker: &Tracker) -> Result<String> {
                 .unwrap_or_default())
         }
         TrackerKind::Linear => Ok(LINEAR_HOST.to_owned()),
-        _ => Err("GitHub and GitLab issues use the site's own sign-in.".into()),
+        _ => Err("GitHub, GitLab and Forgejo issues use the site's own sign-in.".into()),
     }
 }
 
@@ -180,13 +182,6 @@ async fn linear(query: &str, variables: Value, key: &str) -> Result<Value> {
 
 const LINEAR_FIELDS: &str = "identifier title url state { name type }";
 
-async fn site_of(path: &Path) -> Result<Site> {
-    let path = path.to_owned();
-    tauri::async_runtime::spawn_blocking(move || site(&path))
-        .await
-        .map_err(|e| Error::Message(e.to_string()))?
-}
-
 /// The issues `keys` (like "FEAST-12", or "#12"), the ones that can be found.
 pub async fn issues(path: &Path, tracker: &Tracker, keys: &[String]) -> Result<Vec<Issue>> {
     let keys: Vec<&String> = keys.iter().take(MOST).collect();
@@ -194,7 +189,7 @@ pub async fn issues(path: &Path, tracker: &Tracker, keys: &[String]) -> Result<V
         return Ok(Vec::new());
     }
     match tracker.kind {
-        TrackerKind::Github | TrackerKind::Gitlab => {
+        TrackerKind::Github | TrackerKind::Gitlab | TrackerKind::Forgejo => {
             let numbers: Vec<u64> = keys
                 .iter()
                 .filter_map(|key| key.trim_start_matches('#').parse().ok())
@@ -205,6 +200,9 @@ pub async fn issues(path: &Path, tracker: &Tracker, keys: &[String]) -> Result<V
                 } => crate::github::issues::issues(&full_name, token.as_deref(), &numbers).await,
                 Site::GitLab { project, token } => {
                     crate::gitlab::issues::issues(&project, token.as_deref(), &numbers).await
+                }
+                Site::Forgejo { repo, sign_in } => {
+                    crate::forgejo::issues::issues(&repo, sign_in.as_ref(), &numbers).await
                 }
             }
         }
@@ -260,7 +258,7 @@ pub async fn issues(path: &Path, tracker: &Tracker, keys: &[String]) -> Result<V
 /// The open issues assigned to you, most recently updated first.
 pub async fn my_issues(path: &Path, tracker: &Tracker) -> Result<Vec<Issue>> {
     match tracker.kind {
-        TrackerKind::Github | TrackerKind::Gitlab => {
+        TrackerKind::Github | TrackerKind::Gitlab | TrackerKind::Forgejo => {
             match site_of(path).await? {
                 Site::GitHub {
                     full_name, token, ..
@@ -273,6 +271,13 @@ pub async fn my_issues(path: &Path, tracker: &Tracker) -> Result<Vec<Issue>> {
                 Site::GitLab { project, token } => {
                     let token = token.ok_or("Git has no token for this GitLab server yet: push or fetch once to sign in.")?;
                     crate::gitlab::issues::assigned(&project, &token).await
+                }
+                Site::Forgejo { repo, sign_in } => {
+                    let sign_in = sign_in.ok_or_else(|| {
+                        let site = repo.site();
+                        format!("Sign in to {site} (Settings, Accounts) to see the issues assigned to you.")
+                    })?;
+                    crate::forgejo::issues::assigned(&repo, &sign_in).await
                 }
             }
         }
@@ -377,18 +382,15 @@ async fn who(tracker: &Tracker, credential: &Credential) -> Result<String> {
             let data = linear("query { viewer { name } }", json!({}), &credential.password).await?;
             Ok(data["viewer"]["name"].as_str().unwrap_or("you").to_owned())
         }
-        _ => Err("GitHub and GitLab issues use the site's own sign-in.".into()),
+        _ => Err("GitHub, GitLab and Forgejo issues use the site's own sign-in.".into()),
     }
 }
 
 /// Whether the tracker has a key kept for it, and who it belongs to.
 pub async fn tracker_status(path: &Path, tracker: &Tracker) -> Result<TrackerStatus> {
     match tracker.kind {
-        TrackerKind::Github | TrackerKind::Gitlab => {
-            let signed_in = match site_of(path).await {
-                Ok(Site::GitHub { token, .. } | Site::GitLab { token, .. }) => token.is_some(),
-                Err(_) => false,
-            };
+        TrackerKind::Github | TrackerKind::Gitlab | TrackerKind::Forgejo => {
+            let signed_in = site_of(path).await.is_ok_and(|site| site.signed_in());
             Ok(TrackerStatus {
                 signed_in,
                 user: None,

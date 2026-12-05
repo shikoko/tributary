@@ -1,31 +1,36 @@
 import { useState } from "react";
-import { GITLAB_COM, type Accounts, type Forge } from "../app/useAccounts";
+import { CODEBERG, forgejoName, GITLAB_COM, type Accounts, type Forge } from "../app/useAccounts";
 import { Avatar } from "./Avatar";
 import { ContextMenu } from "./ContextMenu";
 import { UserIcon, WarningIcon } from "./Icons";
 
 interface Props {
   accounts: Accounts;
-  onSignIn: (forge: Forge) => void;
+  onSignIn: (forge: Forge, host?: string) => void;
+}
+
+interface Chip {
+  forge: Forge;
+  /** The Forgejo server, for one. */
+  host?: string;
+  name: string;
+  login: string | null;
+  fullName: string | null;
+  picture: string | null;
+  checking: boolean;
+  rejected: boolean;
 }
 
 /**
- * Who you're signed in as on GitHub and GitLab, one chip each: a click on a signed-in one
- * offers signing in as someone else or signing out, on a signed-out one signing in.
+ * Who you're signed in as on GitHub, GitLab, Codeberg and the other Forgejo servers you
+ * signed in to, one chip each: a click on a signed-in one offers signing in as someone else
+ * or signing out, on a signed-out one signing in.
  */
 export function AccountChips({ accounts, onSignIn }: Props) {
-  const [menu, setMenu] = useState<{ forge: Forge; x: number; y: number } | null>(null);
-  const { github, gitlab } = accounts;
+  const [menu, setMenu] = useState<{ chip: Chip; x: number; y: number } | null>(null);
+  const { github, gitlab, forgejo } = accounts;
   const gitlabName = gitlab.host === GITLAB_COM ? "GitLab" : gitlab.host;
-  const chips: {
-    forge: Forge;
-    name: string;
-    login: string | null;
-    fullName: string | null;
-    picture: string | null;
-    checking: boolean;
-    rejected: boolean;
-  }[] = [
+  const chips: Chip[] = [
     {
       forge: "github",
       name: "GitHub",
@@ -44,18 +49,31 @@ export function AccountChips({ accounts, onSignIn }: Props) {
       checking: !gitlab.status && !gitlab.error,
       rejected: Boolean(gitlab.status?.tokenRejected),
     },
+    // Codeberg, to sign in to; the other servers once you have.
+    ...forgejo.servers
+      .filter((server) => server.host === CODEBERG || server.status?.account || server.status?.tokenRejected)
+      .map((server) => ({
+        forge: "forgejo" as const,
+        host: server.host,
+        name: forgejoName(server.host),
+        login: server.status?.account?.username ?? null,
+        fullName: server.status?.account?.name ?? null,
+        picture: server.status?.account?.picture ?? null,
+        checking: !server.status && !server.error,
+        rejected: Boolean(server.status?.tokenRejected),
+      })),
   ];
   return (
     <div className="account-chips">
       {chips.map((chip) =>
         chip.login ? (
           <button
-            key={chip.forge}
+            key={`${chip.forge}:${chip.host ?? ""}`}
             className="account-chip on"
             title={`Signed in to ${chip.name} as ${chip.login}${chip.fullName ? ` (${chip.fullName})` : ""}`}
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
-              setMenu({ forge: chip.forge, x: rect.left, y: rect.bottom + 4 });
+              setMenu({ chip, x: rect.left, y: rect.bottom + 4 });
             }}
           >
             {chip.picture ? <img className="account-picture" src={chip.picture} alt="" /> : <Avatar name={chip.fullName || chip.login} email="" size={20} />}
@@ -63,7 +81,12 @@ export function AccountChips({ accounts, onSignIn }: Props) {
             <span className="account-login">@{chip.login}</span>
           </button>
         ) : (
-          <button key={chip.forge} className={`account-chip${chip.rejected ? " rejected" : ""}`} onClick={() => onSignIn(chip.forge)} disabled={chip.checking}>
+          <button
+            key={`${chip.forge}:${chip.host ?? ""}`}
+            className={`account-chip${chip.rejected ? " rejected" : ""}`}
+            onClick={() => onSignIn(chip.forge, chip.host)}
+            disabled={chip.checking}
+          >
             {chip.rejected ? <WarningIcon size={13} /> : <UserIcon size={13} />}
             <span>{chip.checking ? `${chip.name}…` : chip.rejected ? `Sign in to ${chip.name} again` : `Sign in to ${chip.name}`}</span>
           </button>
@@ -75,13 +98,13 @@ export function AccountChips({ accounts, onSignIn }: Props) {
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            { label: "Sign in as someone else…", icon: <UserIcon />, onSelect: () => onSignIn(menu.forge) },
+            { label: "Sign in as someone else…", icon: <UserIcon />, onSelect: () => onSignIn(menu.chip.forge, menu.chip.host) },
             {
-              label: `Sign out of ${menu.forge === "github" ? "GitHub" : gitlabName}`,
+              label: `Sign out of ${menu.chip.name}`,
               danger: true,
               separated: true,
               detail: "Git forgets the token too, so it asks again when you push",
-              onSelect: () => accounts.signOut(menu.forge),
+              onSelect: () => accounts.signOut(menu.chip.forge, menu.chip.host),
             },
           ]}
         />

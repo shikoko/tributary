@@ -1,5 +1,5 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { pullRequests, type CommitMessage, type PullRequest, type RequestCheck, type RequestDetails, type RequestReview } from "../api";
+import { pullRequests, type CommitMessage, type Forge, type PullRequest, type RequestCheck, type RequestDetails, type RequestReview } from "../api";
 
 /** Asked for again this often while a repository is open: cheap, since the app asks with
  * each answer's ETag, and an unchanged one costs nothing against GitHub's hourly limit. */
@@ -45,13 +45,29 @@ export function makeLookup(list: PullRequest[], open: (pr: PullRequest) => void)
 }
 
 /** "#12" for a pull request, "!12" for a GitLab merge request. */
-export function requestNumber(pr: PullRequest): string {
+export function requestNumber(pr: Pick<PullRequest, "forge" | "number">): string {
   return `${pr.forge === "gitlab" ? "!" : "#"}${pr.number}`;
 }
 
 /** What a pull request is called where it is: "pull request", or "merge request" on GitLab. */
-export function requestNoun(forge: "github" | "gitlab" | undefined): string {
+export function requestNoun(forge: Forge | undefined): string {
   return forge === "gitlab" ? "merge request" : "pull request";
+}
+
+/**
+ * What to call the site a request is on: GitHub, GitLab, or a Forgejo server (Codeberg, or
+ * its name, from `url`, any address on it).
+ */
+export function forgeSite(forge: Forge, url: string): string {
+  if (forge === "github") return "GitHub";
+  if (forge === "gitlab") return "GitLab";
+  let host = "";
+  try {
+    host = new URL(url).host;
+  } catch {
+    // Not an address: the site's own kind of name.
+  }
+  return host === "codeberg.org" ? "Codeberg" : host || "Forgejo";
 }
 
 /** "feat/sync-retry" → "Sync retry": a title from a branch's name. */

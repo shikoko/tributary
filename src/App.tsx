@@ -7,7 +7,7 @@ import { isPatchFile } from "./lib/patches";
 import { labelledRows } from "./lib/refs";
 import { usePullRequestNews } from "./app/usePullRequestNews";
 import { useSpeedOffer } from "./app/useSpeedOffer";
-import { makeLookup, PullRequestsContext, requestNumber, usePullRequests } from "./lib/pullRequests";
+import { makeLookup, PullRequestsContext, requestNoun, requestNumber, usePullRequests } from "./lib/pullRequests";
 import { BisectMarksContext, bisectMarks } from "./lib/bisect";
 import { EditingMarksContext, editingMarks } from "./lib/editingMarks";
 import { CiStatesContext, useCiStates } from "./lib/ciStates";
@@ -27,7 +27,7 @@ import { chooseFilesToLock } from "./app/lockPicker";
 import { paletteCommands } from "./app/paletteCommands";
 import { RepositoryView } from "./app/RepositoryView";
 import { StartView } from "./app/StartView";
-import { useAccounts } from "./app/useAccounts";
+import { openSignIn, useAccounts } from "./app/useAccounts";
 import { useLeftOpen } from "./app/useLeftOpen";
 import { useUpdateNotice } from "./app/useUpdateNotice";
 import { useViewFade } from "./app/useViewFade";
@@ -233,7 +233,8 @@ export default function App() {
   const lfsHealth = useLfsHealth(snapshot);
   const worktrees = useWorktrees(snapshot);
   const overlaps = useChangedElsewhere(snapshot);
-  const prs = usePullRequests(repoPath, Boolean(snapshot?.webRemotes.some((remote) => remote.host === "github" || remote.host === "gitlab")));
+  // On another server, its pull requests are looked for too: it may run Forgejo.
+  const prs = usePullRequests(repoPath, Boolean(snapshot?.webRemotes.some((remote) => remote.host !== "bitbucket")));
   const marks = useMemo(() => bisectMarks(snapshot?.bisect), [snapshot?.bisect]);
   const editing = useMemo(() => editingMarks(snapshot?.operation?.editing), [snapshot?.operation?.editing]);
   const prLookup = useMemo(() => makeLookup(prs.list, showRequest), [prs.list, showRequest]);
@@ -656,7 +657,7 @@ export default function App() {
               onRequestCreated={(pr) => {
                 setDialog(null);
                 prs.refresh(true);
-                const what = pr.forge === "gitlab" ? "merge request" : "pull request";
+                const what = requestNoun(pr.forge);
                 setToast({ text: `Opened ${what} ${requestNumber(pr)}`, action: { label: "Show", onClick: () => showRequest(pr) } });
               }}
             />
@@ -666,7 +667,7 @@ export default function App() {
               tabBar={showTabBar}
               onClone={() => setDialog({ kind: "clone" })}
               accounts={accounts}
-              onSignIn={(forge) => overlays.show(forge === "github" ? "signIn" : "gitlabSignIn")}
+              onSignIn={openSignIn(accounts, overlays.show)}
               git={git}
             />
           )}

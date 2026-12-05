@@ -8,8 +8,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::error::{Error, Result};
-use crate::requests::{ReviewState, Site, site};
+use crate::error::Result;
+use crate::requests::{ReviewState, Site, site_of};
 
 /// One comment in a request's conversation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -114,13 +114,6 @@ pub(crate) fn in_threads(mut comments: Vec<Comment>) -> Vec<Comment> {
     ordered
 }
 
-async fn site_of(path: &Path) -> Result<Site> {
-    let path = path.to_owned();
-    tauri::async_runtime::spawn_blocking(move || site(&path))
-        .await
-        .map_err(|e| Error::Message(e.to_string()))?
-}
-
 const GITHUB_SIGN_IN: &str = "Sign in to GitHub first (Settings, Accounts), or open it on GitHub.";
 const GITLAB_SIGN_IN: &str = "Git has no token for this GitLab server yet: push or fetch once to sign in, or open it on GitLab.";
 
@@ -132,6 +125,9 @@ pub async fn conversation(path: &Path, number: u64) -> Result<Conversation> {
         } => crate::github::reviews::conversation(&full_name, token.as_deref(), number).await,
         Site::GitLab { project, token } => {
             crate::gitlab::reviews::conversation(&project, token.as_deref(), number).await
+        }
+        Site::Forgejo { repo, sign_in } => {
+            crate::forgejo::pulls::conversation(&repo, sign_in.as_ref(), number).await
         }
     }
 }
@@ -171,6 +167,11 @@ pub async fn comment(
             )
             .await
         }
+        // Forgejo's conversation has no threads: a reply is a comment of its own.
+        Site::Forgejo { repo, sign_in } => {
+            let sign_in = crate::forgejo::needs_sign_in(&repo, sign_in)?;
+            crate::forgejo::pulls::comment(&repo, &sign_in, number, body.trim()).await
+        }
     }
 }
 
@@ -199,6 +200,10 @@ pub async fn review(
             let token = token.ok_or(GITLAB_SIGN_IN)?;
             crate::gitlab::reviews::review(&project, &token, number, verdict, body.trim()).await
         }
+        Site::Forgejo { repo, sign_in } => {
+            let sign_in = crate::forgejo::needs_sign_in(&repo, sign_in)?;
+            crate::forgejo::pulls::review(&repo, &sign_in, number, verdict, body.trim()).await
+        }
     }
 }
 
@@ -226,6 +231,10 @@ pub async fn merge(path: &Path, number: u64, options: MergeRequestOptions) -> Re
         Site::GitLab { project, token } => {
             let token = token.ok_or(GITLAB_SIGN_IN)?;
             crate::gitlab::reviews::merge(&project, &token, number, &options).await
+        }
+        Site::Forgejo { repo, sign_in } => {
+            let sign_in = crate::forgejo::needs_sign_in(&repo, sign_in)?;
+            crate::forgejo::pulls::merge(&repo, &sign_in, number, &options).await
         }
     }
 }

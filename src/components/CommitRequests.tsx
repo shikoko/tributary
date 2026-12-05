@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { pullRequestDetails, type RequestDetails } from "../api";
-import { requestStanding, type Standing } from "../lib/pullRequests";
+import { forgeSite, requestStanding, type Standing } from "../lib/pullRequests";
 import { openInBrowser } from "../lib/weblinks";
 import { SectionButton, SiteChip } from "./DetailsSite";
 import { PullRequestIcon } from "./Icons";
@@ -21,11 +21,12 @@ export function CommitRequests({ repoPath, requests }: { repoPath: string; reque
   if (requests.length === 0) return null;
   const gitlab = requests.every((mention) => mention.request?.forge === "gitlab");
   const noun = gitlab ? "Merge request" : "Pull request";
+  const first = requests.find((mention) => mention.request)?.request;
   return (
     <section className="details-section commit-requests">
       <div className="details-section-head">
         <h3>{requests.length > 1 ? `${noun}s` : noun}</h3>
-        <SiteChip site={gitlab ? "GitLab" : "GitHub"} />
+        {first && <SiteChip site={forgeSite(first.forge, first.url)} />}
       </div>
       {requests.map((mention) => (
         <RequestItem key={mention.key} repoPath={repoPath} mention={mention} />

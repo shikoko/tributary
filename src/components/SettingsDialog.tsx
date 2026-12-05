@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { stepFocus } from "../lib/inputMode";
 import { Dialog } from "./Dialog";
-import { CloseIcon } from "./Icons";
+import { ChevronRightIcon, CloseIcon } from "./Icons";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { Switch } from "./ui/Switch";
@@ -19,6 +19,8 @@ export type SettingRow =
       disabled?: boolean;
     }
   | { kind: "custom"; label: string; hint?: string; content: ReactNode }
+  /** Opens section `to`, one inside this one, as its name in the list does. */
+  | { kind: "page"; label: string; hint?: string; to: string }
   /** Something of its own across the whole width, with no label beside it. */
   | { kind: "block"; label: string; content: ReactNode }
   /** Still being read: the loader, in place of the settings. */
@@ -33,6 +35,8 @@ export interface SettingsSection {
   parent?: string;
   /** A line above it in the list, setting it apart (Export and import, at the end). */
   separated?: boolean;
+  /** A line under the title, about the whole section. */
+  intro?: string;
   rows: SettingRow[];
 }
 
@@ -119,9 +123,10 @@ export function SettingsDialog({
               {section.title}
               {section.subtitle && <span className="settings-panel-subtitle">{section.subtitle}</span>}
             </h3>
+            {section.intro && <p className="settings-intro">{section.intro}</p>}
             {section.rows.map((row, index) => (
               // Rows of buttons have no label of their own: their place tells them apart.
-              <SettingRowView key={row.label || `row-${index}`} row={row} />
+              <SettingRowView key={row.label || `row-${index}`} row={row} onOpen={setChosen} />
             ))}
           </section>
         )}
@@ -131,9 +136,21 @@ export function SettingsDialog({
 }
 
 /** One setting: its label and hint on the left, its control on the right. */
-function SettingRowView({ row }: { row: SettingRow }) {
+function SettingRowView({ row, onOpen }: { row: SettingRow; onOpen: (section: string) => void }) {
   if (row.kind === "loading") return <Loader size={56} title={row.label} />;
   if (row.kind === "block") return <div className="settings-block" aria-label={row.label}>{row.content}</div>;
+  if (row.kind === "page")
+    return (
+      <button className="settings-row settings-page-row" onClick={() => onOpen(row.to)}>
+        <span className="settings-label">
+          <span>{row.label}</span>
+          {row.hint && <span className="settings-hint">{row.hint}</span>}
+        </span>
+        <span className="settings-control" aria-hidden>
+          <ChevronRightIcon size={13} />
+        </span>
+      </button>
+    );
   return (
     <div className={`settings-row${"disabled" in row && row.disabled ? " disabled" : ""}`}>
       <div className="settings-label">

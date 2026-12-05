@@ -15,7 +15,7 @@ interface Props {
   /** The repository's folder name, and its folder. */
   name: string;
   path: string;
-  /** The remote's own issues, when it has them (GitHub, GitLab). */
+  /** The remote's own issues, when it has them (GitHub, GitLab, Forgejo). */
   automaticTracker: Tracker | null;
   protectedBranches: string[];
   setProtectedBranches: (names: string[]) => void;

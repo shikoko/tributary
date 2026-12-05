@@ -12,7 +12,7 @@ pub enum Host {
     GitHub,
     GitLab,
     Bitbucket,
-    /// Gitea, Forgejo and Codeberg.
+    /// Forgejo and Gitea servers, like Codeberg.
     Gitea,
     /// Anything else: only the repository's own page is known.
     Other,
@@ -92,6 +92,8 @@ pub fn web_url(remote_url: &str) -> Option<(Host, String)> {
     } else if host_name == "codeberg.org"
         || host_name.starts_with("gitea.")
         || host_name.starts_with("forgejo.")
+        // A server you signed in to, or that said it runs Forgejo when asked.
+        || crate::forgejo::servers::is_forgejo(authority)
     {
         Host::Gitea
     } else {
@@ -161,6 +163,23 @@ mod tests {
         assert_eq!(
             web("git@github.mycompany.com:team/app.git"),
             Some((Host::GitHub, "https://github.mycompany.com/team/app".into()))
+        );
+    }
+
+    #[test]
+    fn knows_the_forgejo_servers_signed_in_to() {
+        let host = |url: &str| web(url).map(|(host, _)| host);
+        assert_eq!(
+            host("https://forge.links-test.example/team/app"),
+            Some(Host::Other)
+        );
+        crate::forgejo::servers::remember("forge.links-test.example", true);
+        assert_eq!(
+            web("git@forge.links-test.example:team/app.git"),
+            Some((
+                Host::Gitea,
+                "https://forge.links-test.example/team/app".into()
+            ))
         );
     }
 

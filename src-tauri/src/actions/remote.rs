@@ -105,6 +105,7 @@ pub(super) fn fetch_request(
     let (theirs, sign) = match forge {
         Forge::GitHub => (format!("refs/pull/{number}/head"), '#'),
         Forge::GitLab => (format!("refs/merge-requests/{number}/head"), '!'),
+        Forge::Forgejo => (format!("refs/pull/{number}/head"), '#'),
     };
     let kept = format!("{REQUESTS}{}/{remote}/{number}", now_millis());
     // The branch it goes into updates its remote branch too, as git does for a branch
