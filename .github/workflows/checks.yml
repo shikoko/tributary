@@ -155,6 +155,18 @@ jobs:
       - name: Tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --workspace --locked
 
+      # Codeberg and other Forgejo servers (src-tauri/tests/forgejo.rs): signing in, your
+      # repositories, pull requests from opening to merging, checks and issues, on a server of
+      # the job's own in Docker.
+      - name: Forgejo
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: .github/scripts/forgejo.sh
+
+      - name: Forgejo tests
+        if: runner.os == 'Linux'
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test forgejo -- --ignored server_ --nocapture
+
       # Repositories inside WSL run git there (src-tauri/tests/wsl.rs): a Debian with git and
       # an Alpine without.
       - name: WSL
