@@ -1,8 +1,9 @@
 // Right-click menus of commit rows: a commit, several selected commits, the uncommitted changes and a stash.
 import type { CommitRow } from "../api";
 import { copyText } from "../lib/clipboard";
+import { NEEDS_ALL_COMMITS } from "../lib/graph";
 import { copyPatch, savePatch } from "../lib/patches";
-import { stashIndexOf } from "../lib/refs";
+import { labelledRows, stashIndexOf } from "../lib/refs";
 import { commitUrl, siteName, webRemote } from "../lib/weblinks";
 import type { MenuItem } from "../components/ContextMenu";
 import {
@@ -235,11 +236,12 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
       { label: "Bisect: skip this one", icon: <SkipIcon />, disabled: !ctx.canChange, onSelect: mark("skip") },
     );
   } else {
+    const bisectBlocked = snapshot.paths.length ? NEEDS_ALL_COMMITS : ctx.beforeHead(commit) ? null : "only for commits before the checked-out one";
     items.push({
-      label: ctx.beforeHead(commit) ? "Find what broke since this commit (bisect)…" : "Bisect: only for commits before the checked-out one",
+      label: bisectBlocked ? `Bisect: ${bisectBlocked}` : "Find what broke since this commit (bisect)…",
       icon: <TargetIcon />,
       separated: true,
-      disabled: busy || !snapshot.headCommit || !ctx.beforeHead(commit),
+      disabled: busy || !snapshot.headCommit || bisectBlocked !== null,
       onSelect: () => ctx.open({ kind: "bisect", good: commit }),
     });
   }
@@ -326,7 +328,7 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
 /** Right-click on the uncommitted changes row. */
 export function uncommittedMenu(ctx: MenuContext): MenuItem[] {
   const { snapshot, canChange } = ctx;
-  const head = snapshot.commits.find((commit) => commit.id === snapshot.headCommit);
+  const head = labelledRows(snapshot).find((commit) => commit.id === snapshot.headCommit);
   return [
     { label: "Stage all changes", icon: <PlusIcon />, disabled: !canChange, onSelect: () => ctx.run({ kind: "stageAll" }) },
     {

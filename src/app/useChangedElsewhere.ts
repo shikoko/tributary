@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { changedElsewhere, type Overlap, type RepoSnapshot } from "../api";
+import { labelledRows } from "../lib/refs";
 
 /** Wait this long after the repository changes before checking, so quick reloads count once. */
 const SETTLE = 800;
@@ -16,7 +17,7 @@ export function useChangedElsewhere(snapshot: RepoSnapshot | null): Overlap[] {
     ? [...snapshot.worktree.staged, ...snapshot.worktree.unstaged].flatMap((file) => (file.oldPath ? [file.oldPath, file.path] : [file.path]))
     : [];
   // What the answer depends on: where you are, your changes, and where every branch points.
-  const tips = (snapshot?.commits ?? [])
+  const tips = (snapshot ? labelledRows(snapshot) : [])
     .flatMap((commit) => commit.refs.filter((ref) => ref.kind === "branch" || ref.kind === "remote").map((ref) => `${ref.name}@${commit.id}`))
     .join(",");
   const key = path ? [path, snapshot?.headCommit, files.join("\n"), tips].join("|") : "";

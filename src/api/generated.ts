@@ -609,6 +609,7 @@ export type Commands = {
       firstParent?: boolean | null;
       hidden?: Array<string> | null;
       solo?: Array<string> | null;
+      paths?: Array<string> | null;
     };
     returns: RepoSnapshot;
   };
@@ -2808,6 +2809,15 @@ export type RepoSnapshot = {
    * For a repository inside WSL (on Windows): where it is there, and its git.
    */
   wsl: WslRepository | null;
+  /**
+   * Only the commits that changed these paths were loaded (a file's history on its own).
+   */
+  paths: Array<string>;
+  /**
+   * With `paths`: the commits that branches, tags and stashes point to that aren't
+   * rows, so they can still be listed. They're not drawn.
+   */
+  unlisted: Array<CommitRow>;
 };
 
 /**

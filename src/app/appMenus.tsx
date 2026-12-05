@@ -241,7 +241,7 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
                 label: "Find What Broke (Bisect)…",
                 icon: <TargetIcon />,
                 keywords: "bisect bug regression good bad",
-                enabled: canChange && Boolean(snapshot.headCommit) && !snapshot.bisect,
+                enabled: canChange && Boolean(snapshot.headCommit) && !snapshot.bisect && snapshot.paths.length === 0,
                 run: () => run.dialog({ kind: "bisect" }),
               },
               {

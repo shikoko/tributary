@@ -3,7 +3,7 @@ import { commitsBetween, remoteState, runAction, type RepoSnapshot } from "../ap
 import { BellIcon } from "../components/Icons";
 import type { Tab } from "../components/TabBar";
 import type { ToastMessage } from "../components/Toast";
-import { describeNews, findNews, remoteTips, watchedFor, type News } from "../lib/news";
+import { describeNews, findNews, remoteTips, watchedBranches, watchedFor, type News } from "../lib/news";
 import { notifySystem } from "../lib/notify";
 import { FIRST_AUTO_FETCH_DELAY } from "./constants";
 import type { NewCommitNotices } from "./usePreferences";
@@ -47,7 +47,8 @@ export function useBackgroundFetch(options: Options): Record<string, string> {
   const every = Math.max(1, minutes) * 60 * 1000;
 
   // The open repository. Its news is worked out from the next snapshot.
-  const pending = useRef<{ path: string; before: Map<string, string>; known: Set<string> } | null>(null);
+  // `filtered`: a file's history was shown on its own, so the loaded commits aren't all of them.
+  const pending = useRef<{ path: string; before: Map<string, string>; known: Set<string>; filtered: boolean } | null>(null);
   // The open repository's fetch, for a nudge to run early.
   const fetchOpen = useRef<(() => Promise<void>) | null>(null);
   useEffect(() => {
@@ -62,7 +63,7 @@ export function useBackgroundFetch(options: Options): Record<string, string> {
       try {
         await runAction(repoPath, { kind: "fetch", background: true });
         if (stopped) return;
-        pending.current = { path: repoPath, before, known };
+        pending.current = { path: repoPath, before, known, filtered: snapshot.paths.length > 0 };
         afterFetch();
       } catch {
         // Usually missing credentials or no network. Fetching by hand shows the reason;
@@ -90,22 +91,37 @@ export function useBackgroundFetch(options: Options): Record<string, string> {
     const waiting = pending.current;
     if (!snapshot || !waiting || waiting.path !== snapshot.path) return;
     pending.current = null;
-    const { notices, notify, pull, show } = latest.current;
-    if (notices === "off") return;
-    const news = findNews(waiting.before, waiting.known, snapshot);
-    if (news.length === 0) return;
-    // Your own branch's news first.
-    news.sort((a, b) => Number(b.branch === snapshot.upstream?.name) - Number(a.branch === snapshot.upstream?.name));
-    const top = news[0];
-    const pullable = top.branch === snapshot.upstream?.name && !snapshot.operation;
-    notify({
-      text: describeNews(top) + (news.length > 1 ? `, and more on ${news.length - 1} other ${news.length === 2 ? "branch" : "branches"}` : ""),
-      icon: <BellIcon size={14} />,
-      action: pullable ? { label: "Pull", onClick: pull } : { label: "Show", onClick: () => show(top.tip) },
-    });
-    if (notices === "system" && !document.hasFocus()) {
-      for (const item of news) notifySystem(snapshot.name, describeNews(item));
-    }
+    if (latest.current.notices === "off") return;
+    const tell = (news: News[]) => {
+      const { notices, notify, pull, show } = latest.current;
+      if (news.length === 0 || notices === "off") return;
+      // Your own branch's news first.
+      news.sort((a, b) => Number(b.branch === snapshot.upstream?.name) - Number(a.branch === snapshot.upstream?.name));
+      const top = news[0];
+      const pullable = top.branch === snapshot.upstream?.name && !snapshot.operation;
+      notify({
+        text: describeNews(top) + (news.length > 1 ? `, and more on ${news.length - 1} other ${news.length === 2 ? "branch" : "branches"}` : ""),
+        icon: <BellIcon size={14} />,
+        action: pullable ? { label: "Pull", onClick: pull } : { label: "Show", onClick: () => show(top.tip) },
+      });
+      if (notices === "system" && !document.hasFocus()) {
+        for (const item of news) notifySystem(snapshot.name, describeNews(item));
+      }
+    };
+    if (!waiting.filtered && snapshot.paths.length === 0) return tell(findNews(waiting.before, waiting.known, snapshot));
+    // Only a file's commits are loaded: git counts what arrived, as for the other tabs.
+    const after = remoteTips(snapshot);
+    void Promise.all(
+      watchedBranches(snapshot).map(async (branch): Promise<News | null> => {
+        const old = waiting.before.get(branch);
+        const tip = after.get(branch);
+        if (!old || !tip || old === tip) return null;
+        const { count, authors } = await commitsBetween(snapshot.path, old, tip);
+        return count > 0 ? { branch, tip, count, authors } : null;
+      }),
+    )
+      .then((found) => tell(found.filter((item): item is News => item !== null)))
+      .catch(() => {});
   }, [snapshot]);
 
   // The other tabs. Tabs with new commits get a dot until they're opened.

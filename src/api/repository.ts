@@ -39,6 +39,7 @@ export function openRepository(
   includeStatus = true,
   firstParent = false,
   visibility: Visibility = { hidden: [], solo: [] },
+  paths: string[] = [],
 ): Promise<RepoSnapshot> {
   return invoke("open_repository", {
     path,
@@ -47,6 +48,7 @@ export function openRepository(
     firstParent,
     hidden: visibility.hidden,
     solo: visibility.solo,
+    paths,
   });
 }
 

@@ -41,6 +41,7 @@ pub async fn open_repository(
     first_parent: Option<bool>,
     hidden: Option<Vec<String>>,
     solo: Option<Vec<String>>,
+    paths: Option<Vec<String>>,
 ) -> Result<repo::RepoSnapshot> {
     let options = repo::LoadOptions {
         limit: limit.unwrap_or(DEFAULT_LIMIT),
@@ -48,6 +49,7 @@ pub async fn open_repository(
         first_parent: first_parent.unwrap_or(false),
         hidden: hidden.unwrap_or_default(),
         solo: solo.unwrap_or_default(),
+        paths: paths.unwrap_or_default(),
     };
     blocking(move || repo::load_with(&PathBuf::from(path), options)).await
 }

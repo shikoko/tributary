@@ -21,19 +21,23 @@ export function countMissing(a: Set<string>, b: Set<string>): number {
   return count;
 }
 
+/** Why an action that needs every commit loaded isn't offered while a file's history is shown on its own. */
+export const NEEDS_ALL_COMMITS = 'turn off "Only these commits" first';
+
 /**
  * The commits after `commit` on the checked-out branch (newest first), which an
  * interactive rebase or a reword would rewrite, or why they can't be.
  */
 export function rewritable(
   commit: CommitRow,
-  snapshot: { headBranch: string | null; headCommit: string | null; commits: CommitRow[] },
+  snapshot: { headBranch: string | null; headCommit: string | null; commits: CommitRow[]; paths?: string[] },
   headHistory: Set<string>,
   byId: Map<string, CommitRow>,
 ): CommitRow[] | string {
   const branch = snapshot.headBranch;
   if (!branch) return "check out a branch first";
   if (commit.id === snapshot.headCommit) return `${branch} has nothing after this commit`;
+  if (snapshot.paths?.length) return NEEDS_ALL_COMMITS;
   if (!headHistory.has(commit.id)) return `not part of ${branch}`;
   const before = ancestors(commit.id, byId);
   const after = snapshot.commits.filter((c) => headHistory.has(c.id) && !before.has(c.id));

@@ -24,6 +24,8 @@ use crate::graph;
 use crate::graph::{GraphRow, Node};
 use crate::links::WebRemote;
 
+mod paths;
+
 /// Upper bound for a single load, to keep the UI responsive on huge repositories.
 pub const MAX_LIMIT: usize = 200_000;
 
@@ -72,6 +74,11 @@ pub struct RepoSnapshot {
     pub squash_message: Option<String>,
     /// For a repository inside WSL (on Windows): where it is there, and its git.
     pub wsl: Option<WslRepository>,
+    /// Only the commits that changed these paths were loaded (a file's history on its own).
+    pub paths: Vec<String>,
+    /// With `paths`: the commits that branches, tags and stashes point to that aren't
+    /// rows, so they can still be listed. They're not drawn.
+    pub unlisted: Vec<CommitRow>,
 }
 
 /// A repository inside WSL, the Windows Subsystem for Linux, whose git is the one installed
@@ -142,6 +149,9 @@ pub struct LoadOptions {
     pub hidden: Vec<String>,
     /// When not empty, only these refs (and the checked-out branch) are shown.
     pub solo: Vec<String>,
+    /// When not empty, only the commits that changed these paths (relative to the
+    /// working tree), drawn with git's simplified history.
+    pub paths: Vec<String>,
 }
 
 /// Load up to `limit` of the most recent commits reachable from any branch, tag or HEAD,
@@ -164,6 +174,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
         first_parent,
         hidden,
         solo,
+        paths,
     } = options;
     let repo = open(path)?;
     let limit = limit.clamp(1, MAX_LIMIT);
@@ -262,7 +273,14 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
 
     let mut walked = Vec::new();
     let mut truncated = false;
-    if !tips.is_empty() {
+    // With paths: the parents each row is drawn with, from git's simplified history.
+    let mut drawn: HashMap<ObjectId, Vec<ObjectId>> = HashMap::new();
+    if !paths.is_empty() {
+        let history = paths::path_history(&repo, location, &tips, &paths, first_parent, limit)?;
+        walked = history.walked;
+        drawn = history.drawn;
+        truncated = history.truncated;
+    } else if !tips.is_empty() {
         let mut platform = repo
             .rev_walk(tips)
             .sorting(Sorting::ByCommitTime(CommitTimeOrder::NewestFirst));
@@ -308,10 +326,13 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
     }
 
     // Stashes and uncommitted changes are drawn as extra rows on top of the commit
-    // they belong to, as long as that commit is loaded.
+    // they belong to, as long as that commit is loaded. A file's history on its own has
+    // no stash rows: they're listed (as unlisted) instead.
     let loaded: HashSet<ObjectId> = walked.iter().map(|c| c.id).collect();
+    let mut unlisted_stashes = Vec::new();
     for (index, stash) in stashes(&repo).into_iter().filter(|_| !first_parent) {
-        if loaded.contains(&stash.parents[0]) {
+        let row = paths.is_empty();
+        if !row || loaded.contains(&stash.parents[0]) {
             refs.entry(stash.id).or_default().push(RefLabel {
                 name: format!("stash@{{{index}}}"),
                 kind: RefKind::Stash,
@@ -324,7 +345,11 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
                 behind_commits: None,
                 rebased: None,
             });
-            walked.push(stash);
+            if row {
+                walked.push(stash);
+            } else {
+                unlisted_stashes.push(stash);
+            }
         }
     }
     let worktree = if include_status {
@@ -332,7 +357,24 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
     } else {
         None
     };
-    if worktree.is_some() {
+    // A file's history on its own has the row only when the file has uncommitted
+    // changes, joined to the newest commit that changed it.
+    let worktree_row = worktree.as_ref().is_some_and(|status| {
+        paths.is_empty()
+            || status
+                .staged
+                .iter()
+                .chain(&status.unstaged)
+                .any(|change| paths::touches(change, &paths))
+    });
+    if worktree_row && !paths.is_empty() {
+        let null = ObjectId::null(repo.object_hash());
+        let newest = head_commit
+            .and_then(|head| paths::newest_change(location, head, &paths, first_parent))
+            .filter(|id| loaded.contains(id));
+        drawn.insert(null, newest.into_iter().collect());
+    }
+    if worktree_row {
         walked.push(Walked {
             id: ObjectId::null(repo.object_hash()),
             kind: RowKind::Worktree,
@@ -351,8 +393,10 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
         .iter()
         .map(|c| Node {
             id: c.id,
-            // In the first-parent view, merged branches aren't loaded: draw a straight line.
-            parents: if first_parent {
+            parents: if let Some(drawn) = drawn.get(&c.id) {
+                drawn.clone()
+            } else if first_parent {
+                // In the first-parent view, merged branches aren't loaded: draw a straight line.
                 c.parents.iter().take(1).copied().collect()
             } else {
                 c.parents.clone()
@@ -365,26 +409,30 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
     let commits = walked
         .into_iter()
         .zip(layout.rows)
-        .map(|(c, graph)| CommitRow {
-            id: match c.kind {
-                RowKind::Worktree => WORKTREE_ID.to_owned(),
-                _ => c.id.to_string(),
-            },
-            kind: c.kind,
-            refs: refs.remove(&c.id).unwrap_or_default(),
-            parents: c.parents.iter().map(ToString::to_string).collect(),
-            summary: c.summary,
-            author_name: c.author_name,
-            author_email: c.author_email,
-            time: c.time,
-            commit_time: if c.kind == RowKind::Worktree {
-                c.time
-            } else {
-                c.commit_time
-            },
-            graph,
+        .map(|(c, graph)| {
+            let labels = refs.remove(&c.id).unwrap_or_default();
+            c.into_row(labels, graph)
         })
         .collect();
+    // A file's history on its own: what the other branches, tags and stashes point to.
+    let mut unlisted = Vec::new();
+    if !paths.is_empty() {
+        for (id, labels) in refs.drain() {
+            let walked = match unlisted_stashes.iter().position(|stash| stash.id == id) {
+                Some(index) => unlisted_stashes.swap_remove(index),
+                None => match repo.find_commit(id) {
+                    Ok(commit) => Walked::read(id, &commit, RowKind::Commit),
+                    Err(_) => continue,
+                },
+            };
+            let nowhere = GraphRow {
+                column: 0,
+                lines: Vec::new(),
+            };
+            unlisted.push(walked.into_row(labels, nowhere));
+        }
+        unlisted.sort_by_key(|row: &CommitRow| std::cmp::Reverse(row.commit_time));
+    }
 
     let operation = operation(&repo);
     let bisect = super::bisect::bisect(&repo, location);
@@ -449,6 +497,8 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
         gone_branches: gone,
         squash_message,
         wsl,
+        paths,
+        unlisted,
     })
 }
 
@@ -461,6 +511,56 @@ pub(super) struct Walked {
     author_name: String,
     author_email: String,
     time: i64,
+}
+
+impl Walked {
+    /// A commit's row, read from the commit.
+    fn read(id: ObjectId, commit: &gix::Commit<'_>, kind: RowKind) -> Walked {
+        let summary = commit
+            .message()
+            .map(|m| m.summary().to_str_lossy().into_owned())
+            .unwrap_or_default();
+        let (author_name, author_email, time) = match commit.author() {
+            Ok(author) => (
+                author.name.to_str_lossy().trim().to_owned(),
+                author.email.to_str_lossy().trim().to_owned(),
+                author.seconds(),
+            ),
+            Err(_) => (String::new(), String::new(), 0),
+        };
+        Walked {
+            id,
+            kind,
+            parents: commit.parent_ids().map(|id| id.detach()).collect(),
+            commit_time: commit.time().map(|t| t.seconds).unwrap_or(time),
+            summary,
+            author_name,
+            author_email,
+            time,
+        }
+    }
+
+    fn into_row(self, refs: Vec<RefLabel>, graph: GraphRow) -> CommitRow {
+        CommitRow {
+            id: match self.kind {
+                RowKind::Worktree => WORKTREE_ID.to_owned(),
+                _ => self.id.to_string(),
+            },
+            kind: self.kind,
+            refs,
+            parents: self.parents.iter().map(ToString::to_string).collect(),
+            summary: self.summary,
+            author_name: self.author_name,
+            author_email: self.author_email,
+            time: self.time,
+            commit_time: if self.kind == RowKind::Worktree {
+                self.time
+            } else {
+                self.commit_time
+            },
+            graph,
+        }
+    }
 }
 
 /// The stash entries with their number, newest (`stash@{0}`) first. Each one only

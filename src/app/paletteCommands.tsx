@@ -13,6 +13,7 @@ import {
   UserIcon,
   ViewIcon,
 } from "../components/Icons";
+import { labelledRows } from "../lib/refs";
 import { splitRemoteBranch } from "../menus";
 import { commandsIn, shortcutLabel } from "./appCommand";
 import type { AppMenuDefinition } from "./appMenus";
@@ -70,7 +71,7 @@ export function paletteCommands(ctx: PaletteContext): Command[] {
     add({ id: "continue", label: `Continue the ${snapshot.operation.kind}`, group: "In progress", run: () => run({ kind: "continueOperation" }) });
     add({ id: "abort", label: `Abort the ${snapshot.operation.kind}`, group: "In progress", run: () => run({ kind: "abortOperation" }) });
   }
-  for (const commit of snapshot.commits) {
+  for (const commit of labelledRows(snapshot)) {
     for (const ref of commit.refs) {
       if (ref.kind === "branch" && !ref.current && canChange) {
         add({ id: `checkout:${ref.name}`, label: `Check out ${ref.name}`, icon: <BranchIcon />, group: "Branch", run: () => run({ kind: "checkoutBranch", name: ref.name }) });

@@ -3,6 +3,7 @@ import { baseName } from "../lib/paths";
 import { plural } from "../lib/format";
 import { ChevronDownIcon, ChevronUpIcon, EyeIcon, FileHistoryIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { Switch } from "./ui/Switch";
 
 interface Props {
   focus: Focus | null;
@@ -18,6 +19,12 @@ interface Props {
   focusedCount: number;
   /** For a file's history: the rows of the loaded commits that changed it. */
   pathMatches: number[];
+  /** For a file's history: the switch to list only its commits, and whether they're what's listed. */
+  onlyCommits: boolean;
+  showingOnly: boolean;
+  /** More of them can be loaded, while they're listed on their own. */
+  moreToLoad: boolean;
+  onOnlyCommits: (on: boolean) => void;
   selectedIndex: number | undefined;
   onStep: (direction: -1 | 1) => void;
   /** Leave the highlight, or show every branch again. */
@@ -25,20 +32,33 @@ interface Props {
 }
 
 /** Says what part of the history is highlighted or shown, with a way back to all of it. */
-export function ViewBanner({ focus, firstParent, solo, branchLabel, mine, focusedCount, pathMatches, selectedIndex, onStep, onShowEverything }: Props) {
+export function ViewBanner(props: Props) {
+  const { focus, firstParent, solo, branchLabel, mine, focusedCount, pathMatches, selectedIndex, onStep, onShowEverything } = props;
   return (
     <div className="view-banner" role="status">
       {focus?.kind === "path" ? <FileHistoryIcon size={14} /> : <EyeIcon size={14} />}
       {focus?.kind === "path" ? (
-        <span>
-          Highlighting the {plural(focus.ids.length, "commit")}
-          {focus.truncated ? "+" : ""} that changed{" "}
-          <strong title={focus.path}>
-            {baseName(focus.path)}
-            {focus.folder ? "/" : ""}
-          </strong>
-          {focus.ids.length > pathMatches.length && ` (${(focus.ids.length - pathMatches.length).toLocaleString()} not loaded)`}.
-        </span>
+        props.showingOnly ? (
+          <span>
+            Showing the {plural(pathMatches.length, "commit")}
+            {props.moreToLoad ? "+" : ""} that changed{" "}
+            <strong title={focus.path}>
+              {baseName(focus.path)}
+              {focus.folder ? "/" : ""}
+            </strong>
+            .
+          </span>
+        ) : (
+          <span>
+            Highlighting the {plural(focus.ids.length, "commit")}
+            {focus.truncated ? "+" : ""} that changed{" "}
+            <strong title={focus.path}>
+              {baseName(focus.path)}
+              {focus.folder ? "/" : ""}
+            </strong>
+            {focus.ids.length > pathMatches.length && ` (${(focus.ids.length - pathMatches.length).toLocaleString()} not loaded)`}.
+          </span>
+        )
       ) : focus?.kind === "history" ? (
         <span>
           Highlighting <strong>{focus.name}</strong>'s history.
@@ -79,8 +99,14 @@ export function ViewBanner({ focus, firstParent, solo, branchLabel, mine, focuse
           </Button>
         </span>
       )}
+      {focus?.kind === "path" && (
+        <label className="banner-switch">
+          <Switch label="Only these commits" on={props.onlyCommits} onChange={props.onOnlyCommits} />
+          <span>Only these commits</span>
+        </label>
+      )}
       <Button kind="link" onClick={onShowEverything}>
-        {focus ? "Show everything (Esc)" : "Show all branches"}
+        {focus?.kind === "path" ? "Close (Esc)" : focus ? "Show everything (Esc)" : "Show all branches"}
       </Button>
     </div>
   );
