@@ -452,7 +452,7 @@ fn server_from_a_clone_to_merging() {
             check.workflow.as_deref(),
             check.trigger.as_deref()
         ),
-        ("test", Some("Build"), Some("pull_request"))
+        ("test", Some("Build"), Some("on pull request"))
     );
     assert_eq!(check.state, Some(CheckState::Success));
     assert_eq!(
