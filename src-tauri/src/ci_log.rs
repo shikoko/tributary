@@ -129,6 +129,11 @@ pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
                 can_rerun: token.is_some(),
             })
         }
+        // Forgejo's job logs come later: its page has them.
+        Site::Forgejo { repo, .. } => Ok(CheckLog {
+            missing: Some(format!("Its log is on {}: open it there.", repo.site())),
+            ..CheckLog::default()
+        }),
     }
 }
 
@@ -148,6 +153,13 @@ pub async fn rerun_job(path: &Path, url: String) -> Result<String> {
                 "Git has no token for this GitLab server yet: push or fetch once to sign in.",
             )?;
             crate::gitlab::ci::retry_job(&project, &token, job).await?;
+        }
+        Site::Forgejo { repo, .. } => {
+            return Err(format!(
+                "Tributary can't run {}'s jobs again yet: run it there.",
+                repo.site()
+            )
+            .into());
         }
     }
     crate::ci::forget_states(path);
