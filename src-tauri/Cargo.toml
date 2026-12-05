@@ -73,7 +73,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 
 # The taskbar icon on Windows, which follows the app's theme too (app_icon.rs).
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
 
 # Spell checking in text fields on Linux, which WebKitGTK leaves off (spelling.rs). The same
 # version Tauri's webview uses.
