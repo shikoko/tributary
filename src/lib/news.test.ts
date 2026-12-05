@@ -16,6 +16,7 @@ function snapshot(commits: CommitRow[], upstream = "origin/feat/menu"): RepoSnap
   return {
     commits,
     hiddenRefs: [],
+    unlisted: [],
     remotes: ["origin"],
     upstream: { name: upstream, commit: null },
   } as unknown as RepoSnapshot;

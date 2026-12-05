@@ -33,6 +33,7 @@ import { LocalHistoryDialog } from "../components/LocalHistoryDialog";
 import { TagDialog } from "../components/TagDialog";
 import { GoToCommitDialog } from "../components/GoToCommitDialog";
 import { baseName } from "../lib/paths";
+import { labelledRows } from "../lib/refs";
 import { deleteAnyway, splitRemoteBranch, type OpenDialog } from "../menus";
 import type { CommitRow } from "../api";
 import { useOpenRepository } from "./OpenRepository";
@@ -433,7 +434,7 @@ function Rename({ dialog }: Shown<"rename">) {
 }
 
 function DeleteBranch({ dialog }: Shown<"deleteBranch">) {
-  const { byId, closeDialog, finished, snapshot } = useOpenRepository();
+  const { closeDialog, finished, snapshot } = useOpenRepository();
   return (
     <DeleteBranchDialog
       repoPath={snapshot.path}
@@ -442,7 +443,9 @@ function DeleteBranch({ dialog }: Shown<"deleteBranch">) {
       onCancel={() => closeDialog()}
       onDone={(message) => {
         // Undo puts it back as it was, tracking the same remote branch.
-        const label = byId.get(dialog.commitId)?.refs.find((ref) => ref.kind === "branch" && ref.name === dialog.branch);
+        const label = labelledRows(snapshot)
+          .find((commit) => commit.id === dialog.commitId)
+          ?.refs.find((ref) => ref.kind === "branch" && ref.name === dialog.branch);
         const upstream = label?.upstream ? splitRemoteBranch(label.upstream, snapshot.remotes) : null;
         finished(message, {
           kind: "restoreBranches",
@@ -470,7 +473,7 @@ function DeleteRemoteBranch({ dialog }: Shown<"deleteRemoteBranch">) {
       branch={splitRemoteBranch(dialog.name, snapshot.remotes).branch}
       onCancel={() => closeDialog()}
       onDone={(message) => {
-        const commit = snapshot.commits.find((c) => c.refs.some((ref) => ref.kind === "remote" && ref.name === dialog.name));
+        const commit = labelledRows(snapshot).find((c) => c.refs.some((ref) => ref.kind === "remote" && ref.name === dialog.name));
         finished(message, commit ? { kind: "restoreRemoteBranch", name: dialog.name, id: commit.id } : undefined);
       }}
     />

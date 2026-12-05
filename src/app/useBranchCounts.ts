@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { CommitRow, RepoSnapshot } from "../api";
 import type { BranchSync } from "../lib/branchSync";
 import { ancestors, countMissing } from "../lib/graph";
+import { labelledRows } from "../lib/refs";
 
 /**
  * How far branches are ahead of and behind their upstreams: the checked-out one (for the
@@ -14,7 +15,7 @@ export function useBranchCounts(snapshot: RepoSnapshot | null, byId: Map<string,
   const headHistory = useMemo(() => ancestors(snapshot?.headCommit, byId), [snapshot, byId]);
   const { ahead, behind, aheadCommits, behindCommits } = useMemo((): Omit<BranchSync, "upstream"> => {
     if (!snapshot?.upstream?.commit || !snapshot.headCommit) return { ahead: 0, behind: 0 };
-    const label = snapshot.commits.find((commit) => commit.id === snapshot.headCommit)?.refs.find((ref) => ref.kind === "branch" && ref.current);
+    const label = labelledRows(snapshot).find((commit) => commit.id === snapshot.headCommit)?.refs.find((ref) => ref.kind === "branch" && ref.current);
     if (label?.ahead !== undefined && label.behind !== undefined)
       return { ahead: label.ahead, behind: label.behind, aheadCommits: label.aheadCommits, behindCommits: label.behindCommits };
     const remote = ancestors(snapshot.upstream.commit, byId);
@@ -26,7 +27,7 @@ export function useBranchCounts(snapshot: RepoSnapshot | null, byId: Map<string,
     if (!snapshot) return result;
     const remoteTips = new Map<string, string>();
     const branches: { name: string; id: string; upstream: string }[] = [];
-    for (const commit of snapshot.commits) {
+    for (const commit of labelledRows(snapshot)) {
       for (const ref of commit.refs) {
         if (ref.kind === "remote") remoteTips.set(ref.name, commit.id);
         if (ref.kind === "branch" && ref.upstream) {
@@ -57,7 +58,7 @@ export function useBranchCounts(snapshot: RepoSnapshot | null, byId: Map<string,
   const localBranches = useMemo(
     () =>
       new Set([
-        ...(snapshot?.commits ?? []).flatMap((commit) => commit.refs.filter((ref) => ref.kind === "branch").map((ref) => ref.name)),
+        ...(snapshot ? labelledRows(snapshot) : []).flatMap((commit) => commit.refs.filter((ref) => ref.kind === "branch").map((ref) => ref.name)),
         ...(snapshot?.hiddenRefs ?? []).filter((ref) => ref.kind === "branch").map((ref) => ref.name),
       ]),
     [snapshot],

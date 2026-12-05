@@ -1,5 +1,6 @@
 import type { CommitRow, RepoSnapshot } from "../api";
 import { ancestors } from "./graph";
+import { labelledRows } from "./refs";
 
 /** Commits that arrived on a remote branch with a fetch. */
 export interface News {
@@ -18,7 +19,7 @@ const LONG_LIVED = ["main", "master", "develop", "development", "dev", "trunk"];
 /** Where each remote branch points, like "origin/main" → its commit. */
 export function remoteTips(snapshot: RepoSnapshot): Map<string, string> {
   const tips = new Map<string, string>();
-  for (const commit of snapshot.commits) {
+  for (const commit of labelledRows(snapshot)) {
     for (const ref of commit.refs) if (ref.kind === "remote") tips.set(ref.name, commit.id);
   }
   for (const ref of snapshot.hiddenRefs) if (ref.kind === "remote") tips.set(ref.name, ref.commit);

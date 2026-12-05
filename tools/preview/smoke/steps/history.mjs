@@ -362,6 +362,21 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await page.locator(".menu-item", { hasText: "Show this file's history" }).click();
     const banner = page.locator(".view-banner", { hasText: "store.ts" });
     await banner.waitFor({ timeout: 10_000 });
+    await banner.getByRole("button", { name: "Close (Esc)" }).waitFor({ timeout: 5000 });
+    // Only its commits: the others leave the list, and their branches stay in the sidebar.
+    const only = banner.getByRole("switch", { name: "Only these commits" });
+    expect((await only.getAttribute("aria-checked")) === "false", "the switch starts off");
+    await only.click();
+    await page.locator(".view-banner", { hasText: "Showing the" }).waitFor({ timeout: 10_000 });
+    await page.locator(".commit-row", { hasText: "Update dependencies" }).waitFor({ state: "detached", timeout: 10_000 });
+    await row("Store notes in IndexedDB").waitFor({ timeout: 5000 });
+    await row("Speed up opening large notebooks").waitFor({ timeout: 5000 });
+    await page.locator(".sidebar-scroll", { hasText: "export-pdf" }).waitFor({ timeout: 5000 });
+    await accessible("a file's history on its own");
+    // Off again (it's remembered): every commit is back, the file's still highlighted.
+    await only.click();
+    await page.locator(".view-banner", { hasText: "Highlighting the" }).waitFor({ timeout: 10_000 });
+    await row("Update dependencies").waitFor({ timeout: 10_000 });
     await page.locator("body").press("Escape");
     await banner.waitFor({ state: "detached", timeout: 5000 });
   });

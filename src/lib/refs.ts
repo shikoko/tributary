@@ -138,3 +138,8 @@ export function stashIndexOf(commit: CommitRow): number | null {
   const label = commit.refs.find((ref) => ref.kind === "stash");
   return label ? stashNumber(label.name) : null;
 }
+
+/** The rows that carry branch, tag and stash labels: the loaded commits and, while a file's history is shown on its own, the commits the others point to (which aren't rows). */
+export function labelledRows(snapshot: { commits: CommitRow[]; unlisted: CommitRow[] }): CommitRow[] {
+  return snapshot.unlisted.length ? [...snapshot.commits, ...snapshot.unlisted] : snapshot.commits;
+}

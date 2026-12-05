@@ -613,6 +613,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A file's history: list only its commits. At the right, before the way out. */
+.banner-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-left: auto;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.banner-switch .switch {
+  flex: none;
+}
+
 /* Windows: the tab bar is the title bar, with the window's own buttons at the right */
 
 .tab-bar.with-window-controls {

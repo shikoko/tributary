@@ -4,6 +4,7 @@ import { fileHistory, type CommitRow, type Identity } from "../api";
 import { ancestors } from "../lib/graph";
 import { baseName } from "../lib/paths";
 import { stepThrough } from "../lib/search";
+import { useStoredState } from "../lib/settings";
 import type { Focus } from "./constants";
 
 const sameAuthor = (commit: CommitRow, name: string, email: string) =>
@@ -12,6 +13,8 @@ const sameAuthor = (commit: CommitRow, name: string, email: string) =>
 interface Options {
   repoPath: string | null;
   commits: CommitRow[] | undefined;
+  /** Only the commits that changed a file or folder are loaded (its history on its own). */
+  filtered: boolean;
   byId: Map<string, CommitRow>;
   indexById: Map<string, number>;
   selectedIndex: number | undefined;
@@ -25,17 +28,29 @@ interface Options {
 
 /**
  * Highlighting: a branch's history, an author's commits, or the commits that changed a
- * file or folder stay bright, and everything else fades.
+ * file or folder stay bright, and everything else fades. A file's or folder's commits can
+ * also be shown on their own ("Only these commits", remembered).
  */
-export function useHighlight({ repoPath, commits, byId, indexById, selectedIndex, select, user, notify, whilePicking }: Options) {
+export function useHighlight({ repoPath, commits, filtered, byId, indexById, selectedIndex, select, user, notify, whilePicking }: Options) {
   const [focus, setFocus] = useState<Focus | null>(null);
+  const [onlyCommits, setOnlyCommits] = useStoredState("history.onlyFileCommits", false);
+
+  /** What to load on its own: the file (under each name it had) or folder whose history is shown. */
+  const onlyPaths = useMemo(
+    () => (focus?.kind === "path" && onlyCommits ? (focus.folder ? [focus.path] : focus.names) : []),
+    [focus, onlyCommits],
+  );
+  /** The file's or folder's commits are the ones loaded. */
+  const showingOnly = focus?.kind === "path" && filtered;
 
   const focusIds = useMemo(() => {
     if (!focus || !commits) return null;
     if (focus.kind === "history") return ancestors(focus.commitId, byId);
+    // On their own, every row is one of them (even past the ones counted).
+    if (focus.kind === "path" && showingOnly) return new Set(commits.map((c) => c.id));
     if (focus.kind === "path") return new Set(focus.ids);
     return new Set(commits.filter((c) => c.kind === "commit" && sameAuthor(c, focus.name, focus.email)).map((c) => c.id));
-  }, [focus, byId, commits]);
+  }, [focus, byId, commits, showingOnly]);
 
   // The highlighted commit went away (after a reset, say): stop highlighting.
   useEffect(() => {
@@ -56,14 +71,11 @@ export function useHighlight({ repoPath, commits, byId, indexById, selectedIndex
       setFocus({ kind: "path", ...history });
       const newest = history.ids.find((id) => indexById.has(id));
       if (newest) select(newest);
-      else
-        notify(
-          history.ids.length
-            ? `None of the commits that changed ${baseName(history.path)} are loaded`
-            : `No commits changed ${baseName(history.path)}`,
-        );
+      else if (!history.ids.length) notify(`No commits changed ${baseName(history.path)}`);
+      // On their own, they're loaded next.
+      else if (!onlyCommits) notify(`None of the commits that changed ${baseName(history.path)} are loaded`);
     },
-    [repoPath, indexById, select, notify],
+    [repoPath, indexById, select, notify, onlyCommits],
   );
 
   /** Choose a file or folder, and show its history. */
@@ -82,11 +94,12 @@ export function useHighlight({ repoPath, commits, byId, indexById, selectedIndex
   /** The loaded commits that changed the file or folder whose history is shown, in list order. */
   const pathMatches = useMemo(() => {
     if (focus?.kind !== "path") return [];
+    if (showingOnly) return (commits ?? []).flatMap((c, index) => (c.kind === "commit" ? [index] : []));
     return focus.ids
       .map((id) => indexById.get(id))
       .filter((index): index is number => index !== undefined)
       .sort((a, b) => a - b);
-  }, [focus, indexById]);
+  }, [focus, indexById, showingOnly, commits]);
 
   const stepHistory = (direction: 1 | -1) => {
     const next = stepThrough(pathMatches, selectedIndex ?? -1, direction);
@@ -113,6 +126,10 @@ export function useHighlight({ repoPath, commits, byId, indexById, selectedIndex
     pathMatches,
     stepHistory,
     isHistoryFile,
+    onlyCommits,
+    setOnlyCommits,
+    onlyPaths,
+    showingOnly,
   };
 }
 

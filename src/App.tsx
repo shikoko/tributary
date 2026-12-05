@@ -4,6 +4,7 @@ import { forgetAvatars, openInApp, setAsideBranches, takeRecoveryNote, WORKTREE_
 import { useOpenApps } from "./lib/apps";
 import { useLfsLocks } from "./lib/locks";
 import { isPatchFile } from "./lib/patches";
+import { labelledRows } from "./lib/refs";
 import { usePullRequestNews } from "./app/usePullRequestNews";
 import { useSpeedOffer } from "./app/useSpeedOffer";
 import { makeLookup, PullRequestsContext, requestNumber, usePullRequests } from "./lib/pullRequests";
@@ -131,10 +132,13 @@ export default function App() {
   const [settingsSection, setSettingsSection] = useState<string | undefined>(undefined);
 
   // The open repository. Opening one starts fresh, back where you were in it.
+  // A file's history shown on its own loads only its commits (set from the highlight, below).
+  const onlyPaths = useRef<string[]>([]);
   const repo = useRepository({
     setTabs,
     setActiveTab,
     firstParentOnly,
+    onlyPaths,
     events: {
       shown: (next, mode) => selection.keep(next, mode),
       opened: (next, place) => {
@@ -209,6 +213,7 @@ export default function App() {
   const highlight = useHighlight({
     repoPath,
     commits: snapshot?.commits,
+    filtered: Boolean(snapshot?.paths.length),
     byId: selection.byId,
     indexById: selection.indexById,
     selectedIndex: selection.selectedIndex,
@@ -217,6 +222,7 @@ export default function App() {
     notify,
     whilePicking: repo.whilePicking,
   });
+  onlyPaths.current = highlight.onlyPaths;
   const draft = useDraft(repoPath);
   const details = useCommitDetails(repoPath, snapshot?.commits);
   const settings = useRepositorySettings(snapshot, repo.refresh);
@@ -232,8 +238,8 @@ export default function App() {
   const editing = useMemo(() => editingMarks(snapshot?.operation?.editing), [snapshot?.operation?.editing]);
   const prLookup = useMemo(() => makeLookup(prs.list, showRequest), [prs.list, showRequest]);
   const localBranches = useMemo(
-    () => new Set((snapshot?.commits ?? []).flatMap((commit) => commit.refs.filter((ref) => ref.kind === "branch").map((ref) => ref.name))),
-    [snapshot?.commits],
+    () => new Set((snapshot ? labelledRows(snapshot) : []).flatMap((commit) => commit.refs.filter((ref) => ref.kind === "branch").map((ref) => ref.name))),
+    [snapshot],
   );
   // Profile pictures turned off: forget the ones kept on this computer.
   const picturesOn = preferences.profilePictures;
@@ -407,6 +413,12 @@ export default function App() {
   useEffect(() => {
     if (firstParentLoaded !== undefined && firstParentLoaded !== firstParentOnly) latest.current.refresh();
   }, [firstParentOnly, firstParentLoaded]);
+  // A file's history shown on its own, another file's, or all of the history again: reload.
+  const pathsLoaded = snapshot?.paths.join("\n");
+  const pathsWanted = highlight.onlyPaths.join("\n");
+  useEffect(() => {
+    if (pathsLoaded !== undefined && pathsLoaded !== pathsWanted) latest.current.refresh();
+  }, [pathsLoaded, pathsWanted]);
   const zoomBy = useZoom(preferences.zoom, preferences.setZoom);
 
   // Each recent commit's CI, for the dots in the list.

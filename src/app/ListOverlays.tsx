@@ -10,6 +10,7 @@ import { ForksView } from "../components/ForksView";
 import type { ForkSyncEvery } from "../lib/forks";
 import { conflictSides } from "../components/WorktreeDetails";
 import { requestNumber } from "../lib/pullRequests";
+import { labelledRows } from "../lib/refs";
 import { openInBrowser } from "../lib/weblinks";
 import { DIFF_SECTION } from "./settingsSections";
 import type { FileViews } from "./useFileViews";
@@ -172,7 +173,7 @@ export function ListOverlays({
           onDetails={onRequestDetails}
           onConversation={onRequestConversation}
           onShowBranch={(branch) => {
-            const ref = snapshot.commits.find((commit) => commit.refs.some((r) => r.kind === "branch" && (r.name === `${request.remote}/${branch}` || r.name === branch)));
+            const ref = labelledRows(snapshot).find((commit) => commit.refs.some((r) => r.kind === "branch" && (r.name === `${request.remote}/${branch}` || r.name === branch)));
             if (!ref) {
               notLoaded();
               return;
