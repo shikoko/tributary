@@ -214,16 +214,24 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     }
   });
 
-  await step("signs in to GitHub with a token", async () => {
+  await step("signs in to GitHub with a token, from its page under Accounts", async () => {
     await page.evaluate(() => (window.__PREVIEW__.github = { account: null }));
     await page.keyboard.press("Control+Comma");
     await page.getByRole("tab", { name: "Accounts" }).click();
+    // Accounts lists the sites, each with whether you're signed in, and opens its page.
+    const overview = page.getByRole("button", { name: /^GitHub / });
+    await overview.getByText("Not signed in.").waitFor({ timeout: 5000 });
+    await overview.click();
+    await page.locator(".settings-panel-parent", { hasText: "Accounts" }).waitFor();
     await page.locator(".settings-row", { hasText: "GitHub" }).getByRole("button", { name: "Sign in…" }).click();
     await page.getByPlaceholder(/ghp_/).fill("ghp_example");
     await page.locator(".dialog").getByRole("button", { name: "Sign in", exact: true }).click();
     const text = await toast();
     expect(text.includes("Signed in to GitHub as maya-chen"), `toast "${text}"`);
     await page.getByText("Signed in as maya-chen").waitFor({ timeout: 5000 });
+    // Back on Accounts, its row says so.
+    await page.locator(".settings-panel-parent", { hasText: "Accounts" }).click();
+    await page.getByRole("button", { name: /^GitHub / }).getByText(/^Signed in as maya-chen\b/).waitFor({ timeout: 5000 });
     await page.keyboard.press("Escape");
     await dismissToast();
   });
@@ -231,7 +239,7 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
   await step("signs in to GitLab with a token, on a company's server", async () => {
     await page.evaluate(() => (window.__PREVIEW__.gitlab = { account: null }));
     await page.keyboard.press("Control+Comma");
-    await page.getByRole("tab", { name: "Accounts" }).click();
+    await page.getByRole("tab", { name: "GitLab", exact: true }).click();
     await page.locator(".settings-row", { hasText: "GitLab" }).getByRole("button", { name: "Sign in…" }).click();
     const dialog = page.locator(".dialog", { hasText: "Sign in to GitLab" });
     await dialog.getByPlaceholder(/your company's/).fill("https://GitLab.example.com/");
@@ -241,6 +249,63 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     expect(text.includes("Signed in to gitlab.example.com as maya.chen"), `toast "${text}"`);
     await page.getByText("Signed in as maya.chen").waitFor({ timeout: 5000 });
     await page.locator(".settings-row", { hasText: "GitLab (gitlab.example.com)" }).waitFor();
+    await page.keyboard.press("Escape");
+    await dismissToast();
+  });
+
+  await step("signs in to Codeberg and another Forgejo server, and out of it", async () => {
+    await page.evaluate(() => (window.__PREVIEW__.forgejo = { accounts: {} }));
+    await page.keyboard.press("Control+Comma");
+    await page.getByRole("tab", { name: "Accounts" }).click();
+    await page.locator(".settings-page-row", { hasText: "Codeberg and Forgejo" }).click();
+    const panel = page.locator(".settings-panel");
+    await panel.getByText("Codeberg, and any other server running Forgejo or Gitea.").waitFor({ timeout: 5000 });
+    // Codeberg is always there to sign in to.
+    await page.locator(".settings-row", { hasText: "Codeberg" }).getByRole("button", { name: "Sign in…" }).click();
+    let dialog = page.locator(".dialog", { hasText: "Sign in to Codeberg" });
+    const make = dialog.getByRole("button", { name: "Make a token on Codeberg" });
+    expect((await make.getAttribute("data-url")) === "https://codeberg.org/user/settings/applications", `the token page is ${await make.getAttribute("data-url")}`);
+    expect((await dialog.getByLabel("Server").count()) === 0, "Codeberg's sign-in asks which server");
+    await dialog.getByLabel("Access token").fill("bad");
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    await dialog.getByText("Codeberg didn't accept that token.").waitFor({ timeout: 5000 });
+    await dialog.getByLabel("Access token").fill("forgejo-token");
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    let text = await toast();
+    expect(text.includes("Signed in to Codeberg as maya"), `toast "${text}"`);
+    await page.locator(".settings-row", { hasText: "Codeberg" }).getByText("Signed in as maya (Maya Chen).").waitFor({ timeout: 5000 });
+    await dismissToast();
+
+    // Another server: typed, checked, then listed under Codeberg.
+    await page.locator(".settings-row", { hasText: "Another server" }).getByRole("button", { name: "Add…" }).click();
+    dialog = page.locator(".dialog", { hasText: "Sign in to a Forgejo server" });
+    await dialog.getByLabel("Server").fill("nothing.example");
+    await dialog.getByLabel("Access token").fill("forgejo-token");
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    await dialog.getByText("nothing.example doesn't answer as a Forgejo server does").waitFor({ timeout: 5000 });
+    await dialog.getByLabel("Server").fill("https://Git.Studio.example/");
+    expect((await dialog.getByRole("button", { name: "Make a token on git.studio.example" }).getAttribute("data-url")) === "https://git.studio.example/user/settings/applications", "the token page isn't the server's");
+    await accessible("the Forgejo sign-in");
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    text = await toast();
+    expect(text.includes("Signed in to git.studio.example as maya"), `toast "${text}"`);
+    const server = page.locator(".settings-row", { hasText: "git.studio.example" });
+    await server.getByText("Signed in as maya (Maya Chen).").waitFor({ timeout: 5000 });
+    await dismissToast();
+    await accessible("Settings → Codeberg and Forgejo");
+
+    // Accounts says where you're signed in.
+    await page.locator(".settings-panel-parent", { hasText: "Accounts" }).click();
+    await page.locator(".settings-page-row", { hasText: "Codeberg and Forgejo" }).getByText("Signed in on Codeberg and git.studio.example.").waitFor({ timeout: 5000 });
+    await accessible("Settings → Accounts");
+
+    // Signing out of a server other than Codeberg forgets it.
+    await page.getByRole("tab", { name: "Codeberg and Forgejo" }).click();
+    await server.getByRole("button", { name: "Sign out" }).click();
+    text = await toast();
+    expect(text.includes("Signed out of git.studio.example"), `toast "${text}"`);
+    await server.waitFor({ state: "detached", timeout: 5000 });
+    await page.locator(".settings-row", { hasText: "Codeberg" }).getByText("Signed in as maya (Maya Chen).").waitFor();
     await page.keyboard.press("Escape");
     await dismissToast();
   });

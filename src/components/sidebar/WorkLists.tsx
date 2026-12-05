@@ -8,7 +8,7 @@ import { PullRequestIcon, TargetIcon } from "../Icons";
 /** Sections the sidebar can show, in its order, for its Sections menu and Settings. */
 export const SIDEBAR_SECTIONS: { id: string; title: string; hint: string }[] = [
   { id: "branches", title: "Branches", hint: "Yours, and the remotes' branches you haven't got" },
-  { id: "pullRequests", title: "Pull requests", hint: "The open ones on GitHub or GitLab" },
+  { id: "pullRequests", title: "Pull requests", hint: "The open ones on GitHub, GitLab or a Forgejo server like Codeberg" },
   { id: "issues", title: "Issues", hint: "Yours, open, from the repository's issue tracker" },
   { id: "tags", title: "Tags", hint: "" },
   { id: "stashes", title: "Stashes", hint: "" },

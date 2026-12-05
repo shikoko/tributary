@@ -19,6 +19,8 @@ describe("issues", () => {
     expect(issueUrl("ENG-7", linear, undefined)).toBe("https://linear.app/studio/issue/ENG-7");
     const remote: WebRemote = { name: "origin", host: "github", url: "https://github.com/example/feast" };
     expect(issueUrl("#12", github, remote)).toBe("https://github.com/example/feast/issues/12");
+    const codeberg: WebRemote = { name: "origin", host: "gitea", url: "https://codeberg.org/example/feast" };
+    expect(issueUrl("#12", { kind: "forgejo", site: "", keys: [] }, codeberg)).toBe("https://codeberg.org/example/feast/issues/12");
   });
 
   it("names a branch after an issue", () => {
@@ -36,6 +38,8 @@ describe("issues", () => {
   it("uses the remote's own issues unless told otherwise", () => {
     const snapshot = { webRemotes: [{ name: "origin", host: "gitlab", url: "https://gitlab.com/x/y" } as WebRemote] };
     expect(effectiveTracker(null, snapshot)?.kind).toBe("gitlab");
+    const codeberg = { webRemotes: [{ name: "origin", host: "gitea", url: "https://codeberg.org/x/y" } as WebRemote] };
+    expect(effectiveTracker(null, codeberg)?.kind).toBe("forgejo");
     expect(effectiveTracker("off", snapshot)).toBeNull();
     expect(effectiveTracker(jira, snapshot)).toBe(jira);
   });

@@ -16,7 +16,7 @@ interface Props {
   onDone: (path: string) => void;
   /** Who's signed in, for picking one of your repositories. */
   accounts: Accounts;
-  onSignIn: (forge: Forge) => void;
+  onSignIn: (forge: Forge, host?: string) => void;
 }
 
 /** "https://github.com/owner/repo.git" → "repo". */
@@ -64,7 +64,7 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
   const [folders, setFolders] = useState("");
   const [depth, setDepth] = useState<number | null>(null);
   const [submodules, setSubmodules] = useState(true);
-  const signedIn = Boolean(accounts.github.status?.account || accounts.gitlab.status?.account);
+  const signedIn = Boolean(accounts.github.status?.account || accounts.gitlab.status?.account || accounts.forgejo.servers.some((server) => server.status?.account));
 
   useEffect(() => {
     if (!nameEdited) setName(repoNameFromUrl(url));

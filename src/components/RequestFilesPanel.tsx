@@ -4,7 +4,7 @@ import type { RequestFiles } from "../app/useRequestFiles";
 import { ActorNames, useActorNames } from "../lib/actorNames";
 import { FILTER_FROM, filterFiles } from "../lib/fileFilter";
 import { fileTreeRows } from "../lib/fileTree";
-import { requestNoun, requestNumber } from "../lib/pullRequests";
+import { forgeSite, requestNoun, requestNumber } from "../lib/pullRequests";
 import { FileLine, FolderLine } from "./FileLine";
 import { FileFilter, FileList } from "./FileList";
 import { FilesLayoutSwitch, useFilesLayout } from "./FilesLayoutSwitch";
@@ -40,7 +40,7 @@ export function RequestFilesPanel({ repoPath, request, details, files, onOpenFil
   const { comparison, error, unknown, missing } = files;
   const noun = requestNoun(request.forge);
   const Noun = noun[0].toUpperCase() + noun.slice(1);
-  const site = request.forge === "gitlab" ? "GitLab" : "GitHub";
+  const site = forgeSite(request.forge, request.url);
   // Unreal actors among the files, named as they are in the editor.
   const actors = useActorNames(repoPath, details?.headSha ?? null, comparison?.base ?? null, comparison?.files);
   // A long list can be narrowed down; another pull request starts unfiltered, with every folder open.
