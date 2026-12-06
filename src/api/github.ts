@@ -1,7 +1,7 @@
 // GitHub: signing in, and open pull requests.
 import { invoke } from "./invoke";
-import type { CheckLog, CheckState, CommitChecks, CommitMessage, CommitRuns, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, ReviewVerdict } from "./generated";
-export type { CheckState, CommitChecks, CommitMessage, CommitRuns, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, ReviewVerdict };
+import type { CheckLog, CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, ReviewVerdict } from "./generated";
+export type { CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, ReviewVerdict };
 
 export function gitHubStatus(): Promise<GitHubStatus> {
   return invoke("github_status");
@@ -56,7 +56,7 @@ export function mergeRequest(path: string, number: number, options: MergeRequest
   return invoke("merge_request", { path, number, options });
 }
 
-/** The CI state of each of `ids` (full commit ids) that has one, on GitHub or GitLab. */
+/** The CI state of each of `ids` (full commit ids) that has one, on GitHub, GitLab or a Forgejo server. */
 export function commitStates(path: string, ids: string[]): Promise<Record<string, CheckState>> {
   return invoke("commit_states", { path, ids });
 }

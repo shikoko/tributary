@@ -27,6 +27,7 @@ import { EMPTY_DRAFT } from "../components/worktree/CommitBox";
 import type { ChecksOf } from "../components/ChecksView";
 import { ListOverlays, type RewriteShown } from "./ListOverlays";
 import { useStacks } from "./useStacks";
+import { accountSection } from "./useAccounts";
 import { useRepositoryMenus } from "./useRepositoryMenus";
 import { BranchIcon, EyeIcon, FolderIcon, LockIcon, PinIcon, PlusIcon, StashIcon, SubmoduleIcon, TagIcon } from "../components/Icons";
 import { MessageTools } from "../components/MessageTools";
@@ -564,16 +565,16 @@ export function RepositoryView(props: Props) {
     locksChanged: () => lfs.refresh(true),
     openTab: props.openTab,
     requestCreated: props.onRequestCreated,
-    signIn: () => {
+    signIn: (forge) => {
       openDialog(null);
-      props.openSettings("Accounts");
+      props.openSettings(accountSection(forge));
     },
     openSettings: (section) => props.openSettings(section),
     showRewrite: (branch) => setRewrite({ branch, base: null }),
   };
 
   return (
-    <Contexts repository={repository} issueTracker={issueTracker} checkWhy={setWhy} graphColours={graphColours}>
+    <Contexts repository={repository} issueTracker={issueTracker} checkWhy={issueTracker.remote?.host === "gitea" ? null : setWhy} graphColours={graphColours}>
       {!preferences.simpleMode && (
         <Toolbar
           historyLeft={historyLeft}
@@ -873,7 +874,8 @@ function Contexts({
 }: {
   repository: OpenRepository;
   issueTracker: ComponentProps<typeof IssueTrackerContext.Provider>["value"];
-  checkWhy: (check: WhyCheck) => void;
+  /** Null where check logs can't be read in the app (on Forgejo servers, for now). */
+  checkWhy: ((check: WhyCheck) => void) | null;
   graphColours: GraphColours;
   children: ReactNode;
 }) {

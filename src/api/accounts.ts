@@ -1,8 +1,9 @@
-// Your repositories on GitHub and GitLab, and signing in to GitLab (GitHub's sign-in is in
-// ./github). Tokens are git's: its credential helper keeps them, never Tributary.
+// Your repositories on GitHub, GitLab and Forgejo servers like Codeberg, and signing in to
+// GitLab and Forgejo servers (GitHub's sign-in is in ./github). Tokens are git's: its
+// credential helper keeps them, never Tributary.
 import { invoke } from "./invoke";
-import type { AccountRepo, Fork, ForkCommit, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, SyncOutcome } from "./generated";
-export type { AccountRepo, Fork, ForkCommit, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, SyncOutcome };
+import type { AccountRepo, ForgejoAccount, ForgejoStatus, Fork, ForkCommit, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, SyncOutcome } from "./generated";
+export type { AccountRepo, ForgejoAccount, ForgejoStatus, Fork, ForkCommit, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, SyncOutcome };
 
 /** Your repositories on GitHub, the most recently pushed first (none when you aren't signed in). */
 export function gitHubRepositories(): Promise<AccountRepo[]> {
@@ -43,4 +44,22 @@ export function signOutOfGitLab(host: string): Promise<void> {
 /** Your projects on a GitLab server, the most recently active first (none when you aren't signed in). */
 export function gitLabRepositories(host: string): Promise<AccountRepo[]> {
   return invoke("gitlab_repositories", { host });
+}
+
+/** Who's signed in to a Forgejo server, like codeberg.org. */
+export function forgejoStatus(host: string): Promise<ForgejoStatus> {
+  return invoke("forgejo_status", { host });
+}
+
+export function signInToForgejo(host: string, token: string): Promise<ForgejoAccount> {
+  return invoke("forgejo_sign_in", { host, token });
+}
+
+export function signOutOfForgejo(host: string): Promise<void> {
+  return invoke("forgejo_sign_out", { host });
+}
+
+/** Your repositories on a Forgejo server, the most recently changed first (none when you aren't signed in). */
+export function forgejoRepositories(host: string): Promise<AccountRepo[]> {
+  return invoke("forgejo_repositories", { host });
 }

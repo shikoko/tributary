@@ -15,6 +15,7 @@ import { DiagnosticsDialog } from "../components/DiagnosticsDialog";
 import { LicencesDialog } from "../components/LicencesDialog";
 import { GitHubSignInDialog } from "../components/GitHubSignInDialog";
 import { GitLabSignInDialog } from "../components/GitLabSignInDialog";
+import { ForgejoSignInDialog } from "../components/ForgejoSignInDialog";
 import { FolderIcon } from "../components/Icons";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { ShortcutsDialog } from "../components/ShortcutsDialog";
@@ -26,7 +27,7 @@ import { settingsTransferRows } from "../components/SettingsTransferRow";
 import { useDiffToolRows } from "../components/DiffToolRows";
 import { useAiRows } from "../components/AiSettingsRows";
 import { settingsSections } from "./settingsSections";
-import { GITLAB_COM, type Accounts } from "./useAccounts";
+import { forgejoName, GITLAB_COM, openSignIn, type Accounts } from "./useAccounts";
 import type { ContextMenuState } from "./useMenus";
 import type { Overlays } from "./useOverlays";
 import type { Preferences } from "./usePreferences";
@@ -48,9 +49,9 @@ interface Props {
   cloning: boolean;
   onCloneCancel: () => void;
   onCloned: (path: string) => void;
-  /** Signed in to GitHub or GitLab (pull requests can be asked for again). */
+  /** Signed in to GitHub, GitLab or a Forgejo server (pull requests can be asked for again). */
   onSignedIn: () => void;
-  /** Who's signed in to GitHub and GitLab. */
+  /** Who's signed in to GitHub, GitLab and the Forgejo servers. */
   accounts: Accounts;
   toast: ToastMessage | null;
   notify: (toast: ToastMessage) => void;
@@ -65,7 +66,8 @@ export function AppOverlays(props: Props) {
   const { theme } = useContext(ThemeContext);
   const { open, hide, show } = overlays;
   const { accounts } = props;
-  const { github, gitlab } = accounts;
+  const { github, gitlab, forgejo } = accounts;
+  const signIn = openSignIn(accounts, show);
   const appRows = useAppRows();
   const diffTools = useDiffToolRows({ open: open.settings, repoPath: props.repoPath, notify: (text) => notify({ text }) });
   const aiRows = useAiRows(Boolean(open.settings));
@@ -101,7 +103,7 @@ export function AppOverlays(props: Props) {
           onCancel={props.onCloneCancel}
           onDone={props.onCloned}
           accounts={accounts}
-          onSignIn={(forge) => show(forge === "github" ? "signIn" : "gitlabSignIn")}
+          onSignIn={signIn}
         />
       )}
       {open.palette && <CommandPalette commands={props.commands()} onClose={() => hide("palette")} />}
@@ -147,7 +149,8 @@ export function AppOverlays(props: Props) {
               githubError: github.error,
               gitlab: gitlab.status,
               gitlabError: gitlab.error,
-              onSignIn: (forge) => show(forge === "github" ? "signIn" : "gitlabSignIn"),
+              forgejo: forgejo.servers,
+              onSignIn: signIn,
               onSignOut: accounts.signOut,
             },
           })}
@@ -176,6 +179,21 @@ export function AppOverlays(props: Props) {
             hide("gitlabSignIn");
             notify({ text: `Signed in to ${host === GITLAB_COM ? "GitLab" : host} as ${account.username}` });
             gitlab.setHost(host);
+            accounts.recheck();
+            void askAgainForMissingAvatars();
+            props.onSignedIn();
+          }}
+        />
+      )}
+      {open.forgejoSignIn && (
+        <ForgejoSignInDialog
+          host={forgejo.signingIn}
+          status={forgejo.servers.find((server) => server.host === forgejo.signingIn)?.status ?? null}
+          onCancel={() => hide("forgejoSignIn")}
+          onDone={(account, host) => {
+            hide("forgejoSignIn");
+            notify({ text: `Signed in to ${forgejoName(host)} as ${account.username}` });
+            forgejo.add(host);
             accounts.recheck();
             void askAgainForMissingAvatars();
             props.onSignedIn();

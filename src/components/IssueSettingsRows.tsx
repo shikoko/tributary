@@ -5,7 +5,7 @@ import { useRepoSetting } from "../lib/repoPrefs";
 import type { SettingRow } from "./SettingsDialog";
 import { Button } from "./ui/Button";
 
-const NAMES: Record<TrackerKind, string> = { github: "GitHub issues", gitlab: "GitLab issues", jira: "Jira", linear: "Linear" };
+const NAMES: Record<TrackerKind, string> = { github: "GitHub issues", gitlab: "GitLab issues", forgejo: "Codeberg or Forgejo issues", jira: "Jira", linear: "Linear" };
 
 /**
  * The repository's issue tracker, in its settings: its remote's own issues, Jira or Linear
@@ -53,6 +53,7 @@ export function useIssueRows(path: string, automatic: Tracker | null): SettingRo
         { value: "auto", label: automatic ? `${NAMES[automatic.kind]} (the remote's own)` : "None (the remote has no issues)" },
         { value: "github", label: "GitHub issues" },
         { value: "gitlab", label: "GitLab issues" },
+        { value: "forgejo", label: NAMES.forgejo },
         { value: "jira", label: "Jira" },
         { value: "linear", label: "Linear" },
         { value: "off", label: "None" },
@@ -63,8 +64,13 @@ export function useIssueRows(path: string, automatic: Tracker | null): SettingRo
   if (chosen && !own) {
     rows.push({
       kind: "custom",
-      label: chosen.kind === "github" ? "Signed in with your GitHub account" : "Signed in with git's token for GitLab",
-      hint: chosen.kind === "github" ? "Settings, Accounts. Without it, issues in private repositories can't be read." : "The token git keeps for your GitLab server, as for merge requests.",
+      label: chosen.kind === "github" ? "Signed in with your GitHub account" : chosen.kind === "gitlab" ? "Signed in with git's token for GitLab" : "Signed in with git's token for the server",
+      hint:
+        chosen.kind === "github"
+          ? "Settings, Accounts. Without it, issues in private repositories can't be read."
+          : chosen.kind === "gitlab"
+            ? "The token git keeps for your GitLab server, as for merge requests."
+            : "The token git keeps for the server, as for pull requests.",
       content: null,
     });
     return rows;

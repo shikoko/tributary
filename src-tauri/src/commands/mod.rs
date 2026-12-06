@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::actions::{self, Action, Outcome};
 use crate::error::{Error, Result};
-use crate::{accounts, diagnostics, git, github, locks, repo, updates};
+use crate::{accounts, diagnostics, forgejo, git, github, locks, repo, updates};
 
 /// How many commits to load when the frontend doesn't ask for a specific amount.
 const DEFAULT_LIMIT: usize = 10_000;
@@ -1042,6 +1042,35 @@ pub async fn gitlab_sign_out(host: String) -> Result<()> {
 #[tauri::command]
 pub async fn gitlab_repositories(host: String) -> Result<Vec<accounts::AccountRepo>> {
     accounts::gitlab_repositories(&host).await
+}
+
+/// Who's signed in to Codeberg or another Forgejo server (going by what git keeps for it).
+#[tauri::command]
+pub async fn forgejo_status(host: String) -> Result<forgejo::account::ForgejoStatus> {
+    forgejo::account::status(&host).await
+}
+
+/// Sign in to Codeberg or another Forgejo server with an access token, kept by git's
+/// credential helper.
+#[tauri::command]
+pub async fn forgejo_sign_in(
+    host: String,
+    token: String,
+) -> Result<forgejo::account::ForgejoAccount> {
+    forgejo::account::sign_in(&host, &token).await
+}
+
+/// Forget the sign-in git keeps for a Forgejo server.
+#[tauri::command]
+pub async fn forgejo_sign_out(host: String) -> Result<()> {
+    blocking(move || forgejo::account::sign_out(&host)).await
+}
+
+/// Your repositories on a Forgejo server, to clone one from a list (none when you aren't
+/// signed in).
+#[tauri::command]
+pub async fn forgejo_repositories(host: String) -> Result<Vec<accounts::AccountRepo>> {
+    forgejo::account::repositories(&host).await
 }
 
 /// The repository's working trees: the main one and the linked ones.

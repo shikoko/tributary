@@ -2,7 +2,7 @@
 // provides it, so the dialogs and banners over a repository take what they need from here
 // instead of each having it passed down.
 import { createContext, useContext } from "react";
-import type { Action, CommitDetails, CommitRow, PullRequest, RepoSnapshot, Worktree } from "../api";
+import type { Action, CommitDetails, CommitRow, Forge, PullRequest, RepoSnapshot, Worktree } from "../api";
 import type { OpenDialog } from "../menus";
 import type { ActOptions } from "./useActions";
 
@@ -39,8 +39,8 @@ export interface OpenRepository {
   /** Open a working tree in a tab. */
   openTab: (path: string) => void;
   requestCreated: (pr: PullRequest) => void;
-  /** Sign in to GitHub, in Settings. */
-  signIn: () => void;
+  /** Sign in to the site, in Settings (its page under Accounts). */
+  signIn: (forge: Forge) => void;
   /** Open Settings, at a section. */
   openSettings: (section: string) => void;
   /** Show what changed when a branch was rebased or force-pushed (like "origin/fix/door"). */

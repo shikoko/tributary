@@ -44,7 +44,7 @@ pub struct CommitChecks {
     pub checks: Vec<Check>,
     /// Failed ones can be run again from here (signed in, and some failed).
     pub can_rerun: bool,
-    /// "GitHub" or "GitLab".
+    /// "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
     pub site: String,
 }
 
@@ -61,7 +61,7 @@ pub struct CommitRuns {
     /// Asked with a token: it can be asked again often, since an unchanged answer costs
     /// nothing then (without one, GitHub allows 60 requests an hour).
     pub signed_in: bool,
-    /// "GitHub" or "GitLab".
+    /// "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
     pub site: String,
     /// The commit's checks on the site.
     pub url: Option<String>,
@@ -175,6 +175,15 @@ pub async fn commit_states(path: &Path, ids: Vec<String>) -> Result<HashMap<Stri
                 .into_iter()
                 .collect()
         }
+        Site::Forgejo { repo, sign_in } => {
+            if sign_in.is_none() {
+                wanted.truncate(MOST_WITHOUT_TOKEN);
+            }
+            crate::forgejo::ci::commit_states(&repo, sign_in.as_ref(), &wanted)
+                .await
+                .into_iter()
+                .collect()
+        }
     };
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     let known = known.get_or_insert_with(HashMap::new);
@@ -189,7 +198,7 @@ pub async fn commit_states(path: &Path, ids: Vec<String>) -> Result<HashMap<Stri
 }
 
 /// One state for a list of checks: failed if any did, running if any are, passed if all did.
-fn summary(checks: &[Check]) -> Option<CheckState> {
+pub(crate) fn summary(checks: &[Check]) -> Option<CheckState> {
     let states: Vec<CheckState> = checks.iter().filter_map(|check| check.state).collect();
     if states.is_empty() {
         None
@@ -216,14 +225,23 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
                 crate::github::pulls::commit_checks(&client, full_name, token.as_deref(), &id)
                     .await,
                 token.is_some(),
-                "GitHub",
+                "GitHub".to_owned(),
             )
         }
         Site::GitLab { project, token } => (
             crate::gitlab::ci::commit_checks(project, token.as_deref(), &id).await,
             token.is_some(),
-            "GitLab",
+            "GitLab".to_owned(),
         ),
+        Site::Forgejo { repo, sign_in } => {
+            let client = crate::github::client()?;
+            (
+                crate::forgejo::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await,
+                // Running Forgejo's jobs again isn't in Tributary yet.
+                false,
+                repo.site(),
+            )
+        }
     };
     // What's seen here is the latest: the dot follows it.
     if let Some(state) = summary(&checks) {
@@ -243,7 +261,7 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
     Ok(CommitChecks {
         checks,
         can_rerun,
-        site: name.to_owned(),
+        site: name,
     })
 }
 
@@ -269,7 +287,13 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
                 "https://{}/{full_name}/commit/{id}/checks",
                 crate::github::HOST
             );
-            (runs, others, token.is_some(), "GitHub", Some(url))
+            (
+                runs,
+                others,
+                token.is_some(),
+                "GitHub".to_owned(),
+                Some(url),
+            )
         }
         Site::GitLab { project, token } => {
             let (url, jobs) = crate::gitlab::ci::pipeline_jobs(project, token.as_deref(), &id)
@@ -280,7 +304,15 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
             } else {
                 vec![pipeline(url.clone(), jobs)]
             };
-            (runs, Vec::new(), token.is_some(), "GitLab", url)
+            (runs, Vec::new(), token.is_some(), "GitLab".to_owned(), url)
+        }
+        // Its checks as a list: Forgejo's runs, with their jobs' order, come later.
+        Site::Forgejo { repo, sign_in } => {
+            let client = crate::github::client()?;
+            let others =
+                crate::forgejo::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
+            let url = format!("{}/{}/commit/{id}", repo.base, repo.full_name);
+            (Vec::new(), others, false, repo.site(), Some(url))
         }
     };
     let states: Vec<Check> = runs
@@ -313,7 +345,7 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
         others,
         can_rerun,
         signed_in,
-        site: name.to_owned(),
+        site: name,
         url,
     })
 }
@@ -406,6 +438,13 @@ pub async fn rerun_failed(path: &Path, id: String) -> Result<String> {
                 "Git has no token for this GitLab server yet: push or fetch once to sign in.",
             )?;
             crate::gitlab::ci::retry_pipeline(&project, &token, &id).await?
+        }
+        Site::Forgejo { repo, .. } => {
+            return Err(format!(
+                "Tributary can't run {}'s jobs again yet: run them there.",
+                repo.site()
+            )
+            .into());
         }
     };
     // Running again: ask afresh next time.

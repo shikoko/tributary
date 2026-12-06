@@ -50,7 +50,7 @@ function useSummaries(paths: string[], open: boolean, ran: number): Map<string, 
   return summaries;
 }
 
-/** The open pull request for each repository's branch (asked for once each time the overview opens; none where there's no GitHub or GitLab). */
+/** The open pull request for each repository's branch (asked for once each time the overview opens; none where there's no GitHub, GitLab or Forgejo). */
 function useRequests(paths: string[], open: boolean): Map<string, PullRequest[]> {
   const [lists, setLists] = useState<Map<string, PullRequest[]>>(() => new Map());
   const key = paths.join("\n");

@@ -2,11 +2,11 @@
 // hand: change the Rust type, and `cargo test` brings this file up to date.
 
 /**
- * One of your repositories, on GitHub or GitLab.
+ * One of your repositories, on GitHub, GitLab or a Forgejo server.
  */
 export type AccountRepo = {
   /**
-   * "GitHub" or "GitLab".
+   * "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
    */
   forge: string;
   /**
@@ -800,6 +800,10 @@ export type Commands = {
   gitlab_sign_in_with_browser: { args: { host: string }; returns: GitLabAccount };
   gitlab_sign_out: { args: { host: string }; returns: void };
   gitlab_repositories: { args: { host: string }; returns: Array<AccountRepo> };
+  forgejo_status: { args: { host: string }; returns: ForgejoStatus };
+  forgejo_sign_in: { args: { host: string; token: string }; returns: ForgejoAccount };
+  forgejo_sign_out: { args: { host: string }; returns: void };
+  forgejo_repositories: { args: { host: string }; returns: Array<AccountRepo> };
   worktrees: { args: { path: string }; returns: Array<Worktree> };
   reflog: { args: { path: string; limit?: number | null }; returns: Array<ReflogEntry> };
   remote_state: { args: { path: string }; returns: RemoteState };
@@ -840,7 +844,7 @@ export type CommitChecks = {
    */
   canRerun: boolean;
   /**
-   * "GitHub" or "GitLab".
+   * "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
    */
   site: string;
 };
@@ -930,7 +934,7 @@ export type CommitRuns = {
    */
   signedIn: boolean;
   /**
-   * "GitHub" or "GitLab".
+   * "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
    */
   site: string;
   /**
@@ -1295,7 +1299,41 @@ export type FolderChoice = {
 /**
  * The site a pull (or merge) request is on.
  */
-export type Forge = "github" | "gitlab";
+export type Forge =
+  | "github"
+  | "gitlab"
+  | "forgejo";
+
+/**
+ * You, on a Forgejo server.
+ */
+export type ForgejoAccount = {
+  username: string;
+  name: string | null;
+  /**
+   * The account's picture, as a `data:` URL (for showing who's signed in).
+   */
+  picture: string | null;
+};
+
+/**
+ * Who's signed in to a Forgejo server.
+ */
+export type ForgejoStatus = {
+  /**
+   * Like "codeberg.org".
+   */
+  host: string;
+  account: ForgejoAccount | null;
+  /**
+   * Git keeps a sign-in that the server no longer accepts.
+   */
+  tokenRejected: boolean;
+  /**
+   * Git can keep a token: it has a credential helper.
+   */
+  canKeepToken: boolean;
+};
 
 /**
  * One of your forks on GitHub.
@@ -2395,7 +2433,8 @@ export type PullRequest = {
    */
   checks: CheckState | null;
   /**
-   * Where it is: a pull request on GitHub, or a merge request on GitLab.
+   * Where it is: a pull request on GitHub or a Forgejo server, or a merge request on
+   * GitLab.
    */
   forge: Forge;
 };
@@ -3769,6 +3808,7 @@ export type Tracker = {
 export type TrackerKind =
   | "github"
   | "gitlab"
+  | "forgejo"
   | "jira"
   | "linear";
 

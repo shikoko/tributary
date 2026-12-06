@@ -82,6 +82,18 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 The integration tests create small repositories with the `git` command, so git needs to be installed to run them (and Git LFS, for the LFS tests; they're skipped without it).
 
+The tests for Codeberg and other Forgejo servers (`src-tauri/tests/forgejo.rs`) need a server, so a plain `cargo test` leaves them out. The `codeberg_` ones read a public repository on Codeberg, without signing in:
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --test forgejo -- --ignored codeberg_
+```
+
+The `server_` ones sign in to a Forgejo server and write to it: they open, review and merge pull requests, post checks and open issues. `.github/scripts/forgejo.sh` runs one in Docker, on Linux, with a certificate from a test authority it adds to the system's certificates, and its name in `/etc/hosts` (so it's meant for a throwaway computer, as the checks run it), and prints its address and two people's access tokens as `TRIBUTARY_FORGEJO_HOST`, `TRIBUTARY_FORGEJO_TOKEN` and `TRIBUTARY_FORGEJO_REVIEWER_TOKEN` to export. Git keeps the tests' sign-ins in a file of their own, never in your credential helper. Then:
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --test forgejo -- --ignored server_
+```
+
 The TypeScript types for what the commands take and give back, and for the events, are made from the Rust types: `src/api/generated.ts`, which a test in `src-tauri/src/bindings.rs` writes, so the two sides can't drift apart. When you change a Rust type the interface sees, `cargo test` brings the file up to date and fails once, so the change shows up to commit; `npx tsc --noEmit` then shows what it means for the interface. A type to add derives `TS`, and if a command returns or takes it, goes in the list in `bindings.rs` (the types it uses are found by themselves). TypeScript can't know two things serde does, so they're marked: a field the backend leaves out when it's empty (`skip_serializing_if`) takes `#[ts(optional)]`, and in a type only the interface sends, a field it may leave out takes `#[ts(optional = nullable)]` (an `Option`) or `#[ts(as = "Option<_>", optional)]` (one with a serde default).
 
 The interface's own logic has tests too:

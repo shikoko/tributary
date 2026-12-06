@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RequestCheck, RequestDetails } from "../api";
-import { anyRunning, byStart, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch } from "./pullRequests";
+import { anyRunning, byStart, forgeSite, requestNoun, requestNumber, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch } from "./pullRequests";
 
 describe("suggestRequest", () => {
   it("uses a single commit's message", () => {
@@ -291,5 +291,21 @@ describe("checkName", () => {
     expect(checkName("Rust (${{ matrix.name }})")).toBe("Rust");
     expect(checkName("Build ${{ matrix.os }} app")).toBe("Build … app");
     expect(checkName("Analyze (python)")).toBe("Analyze (python)");
+  });
+});
+
+describe("forgeSite", () => {
+  it("names the site a request is on", () => {
+    expect(forgeSite("github", "https://github.com/x/y/pull/3")).toBe("GitHub");
+    expect(forgeSite("gitlab", "https://gitlab.example.org/x/y/-/merge_requests/3")).toBe("GitLab");
+    expect(forgeSite("forgejo", "https://codeberg.org/x/y/pulls/3")).toBe("Codeberg");
+    expect(forgeSite("forgejo", "https://git.example.org:3000/x/y/pulls/3")).toBe("git.example.org:3000");
+    expect(forgeSite("forgejo", "")).toBe("Forgejo");
+  });
+
+  it("numbers and names Forgejo's as GitHub's are", () => {
+    expect(requestNumber({ forge: "forgejo", number: 12 })).toBe("#12");
+    expect(requestNumber({ forge: "gitlab", number: 12 })).toBe("!12");
+    expect(requestNoun("forgejo")).toBe("pull request");
   });
 });

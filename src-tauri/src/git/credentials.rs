@@ -10,6 +10,7 @@ use super::{Git, QUIET};
 use crate::error::{Error, Result};
 
 /// A user name and password (or token) for a host.
+#[derive(Clone)]
 pub(crate) struct Credential {
     pub(crate) username: String,
     pub(crate) password: String,
@@ -93,6 +94,12 @@ impl Git {
     pub(crate) fn stored_password(&self, host: &str) -> Option<String> {
         self.fill_credential(host, false, LOOKUP)
             .map(|credential| credential.password)
+    }
+
+    /// The user name and password (or token) git keeps for `https://{host}`, if it has
+    /// them. Never asks the user.
+    pub(crate) fn stored_credential(&self, host: &str) -> Option<Credential> {
+        self.fill_credential(host, false, LOOKUP)
     }
 
     /// Keep `credential` for `https://{host}` with git's credential helper.

@@ -87,7 +87,7 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
       separated: !page,
       onSelect: () => ctx.showRequest(existing),
     });
-  } else if (remote.host === "github" || remote.host === "gitlab") {
+  } else if (remote.host === "github" || remote.host === "gitlab" || remote.host === "gitea") {
     const url = newPullRequestUrl(remote, branch);
     items.push({
       label: `Create ${noun}…`,

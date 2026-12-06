@@ -136,6 +136,24 @@
       }, 400),
     );
 
+  /**
+   * Forgejo servers, when they're faked: preview.forgejo is { accounts: { host: account },
+   * repos: { host: [AccountRepo] } }. The token "bad" isn't accepted, and a server named
+   * like "nothing.example" doesn't run Forgejo.
+   */
+  const forgejoName = (host) => (host === "codeberg.org" ? "Codeberg" : host);
+  const fakeForgejoSignIn = ({ host, token }) =>
+    new Promise((resolve, reject) =>
+      setTimeout(() => {
+        if (host.startsWith("nothing.")) return reject(`${host} doesn't answer as a Forgejo server does: check its name.`);
+        if (token === "bad") return reject(`${forgejoName(host)} didn't accept that token. Check that it was copied whole and hasn't expired.`);
+        const account = { username: "maya", name: "Maya Chen" };
+        (preview.forgejo.accounts ??= {})[host] = account;
+        (preview.forgejoSignIns ??= []).push(host);
+        resolve(account);
+      }, 400),
+    );
+
   /** Pull requests, when they're faked: their details, and opening new ones. */
   const faking = () => preview.pullRequests !== undefined;
   const fakeDetails = ({ path, number }) => {
@@ -397,6 +415,18 @@
     gitlab_sign_in_with_browser: (args) => (preview.gitlab ? fakeGitLabSignIn("browser") : server("gitlab_sign_in_with_browser", args)),
     gitlab_sign_out: (args) => (preview.gitlab ? ((preview.gitlab.account = null), null) : server("gitlab_sign_out", args)),
     gitlab_repositories: (args) => (preview.gitlab ? (preview.gitlab.account ? structuredClone(preview.gitlab.repos ?? []) : []) : server("gitlab_repositories", args)),
+    forgejo_status: (args) =>
+      preview.forgejo
+        ? { host: args.host, account: preview.forgejo.accounts?.[args.host] ?? null, tokenRejected: false, canKeepToken: true }
+        : server("forgejo_status", args),
+    forgejo_sign_in: (args) => (preview.forgejo ? fakeForgejoSignIn(args) : server("forgejo_sign_in", args)),
+    forgejo_sign_out: (args) => (preview.forgejo ? (delete preview.forgejo.accounts?.[args.host], null) : server("forgejo_sign_out", args)),
+    forgejo_repositories: (args) =>
+      preview.forgejo
+        ? preview.forgejo.accounts?.[args.host]
+          ? structuredClone(preview.forgejo.repos?.[args.host] ?? [])
+          : []
+        : server("forgejo_repositories", args),
   };
 
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };

@@ -1,13 +1,13 @@
 import type { ColumnOptions } from "../components/CommitList";
 import { appearanceRows } from "../components/AppearanceRows";
-import { AiIcon, BranchIcon, ClockIcon, ColumnsIcon, ContrastIcon, DiffIcon, FetchIcon, ForkIcon, GearIcon, HistoryIcon, KeyIcon, LockIcon, SidebarIcon, TransferIcon, UserIcon } from "../components/Icons";
+import { AiIcon, BranchIcon, ClockIcon, ColumnsIcon, ContrastIcon, DiffIcon, FetchIcon, ForkIcon, GearIcon, GitHubIcon, GlobeIcon, HistoryIcon, KeyIcon, LockIcon, SidebarIcon, TransferIcon, UserIcon } from "../components/Icons";
 import { describeForkRun, type ForkSyncEvery } from "../lib/forks";
 import { SshKeys } from "../components/SshKeys";
 import { SIDEBAR_SECTIONS } from "../components/sidebar/WorkLists";
 import { describeRun, nextRun, type ScheduleDays } from "../lib/schedule";
 import type { SettingRow, SettingsSection } from "../components/SettingsDialog";
 import type { GitHubStatus, GitLabStatus } from "../api";
-import { GITLAB_COM, type Forge } from "./useAccounts";
+import { CODEBERG, FORGEJO_SECTION, forgejoName, GITLAB_COM, type Forge, type ForgejoServer } from "./useAccounts";
 import type { Theme } from "../lib/appearance";
 import { FETCH_MINUTES, HISTORY_MINUTES, SCHEDULE_TIMES, ZOOM_LEVELS } from "./constants";
 import type { NewCommitNotices, Preferences, ReleaseLocks, SubmoduleUpdates } from "./usePreferences";
@@ -21,14 +21,16 @@ interface Options {
   preferences: Preferences;
   /** Fetch the latest of every open repository now, as the schedule does. */
   onFetchLatestNow: () => void;
-  /** Who's signed in to GitHub and GitLab. */
+  /** Who's signed in to GitHub, GitLab and the Forgejo servers. */
   accounts: {
     github: GitHubStatus | null;
     githubError: string | null;
     gitlab: GitLabStatus | null;
     gitlabError: string | null;
-    onSignIn: (forge: Forge) => void;
-    onSignOut: (forge: Forge) => void;
+    forgejo: ForgejoServer[];
+    /** For a Forgejo server, `host`'s sign-in ("" for another server). */
+    onSignIn: (forge: Forge, host?: string) => void;
+    onSignOut: (forge: Forge, host?: string) => void;
   };
   /** Which diff and merge tools git opens. */
   diffTools: SettingRow[];
@@ -52,6 +54,8 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
   const { historyMinutes, setHistoryMinutes, historyMaxMB, setHistoryMaxMB, historyDays, setHistoryDays } = preferences;
   const { scheduleDays, setScheduleDays, scheduleTime, setScheduleTime, scheduleRun } = preferences;
   const { forksShown, setForksShown, forksEvery, setForksEvery, forksRun } = preferences;
+  const githubWho = accounts.github?.account ? `${accounts.github.account.login}${accounts.github.account.name ? ` (${accounts.github.account.name})` : ""}` : null;
+  const gitlabWho = accounts.gitlab?.account ? `${accounts.gitlab.account.username}${accounts.gitlab.account.name ? ` (${accounts.gitlab.account.name})` : ""}` : null;
   const next = nextRun(scheduleDays, scheduleTime, new Date());
   const looks = appearanceRows(preferences.appearance, preferences.setAppearance, theme);
   const zoomRow: SettingRow = {
@@ -145,7 +149,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
         {
           kind: "toggle",
           label: "Checks on commits",
-          hint: "A dot on each commit for its CI on GitHub or GitLab: green when the checks passed, red when they failed, amber while they run.",
+          hint: "A dot on each commit for its CI on GitHub, GitLab or a Forgejo server: green when the checks passed, red when they failed, amber while they run.",
           value: columnOptions.checks !== false,
           set: (on) => setColumnOptions({ ...columnOptions, checks: on }),
         },
@@ -209,31 +213,69 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
     {
       title: "Accounts",
       icon: <UserIcon size={15} />,
+      intro: "Signing in shows pull requests of private repositories, lists your repositories when cloning, and lets git push without asking.",
+      rows: [
+        { kind: "page", label: "GitHub", hint: accountSummary(githubWho, accounts.github !== null, accounts.githubError, Boolean(accounts.github?.tokenRejected)), to: "GitHub" },
+        { kind: "page", label: "GitLab", hint: accountSummary(gitlabWho, accounts.gitlab !== null, accounts.gitlabError, Boolean(accounts.gitlab?.tokenRejected)), to: "GitLab" },
+        { kind: "page", label: FORGEJO_SECTION, hint: forgejoSummary(accounts.forgejo), to: FORGEJO_SECTION },
+        { kind: "page", label: "Forks", hint: "Your forks on GitHub, and syncing them.", to: "Forks" },
+      ],
+    },
+    {
+      title: "GitHub",
+      icon: <GitHubIcon size={15} />,
+      parent: "Accounts",
       rows: [
         accountRow({
           forge: "github",
           name: "GitHub",
           error: accounts.githubError,
           known: accounts.github !== null,
-          who: accounts.github?.account ? `${accounts.github.account.login}${accounts.github.account.name ? ` (${accounts.github.account.name})` : ""}` : null,
+          who: githubWho,
           rejected: Boolean(accounts.github?.tokenRejected),
           signedIn: "Pull requests of private repositories show too, and Clone lists your repositories.",
           signedOut: "Sign in to see pull requests of private repositories, pick from your repositories when cloning, and push without being asked.",
           onSignIn: accounts.onSignIn,
           onSignOut: accounts.onSignOut,
         }),
+      ],
+    },
+    {
+      title: "GitLab",
+      icon: <GlobeIcon size={15} />,
+      parent: "Accounts",
+      rows: [
         accountRow({
           forge: "gitlab",
           name: accounts.gitlab && accounts.gitlab.host !== GITLAB_COM ? `GitLab (${accounts.gitlab.host})` : "GitLab",
           error: accounts.gitlabError,
           known: accounts.gitlab !== null,
-          who: accounts.gitlab?.account ? `${accounts.gitlab.account.username}${accounts.gitlab.account.name ? ` (${accounts.gitlab.account.name})` : ""}` : null,
+          who: gitlabWho,
           rejected: Boolean(accounts.gitlab?.tokenRejected),
           signedIn: "Merge requests of private projects show too, and Clone lists your projects.",
           signedOut: "Sign in to gitlab.com or your company's GitLab to see merge requests of private projects, pick from your projects when cloning, and push without being asked.",
           onSignIn: accounts.onSignIn,
           onSignOut: accounts.onSignOut,
         }),
+      ],
+    },
+    {
+      title: FORGEJO_SECTION,
+      icon: <GlobeIcon size={15} />,
+      parent: "Accounts",
+      intro: "Codeberg, and any other server running Forgejo or Gitea.",
+      rows: [
+        ...accounts.forgejo.map((server) => forgejoRow(server, accounts.onSignIn, accounts.onSignOut)),
+        {
+          kind: "custom",
+          label: "Another server",
+          hint: "Your company's or your own, like git.example.org.",
+          content: (
+            <Button kind="outline" onClick={() => accounts.onSignIn("forgejo", "")}>
+              <span className="button-label">Add…</span>
+            </Button>
+          ),
+        },
       ],
     },
     {
@@ -313,7 +355,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
         {
           kind: "select",
           label: "Your pull requests",
-          hint: "Reviews and comments on the pull requests you opened (or from your branches), checks that finish or fail, and merges, on GitHub and GitLab.",
+          hint: "Reviews and comments on the pull requests you opened (or from your branches), checks that finish or fail, and merges, on GitHub, GitLab and Forgejo servers.",
           value: requestNotices,
           options: [
             { value: "off", label: "Don't tell me" },
@@ -454,6 +496,59 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
     },
   ];
   return sections;
+}
+
+/** One site on the Accounts page: who's signed in there, in a few words. */
+function accountSummary(who: string | null, known: boolean, error: string | null, rejected: boolean): string {
+  if (error) return "Couldn't check.";
+  if (!known) return "Checking…";
+  if (who) return `Signed in as ${who}.`;
+  return rejected ? "Sign in again: the token git keeps doesn't work any more." : "Not signed in.";
+}
+
+/** The Forgejo servers on the Accounts page: the ones signed in to. */
+function forgejoSummary(servers: ForgejoServer[]): string {
+  if (servers.some((server) => !server.status && !server.error)) return "Checking…";
+  const signedIn = servers.filter((server) => server.status?.account).map((server) => forgejoName(server.host));
+  if (signedIn.length === 0) return "Not signed in.";
+  const list = signedIn.length === 1 ? signedIn[0] : `${signedIn.slice(0, -1).join(", ")} and ${signedIn[signedIn.length - 1]}`;
+  return `Signed in on ${list}.`;
+}
+
+/** A Forgejo server's row: who's signed in there, and buttons to sign in or out. */
+function forgejoRow(server: ForgejoServer, onSignIn: (forge: Forge, host?: string) => void, onSignOut: (forge: Forge, host?: string) => void): SettingRow {
+  const { host, status, error } = server;
+  const account = status?.account;
+  const who = account ? `${account.username}${account.name ? ` (${account.name})` : ""}` : null;
+  return {
+    kind: "custom",
+    label: forgejoName(host),
+    hint: error
+      ? `Couldn't check: ${error}`
+      : !status
+        ? "Checking…"
+        : who
+          ? `Signed in as ${who}.`
+          : status.tokenRejected
+            ? "The token git keeps for it doesn't work any more. Sign in again."
+            : host === CODEBERG
+              ? "Not signed in."
+              : "Not signed in any more.",
+    content: who ? (
+      <span className="settings-buttons">
+        <Button kind="outline" onClick={() => onSignIn("forgejo", host)}>
+          <span className="button-label">Switch account…</span>
+        </Button>
+        <Button kind="outline" onClick={() => onSignOut("forgejo", host)}>
+          <span className="button-label">Sign out</span>
+        </Button>
+      </span>
+    ) : (
+      <Button kind="outline" onClick={() => onSignIn("forgejo", host)} disabled={!status && !error}>
+        <span className="button-label">{status?.tokenRejected ? "Sign in again…" : "Sign in…"}</span>
+      </Button>
+    ),
+  };
 }
 
 /** An account's row: who's signed in (or why not), and a button to sign in or out. */
