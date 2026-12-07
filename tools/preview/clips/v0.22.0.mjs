@@ -73,6 +73,10 @@ export default {
         await press(page, point, pause, badge, 0);
         await view.locator(".request-checks-head .site-chip", { hasText: "Codeberg" }).waitFor({ timeout: 10_000 });
         await pause(page, 1800);
+        // Round the checks, not across them: each one shows its time where the pointer passes.
+        const card = await view.locator(".request-status").boundingBox();
+        await point(page, { x: card.x + card.width + 30, y: card.y + card.height + 14 });
+        await point(page, { x: card.x + card.width + 30, y: card.y });
         await point(page, view.getByRole("button", { name: "Open on Codeberg" }));
         await pause(page, 900);
         await press(page, point, pause, view.locator(".request-status button", { hasText: "Merge…" }), 900);
@@ -109,6 +113,8 @@ export default {
       await press(page, point, pause, page.locator(".menu-item", { hasText: "Show this file's history" }), 0);
       await banner.waitFor({ timeout: 10_000 });
       await pause(page, 1600);
+      // Up the details' right side, clear of their Hard reset button.
+      await point(page, { x: WINDOW.width - 50, y: page.pointerAt.y - 200 });
       await press(page, point, pause, only, 0);
       await page.locator(".commit-row", { hasText: "Update dependencies" }).waitFor({ state: "detached", timeout: 10_000 });
       await pause(page, 2600);
