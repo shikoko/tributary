@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { createPullRequest, newRequestInfo, type NewRequestInfo, type PullRequest } from "../api";
+import { createPullRequest, newRequestInfo, type Forge, type NewRequestInfo, type PullRequest } from "../api";
 import { plural } from "../lib/format";
-import { requestNoun, suggestRequest } from "../lib/pullRequests";
+import { forgeSite, requestNoun, suggestRequest } from "../lib/pullRequests";
 import { Dialog } from "./Dialog";
 import { Loader } from "./Loader";
 import { MarkdownField } from "./MarkdownField";
@@ -22,13 +22,13 @@ interface Props {
   openUrl: (url: string) => void;
   /** Push the checked-out branch; resolves to whether it worked. */
   push: () => Promise<boolean>;
-  /** Open Settings at the GitHub section, to sign in. */
-  signIn: () => void;
+  /** Open Settings at the site's section, to sign in. */
+  signIn: (forge: Forge) => void;
 }
 
-/** Whether the site can be asked for `owner`'s review: people, and on GitHub teams (not email addresses). */
+/** Whether the site can be asked for `owner`'s review: people, and teams except on GitLab (not email addresses). */
 function canAsk(owner: string, forge: NewRequestInfo["forge"]): boolean {
-  return owner.startsWith("@") && (forge === "github" || !owner.includes("/"));
+  return owner.startsWith("@") && (forge !== "gitlab" || !owner.includes("/"));
 }
 
 /**
@@ -68,7 +68,7 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
   }, [repoPath, branch, local]);
 
   const noun = requestNoun(info?.forge);
-  const site = info?.forge === "gitlab" ? "GitLab" : "GitHub";
+  const site = info ? forgeSite(info.forge, browserUrl ?? "") : "";
   const unpushed = info ? (info.onRemote ? info.unpushed : Math.max(info.unpushed, 1)) : 0;
   // A branch not on the remote yet can only be opened once it's pushed.
   const mustPush = Boolean(info && !info.onRemote);
@@ -229,10 +229,10 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
           )}
           {!info.signedIn && (
             <p className="dialog-note-line request-sign-in">
-              {info.forge === "github" ? (
+              {info.forge !== "gitlab" ? (
                 <>
-                  To open it from here, sign in to GitHub.{" "}
-                  <Button type="button" kind="link" onClick={signIn}>
+                  To open it from here, sign in to {site}.{" "}
+                  <Button type="button" kind="link" onClick={() => signIn(info.forge)}>
                     Sign in…
                   </Button>
                 </>

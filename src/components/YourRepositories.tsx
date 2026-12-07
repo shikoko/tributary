@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { gitHubRepositories, gitLabRepositories, type AccountRepo } from "../api";
+import { forgejoRepositories, gitHubRepositories, gitLabRepositories, type AccountRepo } from "../api";
 import type { Accounts } from "../app/useAccounts";
 import { relativeTime } from "../lib/format";
 import { ChevronDownIcon, LockIcon, SearchIcon } from "./Icons";
@@ -9,16 +9,25 @@ function useYourRepositories(accounts: Accounts) {
   const github = accounts.github.status?.account?.login ?? null;
   const gitlab = accounts.gitlab.status?.account?.username ?? null;
   const host = accounts.gitlab.host;
+  // The Forgejo servers you're signed in to, as one key, so a new status alone doesn't ask again.
+  const servers = accounts.forgejo.servers
+    .filter((server) => server.status?.account)
+    .map((server) => server.host)
+    .join(" ");
   const [repos, setRepos] = useState<AccountRepo[] | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   useEffect(() => {
-    if (!github && !gitlab) {
+    if (!github && !gitlab && !servers) {
       setRepos([]);
       return;
     }
     let live = true;
     setRepos(null);
-    const asks = [github ? gitHubRepositories() : Promise.resolve([]), gitlab ? gitLabRepositories(host) : Promise.resolve([])];
+    const asks = [
+      github ? gitHubRepositories() : Promise.resolve([]),
+      gitlab ? gitLabRepositories(host) : Promise.resolve([]),
+      ...(servers ? servers.split(" ") : []).map((server) => forgejoRepositories(server)),
+    ];
     Promise.allSettled(asks).then((answers) => {
       if (!live) return;
       const found = answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : []));
@@ -28,7 +37,7 @@ function useYourRepositories(accounts: Accounts) {
     return () => {
       live = false;
     };
-  }, [github, gitlab, host]);
+  }, [github, gitlab, host, servers]);
   return { repos, errors };
 }
 

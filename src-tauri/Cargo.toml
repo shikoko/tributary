@@ -71,14 +71,15 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSImage"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData"] }
 
-# The taskbar icon on Windows, which follows the app's theme too (app_icon.rs).
+# The taskbar icon on Windows, which follows the app's theme too (app_icon.rs). The version
+# Tauri uses, so the window handle it gives fits (see .github/dependabot.yml).
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
 
 # Spell checking in text fields on Linux, which WebKitGTK leaves off (spelling.rs). The same
 # version Tauri's webview uses.
 [target.'cfg(target_os = "linux")'.dependencies]
-webkit2gtk = "2.0.2"
+webkit2gtk = "3"
 
 [lints.rust]
 # The only exceptions, allowed where they are: setting the app's icon on macOS and Windows (app_icon.rs),

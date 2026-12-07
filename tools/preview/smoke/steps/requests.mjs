@@ -528,6 +528,47 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     await view.waitFor({ state: "detached", timeout: 5000 });
   });
 
+  await step("shows a pull request on Codeberg, with what it can do there, and merges it with Codeberg's own summary", async () => {
+    const onCodeberg = (pr) => ({ ...pr, forge: "forgejo", url: pr.url.replace("https://github.com/example/feast/pull/", "https://codeberg.org/example/feast/pulls/") });
+    await page.evaluate(
+      ({ list, details }) => Object.assign(window.__PREVIEW__, { pullRequests: list, pullRequestDetails: details }),
+      { list: STUDIO_PULL_REQUESTS.map(onCodeberg), details: { 12: onCodeberg(STUDIO_PULL_REQUEST_DETAILS[12]) } },
+    );
+    await page.keyboard.press("F5");
+    await page.locator(".pr-badge", { hasText: "#12" }).first().click();
+    const view = page.locator(".request-view");
+    await view.getByRole("button", { name: "Open on Codeberg" }).waitFor({ timeout: 10_000 });
+    await view.locator(".request-checks-head .site-chip", { hasText: "Codeberg" }).waitFor({ timeout: 5000 });
+    // Merging, reviewing and commenting are here; asking for reviews, drafts and merging by
+    // itself are on Codeberg, for now.
+    const merge = view.locator(".request-status button", { hasText: "Merge…" });
+    await merge.waitFor({ timeout: 5000 });
+    expect((await view.locator(".request-caret").count()) === 0, "Codeberg's pull request offers merging by itself");
+    expect((await view.getByRole("button", { name: "Ask for review…" }).count()) === 0, "Codeberg's pull request offers asking for reviews");
+    await view.locator(".request-toolbar").getByRole("button", { name: "More" }).click();
+    expect((await page.locator(".menu-item", { hasText: "Back to draft" }).count()) === 0, "Codeberg's pull request can go back to draft");
+    await page.keyboard.press("Escape");
+    await merge.click();
+    const dialog = page.locator(".dialog", { hasText: "Merge pull request #12?" });
+    await dialog.getByText("on Codeberg").waitFor({ timeout: 5000 });
+    const summary = dialog.getByLabel(/summary$/i);
+    expect((await summary.inputValue()) === "", `the summary starts as "${await summary.inputValue()}", not Codeberg's own`);
+    await dialog.locator("button.primary-button").click();
+    await page.locator(".toast", { hasText: "Merged #12" }).waitFor({ timeout: 5000 });
+    const merged = await page.evaluate(() => window.__PREVIEW__.merged);
+    expect(merged?.number === 12 && merged.title === "", JSON.stringify(merged));
+    await dialog.waitFor({ state: "detached", timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await view.waitFor({ state: "detached", timeout: 5000 });
+    // As it was, for the steps after this one.
+    await page.evaluate(
+      ({ list, details }) => Object.assign(window.__PREVIEW__, { pullRequests: list, pullRequestDetails: details }),
+      { list: STUDIO_PULL_REQUESTS, details: STUDIO_PULL_REQUEST_DETAILS },
+    );
+    await page.keyboard.press("F5");
+    await dismissToast();
+  });
+
   await step("opens a pull request from a branch's menu", async () => {
     const git = (...args) => execFileSync("git", ["-C", demos.studio, ...args], { encoding: "utf8" }).trim();
     // On a commit with no other labels, so its label shows (not folded into "+N").

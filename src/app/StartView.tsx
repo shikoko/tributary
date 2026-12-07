@@ -13,7 +13,7 @@ interface Props {
   tabBar: boolean;
   onClone: () => void;
   accounts: Accounts;
-  onSignIn: (forge: Forge) => void;
+  onSignIn: (forge: Forge, host?: string) => void;
   git: GitInstallState;
 }
 

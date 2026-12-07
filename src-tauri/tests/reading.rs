@@ -317,6 +317,116 @@ fn loads_only_the_checked_out_branch() {
 }
 
 #[test]
+fn loads_only_the_commits_that_changed_a_file() {
+    let mut repo = TempRepo::new("only-a-file");
+    with_identity(&repo);
+    std::fs::create_dir(repo.path().join("lib")).unwrap();
+    let add = repo.commit("lib/store.txt", "add store");
+    repo.commit("readme.txt", "readme");
+    repo.git(&["switch", "--quiet", "--create", "fix"]);
+    let fix = repo.commit("lib/store.txt", "fix store");
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.git(&["merge", "--quiet", "--no-ff", "--no-edit", "fix"]);
+    repo.commit("readme.txt", "docs");
+    repo.git(&["tag", "v1"]);
+    let batch = repo.commit("lib/store.txt", "batch store");
+    let docs = repo.commit("readme.txt", "more docs");
+    repo.git(&["switch", "--quiet", "--create", "cache"]);
+    let cache = repo.commit("lib/store.txt", "cache store");
+    repo.git(&["switch", "--quiet", "main"]);
+    std::fs::write(repo.path().join("readme.txt"), "stashed").unwrap();
+    repo.git(&["stash", "--quiet"]);
+
+    let only = |path: &str, include_status: bool| {
+        repo::load_with(
+            repo.path(),
+            LoadOptions {
+                include_status,
+                paths: vec![path.to_owned()],
+                ..options(100)
+            },
+        )
+        .unwrap()
+    };
+    let snapshot = only("lib/store.txt", false);
+    let ids: Vec<&str> = snapshot.commits.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        vec![&cache, &batch, &fix, &add],
+        "the merge only brought fix's change"
+    );
+    assert_eq!(snapshot.paths, vec!["lib/store.txt"]);
+    assert_eq!(
+        snapshot.lane_count, 1,
+        "each joined to the one before that changed it"
+    );
+    assert_eq!(
+        snapshot.commits[0].parents,
+        vec![docs],
+        "its real parent is kept"
+    );
+    let labels =
+        |row: &repo::CommitRow| row.refs.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
+    assert_eq!(labels(&snapshot.commits[0]), vec!["cache"]);
+    assert_eq!(labels(&snapshot.commits[2]), vec!["fix"]);
+    // What isn't a row is still listed, where it really points.
+    let unlisted: Vec<(String, &str)> = snapshot
+        .unlisted
+        .iter()
+        .flat_map(|row| {
+            row.refs
+                .iter()
+                .map(move |r| (r.name.clone(), row.id.as_str()))
+        })
+        .collect();
+    let main = head(&repo);
+    assert!(
+        unlisted.contains(&("main".to_owned(), main.as_str())),
+        "{unlisted:?}"
+    );
+    assert!(
+        unlisted.iter().any(|(name, _)| name == "v1"),
+        "{unlisted:?}"
+    );
+    let stash = snapshot
+        .unlisted
+        .iter()
+        .find(|row| row.kind == RowKind::Stash)
+        .expect("the stash");
+    assert_eq!(labels(stash), vec!["stash@{0}"]);
+    assert!(snapshot.unlisted.iter().all(|row| {
+        row.refs
+            .iter()
+            .all(|r| r.kind != RefKind::Branch || r.name != "cache")
+    }));
+
+    // A folder: the same commits.
+    let folder = only("lib", false);
+    assert_eq!(folder.commits.len(), 4);
+
+    // Uncommitted changes are a row only when they're to the file.
+    std::fs::write(repo.path().join("readme.txt"), "elsewhere").unwrap();
+    let elsewhere = only("lib/store.txt", true);
+    assert!(elsewhere.worktree.is_some());
+    assert_eq!(elsewhere.commits[0].kind, RowKind::Commit);
+    std::fs::write(repo.path().join("lib/store.txt"), "changed").unwrap();
+    let changed = only("lib/store.txt", true);
+    assert_eq!(changed.commits[0].kind, RowKind::Worktree);
+    assert_eq!(changed.commits.len(), 5);
+
+    // Without paths, everything as before.
+    let all = repo::load(repo.path(), 100, false).unwrap();
+    assert!(all.paths.is_empty() && all.unlisted.is_empty());
+    assert_eq!(
+        all.commits
+            .iter()
+            .filter(|c| c.kind == RowKind::Commit)
+            .count(),
+        8
+    );
+}
+
+#[test]
 fn hides_and_solos_branches() {
     let mut repo = TempRepo::new("hide");
     repo.commit("a.txt", "base");

@@ -76,7 +76,8 @@ pub struct PullRequest {
     pub author: String,
     /// None when it has no checks (or they couldn't be read).
     pub checks: Option<CheckState>,
-    /// Where it is: a pull request on GitHub, or a merge request on GitLab.
+    /// Where it is: a pull request on GitHub or a Forgejo server, or a merge request on
+    /// GitLab.
     pub forge: Forge,
 }
 
@@ -86,16 +87,22 @@ pub struct PullRequest {
 pub enum Forge {
     GitHub,
     GitLab,
+    /// Codeberg, or another Forgejo (or Gitea) server.
+    Forgejo,
 }
 
-/// The open pull requests on GitHub, or merge requests on GitLab, of whichever the
-/// repository's remotes are on.
+/// The open pull requests on GitHub or a Forgejo server, or merge requests on GitLab, of
+/// whichever the repository's remotes are on.
 pub async fn open_requests(path: &Path) -> Result<Vec<PullRequest>, Error> {
     let pulls = pull_requests(path).await?;
     if !pulls.is_empty() {
         return Ok(pulls);
     }
-    crate::gitlab::merge_requests(path).await
+    let requests = crate::gitlab::merge_requests(path).await?;
+    if !requests.is_empty() {
+        return Ok(requests);
+    }
+    crate::forgejo::pull_requests(path).await
 }
 
 /// How a pull request's checks (GitHub Actions and others) went.

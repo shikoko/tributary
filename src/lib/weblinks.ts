@@ -20,7 +20,7 @@ export function siteName(remote: WebRemote): string {
     case "bitbucket":
       return "Bitbucket";
     case "gitea":
-      return hostOf(remote.url) === "codeberg.org" ? "Codeberg" : "Gitea";
+      return hostOf(remote.url) === "codeberg.org" ? "Codeberg" : new URL(remote.url).host;
     default:
       return new URL(remote.url).host;
   }
@@ -78,6 +78,9 @@ export function newPullRequestUrl(remote: WebRemote, branch: string): string | n
       return `${remote.url}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${encodeURIComponent(branch)}`;
     case "bitbucket":
       return `${remote.url}/pull-requests/new?source=${encodeURIComponent(branch)}`;
+    case "gitea":
+      // Into the repository's default branch.
+      return `${remote.url}/compare/${path(branch)}`;
     default:
       return null;
   }

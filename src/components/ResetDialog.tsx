@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
-import { runAction, type CommitRow, type RepoSnapshot } from "../api";
+import { useEffect, useMemo, useState } from "react";
+import { commitsBetween, runAction, type CommitRow, type RepoSnapshot } from "../api";
 import { ancestors, countMissing } from "../lib/graph";
 import { plural, shortId } from "../lib/format";
+import { labelledRows } from "../lib/refs";
 import { Dialog } from "./Dialog";
 import { TypeToConfirm } from "./Safety";
 import { Button } from "./ui/Button";
@@ -34,17 +35,33 @@ export function ResetDialog({ snapshot, target, protectedName, onCancel, onDone,
   // That's discarding them all, new files too, to put back later; not in a merge or a rebase.
   const discardAll = discardOnly && !snapshot.operation;
 
-  const { head, leaving, lostFiles, untrackedFiles, newFolders } = useMemo(() => {
-    const byId = new Map(snapshot.commits.map((commit) => [commit.id, commit]));
-    const leaving = countMissing(ancestors(snapshot.headCommit, byId), ancestors(target.id, byId));
+  // While a file's history is shown on its own, the commits in between aren't loaded: git counts them.
+  const filtered = snapshot.paths.length > 0;
+  const [counted, setCounted] = useState<number | null>(null);
+  useEffect(() => {
+    if (!filtered || !snapshot.headCommit || discardOnly) return;
+    let live = true;
+    commitsBetween(snapshot.path, target.id, snapshot.headCommit)
+      .then(({ count }) => live && setCounted(count))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [filtered, snapshot.path, snapshot.headCommit, target.id, discardOnly]);
+
+  const { head, loadedLeaving, lostFiles, untrackedFiles, newFolders } = useMemo(() => {
+    const byId = new Map(labelledRows(snapshot).map((commit) => [commit.id, commit]));
+    const loadedLeaving = countMissing(ancestors(snapshot.headCommit, byId), ancestors(target.id, byId));
     const changes = [...(snapshot.worktree?.staged ?? []), ...(snapshot.worktree?.unstaged ?? [])];
     const lost = new Set(changes.filter((f) => f.status !== "untracked").map((f) => f.path));
     // A new folder of more than 1,000 files is listed as itself ("exports/"); smaller ones list their files.
     const untracked = changes.filter((f) => f.status === "untracked");
     const newFolders = untracked.filter((f) => f.path.endsWith("/")).length;
     const head = snapshot.headCommit ? byId.get(snapshot.headCommit) : undefined;
-    return { head, leaving, lostFiles: lost.size, untrackedFiles: untracked.length - newFolders, newFolders };
+    return { head, loadedLeaving, lostFiles: lost.size, untrackedFiles: untracked.length - newFolders, newFolders };
   }, [snapshot, target]);
+  // Not known yet: neither said.
+  const leaving = !filtered || discardOnly ? loadedLeaving : counted;
 
   const reset = async () => {
     setRunning(true);
@@ -91,7 +108,7 @@ export function ResetDialog({ snapshot, target, protectedName, onCancel, onDone,
       </p>
       )}
       <ul className="dialog-consequences">
-        {leaving > 0 && (
+        {leaving !== null && leaving > 0 && (
           <li>
             {plural(leaving, "commit")} will no longer be on {branch}. You can still get them back with{" "}
             <code>git reflog</code> for a while.

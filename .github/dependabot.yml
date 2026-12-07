@@ -49,6 +49,12 @@ updates:
         applies-to: version-updates
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # The windows crate stays on the version Tauri uses: a window's handle comes from Tauri
+      # (app_icon.rs), and a handle from another version doesn't fit. Tauri 2.13 uses 0.62.
+      # Remove this once Tauri moves to a newer one.
+      - dependency-name: windows
+        update-types: ["version-update:semver-major"]
 
   # The actions the workflows use (actions/checkout and the like).
   - package-ecosystem: github-actions

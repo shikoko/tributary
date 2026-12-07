@@ -267,6 +267,12 @@ fn utc(seconds: u64) -> String {
     )
 }
 
+/// `seconds` since 1970 as an RFC 3339 time in UTC, like "2026-11-11T11:30:09Z".
+pub(crate) fn rfc3339(seconds: u64) -> String {
+    let text = utc(seconds);
+    format!("{}Z", text.trim_end_matches(" UTC").replacen(' ', "T", 1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,6 +281,7 @@ mod tests {
     fn writes_dates_in_utc() {
         assert_eq!(utc(0), "1970-01-01 00:00:00 UTC");
         assert_eq!(utc(1_794_396_609), "2026-11-11 11:30:09 UTC");
+        assert_eq!(rfc3339(1_794_396_609), "2026-11-11T11:30:09Z");
         // A leap day.
         assert_eq!(utc(1_709_208_000), "2024-02-29 12:00:00 UTC");
     }

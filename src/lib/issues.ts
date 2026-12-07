@@ -16,17 +16,18 @@ export function useIssueTracker() {
 /** What a repository's tracker setting says: "off", a tracker, or null (the remote's own issues). */
 export type TrackerSetting = Tracker | "off" | null;
 
-/** The tracker in use: the one chosen, or the GitHub or GitLab remote's own issues. */
+/** The tracker in use: the one chosen, or the GitHub, GitLab or Forgejo remote's own issues. */
 export function effectiveTracker(setting: TrackerSetting, snapshot: Pick<RepoSnapshot, "webRemotes"> | null): Tracker | null {
   if (setting === "off") return null;
   if (setting) return setting;
   const host = snapshot?.webRemotes.find((remote) => remote.name === "origin")?.host ?? snapshot?.webRemotes[0]?.host;
   if (host === "github") return { kind: "github", site: "", keys: [] };
   if (host === "gitlab") return { kind: "gitlab", site: "", keys: [] };
+  if (host === "gitea") return { kind: "forgejo", site: "", keys: [] };
   return null;
 }
 
-/** Jira's and Linear's keys look like FEAST-12; GitHub's and GitLab's like #12. */
+/** Jira's and Linear's keys look like FEAST-12; GitHub's, GitLab's and Forgejo's like #12. */
 const KEY = /\b([A-Z][A-Z0-9_]{1,9})-(\d{1,7})\b/g;
 const NUMBER = /(^|[^\w&/])#(\d{1,7})\b/g;
 

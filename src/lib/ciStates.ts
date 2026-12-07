@@ -39,7 +39,7 @@ export function useCiStates(snapshot: RepoSnapshot | null, nudge = ""): Map<stri
   const [states, setStates] = useState<Map<string, CiState>>(new Map());
   const [round, setRound] = useState(0);
   const path = snapshot?.path ?? null;
-  const onSite = Boolean(snapshot?.webRemotes.some((remote) => remote.host === "github" || remote.host === "gitlab"));
+  const onSite = Boolean(snapshot?.webRemotes.some((remote) => remote.host === "github" || remote.host === "gitlab" || remote.host === "gitea"));
   const ids = (snapshot?.commits ?? [])
     .filter((commit) => commit.kind !== "stash" && commit.kind !== "worktree")
     .slice(0, NEWEST)

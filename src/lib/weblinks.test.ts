@@ -18,8 +18,15 @@ describe("web links", () => {
     const gitea = (url: string): WebRemote => ({ name: "origin", host: "gitea", url });
     expect(siteName(gitea("https://codeberg.org/shikoko/feast"))).toBe("Codeberg");
     expect(siteName(gitea("https://CODEBERG.org/shikoko/feast"))).toBe("Codeberg");
-    expect(siteName(gitea("https://git.example.com/codeberg.org/feast"))).toBe("Gitea");
-    expect(siteName(gitea("https://codeberg.org.example.com/shikoko/feast"))).toBe("Gitea");
+    expect(siteName(gitea("https://git.example.com/codeberg.org/feast"))).toBe("git.example.com");
+    expect(siteName(gitea("https://codeberg.org.example.com:3000/shikoko/feast"))).toBe("codeberg.org.example.com:3000");
+  });
+
+  it("links a Forgejo server's branches, commits and new pull requests", () => {
+    const codeberg: WebRemote = { name: "origin", host: "gitea", url: "https://codeberg.org/shikoko/feast" };
+    expect(branchUrl(codeberg, "feat/menu")).toBe("https://codeberg.org/shikoko/feast/src/branch/feat/menu");
+    expect(commitUrl(codeberg, "abc")).toBe("https://codeberg.org/shikoko/feast/commit/abc");
+    expect(newPullRequestUrl(codeberg, "feat/menü")).toBe("https://codeberg.org/shikoko/feast/compare/feat/men%C3%BC");
   });
 
   it("finds links, issue numbers and commit ids in messages", () => {

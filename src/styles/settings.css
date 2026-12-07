@@ -110,6 +110,39 @@
   border-bottom: none;
 }
 
+/* A line under the title about the whole section (Accounts). */
+.settings-intro {
+  margin: calc(var(--space-6) * -1) 0 var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+}
+
+/* A row that opens a section inside this one, like Accounts' GitHub. */
+.settings-page-row {
+  width: 100%;
+  border-top: none;
+  border-right: none;
+  border-left: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-page-row .settings-control {
+  color: var(--text-muted);
+}
+
+.settings-page-row:hover .settings-label > span:first-child {
+  color: var(--accent-ink);
+}
+
+.settings-page-row:hover .settings-control {
+  color: var(--text);
+}
+
 .settings-row {
   display: flex;
   align-items: center;

@@ -13,17 +13,17 @@ use crate::git::{Credential, Git};
 use crate::github;
 
 /// How long to wait for a stored token.
-const LOOKUP: Duration = Duration::from_secs(10);
+pub(crate) const LOOKUP: Duration = Duration::from_secs(10);
 /// How long to wait for the user to sign in with Git Credential Manager.
 const BROWSER_SIGN_IN: Duration = Duration::from_secs(300);
 /// At most this many pages of repositories (100 each) are listed.
-const MOST_PAGES: u32 = 3;
+pub(crate) const MOST_PAGES: u32 = 3;
 
-/// One of your repositories, on GitHub or GitLab.
+/// One of your repositories, on GitHub, GitLab or a Forgejo server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountRepo {
-    /// "GitHub" or "GitLab".
+    /// "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
     pub forge: String,
     /// The user or organization (a GitLab group, with its subgroups) it belongs to.
     pub owner: String,
@@ -36,7 +36,7 @@ pub struct AccountRepo {
     pub url: String,
 }
 
-fn git() -> Result<Git> {
+pub(crate) fn git() -> Result<Git> {
     Ok(Git::find(std::env::temp_dir())?.in_background())
 }
 
@@ -143,6 +143,16 @@ pub struct GitLabStatus {
 /// "https://GitLab.example.com/" → "gitlab.example.com": the server's name (and port), or an
 /// error when it isn't one.
 pub fn gitlab_host(input: &str) -> Result<String> {
+    server_name(input).ok_or_else(|| {
+        Error::Message(
+            "That isn't a server's name: type it like gitlab.com or gitlab.example.com.".into(),
+        )
+    })
+}
+
+/// "https://Git.Example.com/" → "git.example.com": a server's name (and port), or None when
+/// it isn't one.
+pub(crate) fn server_name(input: &str) -> Option<String> {
     let host = input.trim();
     let host = host
         .strip_prefix("https://")
@@ -160,13 +170,7 @@ pub fn gitlab_host(input: &str) -> Result<String> {
     let port_ok = port.is_none_or(|port| {
         !port.is_empty() && port.len() <= 5 && port.chars().all(|c| c.is_ascii_digit())
     });
-    if name_ok && port_ok {
-        Ok(host)
-    } else {
-        Err(Error::Message(
-            "That isn't a server's name: type it like gitlab.com or gitlab.example.com.".into(),
-        ))
-    }
+    (name_ok && port_ok).then_some(host)
 }
 
 /// A GET from a GitLab server's API, with a personal access token (GitLab's own header) or

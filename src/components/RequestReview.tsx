@@ -10,6 +10,7 @@ import {
   type ReviewVerdict,
 } from "../api";
 import { relativeTime } from "../lib/format";
+import { forgeSite, requestNoun, requestNumber } from "../lib/pullRequests";
 import { noteMergedHere } from "../lib/requestNews";
 import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
@@ -48,9 +49,10 @@ export function MergeRequestDialog({
   onDone: (message: string) => void;
 }) {
   const [method, setMethod] = useState<MergeMethod>(methods[0] ?? "merge");
-  const noun = details.forge === "gitlab" ? "merge request" : "pull request";
-  const number = details.forge === "gitlab" ? `!${details.number}` : `#${details.number}`;
-  const [title, setTitle] = useState(details.forge === "gitlab" ? "" : `${details.title} (${number})`);
+  const noun = requestNoun(details.forge);
+  const number = requestNumber(details);
+  // GitLab and Forgejo summaries start as the site's own (left empty); GitHub's as the title and number.
+  const [title, setTitle] = useState(details.forge === "github" ? `${details.title} (${number})` : "");
   const [message, setMessage] = useState("");
   const [deleteBranch, setDeleteBranch] = useState(true);
   const [running, setRunning] = useState(false);
@@ -94,7 +96,7 @@ export function MergeRequestDialog({
       }
     >
       <p>
-        <strong>{details.branch}</strong> goes into <strong>{details.base}</strong> on {details.forge === "gitlab" ? "GitLab" : "GitHub"}. Pull afterwards to get it here.
+        <strong>{details.branch}</strong> goes into <strong>{details.base}</strong> on {forgeSite(details.forge, details.url)}. Pull afterwards to get it here.
       </p>
       {warning && <p className="dialog-note-line warning">{warning}</p>}
       {methods.length > 1 && (

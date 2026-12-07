@@ -136,7 +136,7 @@ macro_rules! commands {
 commands! {
     // Run on a blocking thread, and can fail.
     async {
-        open_repository(path: String, limit: Option<usize>, include_status: Option<bool>, first_parent: Option<bool>, hidden: Option<Vec<String>>, solo: Option<Vec<String>>) -> repo::RepoSnapshot;
+        open_repository(path: String, limit: Option<usize>, include_status: Option<bool>, first_parent: Option<bool>, hidden: Option<Vec<String>>, solo: Option<Vec<String>>, paths: Option<Vec<String>>) -> repo::RepoSnapshot;
         commit_details(path: String, id: String) -> repo::CommitDetails;
         compare_commits(path: String, from: String, to: String, split: bool) -> repo::Comparison;
         actor_names(path: String, at: Option<String>, fallback: Option<String>, files: Vec<String>) -> std::collections::HashMap<String, crate::unreal::ActorName>;
@@ -247,6 +247,10 @@ commands! {
         gitlab_sign_in_with_browser(host: String) -> accounts::GitLabAccount;
         gitlab_sign_out(host: String) -> ();
         gitlab_repositories(host: String) -> Vec<accounts::AccountRepo>;
+        forgejo_status(host: String) -> forgejo::account::ForgejoStatus;
+        forgejo_sign_in(host: String, token: String) -> forgejo::account::ForgejoAccount;
+        forgejo_sign_out(host: String) -> ();
+        forgejo_repositories(host: String) -> Vec<accounts::AccountRepo>;
         worktrees(path: String) -> Vec<repo::Worktree>;
         reflog(path: String, limit: Option<usize>) -> Vec<repo::ReflogEntry>;
         remote_state(path: String) -> repo::RemoteState;

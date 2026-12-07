@@ -44,6 +44,33 @@ fn keep_this_computers_git_config_out() {
     });
 }
 
+/// For tests that sign in to a server: git keeps their sign-ins in a file of the tests' own,
+/// which starts empty, and never asks for one. Without this the app's git has no credential
+/// helper at all (its config is the tests' own), so it couldn't keep a token; and the
+/// helper of this computer's own config, with your sign-ins, is never used. The tests' own
+/// git uses the file too, so it pushes with the sign-in the app keeps.
+pub fn sign_ins_kept_apart() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        keep_this_computers_git_config_out();
+        let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("tributary-tests.credentials");
+        let _ = std::fs::remove_file(&file);
+        // SAFETY: as in `keep_this_computers_git_config_out`: before the test runs the app's
+        // code, and read only through Rust's own `Command` and `env::var`.
+        #[allow(unsafe_code)]
+        unsafe {
+            // Config given this way comes on top of the global one, for every git run.
+            std::env::set_var("GIT_CONFIG_COUNT", "1");
+            std::env::set_var("GIT_CONFIG_KEY_0", "credential.helper");
+            std::env::set_var(
+                "GIT_CONFIG_VALUE_0",
+                format!("store --file={}", file.display()),
+            );
+            std::env::set_var("GIT_TERMINAL_PROMPT", "0");
+        }
+    });
+}
+
 impl TempRepo {
     /// An empty folder, with an empty git config next to it.
     pub fn empty(name: &str) -> Self {

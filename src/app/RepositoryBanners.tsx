@@ -182,6 +182,10 @@ export function RepositoryBanners(props: Props) {
           mine={highlight.highlightingMine}
           focusedCount={highlight.focusIds?.size ?? 0}
           pathMatches={highlight.pathMatches}
+          onlyCommits={highlight.onlyCommits}
+          showingOnly={highlight.showingOnly}
+          moreToLoad={snapshot.truncated}
+          onOnlyCommits={highlight.setOnlyCommits}
           selectedIndex={selection.selectedIndex}
           onStep={highlight.stepHistory}
           onShowEverything={() => (focus ? highlight.clear() : snapshot.firstParent ? showWholeHistory() : settings.showAllBranches())}

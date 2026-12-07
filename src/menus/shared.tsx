@@ -1,6 +1,6 @@
 // Menu items that several menus have: hiding and soloing, opening on the website, merging.
 import { requestNumber } from "../lib/pullRequests";
-import { type RefPill } from "../lib/refs";
+import { labelledRows, type RefPill } from "../lib/refs";
 import { branchUrl, newPullRequestUrl, siteName, webRemote } from "../lib/weblinks";
 import type { MenuItem } from "../components/ContextMenu";
 import {
@@ -56,7 +56,7 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
   // The remote copy of the branch: the one it tracks, or one with the same name.
   let remoteName: string | undefined;
   let branch = pill.name;
-  const upstream = pill.local ? snapshot.commits.flatMap((c) => c.refs).find((ref) => ref.kind === "branch" && ref.name === pill.name)?.upstream : undefined;
+  const upstream = pill.local ? labelledRows(snapshot).flatMap((c) => c.refs).find((ref) => ref.kind === "branch" && ref.name === pill.name)?.upstream : undefined;
   if (pill.local) {
     if (upstream) {
       ({ remote: remoteName, branch } = splitRemoteBranch(upstream, snapshot.remotes));
@@ -87,7 +87,7 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
       separated: !page,
       onSelect: () => ctx.showRequest(existing),
     });
-  } else if (remote.host === "github" || remote.host === "gitlab") {
+  } else if (remote.host === "github" || remote.host === "gitlab" || remote.host === "gitea") {
     const url = newPullRequestUrl(remote, branch);
     items.push({
       label: `Create ${noun}…`,

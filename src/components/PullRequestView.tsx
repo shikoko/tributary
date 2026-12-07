@@ -4,7 +4,7 @@ import { copyText } from "../lib/clipboard";
 import { plural, relativeTime } from "../lib/format";
 import { riverWords } from "../lib/checkSummary";
 import { checkMerge, describeMergeCheck } from "../lib/mergeChecks";
-import { anyRunning, describeMergeable, describeReviews, requestNoun, requestNumber, requestStanding } from "../lib/pullRequests";
+import { anyRunning, describeMergeable, describeReviews, forgeSite, requestNoun, requestNumber, requestStanding } from "../lib/pullRequests";
 import { isTopView } from "../lib/overlays";
 import { useNow } from "../lib/useNow";
 import { Avatar } from "./Avatar";
@@ -109,8 +109,12 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const noun = requestNoun(request.forge);
-  const site = request.forge === "gitlab" ? "GitLab" : "GitHub";
+  // The site, as its details say once they're read.
+  const forge = details?.forge ?? request.forge;
+  const noun = requestNoun(forge);
+  const site = forgeSite(forge, details?.url ?? request.url);
+  // Forgejo's drafts, reviewers and merging by itself are changed on the site, for now.
+  const controls = forge !== "forgejo";
 
   const load = useCallback(() => {
     let current = true;
@@ -343,8 +347,15 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
               action={
                 canAct && conversation ? (
                   details.state === "draft" ? (
-                    <Button kind="primary" className="request-primary" disabled={busy} onClick={() => void change({ kind: "draft", draft: false })}>
-                      <span className="button-label">Ready for review</span>
+                    controls ? (
+                      <Button kind="primary" className="request-primary" disabled={busy} onClick={() => void change({ kind: "draft", draft: false })}>
+                        <span className="button-label">Ready for review</span>
+                      </Button>
+                    ) : null
+                  ) : conversation.mergeMethods.length > 0 && !controls ? (
+                    <Button kind="primary" className="request-primary" onClick={() => setMerging(true)}>
+                      <MergeIcon size={14} />
+                      <span className="button-label">Merge…</span>
                     </Button>
                   ) : conversation.mergeMethods.length > 0 ? (
                     <span className="request-split">
@@ -378,7 +389,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                 conversation && !conversation.you && open
                   ? details.forge === "gitlab"
                     ? "To comment, review or merge here, git needs a token for GitLab: push or fetch once to sign in."
-                    : "To comment, review or merge here, sign in to GitHub in Settings."
+                    : `To comment, review or merge here, sign in to ${site} in Settings.`
                   : null
               }
             >
@@ -408,7 +419,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                   <span className="button-label">Review</span>
                 </Button>
               )}
-              {canAct && (
+              {canAct && controls && (
                 <Button kind="outline" className={asking ? "active" : undefined} disabled={busy} onClick={() => setAsking(!asking)} aria-expanded={asking}>
                   <UserIcon size={14} />
                   <span className="button-label">Ask for review…</span>
@@ -419,7 +430,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                 title="More"
                 onClick={(event) =>
                   showMenu(event.currentTarget, [
-                    ...(canAct && details.state === "open"
+                    ...(canAct && controls && details.state === "open"
                       ? [{ label: "Back to draft", icon: <PencilIcon size={14} />, onSelect: () => void change({ kind: "draft", draft: true }) }]
                       : []),
                     {
@@ -519,7 +530,7 @@ function StatusCard({
         <>
           <div className="request-checks-head">
             <span className="request-checks-title">{gitlab ? "Pipeline" : "Checks"}</span>
-            <SiteChip site={gitlab ? "GitLab" : "GitHub"} />
+            <SiteChip site={forgeSite(details.forge, details.url)} />
             {onShowChecks && <SectionButton onClick={onShowChecks} icon={<WorkflowIcon size={12} />} label="Open" title="Open the checks, each run as a graph of its jobs" />}
           </div>
           {/* How they went, said beside the river; with none that ran, there's no river to be beside. */}

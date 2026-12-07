@@ -9,7 +9,7 @@ import { isShown } from "../lib/diffTargets";
 import { withCoAuthor } from "../lib/commitMessage";
 import type { LfsLocks } from "../lib/locks";
 import { useLaneHover } from "../lib/lanes";
-import type { RefEntry } from "../lib/refs";
+import { labelledRows, type RefEntry } from "../lib/refs";
 import { checkoutFor, commitMenu, dropMenu, pillForEntry, pillMenu, pillRefNames, selectionMenu, type OpenDialog } from "../menus";
 import { ActivityPanel } from "../components/ActivityPanel";
 import { SimpleView } from "../components/SimpleView";
@@ -27,6 +27,7 @@ import { EMPTY_DRAFT } from "../components/worktree/CommitBox";
 import type { ChecksOf } from "../components/ChecksView";
 import { ListOverlays, type RewriteShown } from "./ListOverlays";
 import { useStacks } from "./useStacks";
+import { accountSection } from "./useAccounts";
 import { useRepositoryMenus } from "./useRepositoryMenus";
 import { BranchIcon, EyeIcon, FolderIcon, LockIcon, PinIcon, PlusIcon, StashIcon, SubmoduleIcon, TagIcon } from "../components/Icons";
 import { MessageTools } from "../components/MessageTools";
@@ -159,6 +160,8 @@ export function RepositoryView(props: Props) {
   // Guided tours: Getting started for someone new, others offered as you reach their features.
   // Each commit's colours and its lines', for the graph, the labels and the details.
   const graphColours = useGraphColours(snapshot.commits);
+  // Branch, tag and stash labels, including the ones on commits a file's history leaves out.
+  const labelled = useMemo(() => labelledRows({ commits: snapshot.commits, unlisted: snapshot.unlisted }), [snapshot.commits, snapshot.unlisted]);
   const people = useMemo(() => new Set(snapshot.commits.slice(0, 200).map((commit) => commit.authorEmail)).size, [snapshot.commits]);
   const tours = useTours({
     preferences,
@@ -367,7 +370,9 @@ export function RepositoryView(props: Props) {
         text:
           reason === "far"
             ? "That commit is too far back to load here"
-            : "That commit isn't in the graph as it's shown: its branch may be hidden, or it may only be in a stash or the reflog",
+            : snapshot.paths.length
+              ? `That commit didn't change this ${highlight.focus?.kind === "path" && highlight.focus.folder ? "folder" : "file"}: turn off "Only these commits" to see it`
+              : "That commit isn't in the graph as it's shown: its branch may be hidden, or it may only be in a stash or the reflog",
       }),
   });
   /** The status bar's "changed elsewhere": the branches, and your files on each. */
@@ -386,7 +391,7 @@ export function RepositoryView(props: Props) {
   };
   useEffect(() => onCommitDrop((id, branch) => dropCommit.current(id, branch)), []);
   const showBranch = (branch: string) => {
-    const tip = snapshot.commits.find((commit) => commit.refs.some((ref) => (ref.kind === "branch" || ref.kind === "remote") && ref.name === branch));
+    const tip = labelled.find((commit) => commit.refs.some((ref) => (ref.kind === "branch" || ref.kind === "remote") && ref.name === branch));
     if (!tip) return notLoaded();
     select(tip.id);
     highlight.highlightHistory(branch, tip.id);
@@ -399,7 +404,7 @@ export function RepositoryView(props: Props) {
   const searchResults = search.everything ? (
     <SearchResults
       everything={search.everything}
-      commits={snapshot.commits}
+      commits={labelled}
       hiddenRefs={snapshot.hiddenRefs}
       onGo={(id) => {
         showHistory();
@@ -422,7 +427,7 @@ export function RepositoryView(props: Props) {
     sidebarShown ? (
       <Sidebar
         repoPath={snapshot.path}
-        commits={snapshot.commits}
+        commits={labelled}
         hiddenRefs={snapshot.hiddenRefs}
         visibility={settings.visibility}
         pins={settings.pins}
@@ -462,7 +467,7 @@ export function RepositoryView(props: Props) {
     ) : null,
   );
   // The strip's icons: a section each, as the sidebar has them.
-  const stashCount = useMemo(() => sidebarLists(snapshot.commits, snapshot.hiddenRefs).stashes.length, [snapshot.commits, snapshot.hiddenRefs]);
+  const stashCount = useMemo(() => sidebarLists(labelled, snapshot.hiddenRefs).stashes.length, [labelled, snapshot.hiddenRefs]);
   const locks = lfs.locks?.locks ?? null;
   const stripSections: StripSection[] = [
     ...(settings.pins.length > 0 ? [{ id: "pinned", label: "Pinned", icon: <PinIcon size={16} /> }] : []),
@@ -560,16 +565,16 @@ export function RepositoryView(props: Props) {
     locksChanged: () => lfs.refresh(true),
     openTab: props.openTab,
     requestCreated: props.onRequestCreated,
-    signIn: () => {
+    signIn: (forge) => {
       openDialog(null);
-      props.openSettings("Accounts");
+      props.openSettings(accountSection(forge));
     },
     openSettings: (section) => props.openSettings(section),
     showRewrite: (branch) => setRewrite({ branch, base: null }),
   };
 
   return (
-    <Contexts repository={repository} issueTracker={issueTracker} checkWhy={setWhy} graphColours={graphColours}>
+    <Contexts repository={repository} issueTracker={issueTracker} checkWhy={issueTracker.remote?.host === "gitea" ? null : setWhy} graphColours={graphColours}>
       {!preferences.simpleMode && (
         <Toolbar
           historyLeft={historyLeft}
@@ -869,7 +874,8 @@ function Contexts({
 }: {
   repository: OpenRepository;
   issueTracker: ComponentProps<typeof IssueTrackerContext.Provider>["value"];
-  checkWhy: (check: WhyCheck) => void;
+  /** Null where check logs can't be read in the app (on Forgejo servers, for now). */
+  checkWhy: ((check: WhyCheck) => void) | null;
   graphColours: GraphColours;
   children: ReactNode;
 }) {
