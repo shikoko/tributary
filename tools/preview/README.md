@@ -60,6 +60,17 @@ under its item in the notes, as `![what it shows](v0.6.0/<name>.webp)` on its ow
 line; `src/lib/whatsNew.test.ts` fails if a new thing has none, or one is over 400 KB. See
 `clips/v0.5.0.mjs` for the first ones.
 
+The README's own moving pictures are recorded the same way, from `clips/readme.mjs`, into
+`docs/images/clips/`:
+
+```bash
+npm run preview:clips -- readme
+```
+
+Each is a close-up of one feature, already open when it starts, with quick eased pointer moves,
+shown as a window on a backdrop in one of the lanes' colours, as the website shows the app
+(`record`'s `frame`). The ones across the page are 1400 by 860, and the table's 960 by 600.
+
 ## Smoke test
 
 ```bash

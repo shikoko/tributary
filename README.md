@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://shikoko.github.io/tributary/"><b>Website</b></a> ·
   <a href="#download"><b>Download</b></a> ·
-  <a href="#highlights"><b>Highlights</b></a> ·
+  <a href="#see-it-in-action"><b>See it in action</b></a> ·
   <a href="#everything-it-does"><b>Everything it does</b></a> ·
   <a href="docs/features.md"><b>Feature guide</b></a> ·
   <a href="docs/development.md"><b>Build from source</b></a>
@@ -37,90 +37,99 @@
   <a href="https://github.com/sponsors/shikoko"><img src="docs/images/support.svg" alt="Support Tributary on GitHub Sponsors" height="44"></a>
 </p>
 
-## Why Tributary
+## See it in action
 
-- **Clear and comfortable.** A colourful graph that's easy to follow, diffs coloured by syntax, a command palette for everything, and short guided tours to show you around.
-- **Hard to lose work.** Almost everything has Undo, your uncommitted changes are snapshotted every few minutes, and branches are backed up before they're rewritten or deleted.
-- **At home with big files.** Textures, models, sounds and Unreal or Unity files show as what they are, Git LFS downloads are fast and checked for disk space, and locks are part of the everyday flow.
-- **Simple mode for artists, designers and writers.** It gives anyone who doesn't live in git just what they need: Get latest, their changes, Submit.
-- **Built for big repositories.** History is read directly with [gitoxide](https://github.com/GitoxideLabs/gitoxide), only the rows on screen are drawn, and the changes git makes run through your own git, exactly as on the command line.
+<h3 align="center">A commit graph that's a pleasure to read.</h3>
+<p align="center">Every branch in its own lane and colour. Drag one onto another to merge it, and if it wasn't what you meant, Undo puts it back.</p>
+<p align="center">
+  <img src="docs/images/clips/graph.webp" alt="The commit graph: feature/export's label dragged onto main and merged from the menu that opens, then the merge undone from its message" width="100%">
+</p>
 
-## Highlights
+<h3 align="center">See what changed in your art.</h3>
+<p align="center">PSD, TGA, DDS, EXR and more, SVGs, Blender and Unreal thumbnails: swipe across them, fade one over the other, or light up the pixels that changed.</p>
+<p align="center">
+  <img src="docs/images/clips/art.webp" alt="A Photoshop texture's changes, swiped across, faded over with onion skin, and its changed pixels lit up" width="100%">
+</p>
+
+<h3 align="center">Pull requests and checks, in the app.</h3>
+<p align="center">Reviews, checks, comments and merging, on GitHub, GitLab, Codeberg and other Forgejo servers.</p>
+<p align="center">
+  <img src="docs/images/clips/requests.webp" alt="A pull request on Codeberg with its reviews and checks, merged with Codeberg's own merge methods" width="100%">
+</p>
+
+<h3 align="center">Every fork in sync.</h3>
+<p align="center">Each of your forks on GitHub, how far behind its original it is, and syncing it in one click, or by itself every hour while Tributary is open.</p>
+<p align="center">
+  <img src="docs/images/clips/forks.webp" alt="Your forks on GitHub: one opened to its original's new commits and synced" width="100%">
+</p>
+
+<h3 align="center">Simple mode for artists and designers.</h3>
+<p align="center">Get latest, your changes with their locks, and one Submit button. No branches or graph to learn.</p>
+<p align="center">
+  <img src="docs/images/clips/simple.webp" alt="Simple mode: Get latest brings in a teammate's work, then a message is typed and Submit sends the changes" width="100%">
+</p>
+
+<h3 align="center">And much more</h3>
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/simple.png" alt="Simple mode: changed files with their locks and a Submit button, Get latest, and what the team is working on"><br>
-      <b>Simple mode</b><br>
-      Get latest, your changes with their locks, and one Submit button. No branches or graph to learn.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/textures.png" alt="A Photoshop texture's changes, with the pixels that changed lit up"><br>
-      <b>See what changed in your art</b><br>
-      PSD, TGA, DDS, EXR and more, SVGs, Blender and Unreal thumbnails, with swipe, onion skin and changed pixels. Pictures written into text files, like base64 icons in a stylesheet, show as pictures too.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/team.png" alt="Team activity: the team's commits each day, kinds of work, hotspots and a card for each person"><br>
-      <b>Team activity</b><br>
-      Who's working on what, the files changed most, and the branches in progress.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/shelves.png" alt="Shelves: shelving changes with a description, and teammates' shelves"><br>
-      <b>Shelves</b><br>
-      Share unfinished work for a review without committing it to a branch, as in Perforce.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/project-setup.png" alt="The project setup check, with a fix for each problem"><br>
-      <b>Project setup check</b><br>
-      Finds what's wrong with an Unreal or Unity project's git setup, and fixes it.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/media.png" alt="A 3D model before and after, in two views that turn together"><br>
-      <b>3D models, sounds and video</b><br>
-      Models in two views that turn together, sounds as waveforms, videos side by side.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/conflicts.png" alt="A merge conflict being resolved in the app"><br>
-      <b>Conflicts, resolved in the app</b><br>
-      Mine, theirs, both or your own edit for text; a whole version for assets.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/pull-request.png" alt="A pull request with its reviews, checks and conversation, and the files it changes beside it"><br>
-      <b>Pull requests in the app</b><br>
-      Reviews, checks, comments and merging, on GitHub, GitLab and Codeberg.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/checks.png" alt="A pull request's checks drawn as streams flowing together into one river and the verdict, Failing, above a timeline of the checks in groups by workflow run"><br>
+      <img src="docs/images/clips/checks.webp" alt="A pull request's checks drawn as streams flowing into the verdict, each lit up as its row is pointed at"><br>
       <b>Checks at a glance</b><br>
       Every check a stream flowing into the verdict, and a timeline of each workflow run.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/what-makes-it-big.png" alt="What makes this repository big: a map of the biggest files in all of the history, coloured by kind, with the kinds to move into Git LFS"><br>
-      <b>What makes it big</b><br>
-      The biggest files in all of the history, by kind and folder, and moving them into Git LFS.
+      <img src="docs/images/clips/conflicts.webp" alt="A merge conflict in store.ts resolved with Mine, then theirs"><br>
+      <b>Conflicts, resolved in the app</b><br>
+      Mine, theirs, both or your own edit for text; a whole version for assets.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/local-history.png" alt="Local history: snapshots of uncommitted work, with Restore for each file"><br>
+      <img src="docs/images/clips/models.webp" alt="A 3D model before and after, turned in both views at once"><br>
+      <b>3D models, sounds and video</b><br>
+      Models in two views that turn together, sounds as waveforms, videos side by side.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/team.webp" alt="Team activity over the last week, then the last month"><br>
+      <b>Team activity</b><br>
+      Who's working on what, the files changed most, and the branches in progress.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/shelves.webp" alt="Shelving changes with a note, and opening a teammate's shelf to its files"><br>
+      <b>Shelves</b><br>
+      Share unfinished work for a review without committing it to a branch, as in Perforce.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/local-history.webp" alt="Local history: snapshots of uncommitted work, each with the files it kept"><br>
       <b>Local history</b><br>
       Your uncommitted work, kept every few minutes, to put back after a crash or an overwrite.
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/tour.png" alt="A guided tour pointing at Fetch, Pull and Push"><br>
-      <b>Guided tours</b><br>
-      Short tours that point at the real thing, offered once, and easy to turn off.
+      <img src="docs/images/clips/what-makes-it-big.webp" alt="A map of the biggest files in the repository's history, each named where it's pointed at"><br>
+      <b>What makes it big</b><br>
+      The biggest files in all of the history, by kind and folder, and moving them into Git LFS.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/project-setup.webp" alt="The project setup check, with a fix for each problem it found"><br>
+      <b>Project setup check</b><br>
+      Finds what's wrong with an Unreal or Unity project's git setup, and fixes it.
     </td>
   </tr>
 </table>
+
+## Why Tributary
+
+- **Clear and comfortable.** A colourful graph that's easy to follow, diffs coloured by syntax, a command palette for everything, and short guided tours to show you around.
+- **Hard to lose work.** Almost everything has Undo, your uncommitted changes are snapshotted every few minutes, and branches are backed up before they're rewritten or deleted.
+- **Works wherever your code lives.** Pull requests, checks and issues on GitHub, GitLab (gitlab.com or your own server), Codeberg and other Forgejo servers; commits and branches open on Bitbucket too, and everything else works with any git server. Your forks on GitHub stay in sync with their originals.
+- **At home with big files.** Textures, models, sounds and Unreal or Unity files show as what they are, Git LFS downloads are fast and checked for disk space, and locks are part of the everyday flow.
+- **Simple mode for artists, designers and writers.** It gives anyone who doesn't live in git just what they need: Get latest, their changes, Submit.
+- **Built for big repositories.** History is read directly with [gitoxide](https://github.com/GitoxideLabs/gitoxide), only the rows on screen are drawn, and the changes git makes run through your own git, exactly as on the command line.
 
 ## Everything it does
 
