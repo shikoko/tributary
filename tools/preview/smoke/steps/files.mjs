@@ -307,6 +307,25 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     await files.locator(".file-filter-count").waitFor({ state: "detached", timeout: 5000 });
   });
 
+  await step("folds every file of a huge commit in the Changes tab, and draws them a few hundred at a time", async () => {
+    // The huge commit, from the step before.
+    const panel = page.locator(".details");
+    await panel.getByRole("button", { name: /^Changes/ }).click();
+    const changes = panel.locator(".changes");
+    await changes.locator(".changes-count", { hasText: "2,400 files" }).waitFor({ timeout: 10_000 });
+    const drawn = await changes.locator(".changes-file").count();
+    expect(drawn === 200, `${drawn} files drawn`);
+    expect((await changes.locator(".changes-fold[aria-expanded='true']").count()) === 0, "a file started open");
+    expect((await changes.locator(".diff-lines").count()) === 0, "a folded file's changes were read");
+    // One opened shows its lines; more files are drawn when asked.
+    await changes.locator(".changes-fold").first().click();
+    await changes.locator(".changes-file").first().locator(".diff-row.added").first().waitFor({ timeout: 10_000 });
+    await changes.getByRole("button", { name: "Show 200 more of the 2,200 files left" }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".changes .changes-file").length === 400, null, { timeout: 5000 });
+    await panel.getByRole("button", { name: "Details", exact: true }).click();
+    await panel.locator(".files .file").first().waitFor({ timeout: 5000 });
+  });
+
   await step("chooses a diff tool from a file it can't show line by line", async () => {
     await row("Rig the barber").click();
     await page.locator(".details .file", { hasText: "Barber.uasset" }).click();

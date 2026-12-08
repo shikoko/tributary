@@ -9,7 +9,7 @@ import { BranchIcon, ChevronRightIcon, CommentIcon, FolderIcon, LockIcon } from 
 import type { FolderRow } from "../lib/fileTree";
 
 /** Each status's letter, and its colour role in the stylesheet (--added, --added-rgb, …). */
-const STATUS: Record<FileChange["status"], { letter: string; role: string; label: string }> = {
+export const FILE_STATUS: Record<FileChange["status"], { letter: string; role: string; label: string }> = {
   added: { letter: "A", role: "added", label: "Added" },
   modified: { letter: "M", role: "warning", label: "Modified" },
   deleted: { letter: "D", role: "removed", label: "Deleted" },
@@ -50,7 +50,7 @@ export function lockTitle(lock: Lock): string {
 
 export function FileLine({ file, action, choices, lock, highlighted, onContextMenu, elsewhere, onOpen, shown, depth, comments }: FileLineProps) {
   const inTree = depth !== undefined;
-  const status = STATUS[file.status];
+  const status = FILE_STATUS[file.status];
   // Untracked folders are listed as "dir/" when everything inside them is new.
   const isFolder = file.path.endsWith("/");
   const path = isFolder ? file.path.slice(0, -1) : file.path;

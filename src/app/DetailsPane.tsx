@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { CommitRow, DiffSource, FileChange, FileChecks, Lock, Overlap, RepoSnapshot } from "../api";
 import { isShown, type ShownDiff } from "../lib/diffTargets";
 import { webRemote } from "../lib/weblinks";
-import type { DetailsAction } from "../components/CommitDetails";
+import type { DetailsAction, DetailsTab } from "../components/CommitDetails";
 import { CommitDetailsPanel } from "../components/CommitDetails";
 import { MultiSelectPanel } from "../components/MultiSelectPanel";
 import { WorktreeDetailsPanel } from "../components/WorktreeDetails";
@@ -49,6 +49,9 @@ interface Props {
   /** A commit whose message is edited, in place of it: how many commits after it are made again. */
   editingMessage: { id: string; later: number } | null;
   onStopEditing: () => void;
+  /** A commit's details, or every file's changes (remembered). */
+  tab: DetailsTab;
+  onTab: (tab: DetailsTab) => void;
 }
 
 /**
@@ -129,6 +132,8 @@ export function DetailsPane(props: Props) {
       busy={running !== null}
       onSaveMessage={(message) => void act({ kind: "editMessage", id: selected.id, message })}
       onStopEditing={props.onStopEditing}
+      tab={props.tab}
+      onTab={props.onTab}
     />
   );
 }

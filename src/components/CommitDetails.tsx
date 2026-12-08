@@ -24,6 +24,7 @@ import { highlightedFirst } from "../lib/diffTargets";
 import { reflowBody } from "../lib/message";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
+import { CommitChanges } from "./CommitChanges";
 
 
 interface Props {
@@ -60,7 +61,13 @@ interface Props {
   busy?: boolean;
   onSaveMessage?: (message: string) => void;
   onStopEditing?: () => void;
+  /** Its details, or every file's changes (remembered, from the switch at the top). */
+  tab?: DetailsTab;
+  onTab?: (tab: DetailsTab) => void;
 }
+
+/** What the panel shows of a commit: its details, or every file's changes one after another. */
+export type DetailsTab = "details" | "changes";
 
 export interface DetailsAction {
   label: string;
@@ -149,6 +156,8 @@ export function CommitDetailsPanel(props: Props) {
     time: commit.time,
     offset: 0,
   };
+  // Every file's changes, unless its message is being edited.
+  const changes = props.tab === "changes" && Boolean(props.onTab) && !props.editing;
   const committer = details?.committer;
   const showCommitter =
     committer &&
@@ -166,149 +175,174 @@ export function CommitDetailsPanel(props: Props) {
     <ActorNames.Provider value={actors}>
       <aside className="details" aria-label="Commit details">
         <header className="details-header">
-          <span className="details-label">{commit.kind === "stash" ? "Stash" : "Commit"}</span>
+          {props.onTab && !props.editing ? (
+            <div className="diff-switch details-tabs" role="group" aria-label="Show">
+              <button className={changes ? undefined : "selected"} aria-pressed={!changes} onClick={() => props.onTab?.("details")} title={`The ${commit.kind === "stash" ? "stash" : "commit"}'s message, who made it, and its files`}>
+                <span className="button-label">Details</span>
+              </button>
+              <button className={changes ? "selected" : undefined} aria-pressed={changes} onClick={() => props.onTab?.("changes")} title="Every file's changes, one after another ([ and ] go from file to file)">
+                <span className="button-label">Changes</span>
+                {details && <span className="details-tab-count">{details.files.length.toLocaleString()}</span>}
+              </button>
+            </div>
+          ) : (
+            <span className="details-label">{commit.kind === "stash" ? "Stash" : "Commit"}</span>
+          )}
           <span className="spacer" />
           <Button kind="icon" onClick={onClose} title="Close (Esc)" aria-label="Close details">
             <CloseIcon />
           </Button>
         </header>
 
-        <div className="details-scroll">
-          <section className="details-message">
-            {commit.refs.length > 0 && (
-              <div className="details-refs">
-                <RefPills refs={commit.refs} color={commitColour} />
+        {changes ? (
+          <CommitChanges
+            repoPath={repoPath}
+            commit={commit}
+            files={files}
+            total={details?.files.length}
+            error={current.error}
+            filter={details && details.files.length > FILTER_FROM ? <FileFilter value={query} onChange={setQuery} shown={files.length} total={details.files.length} /> : undefined}
+            onOpenFile={onOpenFile}
+            onFileMenu={onFileMenu}
+          />
+        ) : (
+          <div className="details-scroll">
+            <section className="details-message">
+              {commit.refs.length > 0 && (
+                <div className="details-refs">
+                  <RefPills refs={commit.refs} color={commitColour} />
+                </div>
+              )}
+              {props.editing && details ? (
+                <MessageEditor
+                  key={commit.id}
+                  summary={details.summary}
+                  body={details.body}
+                  later={props.editing.later}
+                  branch={props.editing.branch}
+                  busy={props.busy ?? false}
+                  onSave={(message) => props.onSaveMessage?.(message)}
+                  onCancel={() => props.onStopEditing?.()}
+                />
+              ) : (
+              <>
+              <h2 className="details-summary">
+                <MessageText text={details?.summary ?? commit.summary} remote={remote} resolveCommit={resolveCommit} onSelectCommit={onSelect} />
+              </h2>
+              {details?.body && (
+                <div className="details-body">
+                  {reflowBody(details.body).map((block, index) => {
+                    const text = <MessageText text={block.text} remote={remote} resolveCommit={resolveCommit} onSelectCommit={onSelect} />;
+                    if (block.kind === "code") return <pre key={index} className="body-code">{text}</pre>;
+                    if (block.kind === "paragraph") return <p key={index} className="body-paragraph">{text}</p>;
+                    return (
+                      <div key={index} className="body-item" style={{ paddingLeft: block.depth * 16 }}>
+                        <span className="body-marker">{block.marker}</span>
+                        <span>{text}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <MentionedIssues mentions={mentions} />
+              </>
+              )}
+            </section>
+
+            {/* What the site says about it: its pull requests and its checks, as cards. */}
+            <CommitRequests repoPath={repoPath} requests={mentions.filter((mention) => mention.request)} />
+            <CommitChecks shown={checks} onShow={props.onShowChecks} />
+
+            <section className="details-section">
+              <div className="details-section-head">
+                <h3>{people.length > 1 ? "People" : "Author"}</h3>
               </div>
-            )}
-            {props.editing && details ? (
-              <MessageEditor
-                key={commit.id}
-                summary={details.summary}
-                body={details.body}
-                later={props.editing.later}
-                branch={props.editing.branch}
-                busy={props.busy ?? false}
-                onSave={(message) => props.onSaveMessage?.(message)}
-                onCancel={() => props.onStopEditing?.()}
-              />
-            ) : (
-            <>
-            <h2 className="details-summary">
-              <MessageText text={details?.summary ?? commit.summary} remote={remote} resolveCommit={resolveCommit} onSelectCommit={onSelect} />
-            </h2>
-            {details?.body && (
-              <div className="details-body">
-                {reflowBody(details.body).map((block, index) => {
-                  const text = <MessageText text={block.text} remote={remote} resolveCommit={resolveCommit} onSelectCommit={onSelect} />;
-                  if (block.kind === "code") return <pre key={index} className="body-code">{text}</pre>;
-                  if (block.kind === "paragraph") return <p key={index} className="body-paragraph">{text}</p>;
-                  return (
-                    <div key={index} className="body-item" style={{ paddingLeft: block.depth * 16 }}>
-                      <span className="body-marker">{block.marker}</span>
-                      <span>{text}</span>
-                    </div>
-                  );
-                })}
+              <div className="people">{people}</div>
+            </section>
+
+            <section className="details-section">
+              <div className="details-section-head">
+                <h3>Details</h3>
               </div>
-            )}
-            <MentionedIssues mentions={mentions} />
-            </>
-            )}
-          </section>
+              <dl className="meta">
+                <dt>SHA</dt>
+                <dd>
+                  <ShaButton sha={commit.id} />
+                </dd>
+                {details?.signature && (
+                  <>
+                    <dt>Signed</dt>
+                    <dd>
+                      <SignatureMark signature={details.signature} />
+                    </dd>
+                  </>
+                )}
+                <dt>{commit.parents.length === 1 ? "Parent" : "Parents"}</dt>
+                <dd className="parents">
+                  {commit.parents.length === 0 && <span className="muted">None (first commit)</span>}
+                  {commit.parents.map((parent) => (
+                    <button
+                      key={parent}
+                      className="sha-link"
+                      onClick={() => onSelect(parent)}
+                      disabled={!hasCommit(parent)}
+                      title={hasCommit(parent) ? "Go to parent" : "Not loaded"}
+                    >
+                      <span className="button-label">{shortId(parent)}</span>
+                    </button>
+                  ))}
+                </dd>
+              </dl>
+              {actions.length > 0 && (
+                <div className="details-actions">
+                  {actions.map((action) => (
+                    <button
+                      key={action.label}
+                      className={action.danger ? "danger-outline-button" : "outline-button"}
+                      onClick={action.onClick}
+                      title={action.label}
+                    >
+                      {action.icon}
+                      <span className="button-label">{action.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
 
-          {/* What the site says about it: its pull requests and its checks, as cards. */}
-          <CommitRequests repoPath={repoPath} requests={mentions.filter((mention) => mention.request)} />
-          <CommitChecks shown={checks} onShow={props.onShowChecks} />
-
-          <section className="details-section">
-            <div className="details-section-head">
-              <h3>{people.length > 1 ? "People" : "Author"}</h3>
-            </div>
-            <div className="people">{people}</div>
-          </section>
-
-          <section className="details-section">
-            <div className="details-section-head">
-              <h3>Details</h3>
-            </div>
-            <dl className="meta">
-              <dt>SHA</dt>
-              <dd>
-                <ShaButton sha={commit.id} />
-              </dd>
-              {details?.signature && (
+            <section className="details-section files">
+              <div className="details-section-head">
+                <h3>Changed files</h3>
+                {details && <span className="details-section-note">{details.files.length.toLocaleString()}</span>}
+                {commit.parents.length > 1 && <span className="details-section-note">· compared to the first parent</span>}
+                {details && details.files.length > 1 && (
+                  <FilesLayoutSwitch />
+                )}
+              </div>
+              {current.error ? (
+                <div className="details-error">{current.error}</div>
+              ) : !details ? (
+                <Loader size={48} title="Reading the commit" />
+              ) : details.files.length === 0 ? (
+                <div className="muted">No file changes.</div>
+              ) : (
                 <>
-                  <dt>Signed</dt>
-                  <dd>
-                    <SignatureMark signature={details.signature} />
-                  </dd>
+                  {details.files.length > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={files.length} total={details.files.length} />}
+                  {rows ? (
+                    <FileList
+                      items={rows}
+                      keyOf={(row) => (row.kind === "folder" ? `folder:${row.path}` : `${row.file.status}:${row.file.oldPath ?? ""}:${row.file.path}`)}
+                      render={(row) => (row.kind === "folder" ? <FolderLine row={row} onToggle={() => toggleFolder(row.path)} /> : fileLine(row.file, row.depth))}
+                    />
+                  ) : (
+                    <FileList items={files} keyOf={(file) => `${file.status}:${file.oldPath ?? ""}:${file.path}`} render={(file) => fileLine(file)} />
+                  )}
+                  {files.length === 0 && <div className="muted">No files match “{query.trim()}”.</div>}
                 </>
               )}
-              <dt>{commit.parents.length === 1 ? "Parent" : "Parents"}</dt>
-              <dd className="parents">
-                {commit.parents.length === 0 && <span className="muted">None (first commit)</span>}
-                {commit.parents.map((parent) => (
-                  <button
-                    key={parent}
-                    className="sha-link"
-                    onClick={() => onSelect(parent)}
-                    disabled={!hasCommit(parent)}
-                    title={hasCommit(parent) ? "Go to parent" : "Not loaded"}
-                  >
-                    <span className="button-label">{shortId(parent)}</span>
-                  </button>
-                ))}
-              </dd>
-            </dl>
-            {actions.length > 0 && (
-              <div className="details-actions">
-                {actions.map((action) => (
-                  <button
-                    key={action.label}
-                    className={action.danger ? "danger-outline-button" : "outline-button"}
-                    onClick={action.onClick}
-                    title={action.label}
-                  >
-                    {action.icon}
-                    <span className="button-label">{action.label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="details-section files">
-            <div className="details-section-head">
-              <h3>Changed files</h3>
-              {details && <span className="details-section-note">{details.files.length.toLocaleString()}</span>}
-              {commit.parents.length > 1 && <span className="details-section-note">· compared to the first parent</span>}
-              {details && details.files.length > 1 && (
-                <FilesLayoutSwitch />
-              )}
-            </div>
-            {current.error ? (
-              <div className="details-error">{current.error}</div>
-            ) : !details ? (
-              <Loader size={48} title="Reading the commit" />
-            ) : details.files.length === 0 ? (
-              <div className="muted">No file changes.</div>
-            ) : (
-              <>
-                {details.files.length > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={files.length} total={details.files.length} />}
-                {rows ? (
-                  <FileList
-                    items={rows}
-                    keyOf={(row) => (row.kind === "folder" ? `folder:${row.path}` : `${row.file.status}:${row.file.oldPath ?? ""}:${row.file.path}`)}
-                    render={(row) => (row.kind === "folder" ? <FolderLine row={row} onToggle={() => toggleFolder(row.path)} /> : fileLine(row.file, row.depth))}
-                  />
-                ) : (
-                  <FileList items={files} keyOf={(file) => `${file.status}:${file.oldPath ?? ""}:${file.path}`} render={(file) => fileLine(file)} />
-                )}
-                {files.length === 0 && <div className="muted">No files match “{query.trim()}”.</div>}
-              </>
-            )}
-          </section>
-        </div>
+            </section>
+          </div>
+        )}
       </aside>
     </ActorNames.Provider>
   );

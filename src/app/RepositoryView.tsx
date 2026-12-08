@@ -60,7 +60,7 @@ import type { Highlight } from "./useHighlight";
 import type { LfsHealthState } from "./useLfsHealth";
 import type { LockRelease } from "./useLockRelease";
 import type { ContextMenuState } from "./useMenus";
-import type { Preferences } from "./usePreferences";
+import { CHANGES_WIDTH, DETAILS_WIDTH, type Preferences } from "./usePreferences";
 import type { Repository } from "./useRepository";
 import type { RepositorySettings } from "./useRepositorySettings";
 import type { Search } from "./useSearch";
@@ -346,13 +346,27 @@ export function RepositoryView(props: Props) {
     }
     menu.show(x, y, pillMenu(ctx, pillForEntry(entry), commit));
   };
+  // A commit's Changes tab, every file's changes, has a wider panel of its own.
+  const changesShown =
+    preferences.detailsTab === "changes" &&
+    !props.request &&
+    !comparing.request &&
+    !selection.multi &&
+    selection.selected !== undefined &&
+    selection.selected.kind !== "worktree" &&
+    editingMessage?.id !== selection.selected.id;
+  const panelWidth = changesShown ? preferences.changesWidth : detailsWidth;
+  /** The widest the Changes tab gets: as in changes.css, so the commit list keeps some room. */
+  const widestChanges = () => Math.min(1200, Math.round(window.innerWidth * 0.6));
   const panelResize = (panel: "sidebar" | "details") => ({
-    onResizeStart: () => (resizeStart.current = { sidebar: sidebarWidth, details: detailsWidth }),
+    onResizeStart: () => (resizeStart.current = { sidebar: sidebarWidth, details: changesShown ? Math.min(panelWidth, widestChanges()) : panelWidth }),
     onResize: (delta: number) =>
       panel === "sidebar"
         ? setSidebarWidth(Math.round(Math.min(480, Math.max(160, resizeStart.current.sidebar + delta))))
-        : setDetailsWidth(Math.round(Math.min(720, Math.max(300, resizeStart.current.details - delta)))),
-    onReset: () => (panel === "sidebar" ? setSidebarWidth(220) : setDetailsWidth(380)),
+        : changesShown
+          ? preferences.setChangesWidth(Math.round(Math.min(widestChanges(), Math.max(360, resizeStart.current.details - delta))))
+          : setDetailsWidth(Math.round(Math.min(720, Math.max(300, resizeStart.current.details - delta)))),
+    onReset: () => (panel === "sidebar" ? setSidebarWidth(220) : changesShown ? preferences.setChangesWidth(CHANGES_WIDTH) : setDetailsWidth(DETAILS_WIDTH)),
   });
 
   const myLocks = lfs.locks?.locks.filter((lock) => lock.mine) ?? [];
@@ -507,6 +521,8 @@ export function RepositoryView(props: Props) {
         onShowChecks={setChecksOf}
         editingMessage={editingMessage}
         onStopEditing={() => setEditingMessage(null)}
+        tab={preferences.detailsTab}
+        onTab={preferences.setDetailsTab}
         snapshot={snapshot}
         selection={selection}
         actions={actions}
@@ -770,7 +786,10 @@ export function RepositoryView(props: Props) {
           {detailsPanel.shown && (
             <>
               <ResizeHandle className="panel-handle" {...panelResize("details")} />
-              <div className={`details-frame${detailsPanel.closing ? " closing" : ""}`} style={{ width: detailsWidth, ["--panel-width" as string]: `${detailsWidth}px` }}>
+              <div
+                className={`details-frame${changesShown ? " changes-frame" : ""}${detailsPanel.closing ? " closing" : ""}`}
+                style={{ width: panelWidth, ["--panel-width" as string]: `${panelWidth}px` }}
+              >
                 {detailsPanel.content}
               </div>
             </>

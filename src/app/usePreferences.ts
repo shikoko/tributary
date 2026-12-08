@@ -8,6 +8,11 @@ import type { TourId } from "../lib/tours";
 import { useStoredState } from "../lib/settings";
 import { APPEARANCE_KEY } from "./useAppearance";
 import { SKIP_INTRO_KEY } from "../components/IgnoreReasonDialog";
+import type { DetailsTab } from "../components/CommitDetails";
+
+/** How wide the details panel is at first: its Changes tab, every file's changes, is wider. */
+export const DETAILS_WIDTH = 380;
+export const CHANGES_WIDTH = 600;
 
 /** How new commits found by a background fetch are announced. */
 export type NewCommitNotices = "off" | "app" | "system";
@@ -18,7 +23,10 @@ export function usePreferences() {
   const [, setActiveTab] = useStoredState<string | null>("tabs.active", null);
   const [sidebarOpen, setSidebarOpen] = useStoredState("sidebar.open", true);
   const [sidebarWidth, setSidebarWidth] = useStoredState("sidebar.width", 220);
-  const [detailsWidth, setDetailsWidth] = useStoredState("details.width", 380);
+  const [detailsWidth, setDetailsWidth] = useStoredState("details.width", DETAILS_WIDTH);
+  /** A commit's details, or every file's changes, in the details panel: the Changes tab is wider. */
+  const [detailsTab, setDetailsTab] = useStoredState<DetailsTab>("details.tab", "details");
+  const [changesWidth, setChangesWidth] = useStoredState("details.changesWidth", CHANGES_WIDTH);
   const [columnWidths, setColumnWidths] = useStoredState<ColumnWidths>("columns", { refs: null, graph: null });
   const [columnOptions, setColumnOptions] = useStoredState<ColumnOptions>("columns.shown", DEFAULT_COLUMNS);
   const [daySeparators, setDaySeparators] = useStoredState("list.daySeparators", true);
@@ -78,6 +86,7 @@ export function usePreferences() {
   return {
     tabs, setTabs, setActiveTab,
     sidebarOpen, setSidebarOpen, sidebarWidth, setSidebarWidth, detailsWidth, setDetailsWidth,
+    detailsTab, setDetailsTab, changesWidth, setChangesWidth,
     columnWidths, setColumnWidths, columnOptions, setColumnOptions, daySeparators, setDaySeparators, prNumbers, setPrNumbers,
     hiddenSections, setHiddenSections,
     dense, setDense, zoom, setZoom, autoFetch, setAutoFetch, reopenTabs, setReopenTabs,
