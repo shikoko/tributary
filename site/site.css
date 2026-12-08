@@ -598,10 +598,13 @@ h1 { font-size: 92px; line-height: .98; letter-spacing: -.045em; font-weight: 68
 .sr-gh .n { margin-left: auto; font: 500 11.5px var(--mono); letter-spacing: 0; }
 .sr-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 9px; font-size: 14px; animation: res-in .45s var(--ease) both; animation-delay: calc(var(--i) * 45ms); }
 .sr-item:first-of-type.top { background: var(--selected); }
-.sr-item .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sr-item .t.mono { font: 500 13px var(--mono); }
+/* A result's words. Named sr-t, not t, so they aren't trimmed to their capitals like a pill's
+   words: the highlight and letters like "g" reach past the capitals. Clipped sideways only,
+   2px out, so a highlight at either end keeps its ring and rounded corners. */
+.sr-item .sr-t { min-width: 0; white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; padding-inline: 2px; margin-inline: -2px; }
+.sr-item .sr-t.mono { font: 500 13px var(--mono); }
 .sr-item .m { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; }
-.sr-item .t small { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.sr-item .sr-t small { color: var(--muted); font-size: 12px; margin-left: 6px; }
 .sr-item mark { background: color-mix(in srgb, var(--match) 30%, transparent); color: var(--text); border-radius: 3px; padding: 0 1px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--match) 45%, transparent); }
 .sr-item .code { font: 500 12.5px var(--mono); color: var(--text-2); }
 .sr-item .code .kw { color: var(--syntax-keyword, #c792ea); }

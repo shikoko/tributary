@@ -2003,10 +2003,10 @@
         html += `<div class="sr-group"><div class="sr-gh" style="--k:${col}"><span class="k">${ic}</span>${name}<span class="n">${rows.length}</span></div>`;
         rows.slice(0, k === "msg" ? 3 : 2).forEach((row) => {
           let t;
-          if (k === "msg") t = `<span class="t">${mark(row[0], q)}</span><span class="m">${PEOPLE[row[1]][0].split(" ")[0]} · ${row[2]}</span>`;
-          else if (k === "branch") t = `<span class="t mono">${mark(row[0], q)}</span><span class="m">${row[1]}</span>`;
-          else if (k === "file") { const s = row[0].lastIndexOf("/"); t = `<span class="t mono">${mark(row[0].slice(s + 1), q)}<small>${mark(row[0].slice(0, s), q)}</small></span><span class="m">${row[1]}</span>`; }
-          else t = `<span class="t code">${codeHtml(row[0], q)}</span><span class="m">${row[1]}</span>`;
+          if (k === "msg") t = `<span class="sr-t">${mark(row[0], q)}</span><span class="m">${PEOPLE[row[1]][0].split(" ")[0]} · ${row[2]}</span>`;
+          else if (k === "branch") t = `<span class="sr-t mono">${mark(row[0], q)}</span><span class="m">${row[1]}</span>`;
+          else if (k === "file") { const s = row[0].lastIndexOf("/"); t = `<span class="sr-t mono">${mark(row[0].slice(s + 1), q)}<small>${mark(row[0].slice(0, s), q)}</small></span><span class="m">${row[1]}</span>`; }
+          else t = `<span class="sr-t code">${codeHtml(row[0], q)}</span><span class="m">${row[1]}</span>`;
           html += `<div class="sr-item${first ? " top" : ""}" style="--i:${fresh ? i++ : 0}">${t}</div>`;
           first = false;
         });
