@@ -792,9 +792,9 @@ export type Commands = {
   github_sign_in_with_browser: { args: Record<string, never>; returns: GitHubAccount };
   github_sign_out: { args: Record<string, never>; returns: void };
   github_repositories: { args: Record<string, never>; returns: Array<AccountRepo> };
-  github_forks: { args: Record<string, never>; returns: Forks };
-  github_fork_status: { args: { fork: Fork }; returns: ForkStatus };
-  github_sync_fork: { args: { fork: Fork }; returns: ForkSync };
+  your_forks: { args: { gitlab: string; forgejo: Array<string> }; returns: Forks };
+  fork_status: { args: { fork: Fork }; returns: ForkStatus };
+  sync_fork: { args: { fork: Fork }; returns: ForkSync };
   gitlab_status: { args: { host: string }; returns: GitLabStatus };
   gitlab_sign_in: { args: { host: string; token: string }; returns: GitLabAccount };
   gitlab_sign_in_with_browser: { args: { host: string }; returns: GitLabAccount };
@@ -1336,9 +1336,25 @@ export type ForgejoStatus = {
 };
 
 /**
- * One of your forks on GitHub.
+ * One of your forks.
  */
 export type Fork = {
+  forge: ForkForge;
+  /**
+   * The server it's on, like "github.com" or "codeberg.org".
+   */
+  server: string;
+  /**
+   * What to call the server: "GitHub", "GitLab", "Codeberg", or its name.
+   */
+  site: string;
+  /**
+   * Its number on the server.
+   */
+  id: number;
+  /**
+   * The user or organization (on GitLab, a group with its subgroups) it belongs to.
+   */
   owner: string;
   name: string;
   /**
@@ -1347,15 +1363,24 @@ export type Fork = {
   branch: string;
   private: boolean;
   /**
-   * Its page on GitHub.
+   * Its page on the server.
    */
   url: string;
   /**
-   * When something was last pushed to it, a sync included (ISO 8601).
+   * The address git fetches it from and pushes to (HTTPS).
+   */
+  gitUrl: string;
+  /**
+   * When it last changed, a sync included (ISO 8601).
    */
   pushed: string | null;
   /**
-   * The repository it's a fork of.
+   * A page on the server comparing its branch with the original's.
+   */
+  compareUrl: string;
+  syncBy: SyncBy;
+  /**
+   * The repository it's a fork of, on the same server.
    */
   parent: ForkParent;
 };
@@ -1378,9 +1403,18 @@ export type ForkCommit = {
 };
 
 /**
+ * Which kind of server a fork is on.
+ */
+export type ForkForge =
+  | "gitHub"
+  | "gitLab"
+  | "forgejo";
+
+/**
  * The repository a fork was forked from.
  */
 export type ForkParent = {
+  id: number;
   owner: string;
   name: string;
   /**
@@ -1388,6 +1422,7 @@ export type ForkParent = {
    */
   branch: string;
   url: string;
+  gitUrl: string;
 };
 
 /**
@@ -1409,23 +1444,14 @@ export type ForkStatus = {
 };
 
 /**
- * What syncing a fork did, and GitHub's own words about it.
+ * What syncing a fork did, and the server's (or git's) own words about it.
  */
 export type ForkSync = { outcome: SyncOutcome; message: string };
 
 /**
- * Your forks, when you're signed in.
+ * Your forks on each server: GitHub first, then your GitLab server, then your Forgejo ones.
  */
-export type Forks = {
-  /**
-   * Whether git keeps a token for GitHub: without one, there's nobody to list forks of.
-   */
-  signedIn: boolean;
-  /**
-   * By name.
-   */
-  forks: Array<Fork>;
-};
+export type Forks = { servers: Array<ServerForks> };
 
 /**
  * A commit found, with enough to list it before it's loaded in the history.
@@ -3224,6 +3250,27 @@ export type SeenTip = {
   commit: string;
 };
 
+/**
+ * Your forks on one server, or why they couldn't be listed.
+ */
+export type ServerForks = {
+  forge: ForkForge;
+  server: string;
+  site: string;
+  /**
+   * Whether git keeps a sign-in for the server: without one, there's nobody to list forks of.
+   */
+  signedIn: boolean;
+  /**
+   * By name.
+   */
+  forks: Array<Fork>;
+  /**
+   * Why they couldn't be listed.
+   */
+  error: string | null;
+};
+
 export type SetupCheck = {
   /**
    * Stable, for the frontend ("ignore", "lfs", …).
@@ -3638,6 +3685,11 @@ export type Summary = {
    */
   crashReports: Array<string>;
 };
+
+/**
+ * How a fork is synced.
+ */
+export type SyncBy = "server" | "git";
 
 /**
  * What syncing a fork did.

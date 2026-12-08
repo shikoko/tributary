@@ -218,7 +218,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
         { kind: "page", label: "GitHub", hint: accountSummary(githubWho, accounts.github !== null, accounts.githubError, Boolean(accounts.github?.tokenRejected)), to: "GitHub" },
         { kind: "page", label: "GitLab", hint: accountSummary(gitlabWho, accounts.gitlab !== null, accounts.gitlabError, Boolean(accounts.gitlab?.tokenRejected)), to: "GitLab" },
         { kind: "page", label: FORGEJO_SECTION, hint: forgejoSummary(accounts.forgejo), to: FORGEJO_SECTION },
-        { kind: "page", label: "Forks", hint: "Your forks on GitHub, and syncing them.", to: "Forks" },
+        { kind: "page", label: "Forks", hint: "Your forks on GitHub, GitLab and Codeberg, and syncing them.", to: "Forks" },
       ],
     },
     {
@@ -286,7 +286,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
         {
           kind: "toggle",
           label: "Your forks",
-          hint: "A Forks button in the toolbar, and View → Your Forks, open your forks on GitHub: how far each one is behind the repository it was forked from, its new commits, and Sync, which brings them into the fork on GitHub, as its Sync fork button does. You need to be signed in to GitHub.",
+          hint: "A Forks button in the toolbar, and View → Your Forks, open your forks on GitHub, GitLab and Forgejo servers like Codeberg, in one list: how far each one is behind the repository it was forked from, its new commits, and Sync, which brings them into the fork. GitHub and Codeberg sync a fork on their side; a GitLab fork is synced with git, when it has no commits of its own. You need to be signed in to the sites in Accounts.",
           value: forksShown,
           set: setForksShown,
         },

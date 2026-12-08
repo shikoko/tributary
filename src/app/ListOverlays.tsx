@@ -8,6 +8,7 @@ import { RewriteView } from "../components/RewriteView";
 import { TeamView } from "../components/TeamView";
 import { ForksView } from "../components/ForksView";
 import type { ForkSyncEvery } from "../lib/forks";
+import type { ForkServers } from "./useForkSync";
 import { conflictSides } from "../components/WorktreeDetails";
 import { requestNumber } from "../lib/pullRequests";
 import { labelledRows } from "../lib/refs";
@@ -16,14 +17,16 @@ import { DIFF_SECTION } from "./settingsSections";
 import type { FileViews } from "./useFileViews";
 import type { Highlight } from "./useHighlight";
 
-/** Your forks on GitHub, over the commit list: whether they're shown at all (Settings → Forks), open, and what they need. */
+/** Your forks, over the commit list: whether they're shown at all (Settings → Forks), open, and what they need. */
 export interface ForksControl {
   shown: boolean;
   open: boolean;
   onToggle: () => void;
   onClose: () => void;
-  /** The forks that sync by themselves, as "owner/name". */
+  /** The forks that sync by themselves, as "server/owner/name". */
   auto: string[];
+  /** The servers they're looked for on, besides GitHub. */
+  servers: ForkServers;
   setAuto: (auto: string[]) => void;
   every: ForkSyncEvery;
   onSignIn: () => void;
@@ -136,7 +139,7 @@ export function ListOverlays({
     <>
       {!overRequest && diff}
       {forks.open && (
-        <ForksView auto={forks.auto} setAuto={forks.setAuto} every={forks.every} onSignIn={forks.onSignIn} openUrl={openInBrowser} onClose={forks.onClose} />
+        <ForksView auto={forks.auto} setAuto={forks.setAuto} servers={forks.servers} every={forks.every} onSignIn={forks.onSignIn} openUrl={openInBrowser} onClose={forks.onClose} />
       )}
       {teamOpen && (
         <TeamView

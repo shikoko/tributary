@@ -78,18 +78,18 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     await view.waitFor({ state: "detached", timeout: 5000 });
   });
 
-  await step("lists your forks on GitHub once Settings shows them, syncs them, and keeps one in sync by itself", async () => {
-    const { demoForks } = await import("../../demo.mjs");
+  await step("lists your forks once Settings shows them, syncs them, keeps one in sync by itself, and shows one site's alone", async () => {
+    const { demoForks, demoForksElsewhere } = await import("../../demo.mjs");
     // The four made-up forks, and one more behind its original, for Auto to sync.
     const maps = structuredClone(demoForks()[1]);
     Object.assign(maps.fork, { name: "inn-maps", url: "https://github.com/maya-chen/inn-maps" });
     Object.assign(maps.fork.parent, { name: "inn-maps", url: "https://github.com/typeforge/inn-maps" });
     maps.status = { new: 2, own: 0, commits: maps.status.commits.slice(0, 2) };
     const before = await page.evaluate((forks) => {
-      const was = window.__PREVIEW__.github;
+      const was = { github: window.__PREVIEW__.github, gitlab: window.__PREVIEW__.gitlab, forgejo: window.__PREVIEW__.forgejo };
       window.__PREVIEW__.github = { account: { login: "maya-chen", name: "Maya Chen" }, forks };
       localStorage.removeItem("tributary.forks.run");
-      return was ?? null;
+      return was;
     }, [...demoForks(), maps]);
     try {
       expect((await page.getByRole("button", { name: "Your forks" }).count()) === 0, "the Forks button showed before Settings showed your forks");
@@ -112,7 +112,7 @@ export default async function ({ page, folder, locks, preview, step, accessible,
       const maps = view.getByRole("listitem", { name: "maya-chen/inn-maps" });
       await view.getByRole("switch", { name: "Sync maya-chen/inn-maps by itself" }).click();
       const auto = await page.evaluate(() => JSON.parse(localStorage.getItem("tributary.forks.auto")));
-      expect(JSON.stringify(auto) === JSON.stringify(["maya-chen/inn-maps"]), `auto ${JSON.stringify(auto)}`);
+      expect(JSON.stringify(auto) === JSON.stringify(["github.com/maya-chen/inn-maps"]), `auto ${JSON.stringify(auto)}`);
       await maps.locator(".forks-state.good", { hasText: "Synced" }).waitFor({ timeout: 15_000 });
       await maps.getByRole("img", { name: "0 of its own, 0 new" }).waitFor({ timeout: 5000 });
       await view.locator(".forks-summary", { hasText: "5 forks of yours on GitHub · 3 behind their originals" }).waitFor({ timeout: 5000 });
@@ -157,6 +157,28 @@ export default async function ({ page, folder, locks, preview, step, accessible,
         JSON.stringify(synced) === JSON.stringify(["maya-chen/inn-maps", "maya-chen/pixel-fonts", "maya-chen/lantern-ui", "maya-chen/tavern-assets"]),
         `synced ${JSON.stringify(synced)}`,
       );
+      // Signed in to GitLab and Codeberg too: their forks join the list, each saying which
+      // site it's on, and buttons above show one site's alone.
+      await page.evaluate((elsewhere) => {
+        window.__PREVIEW__.gitlab = { ...(window.__PREVIEW__.gitlab ?? {}), account: { username: "maya.chen", name: "Maya Chen" }, forks: elsewhere.gitlab };
+        window.__PREVIEW__.forgejo = { ...(window.__PREVIEW__.forgejo ?? {}), accounts: { "codeberg.org": { username: "maya", name: "Maya Chen" } }, forks: elsewhere.forgejo };
+      }, demoForksElsewhere());
+      await page.getByRole("button", { name: "Look at your forks again" }).click();
+      await view.locator(".forks-summary", { hasText: "9 forks of yours on GitHub, GitLab and Codeberg" }).waitFor({ timeout: 10_000 });
+      await view.getByRole("group", { name: "Show the forks on" }).getByRole("button", { name: /^GitLab/ }).click();
+      await view.locator(".forks-summary", { hasText: "2 forks of yours on GitLab · 2 behind their originals" }).waitFor({ timeout: 5000 });
+      expect((await view.getByRole("listitem").count()) === 2, "showing GitLab's forks alone");
+      // One with commits of its own: GitLab can't merge them, so it says what to do instead of Sync.
+      const shaders = view.getByRole("listitem", { name: "maya.chen/river-shaders on GitLab" });
+      await shaders.getByRole("button", { name: "Merge needed: what to do about maya.chen/river-shaders on GitLab" }).click();
+      await shaders.getByText(/GitLab can't merge them by itself/).waitFor({ timeout: 5000 });
+      // The other moves straight on, with git.
+      const gitlabFonts = view.getByRole("listitem", { name: "maya.chen/pixel-fonts on GitLab" });
+      await view.getByRole("button", { name: "Sync maya.chen/pixel-fonts on GitLab" }).click();
+      await gitlabFonts.locator(".forks-state.good", { hasText: "Synced" }).waitFor({ timeout: 5000 });
+      await accessible("your forks on GitLab");
+      await view.getByRole("group", { name: "Show the forks on" }).getByRole("button", { name: /^All/ }).click();
+      await view.getByRole("listitem", { name: "maya/glyph-maps on Codeberg" }).waitFor({ timeout: 5000 });
       await page.keyboard.press("Escape");
       await view.waitFor({ state: "detached", timeout: 5000 });
       await page.locator(".sidebar-frame").waitFor({ timeout: 5000 });
@@ -167,7 +189,7 @@ export default async function ({ page, folder, locks, preview, step, accessible,
       const shown = page.getByRole("switch", { name: "Your forks" });
       if ((await shown.getAttribute("aria-checked")) === "true") await shown.click();
       await page.keyboard.press("Escape");
-      await page.evaluate((was) => (window.__PREVIEW__.github = was ?? undefined), before);
+      await page.evaluate((was) => Object.assign(window.__PREVIEW__, was), before);
     }
     // The toolbar's: the message after Auto synced one has a Your forks button too.
     expect((await page.locator(".toolbar").getByRole("button", { name: "Your forks", exact: true }).count()) === 0, "the Forks button stayed after Settings hid your forks");

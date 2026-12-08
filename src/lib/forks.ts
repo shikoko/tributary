@@ -1,5 +1,5 @@
-// Your forks on GitHub: their names, which to sync by themselves and when, and what to say
-// about how syncing went. The Forks screen (components/ForksView) and the automatic sync
+// Your forks on GitHub, GitLab and Forgejo servers like Codeberg: their names, which to sync
+// by themselves and when, and what to say about how syncing went. The Forks screen (components/ForksView) and the automatic sync
 // (app/useForkSync) share these.
 import type { Fork, ForkStatus, ForkSync, SyncOutcome } from "../api";
 
@@ -8,8 +8,21 @@ export type ForkSyncEvery = "hour" | "day" | "off";
 
 const EVERY_MS: Record<Exclude<ForkSyncEvery, "off">, number> = { hour: 60 * 60_000, day: 24 * 60 * 60_000 };
 
-/** A fork's name as GitHub writes it, like "rosa-bell/notebook-sync": how Auto remembers it. */
-export const forkKey = (fork: Pick<Fork, "owner" | "name">) => `${fork.owner}/${fork.name}`;
+/** A fork's server and name, like "github.com/rosa-bell/notebook-sync": how Auto remembers it. */
+export const forkKey = (fork: Pick<Fork, "server" | "owner" | "name">) => `${fork.server}/${fork.owner}/${fork.name}`;
+
+/**
+ * A fork's key as Auto remembers it now. Before forks on other servers, Auto remembered
+ * GitHub's by name alone ("rosa-bell/notebook-sync"); a server's name has a dot or a colon,
+ * which a GitHub user's never does.
+ */
+export const fullForkKey = (key: string) => (/[.:]/.test(key.split("/")[0]) ? key : `github.com/${key}`);
+
+/** A fork's name for a sentence: "notebook-sync", or "notebook-sync on GitLab" when your forks are on more than one site. */
+export const forkName = (fork: Pick<Fork, "name" | "site">, sites: number) => (sites > 1 ? `${fork.name} on ${fork.site}` : fork.name);
+
+/** The sites a list of forks is on, each once, in the list's order. */
+export const forkSites = (forks: Pick<Fork, "site">[]) => [...new Set(forks.map((fork) => fork.site))];
 
 /** Its original's, like "mayachen/notebook-sync". */
 export const parentKey = (fork: Fork) => `${fork.parent.owner}/${fork.parent.name}`;
@@ -19,6 +32,13 @@ export function syncDue(every: ForkSyncEvery, last: number | null, now: number):
   if (every === "off") return false;
   return last === null || now - last >= EVERY_MS[every];
 }
+
+/**
+ * Whether Sync can bring the original's new commits into a fork. GitHub merges them into a
+ * fork with commits of its own; Forgejo's Sync fork and git only move a fork on, so a fork
+ * on those with commits of its own is merged in a clone instead.
+ */
+export const syncable = (fork: Pick<Fork, "forge">, status: Pick<ForkStatus, "new" | "own">) => status.new > 0 && (fork.forge === "gitHub" || status.own === 0);
 
 /** Whether a sync brought the original's commits in. */
 export const synced = (outcome: SyncOutcome) => outcome === "fastForward" || outcome === "merged";
@@ -35,7 +55,7 @@ export function outcomeText(sync: ForkSync): string {
     case "conflict":
       return "Its own changes clash with the original's";
     case "refused":
-      return sync.message || "GitHub didn't sync it";
+      return sync.message || "It didn't sync";
   }
 }
 

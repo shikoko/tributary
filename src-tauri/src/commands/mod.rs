@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::actions::{self, Action, Outcome};
 use crate::error::{Error, Result};
-use crate::{accounts, diagnostics, forgejo, git, github, locks, repo, updates};
+use crate::{accounts, diagnostics, forgejo, forks, git, github, locks, repo, updates};
 
 /// How many commits to load when the frontend doesn't ask for a specific amount.
 const DEFAULT_LIMIT: usize = 10_000;
@@ -996,22 +996,23 @@ pub async fn github_repositories() -> Result<Vec<accounts::AccountRepo>> {
     accounts::github_repositories().await
 }
 
-/// Your forks on GitHub, by name (none when you aren't signed in).
+/// Your forks on GitHub, on the GitLab server `gitlab` and on the Forgejo servers
+/// `forgejo`, by server (none on one you aren't signed in to).
 #[tauri::command]
-pub async fn github_forks() -> Result<github::forks::Forks> {
-    github::forks::forks().await
+pub async fn your_forks(gitlab: String, forgejo: Vec<String>) -> Result<forks::Forks> {
+    forks::forks(&gitlab, &forgejo).await
 }
 
 /// How a fork's branch compares with its original's: the original's new commits, and its own.
 #[tauri::command]
-pub async fn github_fork_status(fork: github::forks::Fork) -> Result<github::forks::ForkStatus> {
-    github::forks::status(&fork).await
+pub async fn fork_status(fork: forks::Fork) -> Result<forks::ForkStatus> {
+    forks::status(&fork).await
 }
 
-/// Sync a fork's branch with its original on GitHub, as its Sync fork button does.
+/// Sync a fork's branch with its original: on its server when it can, else with git.
 #[tauri::command]
-pub async fn github_sync_fork(fork: github::forks::Fork) -> Result<github::forks::ForkSync> {
-    github::forks::sync(&fork).await
+pub async fn sync_fork(fork: forks::Fork) -> Result<forks::ForkSync> {
+    forks::sync(&fork).await
 }
 
 /// Who's signed in to a GitLab server (going by the token git keeps), and how one can sign in.
