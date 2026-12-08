@@ -532,6 +532,10 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     await banner.waitFor({ timeout: 5000 });
     const says = await banner.textContent();
     expect(/git isn't installed in Debian \(WSL\)/.test(says) && !/this PC|this Mac/.test(says), `the banner says "${says}"`);
+    // The reload reads the submodules again, and their notice (editor-kit is behind) comes in
+    // after this banner, moving everything under it down: checked before it's there, the words
+    // measured in one place are in another in the screenshot.
+    await page.locator(".notice-banner", { hasText: "submodule editor-kit" }).waitFor({ timeout: 10_000 });
     await accessible("the banner asking for git in WSL", page, { within: ".git-needed-banner" });
     // Installed there: checking again finds it, and the banner goes.
     await page.evaluate((wsl) => (window.__PREVIEW__.wsl = wsl), debian);
