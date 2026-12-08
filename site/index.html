@@ -300,33 +300,33 @@
   </section>
 
   <!-- ======================= 5c. Forks ======================= -->
-  <section class="feat wide" id="forks" style="--c: var(--l5); --ct: var(--t5)">
+  <section class="feat split" id="forks" style="--c: var(--l5); --ct: var(--t5)">
     <div class="feat-head reveal">
       <span class="kicker"><i></i>Your forks</span>
       <h2>Every fork up to date, in one click.</h2>
       <p>Your forks on GitHub, GitLab and Codeberg, in one list: what each has of its own, and how far its original has moved on. Sync them all together, or let them keep up by themselves every hour or every day.</p>
+      <ul class="points">
+        <li><b>One list, every site.</b> Filter to GitHub, GitLab or Codeberg, with each fork's site beside its name.</li>
+        <li><b>Your own commits stay.</b> On GitHub a fork with changes of its own gets a merge commit.</li>
+        <li><b>Merges explained.</b> When a site can't merge one by itself, it says what to do, with a link.</li>
+      </ul>
+      <p class="try">Try it: pick a site, press Sync, or click a fork to see what's new in its original.</p>
     </div>
-    <div class="demo fk reveal" id="fk" style="--d: .08s">
+    <div class="demo fk reveal" id="fk" style="--d: .1s">
       <div class="demo-bar">
         <span class="win"><i></i><i></i><i></i></span>
         <span class="demo-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="18" cy="5" r="2.2"/><circle cx="12" cy="19" r="2.2"/><path d="M6 7.2v1.3c0 2 1.5 3.5 3.5 3.5h5c2 0 3.5-1.5 3.5-3.5V7.2M12 12v4.8"/></svg>Your forks</span>
       </div>
+      <p class="fk-sum" id="fk-sum" aria-live="polite"></p>
       <div class="fk-top">
-        <p class="fk-sum" id="fk-sum" aria-live="polite"></p>
+        <div class="fk-filters seg" id="fk-filters" role="radiogroup" aria-label="Which site's forks"></div>
         <button type="button" class="btn-s primary" id="fk-all"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5A8 8 0 0 0 6 6.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 12.5a8 8 0 0 0 14 5.2l2-2.2"/><path d="M20 20v-4.5h-4.5"/></svg><span class="t">Sync</span></button>
       </div>
-      <div class="fk-filters seg" id="fk-filters" role="radiogroup" aria-label="Which site's forks"></div>
       <div class="fk-table">
         <div class="fk-row fk-head" aria-hidden="true"><span>Fork</span><span class="fk-bars-h">Its own · New</span><span class="fk-upd">Updated</span><span>Auto</span><span></span></div>
         <ul class="fk-list" id="fk-list" aria-label="Your forks"></ul>
       </div>
     </div>
-    <p class="hint reveal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3.5v11.2l2.6-2.4 1.9 4.5 2.1-.9-1.9-4.4h3.6Z"/></svg>Pick a site, press Sync, or click a fork to see what's new in its original.</p>
-    <ul class="points reveal">
-      <li><b>One list, every site.</b> Filter to GitHub, GitLab or Codeberg, with each fork's site beside its name.</li>
-      <li><b>Your own commits stay.</b> On GitHub a fork with changes of its own gets a merge commit.</li>
-      <li><b>Merges explained.</b> When a site can't merge one by itself, it says what to do, with a link.</li>
-    </ul>
   </section>
 
   <!-- ======================= 6. Search ======================= -->
