@@ -82,7 +82,7 @@ export function CommitChanges({ repoPath, commit, files, total, error, filter, o
 
   const fileCount = total === 1 ? "1 file" : `${count.toLocaleString()} files`;
   return (
-    <div className="changes" ref={scroller}>
+    <div className="commit-changes" ref={scroller}>
       <div className="changes-commit">
         <div className="changes-summary" title={commit.summary}>
           {commit.summary}

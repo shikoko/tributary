@@ -478,7 +478,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     const width = () => frame.evaluate((element) => Math.round(element.getBoundingClientRect().width));
     const narrow = await width();
     await panel.getByRole("button", { name: /^Changes/ }).click();
-    const changes = panel.locator(".changes");
+    const changes = panel.locator(".commit-changes");
     const file = (name) => changes.locator(".changes-file", { hasText: name });
     await file("logo.svg").waitFor({ timeout: 5000 });
     expect((await changes.locator(".changes-file").count()) === 3, "not three files");

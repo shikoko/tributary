@@ -311,7 +311,7 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     // The huge commit, from the step before.
     const panel = page.locator(".details");
     await panel.getByRole("button", { name: /^Changes/ }).click();
-    const changes = panel.locator(".changes");
+    const changes = panel.locator(".commit-changes");
     await changes.locator(".changes-count", { hasText: "2,400 files" }).waitFor({ timeout: 10_000 });
     const drawn = await changes.locator(".changes-file").count();
     expect(drawn === 200, `${drawn} files drawn`);
@@ -321,7 +321,7 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     await changes.locator(".changes-fold").first().click();
     await changes.locator(".changes-file").first().locator(".diff-row.added").first().waitFor({ timeout: 10_000 });
     await changes.getByRole("button", { name: "Show 200 more of the 2,200 files left" }).click();
-    await page.waitForFunction(() => document.querySelectorAll(".changes .changes-file").length === 400, null, { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelectorAll(".commit-changes .changes-file").length === 400, null, { timeout: 5000 });
     await panel.getByRole("button", { name: "Details", exact: true }).click();
     await panel.locator(".files .file").first().waitFor({ timeout: 5000 });
   });
