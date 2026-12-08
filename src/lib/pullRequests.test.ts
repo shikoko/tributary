@@ -301,6 +301,12 @@ describe("forgeSite", () => {
     expect(forgeSite("forgejo", "https://codeberg.org/x/y/pulls/3")).toBe("Codeberg");
     expect(forgeSite("forgejo", "https://git.example.org:3000/x/y/pulls/3")).toBe("git.example.org:3000");
     expect(forgeSite("forgejo", "")).toBe("Forgejo");
+    expect(forgeSite("bitbucket", "https://bitbucket.org/northwind/atlas-ui/pull-requests/5647")).toBe("Bitbucket");
+  });
+
+  it("numbers and names Bitbucket's as GitHub's are", () => {
+    expect(requestNumber({ forge: "bitbucket", number: 5647 })).toBe("#5647");
+    expect(requestNoun("bitbucket")).toBe("pull request");
   });
 
   it("numbers and names Forgejo's as GitHub's are", () => {

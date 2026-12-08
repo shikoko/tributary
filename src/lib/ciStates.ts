@@ -30,7 +30,8 @@ export function describeCiState(state: CiState): string {
 }
 
 /**
- * The CI states of the repository's newest commits, when it's on GitHub or GitLab.
+ * The CI states of the repository's newest commits, when it's on GitHub, GitLab, Bitbucket
+ * or a Forgejo server.
  * `nudge` changes when something else learns their checks changed (the pull requests'
  * badges, which are checked every minute): they're asked about again then, so a branch's
  * badge and its commit's dot don't disagree.
@@ -39,7 +40,7 @@ export function useCiStates(snapshot: RepoSnapshot | null, nudge = ""): Map<stri
   const [states, setStates] = useState<Map<string, CiState>>(new Map());
   const [round, setRound] = useState(0);
   const path = snapshot?.path ?? null;
-  const onSite = Boolean(snapshot?.webRemotes.some((remote) => remote.host === "github" || remote.host === "gitlab" || remote.host === "gitea"));
+  const onSite = Boolean(snapshot?.webRemotes.some((remote) => remote.host === "github" || remote.host === "gitlab" || remote.host === "gitea" || remote.host === "bitbucket"));
   const ids = (snapshot?.commits ?? [])
     .filter((commit) => commit.kind !== "stash" && commit.kind !== "worktree")
     .slice(0, NEWEST)

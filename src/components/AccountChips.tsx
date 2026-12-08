@@ -22,13 +22,13 @@ interface Chip {
 }
 
 /**
- * Who you're signed in as on GitHub, GitLab, Codeberg and the other Forgejo servers you
- * signed in to, one chip each: a click on a signed-in one offers signing in as someone else
+ * Who you're signed in as on GitHub, GitLab, Bitbucket, Codeberg and the other Forgejo
+ * servers you signed in to, one chip each: a click on a signed-in one offers signing in as someone else
  * or signing out, on a signed-out one signing in.
  */
 export function AccountChips({ accounts, onSignIn }: Props) {
   const [menu, setMenu] = useState<{ chip: Chip; x: number; y: number } | null>(null);
-  const { github, gitlab, forgejo } = accounts;
+  const { github, gitlab, bitbucket, forgejo } = accounts;
   const gitlabName = gitlab.host === GITLAB_COM ? "GitLab" : gitlab.host;
   const chips: Chip[] = [
     {
@@ -48,6 +48,15 @@ export function AccountChips({ accounts, onSignIn }: Props) {
       picture: gitlab.status?.account?.picture ?? null,
       checking: !gitlab.status && !gitlab.error,
       rejected: Boolean(gitlab.status?.tokenRejected),
+    },
+    {
+      forge: "bitbucket",
+      name: "Bitbucket",
+      login: bitbucket.status?.account?.username ?? null,
+      fullName: bitbucket.status?.account?.name ?? null,
+      picture: bitbucket.status?.account?.picture ?? null,
+      checking: !bitbucket.status && !bitbucket.error,
+      rejected: Boolean(bitbucket.status?.tokenRejected),
     },
     // Codeberg, to sign in to; the other servers once you have.
     ...forgejo.servers

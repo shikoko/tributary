@@ -113,8 +113,8 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
   const forge = details?.forge ?? request.forge;
   const noun = requestNoun(forge);
   const site = forgeSite(forge, details?.url ?? request.url);
-  // Forgejo's drafts, reviewers and merging by itself are changed on the site, for now.
-  const controls = forge !== "forgejo";
+  // Forgejo's and Bitbucket's drafts, reviewers and merging by itself are changed on the site, for now.
+  const controls = forge === "github" || forge === "gitlab";
 
   const load = useCallback(() => {
     let current = true;

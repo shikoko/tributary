@@ -6,7 +6,7 @@ import { SshKeys } from "../components/SshKeys";
 import { SIDEBAR_SECTIONS } from "../components/sidebar/WorkLists";
 import { describeRun, nextRun, type ScheduleDays } from "../lib/schedule";
 import type { SettingRow, SettingsSection } from "../components/SettingsDialog";
-import type { GitHubStatus, GitLabStatus } from "../api";
+import type { BitbucketStatus, GitHubStatus, GitLabStatus } from "../api";
 import { CODEBERG, FORGEJO_SECTION, forgejoName, GITLAB_COM, type Forge, type ForgejoServer } from "./useAccounts";
 import type { Theme } from "../lib/appearance";
 import { FETCH_MINUTES, HISTORY_MINUTES, SCHEDULE_TIMES, ZOOM_LEVELS } from "./constants";
@@ -21,12 +21,14 @@ interface Options {
   preferences: Preferences;
   /** Fetch the latest of every open repository now, as the schedule does. */
   onFetchLatestNow: () => void;
-  /** Who's signed in to GitHub, GitLab and the Forgejo servers. */
+  /** Who's signed in to GitHub, GitLab, Bitbucket and the Forgejo servers. */
   accounts: {
     github: GitHubStatus | null;
     githubError: string | null;
     gitlab: GitLabStatus | null;
     gitlabError: string | null;
+    bitbucket: BitbucketStatus | null;
+    bitbucketError: string | null;
     forgejo: ForgejoServer[];
     /** For a Forgejo server, `host`'s sign-in ("" for another server). */
     onSignIn: (forge: Forge, host?: string) => void;
@@ -56,6 +58,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
   const { forksShown, setForksShown, forksEvery, setForksEvery, forksRun } = preferences;
   const githubWho = accounts.github?.account ? `${accounts.github.account.login}${accounts.github.account.name ? ` (${accounts.github.account.name})` : ""}` : null;
   const gitlabWho = accounts.gitlab?.account ? `${accounts.gitlab.account.username}${accounts.gitlab.account.name ? ` (${accounts.gitlab.account.name})` : ""}` : null;
+  const bitbucketWho = accounts.bitbucket?.account ? `${accounts.bitbucket.account.username}${accounts.bitbucket.account.name ? ` (${accounts.bitbucket.account.name})` : ""}` : null;
   const next = nextRun(scheduleDays, scheduleTime, new Date());
   const looks = appearanceRows(preferences.appearance, preferences.setAppearance, theme);
   const zoomRow: SettingRow = {
@@ -217,6 +220,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
       rows: [
         { kind: "page", label: "GitHub", hint: accountSummary(githubWho, accounts.github !== null, accounts.githubError, Boolean(accounts.github?.tokenRejected)), to: "GitHub" },
         { kind: "page", label: "GitLab", hint: accountSummary(gitlabWho, accounts.gitlab !== null, accounts.gitlabError, Boolean(accounts.gitlab?.tokenRejected)), to: "GitLab" },
+        { kind: "page", label: "Bitbucket", hint: accountSummary(bitbucketWho, accounts.bitbucket !== null, accounts.bitbucketError, Boolean(accounts.bitbucket?.tokenRejected)), to: "Bitbucket" },
         { kind: "page", label: FORGEJO_SECTION, hint: forgejoSummary(accounts.forgejo), to: FORGEJO_SECTION },
         { kind: "page", label: "Forks", hint: "Your forks on GitHub, GitLab and Codeberg, and syncing them.", to: "Forks" },
       ],
@@ -254,6 +258,26 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
           rejected: Boolean(accounts.gitlab?.tokenRejected),
           signedIn: "Merge requests of private projects show too, and Clone lists your projects.",
           signedOut: "Sign in to gitlab.com or your company's GitLab to see merge requests of private projects, pick from your projects when cloning, and push without being asked.",
+          onSignIn: accounts.onSignIn,
+          onSignOut: accounts.onSignOut,
+        }),
+      ],
+    },
+    {
+      title: "Bitbucket",
+      icon: <GlobeIcon size={15} />,
+      parent: "Accounts",
+      rows: [
+        accountRow({
+          forge: "bitbucket",
+          name: "Bitbucket",
+          error: accounts.bitbucketError,
+          known: accounts.bitbucket !== null,
+          who: bitbucketWho,
+          rejected: Boolean(accounts.bitbucket?.tokenRejected),
+          signedIn: "Pull requests of private repositories show too, and Clone lists the repositories of your workspaces.",
+          signedOut:
+            "Sign in with your Atlassian account's email and an API token to see pull requests of private repositories, pick from your workspaces' repositories when cloning, and push without being asked.",
           onSignIn: accounts.onSignIn,
           onSignOut: accounts.onSignOut,
         }),

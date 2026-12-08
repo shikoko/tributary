@@ -217,10 +217,11 @@ export function RepositoryView(props: Props) {
   const requestDetails = requestLoaded && requestLoaded.key === requestKey ? requestLoaded.details : null;
   // Asked again after each reload while its commits aren't here, as after fetching them.
   const requestFiles = useRequestFiles(snapshot.path, requestDetails, snapshot);
-  // Fetching the pull request's own commits, from the remote it's on: a fork's too.
+  // Fetching the pull request's own commits, from the remote it's on: a fork's too (Bitbucket
+  // keeps no ref for them, so its branch is fetched).
   const requestFetch: Action | null =
     props.request && requestDetails
-      ? { kind: "fetchRequest", remote: props.request.remote, number: props.request.number, forge: props.request.forge, base: requestDetails.base }
+      ? { kind: "fetchRequest", remote: props.request.remote, number: props.request.number, forge: props.request.forge, base: requestDetails.base, branch: requestDetails.branch }
       : null;
   // Its conversation, as last read: its comments on lines show in its files' changes, and how many each file has.
   const [requestTalk, setRequestTalk] = useState<{ key: string; conversation: RequestConversation; onReplied: (message: string) => void } | null>(null);
