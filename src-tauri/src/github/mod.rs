@@ -97,10 +97,12 @@ pub enum Forge {
     GitLab,
     /// Codeberg, or another Forgejo (or Gitea) server.
     Forgejo,
+    /// Bitbucket Cloud.
+    Bitbucket,
 }
 
-/// The open pull requests on GitHub or a Forgejo server, or merge requests on GitLab, of
-/// whichever the repository's remotes are on.
+/// The open pull requests on GitHub, a Forgejo server or Bitbucket, or merge requests on
+/// GitLab, of whichever the repository's remotes are on.
 pub async fn open_requests(path: &Path) -> Result<Vec<PullRequest>, Error> {
     let pulls = pull_requests(path).await?;
     if !pulls.is_empty() {
@@ -110,7 +112,11 @@ pub async fn open_requests(path: &Path) -> Result<Vec<PullRequest>, Error> {
     if !requests.is_empty() {
         return Ok(requests);
     }
-    crate::forgejo::pull_requests(path).await
+    let pulls = crate::forgejo::pull_requests(path).await?;
+    if !pulls.is_empty() {
+        return Ok(pulls);
+    }
+    crate::bitbucket::pull_requests(path).await
 }
 
 /// How a pull request's checks (GitHub Actions and others) went.

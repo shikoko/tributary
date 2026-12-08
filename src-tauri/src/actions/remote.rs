@@ -78,34 +78,54 @@ pub(super) const REQUESTS: &str = "refs/tributary/requests/";
 /// How long they're kept.
 const REQUEST_DAYS: i64 = 30;
 
+/// A pull (or merge) request to fetch: see [`fetch_request`].
+pub(super) struct RequestToFetch {
+    pub(super) remote: String,
+    pub(super) number: u64,
+    pub(super) forge: Forge,
+    pub(super) base: String,
+    pub(super) branch: Option<String>,
+}
+
+/// Whether `name` is a branch's name, never read as one of git's options.
+fn branch_name(git: &Git, name: &str) -> bool {
+    !name.starts_with('-') && git.run(&["check-ref-format", "--branch", name]).is_ok()
+}
+
 /// Fetch pull (or merge) request `number`'s own commits from `remote`, the remote it's on,
 /// with `base`, the branch it goes into. The site keeps each one's commits there, under
 /// `refs/pull/<number>/head` on GitHub and `refs/merge-requests/<number>/head` on GitLab,
-/// even when its branch is on a fork.
+/// even when its branch is on a fork. Bitbucket keeps no such ref: its branch is fetched.
 pub(super) fn fetch_request(
     repo: &gix::Repository,
     git: &Git,
-    remote: String,
-    number: u64,
-    forge: Forge,
-    base: String,
+    request: RequestToFetch,
     on_progress: &dyn Fn(Progress),
 ) -> Result<String> {
+    let RequestToFetch {
+        remote,
+        number,
+        forge,
+        base,
+        branch,
+    } = request;
     if !repo.remote_names().iter().any(|name| *name == remote) {
         return Err(format!("This repository has no remote called {remote}.").into());
     }
-    // A branch's name, never read as one of git's options.
-    if base.starts_with('-')
-        || git
-            .run(&["check-ref-format", "--branch", base.as_str()])
-            .is_err()
-    {
+    if !branch_name(git, &base) {
         return Err(format!("{base} isn't a branch's name.").into());
     }
     let (theirs, sign) = match forge {
         Forge::GitHub => (format!("refs/pull/{number}/head"), '#'),
         Forge::GitLab => (format!("refs/merge-requests/{number}/head"), '!'),
         Forge::Forgejo => (format!("refs/pull/{number}/head"), '#'),
+        Forge::Bitbucket => {
+            let branch = branch.ok_or("Which branch the pull request is from wasn't said.")?;
+            if !branch_name(git, &branch) {
+                return Err(format!("{branch} isn't a branch's name.").into());
+            }
+            (format!("refs/heads/{branch}"), '#')
+        }
     };
     let kept = format!("{REQUESTS}{}/{remote}/{number}", now_millis());
     // The branch it goes into updates its remote branch too, as git does for a branch

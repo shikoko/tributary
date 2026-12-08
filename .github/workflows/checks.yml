@@ -2,7 +2,8 @@ name: Checks
 
 # Every pull request into develop or main is checked, and can only be merged once the
 # checks pass (a ruleset makes them required). Pull requests from forks run without any
-# secrets, and nothing here needs one.
+# secrets, and nothing they run needs one: only the Bitbucket tests on a merge into
+# develop use the BITBUCKET_TEST_* secrets, and do nothing without them.
 #
 # Each merge into develop is checked again too, as merged: a pull request is merged
 # straight after it's rebased onto develop, without waiting for its checks to run again, so
@@ -166,6 +167,20 @@ jobs:
       - name: Forgejo tests
         if: runner.os == 'Linux'
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test forgejo -- --ignored server_ --nocapture
+
+      # Bitbucket Cloud itself (src-tauri/tests/bitbucket_live.rs; tests/bitbucket.rs, run
+      # with the others, has a stand-in for it): a public repository read without signing
+      # in, and a repository of the test account's own written to, from signing in to
+      # merging. Only on a merge into develop: Bitbucket allows few requests without a
+      # sign-in, and pull requests have no secrets.
+      - name: Bitbucket tests
+        if: runner.os == 'Linux' && github.event_name == 'push'
+        timeout-minutes: 10
+        env:
+          BITBUCKET_TEST_EMAIL: ${{ secrets.BITBUCKET_TEST_EMAIL }}
+          BITBUCKET_TEST_TOKEN: ${{ secrets.BITBUCKET_TEST_TOKEN }}
+          BITBUCKET_TEST_REPO: ${{ vars.BITBUCKET_TEST_REPO }}
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test bitbucket_live -- --ignored --nocapture
 
       # Repositories inside WSL run git there (src-tauri/tests/wsl.rs): a Debian with git and
       # an Alpine without.

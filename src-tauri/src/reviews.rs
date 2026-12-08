@@ -56,8 +56,24 @@ pub enum MergeMethod {
     Merge,
     /// All its commits as one.
     Squash,
-    /// Its commits replayed on top, one by one (GitHub).
+    /// Its commits replayed on top, one by one (GitHub; Bitbucket's "rebase, fast-forward").
     Rebase,
+    /// The branch moved up to its last commit, without a commit of its own (Bitbucket).
+    FastForward,
+    /// All its commits as one, put on top without a merge commit (Bitbucket).
+    SquashFastForward,
+    /// Its commits replayed on top, then a merge commit (Bitbucket).
+    RebaseMerge,
+}
+
+impl MergeMethod {
+    /// Whether it's one only Bitbucket has.
+    pub(crate) fn bitbucket_only(self) -> bool {
+        matches!(
+            self,
+            MergeMethod::FastForward | MergeMethod::SquashFastForward | MergeMethod::RebaseMerge
+        )
+    }
 }
 
 /// What a review says.
@@ -129,6 +145,9 @@ pub async fn conversation(path: &Path, number: u64) -> Result<Conversation> {
         Site::Forgejo { repo, sign_in } => {
             crate::forgejo::pulls::conversation(&repo, sign_in.as_ref(), number).await
         }
+        Site::Bitbucket { repo, sign_in } => {
+            crate::bitbucket::pulls::conversation(&repo, sign_in.as_ref(), number).await
+        }
     }
 }
 
@@ -172,6 +191,17 @@ pub async fn comment(
             let sign_in = crate::forgejo::needs_sign_in(&repo, sign_in)?;
             crate::forgejo::pulls::comment(&repo, &sign_in, number, body.trim()).await
         }
+        Site::Bitbucket { repo, sign_in } => {
+            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
+            crate::bitbucket::pulls::comment(
+                &repo,
+                &sign_in,
+                number,
+                body.trim(),
+                thread.as_deref(),
+            )
+            .await
+        }
     }
 }
 
@@ -204,6 +234,10 @@ pub async fn review(
             let sign_in = crate::forgejo::needs_sign_in(&repo, sign_in)?;
             crate::forgejo::pulls::review(&repo, &sign_in, number, verdict, body.trim()).await
         }
+        Site::Bitbucket { repo, sign_in } => {
+            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
+            crate::bitbucket::pulls::review(&repo, &sign_in, number, verdict, body.trim()).await
+        }
     }
 }
 
@@ -221,7 +255,11 @@ pub struct MergeRequestOptions {
 
 /// Merge request `number` on the site.
 pub async fn merge(path: &Path, number: u64, options: MergeRequestOptions) -> Result<String> {
-    match site_of(path).await? {
+    let site = site_of(path).await?;
+    if options.method.bitbucket_only() && !matches!(site, Site::Bitbucket { .. }) {
+        return Err("Only Bitbucket merges that way: pick another.".into());
+    }
+    match site {
         Site::GitHub {
             full_name, token, ..
         } => {
@@ -235,6 +273,10 @@ pub async fn merge(path: &Path, number: u64, options: MergeRequestOptions) -> Re
         Site::Forgejo { repo, sign_in } => {
             let sign_in = crate::forgejo::needs_sign_in(&repo, sign_in)?;
             crate::forgejo::pulls::merge(&repo, &sign_in, number, &options).await
+        }
+        Site::Bitbucket { repo, sign_in } => {
+            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
+            crate::bitbucket::pulls::merge(&repo, &sign_in, number, &options).await
         }
     }
 }

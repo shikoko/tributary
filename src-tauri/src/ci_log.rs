@@ -134,6 +134,11 @@ pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
             missing: Some(format!("Its log is on {}: open it there.", repo.site())),
             ..CheckLog::default()
         }),
+        // Pipelines' step logs come later: Bitbucket's page has them.
+        Site::Bitbucket { .. } => Ok(CheckLog {
+            missing: Some("Its log is on Bitbucket: open it there.".to_owned()),
+            ..CheckLog::default()
+        }),
     }
 }
 
@@ -160,6 +165,9 @@ pub async fn rerun_job(path: &Path, url: String) -> Result<String> {
                 repo.site()
             )
             .into());
+        }
+        Site::Bitbucket { .. } => {
+            return Err("Tributary can't run Bitbucket's builds again yet: run it there.".into());
         }
     }
     crate::ci::forget_states(path);

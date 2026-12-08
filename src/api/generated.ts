@@ -47,7 +47,14 @@ export type Action =
   | { kind: "fetch"; background?: boolean }
   | { kind: "pull" }
   | { kind: "fetchLatest" }
-  | { kind: "fetchRequest"; remote: string; number: number; forge: Forge; base: string }
+  | {
+    kind: "fetchRequest";
+    remote: string;
+    number: number;
+    forge: Forge;
+    base: string;
+    branch?: string;
+  }
   | { kind: "sync" }
   | { kind: "push"; force: boolean; noVerify?: boolean; overwrite?: boolean }
   | { kind: "shelve"; paths?: Array<string>; description: string; keep?: boolean }
@@ -370,6 +377,47 @@ export type Bisect = {
    * The first bad commit, once it's found.
    */
   found: string | null;
+};
+
+/**
+ * You, on Bitbucket.
+ */
+export type BitbucketAccount = {
+  /**
+   * Your Bitbucket user name: what git signs in with.
+   */
+  username: string;
+  /**
+   * Your name, as Bitbucket shows it.
+   */
+  name: string | null;
+  /**
+   * The Atlassian account's email the API is signed in to with.
+   */
+  email: string;
+  /**
+   * The account's picture, as a `data:` URL (for showing who's signed in).
+   */
+  picture: string | null;
+  /**
+   * Something to know about git's sign-in, when it couldn't be kept as it should.
+   */
+  gitNote: string | null;
+};
+
+/**
+ * Who's signed in to Bitbucket.
+ */
+export type BitbucketStatus = {
+  account: BitbucketAccount | null;
+  /**
+   * Git keeps a sign-in that Bitbucket no longer accepts (an expired token, say).
+   */
+  tokenRejected: boolean;
+  /**
+   * Git can keep a token: it has a credential helper.
+   */
+  canKeepToken: boolean;
 };
 
 /**
@@ -804,6 +852,10 @@ export type Commands = {
   forgejo_sign_in: { args: { host: string; token: string }; returns: ForgejoAccount };
   forgejo_sign_out: { args: { host: string }; returns: void };
   forgejo_repositories: { args: { host: string }; returns: Array<AccountRepo> };
+  bitbucket_status: { args: Record<string, never>; returns: BitbucketStatus };
+  bitbucket_sign_in: { args: { email: string; token: string }; returns: BitbucketAccount };
+  bitbucket_sign_out: { args: Record<string, never>; returns: void };
+  bitbucket_repositories: { args: Record<string, never>; returns: Array<AccountRepo> };
   worktrees: { args: { path: string }; returns: Array<Worktree> };
   reflog: { args: { path: string; limit?: number | null }; returns: Array<ReflogEntry> };
   remote_state: { args: { path: string }; returns: RemoteState };
@@ -1302,7 +1354,8 @@ export type FolderChoice = {
 export type Forge =
   | "github"
   | "gitlab"
-  | "forgejo";
+  | "forgejo"
+  | "bitbucket";
 
 /**
  * You, on a Forgejo server.
@@ -2029,7 +2082,13 @@ export type MergeCheck = {
 /**
  * How to merge a request.
  */
-export type MergeMethod = "merge" | "squash" | "rebase";
+export type MergeMethod =
+  | "merge"
+  | "squash"
+  | "rebase"
+  | "fastForward"
+  | "squashFastForward"
+  | "rebaseMerge";
 
 /**
  * How to merge.

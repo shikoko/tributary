@@ -251,6 +251,10 @@ commands! {
         forgejo_sign_in(host: String, token: String) -> forgejo::account::ForgejoAccount;
         forgejo_sign_out(host: String) -> ();
         forgejo_repositories(host: String) -> Vec<accounts::AccountRepo>;
+        bitbucket_status() -> bitbucket::account::BitbucketStatus;
+        bitbucket_sign_in(email: String, token: String) -> bitbucket::account::BitbucketAccount;
+        bitbucket_sign_out() -> ();
+        bitbucket_repositories() -> Vec<accounts::AccountRepo>;
         worktrees(path: String) -> Vec<repo::Worktree>;
         reflog(path: String, limit: Option<usize>) -> Vec<repo::ReflogEntry>;
         remote_state(path: String) -> repo::RemoteState;

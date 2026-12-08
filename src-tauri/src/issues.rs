@@ -204,6 +204,8 @@ pub async fn issues(path: &Path, tracker: &Tracker, keys: &[String]) -> Result<V
                 Site::Forgejo { repo, sign_in } => {
                     crate::forgejo::issues::issues(&repo, sign_in.as_ref(), &numbers).await
                 }
+                // Bitbucket's own issues are mostly turned off for Jira: they aren't read.
+                Site::Bitbucket { .. } => Ok(Vec::new()),
             }
         }
         TrackerKind::Jira => {
@@ -279,6 +281,10 @@ pub async fn my_issues(path: &Path, tracker: &Tracker) -> Result<Vec<Issue>> {
                     })?;
                     crate::forgejo::issues::assigned(&repo, &sign_in).await
                 }
+                Site::Bitbucket { .. } => Err(
+                    "Tributary doesn't read Bitbucket's issues: pick Jira in the repository's settings."
+                        .into(),
+                ),
             }
         }
         TrackerKind::Jira => {
