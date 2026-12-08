@@ -100,6 +100,7 @@
     user: '<svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.4"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.2-4 4-5.5 7.5-5.5s6.3 1.5 7.5 5.5"/></svg>',
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.2"/></svg>',
     warn: '<svg viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4.5M12 17.2v.2"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 0 0 6 6.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 12.5a8 8 0 0 0 14 5.2l2-2.2"/><path d="M20 20v-4.5h-4.5"/></svg>',
     merge: '<svg viewBox="0 0 24 24"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 7.7v8.6M8 6.5c4 0 8 1.5 8 5.5"/></svg>',
   };
   /**
@@ -411,7 +412,7 @@
   const jsvg = $("#journey"), dlMark = $("#dl-mark");
   /** Where the download mark's commit is, in its own pixels (index.html draws the same, for no script). */
   const MARK = { cx: 100, cy: 36 };
-  const JOURNEY = ["graph", "theming", "undo", "art", "big-files", "reviews", "search", "simple"];
+  const JOURNEY = ["graph", "theming", "undo", "art", "big-files", "reviews", "hosts", "forks", "search", "simple"];
   let JY = null;
   /** A polyline with each corner rounded by its own radius (radii[i] for pts[i + 1]). */
   function roundedEach(pts, radii) {
@@ -2121,9 +2122,173 @@
     }, 0.45);
   }
 
+  /* =========================================================
+     Hosts: what Tributary does with a repository, by where
+     its remote is. Only what the app really does on each.
+     ========================================================= */
+  function initHosts() {
+    const hs = $("#hs"), tabs = $("#hs-tabs"), url = $("#hs-url"), list = $("#hs-list"), note = $("#hs-note");
+    // Each row: [label, { host: true | "words" | false }]. Words replace the label where a host names it its own way.
+    const HOSTS = [
+      { id: "gh", name: "GitHub", url: "git@github.com:inkwell/notebook.git", pr: "#24", note: "Signed in with a token, or in the browser with Git Credential Manager." },
+      { id: "gl", name: "GitLab", url: "git@gitlab.example.com:inkwell/notebook.git", pr: "!24", note: "gitlab.com, or your company's own GitLab server." },
+      { id: "fj", name: "Codeberg", url: "https://codeberg.org/inkwell/notebook.git", pr: "#24", note: "Codeberg, and any other Forgejo server you sign in to." },
+      { id: "bb", name: "Bitbucket", url: "git@bitbucket.org:inkwell/notebook.git", pr: null, note: "Everything git does, and links to the website." },
+      { id: "any", name: "Any git server", url: "ssh://git@git.example.com/notebook.git", pr: null, note: "Over SSH or HTTPS, with your own keys and credentials." },
+    ];
+    const ROWS = [
+      { ic: ICON.branch, t: "Clone, fetch, pull and push", on: { gh: 1, gl: 1, fj: 1, bb: 1, any: 1 } },
+      { ic: ICON.info, t: "Open commits, branches and tags on the website", on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
+      { ic: ICON.user, t: "Sign in, and clone from your list of repositories", on: { gh: 1, gl: 1, fj: 1 } },
+      { ic: ICON.merge, t: (h) => (h === "gl" ? "Merge requests" : "Pull requests") + ", reviews and merging", on: { gh: 1, gl: 1, fj: 1 } },
+      { ic: ICON.check, t: (h) => (h === "gl" ? "Pipelines" : "Checks") + " on every commit" + (h === "fj" ? "" : ", and why one failed"), on: { gh: 1, gl: 1, fj: 1 } },
+      { ic: ICON.file, t: (h) => (h === "gh" || h === "gl" || h === "fj" ? "Its issues, or Jira and Linear" : "Jira and Linear issues"), on: { gh: 1, gl: 1, fj: 1, bb: 1, any: 1 } },
+      { ic: ICON.refresh, t: "Your forks, synced with their originals", on: { gh: 1 } },
+    ];
+    const items = ROWS.map(() => el("li", null, null, list));
+    let cur = -1;
+    const btns = HOSTS.map((h, i) => {
+      const b = el("button", null, h.name, tabs);
+      b.type = "button"; b.setAttribute("role", "radio");
+      b.addEventListener("click", () => { auto.stop(); show(i); });
+      return b;
+    });
+    function show(i) {
+      if (i === cur) return;
+      cur = i;
+      const h = HOSTS[i];
+      btns.forEach((b, j) => { b.classList.toggle("on", j === i); b.setAttribute("aria-checked", j === i); });
+      url.textContent = h.url;
+      ROWS.forEach((r, k) => {
+        const on = !!r.on[h.id], li = items[k];
+        const text = typeof r.t === "function" ? r.t(h.id) : r.t;
+        const was = li.classList.contains("on");
+        li.className = on ? "on" : "off";
+        li.innerHTML = `<span class="hs-ic">${r.ic}</span><span class="hs-t">${esc(text)}${k === 3 && on ? ` <span class="hs-pr">${h.pr}</span>` : ""}</span><span class="hs-mark">${on ? ICON.check : ICON.dot}</span>`;
+        if (on && !was && !RM) { li.style.animationDelay = k * 45 + "ms"; li.classList.add("pop"); }
+      });
+      note.textContent = h.note;
+    }
+    show(0);
+    const auto = autoplay(hs, async (t) => {
+      for (;;) {
+        await wait(3600, t);
+        show((cur + 1) % HOSTS.length);
+      }
+    }, 0.45);
+  }
+
+  /* =========================================================
+     Forks: your forks on GitHub, how far each is behind its
+     original, and Sync for one or all (the app's ForksView).
+     ========================================================= */
+  function initForks() {
+    const fk = $("#fk"), listEl = $("#fk-list"), sum = $("#fk-sum"), allBtn = $("#fk-all");
+    const FORKS = [
+      { name: "notebook", from: "inkwell/notebook", branch: "main", own: 4, upd: "2 days ago", auto: true,
+        news: [["Sync notebooks between devices", "SO", "3 hours ago"], ["Keep the cursor when a note reloads", "PN", "yesterday"], ["Faster search in long notes", "MC", "2 days ago"]] },
+      { name: "markdown-lint", from: "quill/markdown-lint", branch: "main", own: 0, upd: "3 weeks ago", auto: false,
+        news: [["Allow headings without a blank line before them", "LF", "today"], ["Lint tables with merged cells", "DR", "4 days ago"]] },
+      { name: "pixel-icons", from: "lumen/pixel-icons", branch: "develop", own: 2, upd: "5 days ago", auto: true, clash: true,
+        news: [["Redraw the folder icons at 16 pixels", "RB", "yesterday"], ["Rename the arrows to match the guide", "TP", "3 days ago"]] },
+      { name: "harbor-cli", from: "harbor/harbor-cli", branch: "main", own: 1, upd: "a month ago", auto: false,
+        news: [["Read the config from XDG_CONFIG_HOME", "SO", "2 days ago"], ["Show progress while pushing images", "PN", "a week ago"], ["Retry a pull that times out", "MC", "2 weeks ago"]] },
+      { name: "tavern-tiles", from: "tavern-games/tavern-tiles", branch: "main", own: 0, upd: "today", auto: true, news: [] },
+    ];
+    // How many new commits each has, and how many there were at the start, to come back to.
+    const START = [17, 6, 9, 42, 0];
+    const MOST = 42;
+    const state = FORKS.map((f, i) => ({ f, behind: START[i], st: START[i] ? "behind" : "ok", open: false }));
+    const bw = (n) => (n ? Math.max(6, Math.round(Math.sqrt(n / MOST) * 100)) : 0) + "%";
+    const SPIN = ICON.refresh;
+    state.forEach((s, i) => {
+      const li = el("li", "fk-item", null, listEl);
+      li.innerHTML = `<div class="fk-row">
+        <button type="button" class="fk-name" aria-expanded="false"><svg class="fk-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span class="fk-names"><span class="fk-repo">${esc(s.f.name)}</span><span class="fk-from"><code>${esc(s.f.branch)}</code> from <b>${esc(s.f.from)}</b></span></span></button>
+        <span class="fk-bars" role="img"><span class="fk-half own"><span class="fk-n"></span><i></i></span><span class="fk-mid"></span><span class="fk-half new"><i></i><span class="fk-n"></span></span></span>
+        <span class="fk-upd">${esc(s.f.upd)}</span>
+        <button type="button" class="fk-sw" role="switch" aria-checked="${s.f.auto}" aria-label="Sync ${esc(s.f.name)} by itself"><span></span></button>
+        <span class="fk-act"></span>
+      </div>
+      <div class="fk-detail"><div class="fk-detail-in"></div></div>`;
+      s.li = li;
+      $(".fk-name", li).addEventListener("click", () => { auto.stop(); toggle(i); });
+      $(".fk-sw", li).addEventListener("click", (e) => { auto.stop(); const b = e.currentTarget; b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); });
+      li.addEventListener("click", (e) => { if (e.target.closest(".fk-sync")) { auto.stop(); syncOne(i); } });
+      render(i);
+    });
+    function render(i) {
+      const s = state[i], li = s.li, own = s.f.own;
+      const [ownN, ownBar] = [$(".fk-half.own .fk-n", li), $(".fk-half.own i", li)];
+      const [newN, newBar] = [$(".fk-half.new .fk-n", li), $(".fk-half.new i", li)];
+      ownN.textContent = own || ""; ownBar.style.width = bw(own);
+      newN.textContent = s.behind || ""; newBar.style.width = bw(s.behind);
+      $(".fk-bars", li).setAttribute("aria-label", `${own} of its own, ${s.behind} new`);
+      const act = $(".fk-act", li);
+      act.innerHTML =
+        s.st === "behind" ? `<button type="button" class="btn-s fk-sync"><span class="t">Sync</span></button>`
+        : s.st === "syncing" ? `<span class="fk-note fk-state spin">${SPIN}Syncing…</span>`
+        : s.st === "synced" ? `<span class="fk-note fk-state good">${ICON.check}Synced</span>`
+        : s.st === "clash" ? `<span class="fk-state bad">${ICON.warn}<span class="t">Clashes</span></span>`
+        : `<span class="fk-note">Up to date</span>`;
+      const d = $(".fk-detail-in", li);
+      if (s.st === "clash") d.innerHTML = `<p class="fk-problem">${ICON.warn}<span>Its own changes clash with the original's, so GitHub can't sync it by itself. <a href="#forks" tabindex="-1">Open the fork on GitHub</a> to settle them.</span></p>`;
+      else if (s.st === "synced") d.innerHTML = `<p class="fk-done">${ICON.check}<span>${own ? `Merged ${s.f.news.length ? "the original's new commits" : "the new commits"}, keeping its ${own} of its own.` : "Fast-forwarded to the original."}</span></p>`;
+      else if (s.behind) d.innerHTML = `<h4>New in ${esc(s.f.from)}</h4>` + s.f.news.map(([m, w, when]) => `<div class="fk-commit">${avatar(w, 22)}<span class="fk-msg">${esc(m)}</span><span class="fk-note">${when}</span></div>`).join("") + (s.behind > s.f.news.length ? `<p class="fk-more">and ${s.behind - s.f.news.length} more</p>` : "");
+      else d.innerHTML = `<p class="fk-done">${ICON.check}<span>Nothing new in ${esc(s.f.from)}.</span></p>`;
+      summary();
+    }
+    function toggle(i, on) {
+      const s = state[i];
+      s.open = on == null ? !s.open : on;
+      s.li.classList.toggle("open", s.open);
+      $(".fk-name", s.li).setAttribute("aria-expanded", s.open);
+    }
+    function summary() {
+      const behind = state.filter((s) => s.st === "behind").length;
+      const busy = state.some((s) => s.st === "syncing");
+      sum.innerHTML = `<b>${state.length} forks</b> of yours on GitHub · ${behind ? `${behind} behind their originals` : "all up to date"} · the ones with Auto on sync every hour while Tributary is open.`;
+      $(".t", allBtn).textContent = busy ? "Syncing…" : behind > 1 ? `Sync ${behind} behind` : "Sync";
+      allBtn.disabled = busy || behind === 0;
+      allBtn.classList.toggle("spin", busy);
+    }
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    async function syncOne(i, quick) {
+      const s = state[i];
+      if (s.st !== "behind") return;
+      s.st = "syncing"; render(i);
+      await sleep(RM ? 0 : quick ? 700 + i * 260 : 1100);
+      if (s.f.clash) { s.st = "clash"; render(i); toggle(i, true); return; }
+      s.behind = 0; s.st = "synced"; render(i);
+    }
+    function syncAll() {
+      const todo = state.map((s, i) => (s.st === "behind" ? i : -1)).filter((i) => i >= 0);
+      return Promise.all(todo.map((i) => syncOne(i, true)));
+    }
+    allBtn.addEventListener("click", () => { auto.stop(); syncAll(); });
+    function reset() {
+      state.forEach((s, i) => { s.behind = START[i]; s.st = START[i] ? "behind" : "ok"; toggle(i, false); render(i); });
+    }
+    const auto = autoplay(fk, async (t) => {
+      for (;;) {
+        await wait(1400, t);
+        toggle(0, true);
+        await wait(2600, t);
+        toggle(0, false);
+        await wait(700, t);
+        allBtn.classList.remove("press"); void allBtn.offsetWidth; allBtn.classList.add("press");
+        await wait(160, t);
+        allBtn.classList.remove("press");
+        await syncAll();
+        await wait(5200, t);
+        reset();
+      }
+    }, 0.4);
+  }
+
   /* ---- Start ---- */
   function safe(fn) { try { fn(); } catch (e) { console.error(e); } }
-  safe(initGraph); safe(initTheming); safe(initUndo); safe(initArt); safe(initModel); safe(initBigFiles); safe(initPR); safe(initSearch); safe(initSimple);
+  safe(initGraph); safe(initTheming); safe(initUndo); safe(initArt); safe(initModel); safe(initBigFiles); safe(initPR); safe(initHosts); safe(initForks); safe(initSearch); safe(initSimple);
 
   let raf = 0;
   addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateHero(); updateJourney(); spy(); }); }, { passive: true });
