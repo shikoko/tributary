@@ -60,6 +60,16 @@ under its item in the notes, as `![what it shows](v0.6.0/<name>.webp)` on its ow
 line; `src/lib/whatsNew.test.ts` fails if a new thing has none, or one is over 400 KB. See
 `clips/v0.5.0.mjs` for the first ones.
 
+The README's own moving pictures are recorded the same way, from `clips/readme.mjs`, into
+`docs/images/clips/`:
+
+```bash
+npm run preview:clips -- readme
+```
+
+They're scaled to 880 pixels across (twice the width the README's table shows them at), except
+the one at the top, which is 1200.
+
 ## Smoke test
 
 ```bash

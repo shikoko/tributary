@@ -1,7 +1,8 @@
 // What's new in a version, as short moving pictures: each scene in clips/<version>.mjs is
 // played in the browser preview, on the demo repositories, and recorded as an animated WebP
 // in docs/release-notes/<version>/<name>.webp. What's New shows them, and so does the
-// release page.
+// release page. `readme` instead of a version records the README's own, from clips/readme.mjs,
+// into docs/images/clips/.
 //
 //   npm run preview:build && node tools/preview/clips.mjs v0.6.0 [--only <name>,…]
 //
@@ -20,15 +21,15 @@ import { startPreview } from "./server.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const version = args.find((arg) => /^v\d/.test(arg));
+const version = args.find((arg) => /^v\d/.test(arg) || arg === "readme");
 const onlyAt = args.indexOf("--only");
 const only = onlyAt >= 0 ? new Set(args[onlyAt + 1].split(",")) : null;
 if (!version) {
-  console.error("Which version's? node tools/preview/clips.mjs v0.6.0 [--only <name>,…]");
+  console.error("Which version's? node tools/preview/clips.mjs v0.6.0|readme [--only <name>,…]");
   process.exit(1);
 }
 const scenes = (await import(pathToFileURL(join(here, "clips", `${version}.mjs`)).href)).default;
-const out = join(here, "..", "..", "docs", "release-notes", version);
+const out = version === "readme" ? join(here, "..", "..", "docs", "images", "clips") : join(here, "..", "..", "docs", "release-notes", version);
 mkdirSync(out, { recursive: true });
 
 /** Frames a second, and how wide the pictures are at most: twice the width What's New shows them at. */
@@ -118,10 +119,11 @@ async function point(page, target, { dx = 0, dy = 0 } = {}) {
 /**
  * Records `region` of `page` (in the window's pixels) while `actions` run, as `name`.webp:
  * screenshots, one after another as fast as they come (sharp, at twice the size), placed on
- * a steady clock. With `fadeBack`, for something that can't be undone on screen (like a
- * push), the last screenshot fades into the first, so the recording loops without a jump.
+ * a steady clock, and scaled to `width` pixels across at most. With `fadeBack`, for something
+ * that can't be undone on screen (like a push), the last screenshot fades into the first, so
+ * the recording loops without a jump.
  */
-async function record(page, name, region, actions, { fadeBack = false } = {}) {
+async function record(page, name, region, actions, { fadeBack = false, width = WIDTH } = {}) {
   const shots = [];
   let running = true;
   const shooting = (async () => {
@@ -155,7 +157,7 @@ async function record(page, name, region, actions, { fadeBack = false } = {}) {
     const first = join(folder, "first.jpg");
     if (fadeBack) writeFileSync(first, shots[0].data);
     const file = join(out, `${name}.webp`);
-    const scale = `scale=${Math.min(WIDTH, region.width * 2)}:-2:flags=lanczos`;
+    const scale = `scale=${Math.min(width, region.width * 2)}:-2:flags=lanczos`;
     // The fade is ffmpeg's own, over the recording's last FADE_MS, so what stays the same on
     // the screen stays exactly the same in every frame of it, and costs nothing. The first
     // screenshot runs on two frames past it, for the recording to end on it whole.
