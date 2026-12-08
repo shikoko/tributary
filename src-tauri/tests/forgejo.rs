@@ -35,7 +35,7 @@ fn on_codeberg(name: &str) -> TempRepo {
 /// The open pull requests' numbers and last commits, straight from Codeberg's API.
 fn open_pulls() -> Vec<(u64, String)> {
     // As the app does before its first request.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    tributary_lib::github::install_tls_provider();
     tauri::async_runtime::block_on(async {
         let answer: serde_json::Value = reqwest::Client::builder()
             .user_agent("Tributary tests")
@@ -213,7 +213,7 @@ impl Server {
             })
         };
         // As the app does before its first request.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        tributary_lib::github::install_tls_provider();
         Server {
             host: var("TRIBUTARY_FORGEJO_HOST"),
             maya: var("TRIBUTARY_FORGEJO_TOKEN"),
