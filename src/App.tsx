@@ -37,7 +37,7 @@ import { busyTabs, useActions } from "./app/useActions";
 import { useBackgroundFetch } from "./app/useBackgroundFetch";
 import { useLocalHistory } from "./app/useLocalHistory";
 import { useScheduledFetch } from "./app/useScheduledFetch";
-import { useForkSync } from "./app/useForkSync";
+import { useForkServers, useForkSync } from "./app/useForkSync";
 import { useBranchCounts } from "./app/useBranchCounts";
 import { useChangedElsewhere } from "./app/useChangedElsewhere";
 import { useSubmodules } from "./app/useSubmodules";
@@ -370,10 +370,12 @@ export default function App() {
     fetchActive: async () => Boolean(await act({ kind: "fetchLatest" })),
     notify: setToast,
   });
-  // Your forks with Auto on, synced by themselves (Settings → Forks).
+  // Your forks with Auto on, synced by themselves (Settings → Forks), on the servers you sign in to.
+  const forkServers = useForkServers();
   useForkSync({
     shown: preferences.forksShown,
     auto: preferences.forksAuto,
+    servers: forkServers,
     every: preferences.forksEvery,
     run: preferences.forksRun,
     setRun: preferences.setForksRun,
@@ -645,6 +647,7 @@ export default function App() {
                 onClose: closeForks,
                 auto: preferences.forksAuto,
                 setAuto: preferences.setForksAuto,
+                servers: forkServers,
                 every: preferences.forksEvery,
                 onSignIn: () => overlays.show("signIn"),
               }}

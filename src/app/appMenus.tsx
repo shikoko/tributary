@@ -56,7 +56,7 @@ export interface MenuBarContext {
     showAllBranches: () => void;
     highlightMine: () => void;
     team: () => void;
-    /** Your forks on GitHub; absent when Settings doesn't show them. */
+    /** Your forks; absent when Settings doesn't show them. */
     forks?: () => void;
     /** The View panel, under the View button at the end of the column headings. */
     viewOptions: () => void;

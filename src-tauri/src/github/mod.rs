@@ -32,14 +32,22 @@ pub(crate) fn client() -> Result<reqwest::Client> {
 /// An HTTP client that waits up to `timeout` for an answer, through the computer's proxy
 /// when `proxied` (a server on this computer is reached without it).
 pub(crate) fn client_waiting(timeout: Duration, proxied: bool) -> Result<reqwest::Client> {
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    }
+    install_tls_provider();
     let builder = reqwest::Client::builder()
         .user_agent("Tributary")
         .timeout(timeout);
     let builder = if proxied { builder } else { builder.no_proxy() };
     builder.build().map_err(|e| Error::Message(e.to_string()))
+}
+
+/// Sets up the cryptography HTTPS uses (*ring*), once, before the first HTTP client is made.
+pub fn install_tls_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // rustls 0.23.48 deprecated *ring*'s provider, as it has no post-quantum key
+        // exchange. It's kept until the app moves to another provider, such as aws-lc-rs.
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
 }
 
 /// A request to GitHub's API, with the token when there is one.

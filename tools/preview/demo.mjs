@@ -1180,15 +1180,7 @@ export function demoForks() {
       email: people[i % people.length][1],
       date: new Date(Date.now() - (daysAgo + i) * 86_400_000).toISOString(),
     }));
-  const fork = (name, parentOwner, branch = "main", pushedDaysAgo = 20) => ({
-    owner: "maya-chen",
-    name,
-    branch,
-    private: false,
-    url: `https://github.com/maya-chen/${name}`,
-    pushed: new Date(Date.now() - pushedDaysAgo * 86_400_000).toISOString(),
-    parent: { owner: parentOwner, name, branch, url: `https://github.com/${parentOwner}/${name}` },
-  });
+  const fork = (name, parentOwner, branch = "main", pushedDaysAgo = 20) => demoFork("github.com", "maya-chen", name, parentOwner, branch, pushedDaysAgo);
   return [
     {
       fork: fork("lantern-ui", "lanternkit", "main", 60),
@@ -1205,6 +1197,57 @@ export function demoForks() {
       status: { new: 3, own: 0, commits: commits(["Paint a mug of ale next to the sign", "Lighter textures for the bar stools", "Name the door hinge sounds"]) },
     },
   ];
+}
+
+/**
+ * A made-up fork on `server` (github.com, gitlab.com, codeberg.org…), as the backend lists one:
+ * GitHub and Forgejo sync on their side when they can, GitLab's are synced with git.
+ */
+export function demoFork(server, owner, name, parentOwner, branch = "main", pushedDaysAgo = 20) {
+  const forge = server === "github.com" ? "gitHub" : server.includes("gitlab") ? "gitLab" : "forgejo";
+  const site = forge === "gitHub" ? "GitHub" : forge === "gitLab" ? "GitLab" : server === "codeberg.org" ? "Codeberg" : server;
+  const url = `https://${server}/${owner}/${name}`;
+  const parentUrl = `https://${server}/${parentOwner}/${name}`;
+  return {
+    forge,
+    server,
+    site,
+    id: name.length * 7 + owner.length,
+    owner,
+    name,
+    branch,
+    private: false,
+    url,
+    gitUrl: `${url}.git`,
+    pushed: new Date(Date.now() - pushedDaysAgo * 86_400_000).toISOString(),
+    compareUrl: forge === "gitLab" ? `${parentUrl}/-/compare/${branch}...${branch}` : `${url}/compare/${branch}...${parentOwner}:${branch}`,
+    syncBy: forge === "gitLab" ? "git" : "server",
+    parent: { id: name.length * 7, owner: parentOwner, name, branch, url: parentUrl, gitUrl: `${parentUrl}.git` },
+  };
+}
+
+/** Your forks on GitLab and Codeberg, beside demoForks' on GitHub: one behind, one with commits of its own, one up to date. */
+export function demoForksElsewhere() {
+  const commit = (summary, author, email, daysAgo) => ({ id: summary.length.toString(16).padStart(40, "b"), summary, author, email, date: new Date(Date.now() - daysAgo * 86_400_000).toISOString() });
+  return {
+    gitlab: [
+      {
+        fork: demoFork("gitlab.com", "maya.chen", "pixel-fonts", "typeforge", "trunk", 40),
+        status: { new: 2, own: 0, commits: [commit("Add the tavern sign typeface", "Sam Okafor", "sam@example.com", 2), commit("Kerning for the small sizes", "Priya Nair", "priya@example.com", 3)] },
+      },
+      {
+        fork: demoFork("gitlab.com", "maya.chen", "river-shaders", "riverstone-games", "main", 75),
+        status: { new: 12, own: 4, commits: [commit("Foam on the river's edge", "Lena Fischer", "lena@example.com", 1)] },
+      },
+    ],
+    forgejo: [
+      {
+        fork: demoFork("codeberg.org", "maya", "glyph-maps", "ferns", "main", 9),
+        status: { new: 1, own: 0, commits: [commit("Map the old runes to their glyphs", "Priya Nair", "priya@example.com", 1)] },
+      },
+      { fork: demoFork("codeberg.org", "maya", "quill-docs", "quillworks", "main", 3), status: { new: 0, own: 0, commits: [] } },
+    ],
+  };
 }
 
 export function demoEnv(demos) {

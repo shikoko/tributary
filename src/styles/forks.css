@@ -1,5 +1,6 @@
-/* Your forks on GitHub (components/ForksView): each fork with its own and new commits,
-   Auto and Sync, as rows; an opened one lists the original's new commits. */
+/* Your forks on GitHub, GitLab and Forgejo servers (components/ForksView): each fork with its
+   own and new commits, Auto and Sync, as rows; an opened one lists the original's new
+   commits. On more than one site, each says which, and buttons above show one site's. */
 
 .forks-body {
   position: relative;
@@ -18,6 +19,31 @@
   align-items: center;
   gap: var(--space-16);
   margin-bottom: var(--space-16);
+}
+
+/* All, GitHub 4, GitLab 2…: the forks on one site alone. */
+.forks-sites-row {
+  max-width: 1080px;
+  margin: 0 auto var(--space-12);
+}
+
+.forks-sites {
+  flex-wrap: wrap;
+}
+
+.forks-site-count {
+  margin-left: var(--space-4);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A server that couldn't list its forks, above the others'. */
+.forks-server-problem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  max-width: 1080px;
+  margin: 0 auto var(--space-12);
 }
 
 .forks-summary {
@@ -110,11 +136,23 @@
 }
 
 .forks-repo {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
   color: var(--text);
   font-weight: 600;
+}
+
+.forks-repo-name {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.forks-repo .site-chip {
+  flex: none;
+  font-weight: 500;
 }
 
 .forks-from {

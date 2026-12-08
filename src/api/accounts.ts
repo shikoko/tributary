@@ -2,27 +2,27 @@
 // GitLab and Forgejo servers (GitHub's sign-in is in ./github). Tokens are git's: its
 // credential helper keeps them, never Tributary.
 import { invoke } from "./invoke";
-import type { AccountRepo, ForgejoAccount, ForgejoStatus, Fork, ForkCommit, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, SyncOutcome } from "./generated";
-export type { AccountRepo, ForgejoAccount, ForgejoStatus, Fork, ForkCommit, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, SyncOutcome };
+import type { AccountRepo, ForgejoAccount, ForgejoStatus, Fork, ForkCommit, ForkForge, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, ServerForks, SyncBy, SyncOutcome } from "./generated";
+export type { AccountRepo, ForgejoAccount, ForgejoStatus, Fork, ForkCommit, ForkForge, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, ServerForks, SyncBy, SyncOutcome };
 
 /** Your repositories on GitHub, the most recently pushed first (none when you aren't signed in). */
 export function gitHubRepositories(): Promise<AccountRepo[]> {
   return invoke("github_repositories");
 }
 
-/** Your forks on GitHub, by name (none when you aren't signed in). */
-export function gitHubForks(): Promise<Forks> {
-  return invoke("github_forks");
+/** Your forks on GitHub, on the GitLab server `gitlab` and on the Forgejo servers `forgejo`, by server (none where you aren't signed in). */
+export function yourForks(gitlab: string, forgejo: string[]): Promise<Forks> {
+  return invoke("your_forks", { gitlab, forgejo });
 }
 
 /** How a fork's branch compares with its original's: the original's new commits, and its own. */
 export function forkStatus(fork: Fork): Promise<ForkStatus> {
-  return invoke("github_fork_status", { fork });
+  return invoke("fork_status", { fork });
 }
 
-/** Sync a fork's branch with its original on GitHub, as its Sync fork button does. */
+/** Sync a fork's branch with its original: on its server when it can (GitHub, Forgejo), else with git. */
 export function syncFork(fork: Fork): Promise<ForkSync> {
-  return invoke("github_sync_fork", { fork });
+  return invoke("sync_fork", { fork });
 }
 
 export function gitLabStatus(host: string): Promise<GitLabStatus> {

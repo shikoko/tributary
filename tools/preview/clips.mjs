@@ -1,7 +1,8 @@
 // What's new in a version, as short moving pictures: each scene in clips/<version>.mjs is
 // played in the browser preview, on the demo repositories, and recorded as an animated WebP
 // in docs/release-notes/<version>/<name>.webp. What's New shows them, and so does the
-// release page.
+// release page. `readme` instead of a version records the README's own, from clips/readme.mjs,
+// into docs/images/clips/.
 //
 //   npm run preview:build && node tools/preview/clips.mjs v0.6.0 [--only <name>,…]
 //
@@ -20,15 +21,15 @@ import { startPreview } from "./server.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const version = args.find((arg) => /^v\d/.test(arg));
+const version = args.find((arg) => /^v\d/.test(arg) || arg === "readme");
 const onlyAt = args.indexOf("--only");
 const only = onlyAt >= 0 ? new Set(args[onlyAt + 1].split(",")) : null;
 if (!version) {
-  console.error("Which version's? node tools/preview/clips.mjs v0.6.0 [--only <name>,…]");
+  console.error("Which version's? node tools/preview/clips.mjs v0.6.0|readme [--only <name>,…]");
   process.exit(1);
 }
 const scenes = (await import(pathToFileURL(join(here, "clips", `${version}.mjs`)).href)).default;
-const out = join(here, "..", "..", "docs", "release-notes", version);
+const out = version === "readme" ? join(here, "..", "..", "docs", "images", "clips") : join(here, "..", "..", "docs", "release-notes", version);
 mkdirSync(out, { recursive: true });
 
 /** Frames a second, and how wide the pictures are at most: twice the width What's New shows them at. */
@@ -116,12 +117,41 @@ async function point(page, target, { dx = 0, dy = 0 } = {}) {
 }
 
 /**
+ * The backdrop a framed recording sits on, as the website shows the app: the page's colour,
+ * a glow in one of the lanes' colours, and the window with rounded corners and a shadow. Three
+ * pictures, `width` by `height`: the backdrop with the window's shadow, the window's shape
+ * (white where the recording shows), and its edge, a faint line drawn over the recording.
+ */
+async function backdrop(folder, { width, height, glow = "#1fb5ff" }, window) {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  const radius = Math.round(width / 90);
+  const box = `left:${window.x}px;top:${window.y}px;width:${window.width}px;height:${window.height}px;border-radius:${radius}px`;
+  const pictures = {
+    back: `<body style="margin:0;background:#101216;overflow:hidden">
+      <div style="position:absolute;inset:0;background:radial-gradient(70% 80% at 50% 60%, color-mix(in srgb, ${glow} 42%, transparent), transparent 72%), radial-gradient(45% 55% at 92% 4%, color-mix(in srgb, ${glow} 22%, transparent), transparent 70%), radial-gradient(40% 50% at 6% 98%, color-mix(in srgb, ${glow} 16%, transparent), transparent 70%)"></div>
+      <div style="position:absolute;${box};background:#14161b;box-shadow:0 ${Math.round(width / 40)}px ${Math.round(width / 16)}px rgba(0,0,0,.6), 0 ${Math.round(width / 120)}px ${Math.round(width / 50)}px rgba(0,0,0,.4)"></div></body>`,
+    shape: `<body style="margin:0;background:#000"><div style="position:absolute;${box};background:#fff"></div></body>`,
+    edge: `<body style="margin:0;background:transparent"><div style="position:absolute;${box};box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)"></div></body>`,
+  };
+  const files = {};
+  for (const [name, html] of Object.entries(pictures)) {
+    await page.setContent(`<!DOCTYPE html>${html}`);
+    files[name] = join(folder, `${name}.png`);
+    await page.screenshot({ path: files[name], omitBackground: name === "edge" });
+  }
+  await page.close();
+  return files;
+}
+
+/**
  * Records `region` of `page` (in the window's pixels) while `actions` run, as `name`.webp:
  * screenshots, one after another as fast as they come (sharp, at twice the size), placed on
- * a steady clock. With `fadeBack`, for something that can't be undone on screen (like a
- * push), the last screenshot fades into the first, so the recording loops without a jump.
+ * a steady clock, and scaled to `width` pixels across at most. With `fadeBack`, for something
+ * that can't be undone on screen (like a push), the last screenshot fades into the first, so
+ * the recording loops without a jump. With `frame` ({ width, height, glow }), the recording
+ * is shown as a window on a backdrop of that size (see `backdrop`), as the website shows it.
  */
-async function record(page, name, region, actions, { fadeBack = false } = {}) {
+async function record(page, name, region, actions, { fadeBack = false, width = WIDTH, frame = null } = {}) {
   const shots = [];
   let running = true;
   const shooting = (async () => {
@@ -155,20 +185,39 @@ async function record(page, name, region, actions, { fadeBack = false } = {}) {
     const first = join(folder, "first.jpg");
     if (fadeBack) writeFileSync(first, shots[0].data);
     const file = join(out, `${name}.webp`);
-    const scale = `scale=${Math.min(WIDTH, region.width * 2)}:-2:flags=lanczos`;
+    // In a frame, the recording fits inside the backdrop with a margin all round.
+    let size = { width: Math.min(width, region.width * 2), height: -2 };
+    let window = null;
+    if (frame) {
+      const margin = Math.round(frame.width * 0.07);
+      const fit = Math.min((frame.width - 2 * margin) / region.width, (frame.height - 2 * margin) / region.height);
+      size = { width: 2 * Math.round((region.width * fit) / 2), height: 2 * Math.round((region.height * fit) / 2) };
+      window = { x: Math.round((frame.width - size.width) / 2), y: Math.round((frame.height - size.height) / 2), ...size };
+    }
+    const scale = `scale=${size.width}:${size.height}:flags=lanczos`;
     // The fade is ffmpeg's own, over the recording's last FADE_MS, so what stays the same on
     // the screen stays exactly the same in every frame of it, and costs nothing. The first
     // screenshot runs on two frames past it, for the recording to end on it whole.
     const fade = FADE_MS / 1000;
-    const filter = fadeBack
-      ? ["-loop", "1", "-framerate", String(FPS), "-t", String(fade + 2 / FPS), "-i", first,
-         "-filter_complex", `[0:v]settb=AVTB,fps=${FPS}[a];[1:v]settb=AVTB,fps=${FPS}[b];[a][b]xfade=transition=fade:duration=${fade}:offset=${(count / FPS - fade).toFixed(3)},${scale}`]
-      : ["-vf", scale];
+    const inputs = ["-framerate", String(FPS), "-i", join(folder, "%05d.jpg")];
+    let graph = fadeBack
+      ? `[0:v]settb=AVTB,fps=${FPS}[a];[1:v]settb=AVTB,fps=${FPS}[b];[a][b]xfade=transition=fade:duration=${fade}:offset=${(count / FPS - fade).toFixed(3)},${scale}[v]`
+      : `[0:v]${scale}[v]`;
+    if (fadeBack) inputs.push("-loop", "1", "-framerate", String(FPS), "-t", String(fade + 2 / FPS), "-i", first);
+    if (frame) {
+      const pictures = await backdrop(folder, frame, window);
+      const n = fadeBack ? 2 : 1;
+      // As long as the recording, or its last frame would last for ever.
+      const length = String(count / FPS + (fadeBack ? 2 / FPS : 0));
+      for (const picture of [pictures.back, pictures.shape, pictures.edge]) inputs.push("-loop", "1", "-framerate", String(FPS), "-t", length, "-i", picture);
+      graph += `;[${n + 1}:v]crop=${window.width}:${window.height}:${window.x}:${window.y},format=gray[shape]` +
+        `;[v]format=rgba[c];[c][shape]alphamerge[w]` +
+        `;[${n}:v][w]overlay=${window.x}:${window.y}:shortest=1[f];[f][${n + 2}:v]overlay=0:0:shortest=1,format=yuv420p[v]`;
+    }
     execFileSync("ffmpeg", [
       "-y", "-loglevel", "error",
-      "-framerate", String(FPS),
-      "-i", join(folder, "%05d.jpg"),
-      ...filter,
+      ...inputs,
+      "-filter_complex", graph, "-map", "[v]",
       "-c:v", "libwebp_anim", "-quality", "80", "-compression_level", "6", "-loop", "0",
       file,
     ]);

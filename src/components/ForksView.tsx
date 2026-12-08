@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { forkStatus, gitHubForks, syncFork, type Fork, type Forks, type ForkStatus, type ForkSync } from "../api";
-import { barWidth, forkKey, onForkSyncNews, outcomeText, parentKey, shortCount, synced, type ForkSyncEvery } from "../lib/forks";
+import { forkStatus, syncFork, yourForks, type Fork, type Forks, type ForkStatus, type ForkSync } from "../api";
+import type { ForkServers } from "../app/useForkSync";
+import { barWidth, forkKey, forkSites, listNames, syncable, onForkSyncNews, outcomeText, parentKey, shortCount, synced, type ForkSyncEvery } from "../lib/forks";
 import { relativeTime } from "../lib/format";
 import { Avatar } from "./Avatar";
+import { SiteChip } from "./DetailsSite";
 import { CheckIcon, ChevronRightIcon, CloseIcon, ForkIcon, RefreshIcon, WarningIcon } from "./Icons";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
@@ -19,9 +21,11 @@ type Compared = { status: ForkStatus | null; error: string | null };
 type Synced = { running: true } | { running: false; sync: ForkSync | null; error: string | null };
 
 interface Props {
-  /** The forks that sync by themselves, as "owner/name", and changing them. */
+  /** The forks that sync by themselves, as "server/owner/name", and changing them. */
   auto: string[];
   setAuto: (auto: string[]) => void;
+  /** The servers they're looked for on, besides GitHub. */
+  servers: ForkServers;
   /** How often those sync, from Settings. */
   every: ForkSyncEvery;
   /** Sign in to GitHub. */
@@ -37,15 +41,19 @@ const many = (count: number) => count.toLocaleString("en-US");
 const synced_ = (sync: ForkSync) => synced(sync.outcome);
 
 /**
- * Your forks on GitHub, in place of the history: how far each is behind the repository it
- * was forked from, the original's new commits, and Sync, for one or all of them. Syncing is
- * GitHub's own Sync fork, done on GitHub. A fork's Auto switch has it synced by itself.
+ * Your forks on GitHub, GitLab and Forgejo servers like Codeberg, in place of the history, in
+ * one list: how far each is behind the repository it was forked from, the original's new
+ * commits, and Sync, for one or all of them. When they're on more than one site, each says
+ * which, and buttons above them show one site's alone. GitHub and Forgejo sync a fork on
+ * their side; GitLab's are synced with git. A fork's Auto switch has it synced by itself.
  */
-export function ForksView({ auto, setAuto, every, onSignIn, openUrl, onClose }: Props) {
+export function ForksView({ auto, setAuto, servers, every, onSignIn, openUrl, onClose }: Props) {
   const [list, setList] = useState<{ forks: Forks | null; error: string | null } | null>(null);
   const [compared, setCompared] = useState<Record<string, Compared>>({});
   const [syncs, setSyncs] = useState<Record<string, Synced>>({});
   const [open, setOpen] = useState<string | null>(null);
+  // The site whose forks alone are shown, or null for all of them.
+  const [site, setSite] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   // Sync all running: its button stays pressed until the last fork is done.
   const [syncingAll, setSyncingAll] = useState(false);
@@ -73,11 +81,11 @@ export function ForksView({ auto, setAuto, every, onSignIn, openUrl, onClose }: 
     setList(null);
     setCompared({});
     setSyncs({});
-    gitHubForks()
+    yourForks(servers.gitlab, servers.forgejo)
       .then(async (forks) => {
         if (!current) return;
         setList({ forks, error: null });
-        const queue = [...forks.forks];
+        const queue = forks.servers.flatMap((server) => server.forks);
         const worker = async () => {
           for (let fork = queue.shift(); fork && current; fork = queue.shift()) await compare(fork);
         };
@@ -87,7 +95,7 @@ export function ForksView({ auto, setAuto, every, onSignIn, openUrl, onClose }: 
     return () => {
       current = false;
     };
-  }, [round, compare]);
+  }, [round, compare, servers]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -133,12 +141,20 @@ export function ForksView({ auto, setAuto, every, onSignIn, openUrl, onClose }: 
     [compare],
   );
 
-  const forks = list?.forks?.forks ?? [];
+  const all = list?.forks?.servers.flatMap((server) => server.forks) ?? [];
+  const sites = forkSites(all);
+  // A site picked before its forks were looked at again, and has none now: all of them.
+  const showing = site && sites.includes(site) ? site : null;
+  const forks = showing ? all.filter((fork) => fork.site === showing) : all;
+  const signedIn = list?.forks?.servers.some((server) => server.signedIn) ?? false;
+  // The servers that couldn't say, beside the others' forks.
+  const problems = (list?.forks?.servers ?? []).filter((server) => server.error);
   // Behind their originals; and of those, the ones worth syncing: not while one is, nor again
   // after it didn't sync (until the forks are looked at again).
   const behind = forks.filter((fork) => (compared[forkKey(fork)]?.status?.new ?? 0) > 0);
   const toSync = behind.filter((fork) => {
     const sync = syncs[forkKey(fork)];
+    if (!syncable(fork, compared[forkKey(fork)]?.status ?? { new: 0, own: 0 })) return false;
     const failed = sync && !sync.running && (sync.error !== null || (sync.sync !== null && !synced(sync.sync.outcome)));
     return !sync?.running && !failed;
   });
@@ -171,25 +187,26 @@ export function ForksView({ auto, setAuto, every, onSignIn, openUrl, onClose }: 
         <span>{list.error}</span>
       </div>
     );
-  } else if (!list.forks?.signedIn) {
+  } else if (!signedIn) {
     body = (
       <div className="diff-message">
-        <strong>Sign in to GitHub to see your forks</strong>
-        <span>Tributary asks GitHub which of your repositories are forks, and syncs them there.</span>
+        <strong>Sign in to see your forks</strong>
+        <span>Tributary asks GitHub, GitLab and Codeberg which of your repositories are forks, and syncs them. Sign in to GitLab and Forgejo servers in Settings → Accounts.</span>
         <Button kind="primary" onClick={onSignIn}>
           Sign in to GitHub
         </Button>
       </div>
     );
-  } else if (forks.length === 0) {
-    body = <div className="diff-message muted">You have no forks on GitHub. When you fork a repository there, it shows here.</div>;
+  } else if (all.length === 0 && problems.length === 0) {
+    body = <div className="diff-message muted">You have no forks on the sites you're signed in to. When you fork a repository there, it shows here.</div>;
   } else {
     const often = every === "off" ? "Auto is off in Settings → Forks" : `The ones with Auto on sync every ${every} while Tributary is open`;
+    const on = listNames(showing ? [showing] : sites);
     body = (
       <>
         <div className="forks-top">
           <p className="forks-summary">
-            {forks.length === 1 ? "1 fork of yours on GitHub" : `${forks.length} forks of yours on GitHub`}
+            {forks.length === 1 ? `1 fork of yours on ${on}` : `${forks.length} forks of yours on ${on}`}
             {reading ? " · comparing them with their originals…" : ` · ${behind.length === 0 ? "all up to date" : `${behind.length} behind ${behind.length === 1 ? "its original" : "their originals"}`}`}
             {` · ${often}.`}
           </p>
@@ -198,6 +215,24 @@ export function ForksView({ auto, setAuto, every, onSignIn, openUrl, onClose }: 
             <span className="button-label">{syncingAll ? "Syncing…" : toSync.length > 1 ? `Sync ${toSync.length} behind` : "Sync"}</span>
           </Button>
         </div>
+        {sites.length > 1 && (
+          <div className="forks-sites-row">
+            <div className="forks-sites diff-switch" role="group" aria-label="Show the forks on">
+            {[null, ...sites].map((each) => (
+              <button key={each ?? ""} className={showing === each ? "selected" : undefined} aria-pressed={showing === each} onClick={() => setSite(each)}>
+                <span className="button-label">
+                  {each ?? "All"} <span className="forks-site-count">{each ? all.filter((fork) => fork.site === each).length : all.length}</span>
+                </span>
+              </button>
+            ))}
+            </div>
+          </div>
+        )}
+        {problems.map((server) => (
+          <p className="forks-problem forks-server-problem" key={server.server}>
+            <WarningIcon size={12} /> Couldn't list your forks on {server.site}: {server.error}
+          </p>
+        ))}
         <div className="forks-table">
           <div className="forks-row forks-head" aria-hidden="true">
             <span>Fork</span>
@@ -220,6 +255,7 @@ export function ForksView({ auto, setAuto, every, onSignIn, openUrl, onClose }: 
                 onAuto={(on) => setAutoFor(fork, on)}
                 onSync={() => void sync(fork)}
                 openUrl={openUrl}
+                siteShown={sites.length > 1}
               />
             ))}
           </div>
@@ -259,13 +295,15 @@ interface RowProps {
   onAuto: (on: boolean) => void;
   onSync: () => void;
   openUrl: (url: string) => void;
+  /** Whether your forks are on more than one site, so each says which. */
+  siteShown: boolean;
 }
 
 /** One fork: its name and original, its branch, its own and new commits, and Sync; opened, the new commits. */
-function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, onSync, openUrl }: RowProps) {
+function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, onSync, openUrl, siteShown }: RowProps) {
   const status = compared?.status ?? null;
-  const name = forkKey(fork);
-  const compareUrl = `${fork.url}/compare/${encodeURIComponent(fork.branch)}...${encodeURIComponent(fork.parent.owner)}:${encodeURIComponent(fork.parent.branch)}`;
+  const name = `${fork.owner}/${fork.name}${siteShown ? ` on ${fork.site}` : ""}`;
+  const byGit = fork.syncBy === "git";
   const result = synced && !synced.running ? synced : null;
   const clashed = result?.sync?.outcome === "conflict";
 
@@ -297,9 +335,21 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
         Synced
       </span>
     );
+  else if (status && status.new > 0 && !syncable(fork, status))
+    // Behind, with commits of its own that its site can't merge by itself.
+    action = (
+      <Button kind="secondary" onClick={onToggle} aria-expanded={open} aria-label={`Merge needed: what to do about ${name}`} title="It has commits of its own: see what to do">
+        Merge needed
+      </Button>
+    );
   else if (status && status.new > 0)
     action = (
-      <Button kind="secondary" onClick={onSync} aria-label={`Sync ${name}`}>
+      <Button
+        kind="secondary"
+        onClick={onSync}
+        aria-label={`Sync ${name}`}
+        title={byGit ? `Tributary fetches ${parentKey(fork)} and pushes its ${fork.parent.branch} to this fork's ${fork.branch}, with git` : `${fork.site} brings the new commits in, on its side`}
+      >
         Sync
       </Button>
     );
@@ -312,7 +362,10 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
         <button className="forks-name" aria-expanded={open} onClick={onToggle} title={open ? "Hide the new commits" : "See the new commits"}>
           <ChevronRightIcon size={12} className="forks-chevron" />
           <span className="forks-names">
-            <span className="forks-repo">{fork.name}</span>
+            <span className="forks-repo">
+              <span className="forks-repo-name">{fork.name}</span>
+              {siteShown && <SiteChip site={fork.site} />}
+            </span>
             <span className="forks-from" title={`${fork.branch} from ${parentKey(fork)}`}>
               <code className="forks-branch">{fork.branch}</code> from <b>{parentKey(fork)}</b>
             </span>
@@ -353,10 +406,10 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
           {result?.sync && (result.sync.outcome === "conflict" || result.sync.outcome === "refused") && (
             <p className="forks-problem">
               {clashed
-                ? "GitHub couldn't sync it by itself: its own commits change the same lines as the original's. Sync it on GitHub, where you can choose what to do, or merge the original into it in a clone."
+                ? `${fork.site} couldn't sync it by itself: its own commits change the same lines as the original's. Sync it on ${fork.site}, where you can choose what to do, or merge the original into it in a clone.`
                 : result.sync.message}{" "}
               <Button kind="link" onClick={() => openUrl(fork.url)}>
-                Open it on GitHub
+                Open it on {fork.site}
               </Button>
             </p>
           )}
@@ -370,7 +423,9 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
                         ? ": it has none of its own, so it moves straight on to them."
                         : clashed
                           ? `: it has ${many(status.own)} of its own, which clash with them.`
-                          : `: it has ${many(status.own)} of its own, so syncing adds a merge commit, unless they clash.`
+                          : !syncable(fork, status)
+                            ? `: it has ${many(status.own)} of its own, and ${fork.site} can't merge them by itself. Merge ${parentKey(fork)} into it in a clone, then push it.`
+                            : `: it has ${many(status.own)} of its own, so syncing adds a merge commit, unless they clash.`
                     }`}
               </h4>
               {status.commits.map((commit) => (
@@ -383,8 +438,8 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
               {status.new > status.commits.length && (
                 <p className="forks-more">
                   {status.commits.length > 0 && <>and {many(status.new - status.commits.length)} more · </>}
-                  <Button kind="link" onClick={() => openUrl(compareUrl)}>
-                    See them on GitHub
+                  <Button kind="link" onClick={() => openUrl(fork.compareUrl)}>
+                    See them on {fork.site}
                   </Button>
                 </p>
               )}

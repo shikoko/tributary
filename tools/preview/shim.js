@@ -13,7 +13,9 @@
 //   update         an update to offer, like { version: "0.2.0", notes: "…", date: null }
 //   github         a stand-in GitHub sign-in, like { account: null, browserSignIn: true },
 //                  instead of git's real credential helper; with forks, your forks too, as
-//                  [{ fork, status, sync }] (demo.mjs's demoForks), syncing changes them
+//                  [{ fork, status, sync }] (demo.mjs's demoForks), syncing changes them.
+//                  gitlab and forgejo take forks the same way (demoForksElsewhere), shown
+//                  when they're signed in
 //   issues         a stand-in issue tracker: { all: [issues], mine: [their keys], user },
 //                  instead of asking Jira, Linear, GitHub or GitLab
 //   recentRequests the pull requests Team activity counts, instead of asking GitHub
@@ -105,12 +107,31 @@
     );
 
   /** Your forks, when faked: one by its name, its comparison, and syncing it (which changes it). */
-  const fakeFork = (fork) => (preview.github.forks || []).find((each) => each.fork.owner === fork.owner && each.fork.name === fork.name);
+  const allFakeForks = () => [...(preview.github?.forks ?? []), ...(preview.gitlab?.forks ?? []), ...(preview.forgejo?.forks ?? [])];
+  const fakeFork = (fork) => allFakeForks().find((each) => each.fork.server === fork.server && each.fork.owner === fork.owner && each.fork.name === fork.name);
+  /** Your forks on each server, as the backend lists them: GitHub, your GitLab server, then your Forgejo ones. */
+  const fakeForks = ({ gitlab, forgejo }) => {
+    const on = (forge, server, site, signedIn, entries) => ({
+      forge,
+      server,
+      site,
+      signedIn,
+      forks: signedIn ? (entries ?? []).filter((each) => each.fork.server === server).map((each) => structuredClone(each.fork)) : [],
+      error: null,
+    });
+    return {
+      servers: [
+        on("gitHub", "github.com", "GitHub", Boolean(preview.github.account), preview.github.forks),
+        on("gitLab", gitlab, "GitLab", Boolean(preview.gitlab?.account), preview.gitlab?.forks),
+        ...forgejo.map((host) => on("forgejo", host, forgejoName(host), Boolean(preview.forgejo?.accounts?.[host]), preview.forgejo?.forks)),
+      ],
+    };
+  };
   const fakeForkStatus = (fork) =>
     new Promise((resolve, reject) =>
       setTimeout(() => {
         const entry = fakeFork(fork);
-        if (!entry) return reject(`GitHub didn't compare it with ${fork.parent.owner}/${fork.parent.name} (Not Found).`);
+        if (!entry) return reject(`${fork.site} didn't compare it with ${fork.parent.owner}/${fork.parent.name} (Not Found).`);
         resolve(structuredClone(entry.status));
       }, 150),
     );
@@ -118,10 +139,18 @@
     new Promise((resolve) =>
       setTimeout(() => {
         const entry = fakeFork(fork);
-        (preview.syncedForks ??= []).push(`${fork.owner}/${fork.name}`);
-        const outcome = entry.sync ?? (entry.status.new === 0 ? "upToDate" : entry.status.own > 0 ? "merged" : "fastForward");
+        (preview.syncedForks ??= []).push(fork.server === "github.com" ? `${fork.owner}/${fork.name}` : `${fork.server}/${fork.owner}/${fork.name}`);
+        const merges = fork.forge === "gitHub";
+        const outcome = entry.sync ?? (entry.status.new === 0 ? "upToDate" : entry.status.own > 0 ? (merges ? "merged" : "refused") : "fastForward");
         if (outcome === "fastForward" || outcome === "merged") entry.status = { new: 0, own: entry.status.own + (outcome === "merged" ? 1 : 0), commits: [] };
-        const message = outcome === "conflict" ? "There are merge conflicts" : `Successfully fetched and ${outcome === "merged" ? "merged" : "fast-forwarded"} from upstream ${fork.parent.owner}:${fork.parent.branch}.`;
+        const message =
+          outcome === "conflict"
+            ? "There are merge conflicts"
+            : outcome === "refused"
+              ? `It has commits of its own, so it can't move straight on to the original's, and ${fork.site} can't merge them by itself. Merge ${fork.parent.owner}/${fork.parent.name} into it in a clone.`
+              : fork.syncBy === "git"
+                ? `Pushed ${fork.parent.owner}/${fork.parent.name}'s ${fork.parent.branch} to ${fork.branch}.`
+                : `Successfully fetched and ${outcome === "merged" ? "merged" : "fast-forwarded"} from upstream ${fork.parent.owner}:${fork.parent.branch}.`;
         resolve({ outcome, message });
       }, 400),
     );
@@ -401,12 +430,9 @@
     github_sign_in_with_browser: () => (preview.github ? fakeSignIn("browser") : server("github_sign_in_with_browser", {})),
     github_sign_out: () => (preview.github ? ((preview.github.account = null), null) : server("github_sign_out", {})),
     github_repositories: () => (preview.github ? (preview.github.account ? structuredClone(preview.github.repos ?? []) : []) : server("github_repositories", {})),
-    github_forks: () =>
-      preview.github
-        ? { signedIn: Boolean(preview.github.account), forks: preview.github.account ? (preview.github.forks ?? []).map((each) => structuredClone(each.fork)) : [] }
-        : server("github_forks", {}),
-    github_fork_status: ({ fork }) => (preview.github ? fakeForkStatus(fork) : server("github_fork_status", { fork })),
-    github_sync_fork: ({ fork }) => (preview.github ? fakeSyncFork(fork) : server("github_sync_fork", { fork })),
+    your_forks: (args) => (preview.github ? fakeForks(args) : server("your_forks", args)),
+    fork_status: ({ fork }) => (preview.github ? fakeForkStatus(fork) : server("fork_status", { fork })),
+    sync_fork: ({ fork }) => (preview.github ? fakeSyncFork(fork) : server("sync_fork", { fork })),
     gitlab_status: (args) =>
       preview.gitlab
         ? { host: args.host, account: preview.gitlab.account ?? null, tokenRejected: false, canKeepToken: true, browserSignIn: Boolean(preview.gitlab.browserSignIn) }
