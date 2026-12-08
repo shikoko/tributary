@@ -28,6 +28,7 @@
 @import "./styles/notices.css";
 @import "./styles/chips.css";
 @import "./styles/diff.css";
+@import "./styles/changes.css";
 @import "./styles/submodules-and-repo-settings.css";
 @import "./styles/media-and-files.css";
 @import "./styles/conflicts-and-compare.css";

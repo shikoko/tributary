@@ -471,6 +471,56 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await view.waitFor({ state: "detached", timeout: 5000 });
   });
 
+  await step("shows every file's changes in the Changes tab, folds them, and goes from file to file", async () => {
+    await row("High-contrast theme").click();
+    const panel = page.locator(".details");
+    const frame = page.locator(".details-frame");
+    const width = () => frame.evaluate((element) => Math.round(element.getBoundingClientRect().width));
+    const narrow = await width();
+    await panel.getByRole("button", { name: /^Changes/ }).click();
+    const changes = panel.locator(".commit-changes");
+    const file = (name) => changes.locator(".changes-file", { hasText: name });
+    await file("logo.svg").waitFor({ timeout: 5000 });
+    expect((await changes.locator(".changes-file").count()) === 3, "not three files");
+    // Text line by line, the stylesheet's pictures folded into labels, and the logo, a
+    // picture, to open over the commit list.
+    await file("contrast.ts").locator(".diff-row.added").first().waitFor({ timeout: 10_000 });
+    await file("icons.css").locator(".diff-picture-chip", { hasText: "PNG picture" }).first().waitFor({ timeout: 10_000 });
+    await file("logo.svg").locator(".changes-note", { hasText: "A picture" }).waitFor({ timeout: 10_000 });
+    const wide = await width();
+    expect(wide > narrow + 100, `the Changes tab is ${wide}px wide, the details ${narrow}px`);
+    await accessible("a commit's changes, file after file");
+    // ] goes to the next file (the first is under the commit's summary), [ back.
+    const focused = () => page.evaluate(() => document.activeElement?.closest(".changes-file")?.getAttribute("aria-label") ?? "");
+    await page.keyboard.press("]");
+    await page.keyboard.press("]");
+    expect((await focused()) === "Changes to src/ui/themes/icons.css", `] went to "${await focused()}"`);
+    const scrolled = await changes.evaluate((element) => element.scrollTop);
+    expect(scrolled > 0, "] didn't scroll");
+    await page.keyboard.press("[");
+    expect((await focused()) === "Changes to src/ui/themes/contrast.ts", `[ went to "${await focused()}"`);
+    // Folded one at a time, then all at once, and open again.
+    await file("icons.css").locator(".changes-fold").click();
+    await file("icons.css").locator(".diff-lines").waitFor({ state: "detached", timeout: 5000 });
+    expect((await file("icons.css").locator(".changes-fold").getAttribute("aria-expanded")) === "false", "icons.css didn't fold");
+    await changes.getByRole("button", { name: "Expand all" }).click();
+    await file("icons.css").locator(".diff-lines").waitFor({ timeout: 5000 });
+    await changes.getByRole("button", { name: "Collapse all" }).click();
+    await changes.locator(".diff-lines").first().waitFor({ state: "detached", timeout: 5000 });
+    expect((await changes.locator(".changes-note").count()) === 0, "a folded file still shows something");
+    await changes.getByRole("button", { name: "Expand all" }).click();
+    // A file opens over the commit list, with everything there is to do with it.
+    await file("logo.svg").getByRole("button", { name: "Open logo.svg over the commit list" }).click();
+    const view = page.locator(".diff-view");
+    await view.locator(".diff-image img").nth(1).waitFor({ timeout: 10_000 });
+    await page.keyboard.press("Escape");
+    await view.waitFor({ state: "detached", timeout: 5000 });
+    // Back to the details, at their own width (the steps after expect them).
+    await panel.getByRole("button", { name: "Details", exact: true }).click();
+    await panel.locator(".file", { hasText: "logo.svg" }).first().waitFor({ timeout: 5000 });
+    await page.waitForFunction((narrow) => Math.round(document.querySelector(".details-frame").getBoundingClientRect().width) === narrow, narrow, { timeout: 5000 });
+  });
+
   await step("wraps long lines when asked, and remembers it", async () => {
     const store = join(demos.notebook, "src", "store.ts");
     const before = readFileSync(store, "utf8");
