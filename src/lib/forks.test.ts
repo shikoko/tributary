@@ -1,21 +1,42 @@
 import { describe, expect, it } from "vitest";
 import type { Fork } from "../api";
-import { barWidth, describeForkRun, forkKey, listNames, onForkSyncNews, outcomeText, parentKey, shortCount, syncDue, tellForkSyncNews, type ForkSyncNews } from "./forks";
+import { barWidth, describeForkRun, forkKey, forkName, forkSites, fullForkKey, listNames, onForkSyncNews, outcomeText, parentKey, shortCount, syncDue, tellForkSyncNews, type ForkSyncNews } from "./forks";
 
 const FORK: Fork = {
+  forge: "gitHub",
+  server: "github.com",
+  site: "GitHub",
+  id: 7,
   owner: "rosa-bell",
   name: "notebook-sync",
   branch: "main",
   private: false,
   url: "https://github.com/rosa-bell/notebook-sync",
+  gitUrl: "https://github.com/rosa-bell/notebook-sync.git",
   pushed: null,
-  parent: { owner: "mayachen", name: "notebook-sync", branch: "main", url: "https://github.com/mayachen/notebook-sync" },
+  compareUrl: "https://github.com/rosa-bell/notebook-sync/compare/main...mayachen:main",
+  syncBy: "server",
+  parent: { id: 3, owner: "mayachen", name: "notebook-sync", branch: "main", url: "https://github.com/mayachen/notebook-sync", gitUrl: "https://github.com/mayachen/notebook-sync.git" },
 };
 
 describe("forks", () => {
-  it("names a fork and its original as GitHub does", () => {
-    expect(forkKey(FORK)).toBe("rosa-bell/notebook-sync");
+  it("names a fork by its server, and its original by name", () => {
+    expect(forkKey(FORK)).toBe("github.com/rosa-bell/notebook-sync");
+    expect(forkKey({ ...FORK, server: "gitlab.com", owner: "rosa-bell/tools" })).toBe("gitlab.com/rosa-bell/tools/notebook-sync");
     expect(parentKey(FORK)).toBe("mayachen/notebook-sync");
+  });
+
+  it("reads the names Auto remembered before forks on other servers as GitHub's", () => {
+    expect(fullForkKey("rosa-bell/notebook-sync")).toBe("github.com/rosa-bell/notebook-sync");
+    expect(fullForkKey("github.com/rosa-bell/notebook-sync")).toBe("github.com/rosa-bell/notebook-sync");
+    expect(fullForkKey("codeberg.org/rosa-bell/glyphs")).toBe("codeberg.org/rosa-bell/glyphs");
+    expect(fullForkKey("git.example.org:8443/rosa-bell/glyphs")).toBe("git.example.org:8443/rosa-bell/glyphs");
+  });
+
+  it("says which site a fork is on only when there's more than one", () => {
+    expect(forkName(FORK, 1)).toBe("notebook-sync");
+    expect(forkName({ name: "glyphs", site: "Codeberg" }, 2)).toBe("glyphs on Codeberg");
+    expect(forkSites([FORK, { site: "Codeberg" }, FORK])).toEqual(["GitHub", "Codeberg"]);
   });
 
   it("syncs by itself when it's been long enough, and never when it's off", () => {

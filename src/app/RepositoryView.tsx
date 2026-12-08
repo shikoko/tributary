@@ -120,7 +120,7 @@ interface Props {
   teamOpen: boolean;
   onCloseTeam: () => void;
   onToggleTeam: () => void;
-  /** Your forks on GitHub (the toolbar's Forks button, when Settings shows them). */
+  /** Your forks (the toolbar's Forks button, when Settings shows them). */
   forks: ForksControl;
   /** The View panel (from the View button, the View menu or the keyboard). */
   viewOpen: boolean;

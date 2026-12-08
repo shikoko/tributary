@@ -85,7 +85,7 @@ interface Props {
   /** Team activity: who's been working on what. */
   teamOpen: boolean;
   onToggleTeam: () => void;
-  /** Your forks on GitHub, when Settings shows them: open, and opening or closing them. */
+  /** Your forks, when Settings shows them: open, and opening or closing them. */
   forks: { open: boolean; onToggle: () => void } | null;
   /** The Open menu: the repository on its website, in Finder or Explorer, in an editor or terminal. */
   onOpenMenu: (anchor: HTMLElement) => void;

@@ -21,6 +21,7 @@ mod conditional;
 pub mod diagnostics;
 pub mod error;
 pub mod forgejo;
+pub mod forks;
 pub mod git;
 pub mod github;
 pub mod gitlab;

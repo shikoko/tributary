@@ -2,106 +2,20 @@
 //! syncing one with it. Syncing is GitHub's own Sync fork: GitHub brings the original's new
 //! commits into the fork's branch on its side, so nothing is downloaded.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
-use ts_rs::TS;
 
 use super::{HOST, api_request, client};
 use crate::accounts::stored_token;
 use crate::error::{Error, Result};
+use crate::forks::{
+    Fork, ForkCommit, ForkForge, ForkParent, ForkStatus, ForkSync, MOST_COMMITS, ServerForks,
+    SyncBy, SyncOutcome, listed, summary,
+};
 use crate::requests::error_message;
 
 /// At most this many pages of your repositories (100 each) are looked through for forks.
 const MOST_PAGES: u32 = 5;
-/// At most this many of the original's new commits are listed for a fork: the newest.
-const MOST_COMMITS: usize = 20;
-
-/// One of your forks on GitHub.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct Fork {
-    pub owner: String,
-    pub name: String,
-    /// The branch that's synced: the fork's default branch.
-    pub branch: String,
-    pub private: bool,
-    /// Its page on GitHub.
-    pub url: String,
-    /// When something was last pushed to it, a sync included (ISO 8601).
-    pub pushed: Option<String>,
-    /// The repository it's a fork of.
-    pub parent: ForkParent,
-}
-
-/// The repository a fork was forked from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct ForkParent {
-    pub owner: String,
-    pub name: String,
-    /// Its default branch, which the fork's branch is compared with.
-    pub branch: String,
-    pub url: String,
-}
-
-/// Your forks, when you're signed in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct Forks {
-    /// Whether git keeps a token for GitHub: without one, there's nobody to list forks of.
-    pub signed_in: bool,
-    /// By name.
-    pub forks: Vec<Fork>,
-}
-
-/// How a fork's branch compares with its original's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct ForkStatus {
-    /// The original's commits that the fork doesn't have yet.
-    pub new: u32,
-    /// The fork's own commits, which the original doesn't have.
-    pub own: u32,
-    /// The newest of the new commits, the newest first (at most 20).
-    pub commits: Vec<ForkCommit>,
-}
-
-/// One of the original's commits that a fork doesn't have.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct ForkCommit {
-    pub id: String,
-    /// Its message's first line.
-    pub summary: String,
-    pub author: String,
-    pub email: String,
-    /// When it was written (ISO 8601).
-    pub date: String,
-}
-
-/// What syncing a fork did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub enum SyncOutcome {
-    /// Its branch moved on to the original's: it had nothing of its own.
-    FastForward,
-    /// The original's commits were merged into it with a merge commit: it had its own.
-    Merged,
-    /// It already had all of the original's commits.
-    UpToDate,
-    /// Its own changes clash with the original's, so GitHub can't sync it by itself.
-    Conflict,
-    /// GitHub didn't sync it for another reason, which the message says.
-    Refused,
-}
-
-/// What syncing a fork did, and GitHub's own words about it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct ForkSync {
-    pub outcome: SyncOutcome,
-    pub message: String,
-}
 
 #[derive(Deserialize)]
 struct RawOwner {
@@ -117,22 +31,26 @@ struct RawListed {
 
 #[derive(Deserialize)]
 struct RawRepo {
+    id: u64,
     name: String,
     owner: RawOwner,
     default_branch: String,
     #[serde(default)]
     private: bool,
     html_url: String,
+    clone_url: String,
     pushed_at: Option<String>,
     parent: Option<RawParent>,
 }
 
 #[derive(Deserialize)]
 struct RawParent {
+    id: u64,
     name: String,
     owner: RawOwner,
     default_branch: String,
     html_url: String,
+    clone_url: String,
 }
 
 #[derive(Deserialize)]
@@ -165,18 +83,34 @@ struct RawSignature {
 /// A repository's own page, as a fork: None when it isn't one.
 fn fork_from(raw: RawRepo) -> Option<Fork> {
     let parent = raw.parent?;
+    let compare_url = format!(
+        "{}/compare/{}...{}:{}",
+        raw.html_url,
+        path_branch(&raw.default_branch),
+        parent.owner.login,
+        path_branch(&parent.default_branch)
+    );
     Some(Fork {
+        forge: ForkForge::GitHub,
+        server: HOST.to_owned(),
+        site: "GitHub".to_owned(),
+        id: raw.id,
         owner: raw.owner.login,
         name: raw.name,
         branch: raw.default_branch,
         private: raw.private,
         url: raw.html_url,
+        git_url: raw.clone_url,
         pushed: raw.pushed_at,
+        compare_url,
+        sync_by: SyncBy::Server,
         parent: ForkParent {
+            id: parent.id,
             owner: parent.owner.login,
             name: parent.name,
             branch: parent.default_branch,
             url: parent.html_url,
+            git_url: parent.clone_url,
         },
     })
 }
@@ -194,13 +128,7 @@ fn status_from(raw: RawComparison) -> ForkStatus {
             let author = commit.commit.author;
             ForkCommit {
                 id: commit.sha,
-                summary: commit
-                    .commit
-                    .message
-                    .lines()
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned(),
+                summary: summary(&commit.commit.message),
                 author: author
                     .as_ref()
                     .and_then(|a| a.name.clone())
@@ -310,12 +238,14 @@ async fn answer(request: reqwest::RequestBuilder, what: &str) -> Result<Value> {
 
 /// Your forks on GitHub, by name; none when you aren't signed in. Your repositories are listed
 /// first, then each fork's own page is read, together, for what it's a fork of.
-pub async fn forks() -> Result<Forks> {
+pub async fn forks() -> ServerForks {
+    listed(ForkForge::GitHub, HOST, "GitHub", listing().await)
+}
+
+/// Your forks on GitHub; None when you aren't signed in.
+async fn listing() -> Result<Option<Vec<Fork>>> {
     let Some(token) = stored_token(HOST).await? else {
-        return Ok(Forks {
-            signed_in: false,
-            forks: Vec::new(),
-        });
+        return Ok(None);
     };
     let client = client()?;
     let mut names = Vec::new();
@@ -362,11 +292,7 @@ pub async fn forks() -> Result<Forks> {
             forks.push(fork);
         }
     }
-    forks.sort_by_key(|fork| (fork.name.to_lowercase(), fork.owner.to_lowercase()));
-    Ok(Forks {
-        signed_in: true,
-        forks,
-    })
+    Ok(Some(forks))
 }
 
 /// How `fork`'s branch compares with its original's default branch.
@@ -416,11 +342,13 @@ mod tests {
 
     fn repo(parent: Option<Value>) -> RawRepo {
         let mut page = json!({
+            "id": 7,
             "name": "notebook-sync",
             "owner": { "login": "rosa-bell" },
             "default_branch": "main",
             "private": false,
             "html_url": "https://github.com/rosa-bell/notebook-sync",
+            "clone_url": "https://github.com/rosa-bell/notebook-sync.git",
             "pushed_at": "2026-10-30T09:00:00Z",
         });
         if let Some(parent) = parent {
@@ -432,10 +360,12 @@ mod tests {
     #[test]
     fn reads_a_fork_and_what_it_is_a_fork_of() {
         let parent = json!({
+            "id": 3,
             "name": "notebook-sync",
             "owner": { "login": "mayachen" },
             "default_branch": "trunk",
             "html_url": "https://github.com/mayachen/notebook-sync",
+            "clone_url": "https://github.com/mayachen/notebook-sync.git",
         });
         let fork = fork_from(repo(Some(parent))).unwrap();
         assert_eq!(
@@ -447,6 +377,14 @@ mod tests {
             ("rosa-bell", "notebook-sync", "main")
         );
         assert_eq!(fork.pushed.as_deref(), Some("2026-10-30T09:00:00Z"));
+        assert_eq!(
+            (fork.forge, fork.sync_by, fork.id, fork.parent.id),
+            (ForkForge::GitHub, SyncBy::Server, 7, 3)
+        );
+        assert_eq!(
+            fork.compare_url,
+            "https://github.com/rosa-bell/notebook-sync/compare/main...mayachen:trunk"
+        );
         assert_eq!(
             (fork.parent.owner.as_str(), fork.parent.branch.as_str()),
             ("mayachen", "trunk")

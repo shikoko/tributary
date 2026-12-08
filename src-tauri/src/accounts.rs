@@ -175,7 +175,7 @@ pub(crate) fn server_name(input: &str) -> Option<String> {
 
 /// A GET from a GitLab server's API, with a personal access token (GitLab's own header) or
 /// an OAuth token (which Git Credential Manager keeps), as a bearer token.
-async fn gitlab_get(
+pub(crate) async fn gitlab_get(
     client: &reqwest::Client,
     url: &str,
     token: &str,
@@ -195,7 +195,7 @@ async fn gitlab_get(
 
 /// Who `token` belongs to on `host`, and whether it's sent as a bearer token; None if the
 /// server accepts it neither way.
-async fn gitlab_user(
+pub(crate) async fn gitlab_user(
     client: &reqwest::Client,
     host: &str,
     token: &str,

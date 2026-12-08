@@ -13,6 +13,7 @@ use crate::links::Host;
 
 pub(crate) mod ci;
 pub(crate) mod controls;
+pub(crate) mod forks;
 /// Opening a merge request, and reading one in full.
 pub(crate) mod issues;
 mod requests;
