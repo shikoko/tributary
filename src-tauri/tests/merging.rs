@@ -864,6 +864,123 @@ fn edits_a_commit_message_keeping_the_changes_where_they_are() {
 }
 
 #[test]
+fn squashes_commits_that_follow_one_another_into_one() {
+    let mut repo = TempRepo::new("squash");
+    with_identity(&repo);
+    let first = repo.commit("a.txt", "First");
+    let second = repo.commit("b.txt", "Second");
+    let third = repo.commit("c.txt", "Third");
+    // Someone else's commit: the squashed one is still the oldest one's.
+    repo.git(&[
+        "commit",
+        "--quiet",
+        "--amend",
+        "--no-edit",
+        "--author",
+        "Lena Fischer <lena@example.com>",
+    ]);
+    let third = {
+        let _ = third;
+        head(&repo)
+    };
+    let fourth = repo.commit("d.txt", "Fourth");
+    // A branch built on main's last commit, moved along when it's made again.
+    repo.git(&["branch", "stacked"]);
+    let squash = |ids: &[&String], message: &str| Action::SquashCommits {
+        ids: ids.iter().map(|id| (*id).clone()).collect(),
+        message: message.into(),
+    };
+
+    let empty = run(&repo, squash(&[&second, &third], " \n"));
+    assert!(
+        empty
+            .unwrap_err()
+            .contains("Write the squashed commit's message")
+    );
+    let one = run(&repo, squash(&[&second], "Just one"));
+    assert!(one.unwrap_err().contains("two or more"));
+    let apart = run(&repo, squash(&[&second, &fourth], "With a gap"));
+    assert!(apart.unwrap_err().contains("follow one another"));
+    let backwards = run(&repo, squash(&[&third, &second], "Newest first"));
+    assert!(backwards.unwrap_err().contains("follow one another"));
+    assert_eq!(head(&repo), fourth);
+
+    // Two in the middle: the commits after them are made again on top, with what isn't
+    // committed put aside meanwhile.
+    std::fs::write(repo.path().join("a.txt"), "still working on it").unwrap();
+    let done = outcome(
+        &repo,
+        squash(&[&second, &third], "Second and third\n\n- Third"),
+    );
+    assert_eq!(
+        done.message,
+        "Squashed 2 commits into one, and moved stacked along"
+    );
+    assert_eq!(
+        repo.git(&["log", "--format=%s"]),
+        "Fourth\nSecond and third\nFirst"
+    );
+    assert_eq!(done.commit, Some(repo.git(&["rev-parse", "HEAD~1"])));
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B", "HEAD~1"]),
+        "Second and third\n\n- Third"
+    );
+    // The oldest one's author and date.
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%an %ad", "--date=raw", "HEAD~1"]),
+        repo.git(&["log", "-1", "--format=%an %ad", "--date=raw", &second])
+    );
+    // The same files in the end.
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD^{tree}"]),
+        repo.git(&["rev-parse", &format!("{fourth}^{{tree}}")])
+    );
+    assert_eq!(repo.git(&["rev-parse", "stacked"]), head(&repo));
+    assert_eq!(read(&repo, "a.txt"), "still working on it");
+    assert_eq!(repo.git(&["status", "--porcelain"]), "M a.txt");
+
+    // Undone, the branch is back where it was, the changes still not committed.
+    let undo = run(&repo, done.undo.expect("a squash can be undone")).unwrap();
+    assert_eq!(undo, format!("Moved main back to {}", &fourth[..7]));
+    assert_eq!(head(&repo), fourth);
+    assert_eq!(repo.git(&["status", "--porcelain"]), "M a.txt");
+    repo.git(&["checkout", "--quiet", "--", "a.txt"]);
+
+    // The newest ones, from the very first commit: everything as one (stacked stayed on
+    // the first squash, which undoing it didn't move back).
+    let done = outcome(
+        &repo,
+        squash(&[&first, &second, &third, &fourth], "Everything"),
+    );
+    assert_eq!(done.message, "Squashed 4 commits into one");
+    assert_eq!(repo.git(&["log", "--format=%s"]), "Everything");
+    assert_eq!(done.commit, Some(head(&repo)));
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD^{tree}"]),
+        repo.git(&["rev-parse", &format!("{fourth}^{{tree}}")])
+    );
+    run(&repo, done.undo.expect("a squash can be undone")).unwrap();
+    assert_eq!(head(&repo), fourth);
+
+    // A merge among them: refused.
+    repo.git(&["switch", "--quiet", "--create", "side", "HEAD~1"]);
+    repo.commit("side.txt", "Side");
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.git(&["merge", "--quiet", "--no-edit", "--no-ff", "side"]);
+    let merge = head(&repo);
+    let refused = run(&repo, squash(&[&fourth, &merge], "With a merge"));
+    assert!(refused.unwrap_err().contains("merge commit"));
+
+    // Not on the checked-out branch: refused.
+    repo.git(&["switch", "--quiet", "--create", "elsewhere", &first]);
+    let one = repo.commit("e.txt", "Elsewhere one");
+    let two = repo.commit("f.txt", "Elsewhere two");
+    repo.git(&["switch", "--quiet", "main"]);
+    let elsewhere = run(&repo, squash(&[&one, &two], "Elsewhere"));
+    assert!(elsewhere.unwrap_err().contains("isn't part of"));
+}
+
+#[test]
 fn edits_a_commits_contents_then_makes_the_later_ones_again() {
     let mut repo = TempRepo::new("edit-contents");
     with_identity(&repo);

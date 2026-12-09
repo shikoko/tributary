@@ -452,6 +452,100 @@ pub(super) fn edit_message(
     ))
 }
 
+/// Make one commit of commits that follow one another on the checked-out branch (`ids`,
+/// oldest first), with `message`: the oldest one, given the new message, with the others
+/// folded into it (fixups), so it keeps its author and date. The commits after them are
+/// made again on top of it, and the branches built on them move along. The files end up as
+/// they were, so uncommitted changes are put aside meanwhile and nothing can conflict.
+pub(super) fn squash_commits(
+    repo: &gix::Repository,
+    git: &Git,
+    ids: Vec<String>,
+    message: String,
+    extra: &mut Extra,
+) -> Result<String> {
+    let message = message.trim();
+    if message.is_empty() {
+        return Err("Write the squashed commit's message first.".into());
+    }
+    if ids.len() < 2 {
+        return Err("Choose two or more commits to squash.".into());
+    }
+    let branch = current_branch(repo)?;
+    let ids = commit_ids(repo, &ids)?;
+    if let Some(merge) = ids.iter().find(|id| is_merge(repo, **id)) {
+        return Err(format!(
+            "{} is a merge commit, and merge commits can't be squashed.",
+            merge.to_hex_with_len(7)
+        )
+        .into());
+    }
+    let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+    let (oldest, newest) = (&ids[0], &ids[ids.len() - 1]);
+    if git
+        .run(&["merge-base", "--is-ancestor", newest, "HEAD"])
+        .is_err()
+    {
+        return Err(format!("{} isn't part of {branch}'s history.", &newest[..7]).into());
+    }
+    let parent = commit_id(repo, oldest)
+        .ok()
+        .and_then(|id| repo.find_commit(id).ok())
+        .and_then(|commit| commit.parent_ids().next().map(|p| p.detach().to_string()));
+    // Exactly these, one after another: nothing else between the oldest and the newest.
+    let range = parent
+        .as_ref()
+        .map_or_else(|| newest.clone(), |parent| format!("{parent}..{newest}"));
+    let between: Vec<String> = git
+        .run(&["rev-list", "--reverse", &range])?
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    if between != ids {
+        return Err(
+            "The commits to squash have to follow one another, with no other commits between them."
+                .into(),
+        );
+    }
+    let later: Vec<String> = git
+        .run(&["rev-list", "--reverse", &format!("{newest}..HEAD")])?
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let steps: Vec<RebaseStep> = std::iter::once(RebaseStep {
+        id: oldest.clone(),
+        action: StepAction::Reword,
+        message: Some(message.to_owned()),
+    })
+    .chain(ids[1..].iter().map(|id| RebaseStep {
+        id: id.clone(),
+        action: StepAction::Fixup,
+        message: None,
+    }))
+    .chain(later.iter().map(|id| RebaseStep {
+        id: id.clone(),
+        action: StepAction::Pick,
+        message: None,
+    }))
+    .collect();
+    let before = ref_id(repo, &format!("refs/heads/{branch}"));
+    let tips = branch_tips(git);
+    let result = rewrite(repo, git, parent.as_deref(), &steps, true, None);
+    back_up_rewrite(repo, git, &branch, before);
+    let moved = moved_along(repo, git, &branch, &tips);
+    result?;
+    // The commits after them are made again on top of it, as many as before.
+    extra.commit = git
+        .run(&["rev-parse", &format!("HEAD~{}", later.len())])
+        .ok()
+        .map(|id| id.trim().to_owned());
+    Ok(format!(
+        "Squashed {} into one{}",
+        count(ids.len(), "commit"),
+        and_moved(&moved)
+    ))
+}
+
 /// Stop on commit `id` of the checked-out branch with its changes staged, to change what it
 /// holds: an interactive rebase picks it and stops, and a soft reset takes it off again.
 /// Uncommitted changes are put aside until it's saved or given up (see [`PUT_ASIDE`]).

@@ -351,6 +351,11 @@ pub enum Action {
     /// (what's staged stays out of it); for an older one, the commits after it are made again
     /// on top of it, with uncommitted changes put aside meanwhile.
     EditMessage { id: String, message: String },
+    /// Make one commit, with `message`, of commits that follow one another on the
+    /// checked-out branch (`ids`, oldest first): the oldest one with the others folded in,
+    /// keeping its author and date. The commits after them are made again on top of it,
+    /// with uncommitted changes put aside meanwhile.
+    SquashCommits { ids: Vec<String>, message: String },
     /// Stop on commit `id` of the checked-out branch with its changes staged, to change
     /// what it holds; uncommitted changes are put aside meanwhile. Saved with
     /// [`Action::SaveEditedCommit`], or given up with [`Action::AbortOperation`].
@@ -923,6 +928,9 @@ fn perform(
         Action::FixupInto { id } => history::fixup_into(&repo, &git, id),
         Action::EditMessage { id, message } => {
             history::edit_message(&repo, &git, id, message, extra)
+        }
+        Action::SquashCommits { ids, message } => {
+            history::squash_commits(&repo, &git, ids, message, extra)
         }
         Action::EditContents { id } => history::edit_contents(&repo, &git, id),
         Action::SaveEditedCommit {

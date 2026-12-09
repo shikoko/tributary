@@ -3,6 +3,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { Action, CommitRow, DiffSource, FileChange, FileChecks, RepoSnapshot, Worktree } from "../api";
 import type { ToastMessage } from "../components/Toast";
 import { rewritable } from "../lib/graph";
+import { squashable } from "../lib/squash";
 import type { LfsLocks } from "../lib/locks";
 import { baseName, joinPath } from "../lib/paths";
 import { CiStatesContext } from "../lib/ciStates";
@@ -34,6 +35,8 @@ interface Options {
   showChecks: (commit: CommitRow) => void;
   /** Edit a commit's message, in the details panel: `later` commits after it are made again. */
   editMessage: (commit: CommitRow, later: number) => void;
+  /** Squash the selected commits into one: their message is written in the details panel. */
+  squash: () => void;
   /** Branches built on other unmerged branches. */
   stacks: Map<string, Stacked>;
   highlight: Highlight;
@@ -62,6 +65,7 @@ export function useRepositoryMenus({
   showRewrite,
   showChecks,
   editMessage,
+  squash,
   stacks,
   highlight,
   settings,
@@ -104,6 +108,8 @@ export function useRepositoryMenus({
     protectedBranches: settings.protectedBranches,
     toggleProtected: settings.toggleProtected,
     rewritable: (commit: CommitRow) => rewritable(commit, snapshot, counts.headHistory, byId),
+    squashable: (commits: CommitRow[]) => squashable(commits, snapshot, counts.headHistory, byId),
+    squash,
     beforeHead: (commit: CommitRow) => commit.id !== snapshot.headCommit && counts.headHistory.has(commit.id),
     openUrl: openInBrowser,
     worktrees: worktrees,
