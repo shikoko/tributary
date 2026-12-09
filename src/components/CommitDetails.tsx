@@ -181,8 +181,9 @@ export function CommitDetailsPanel(props: Props) {
                 <span className="button-label">Details</span>
               </button>
               <button className={changes ? "selected" : undefined} aria-pressed={changes} onClick={() => props.onTab?.("changes")} title="Every file's changes, one after another ([ and ] go from file to file)">
-                <span className="button-label">Changes</span>
-                {details && <span className="details-tab-count">{details.files.length.toLocaleString()}</span>}
+                <span className="button-label">
+                  Changes{details && <> <span className="details-tab-count">{details.files.length.toLocaleString()}</span></>}
+                </span>
               </button>
             </div>
           ) : (
