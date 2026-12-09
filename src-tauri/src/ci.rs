@@ -27,7 +27,7 @@ static KNOWN: Mutex<Option<HashMap<(String, String), Answer>>> = Mutex::new(None
 
 /// How long an answer holds: running checks change soon, and failed ones may be run
 /// again (on the site, or with Re-run failed); passed ones stay passed.
-fn holds_for(state: Option<CheckState>) -> Duration {
+pub(crate) fn holds_for(state: Option<CheckState>) -> Duration {
     match state {
         Some(CheckState::Pending) => Duration::from_secs(45),
         Some(CheckState::Failure) => Duration::from_secs(60),
@@ -184,6 +184,14 @@ pub async fn commit_states(path: &Path, ids: Vec<String>) -> Result<HashMap<Stri
                 .into_iter()
                 .collect()
         }
+        // Bitbucket allows few requests: the newest commits only.
+        Site::Bitbucket { repo, sign_in } => {
+            wanted.truncate(crate::bitbucket::ci::most_commits(sign_in.is_some()));
+            crate::bitbucket::ci::commit_states(&repo, sign_in.as_ref(), &wanted)
+                .await
+                .into_iter()
+                .collect()
+        }
     };
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     let known = known.get_or_insert_with(HashMap::new);
@@ -240,6 +248,15 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
                 // Running Forgejo's jobs again isn't in Tributary yet.
                 false,
                 repo.site(),
+            )
+        }
+        Site::Bitbucket { repo, sign_in } => {
+            let client = crate::bitbucket::client()?;
+            (
+                crate::bitbucket::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await,
+                // Running Bitbucket's builds again isn't in Tributary yet.
+                false,
+                crate::bitbucket::SITE.to_owned(),
             )
         }
     };
@@ -313,6 +330,20 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
                 crate::forgejo::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
             let url = format!("{}/{}/commit/{id}", repo.base, repo.full_name);
             (Vec::new(), others, false, repo.site(), Some(url))
+        }
+        // Its builds as a list: Pipelines' steps come later.
+        Site::Bitbucket { repo, sign_in } => {
+            let client = crate::bitbucket::client()?;
+            let others =
+                crate::bitbucket::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
+            let url = format!("{}/commits/{id}", repo.page());
+            (
+                Vec::new(),
+                others,
+                false,
+                crate::bitbucket::SITE.to_owned(),
+                Some(url),
+            )
         }
     };
     let states: Vec<Check> = runs
@@ -445,6 +476,9 @@ pub async fn rerun_failed(path: &Path, id: String) -> Result<String> {
                 repo.site()
             )
             .into());
+        }
+        Site::Bitbucket { .. } => {
+            return Err("Tributary can't run Bitbucket's builds again yet: run them there.".into());
         }
     };
     // Running again: ask afresh next time.

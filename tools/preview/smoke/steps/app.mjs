@@ -310,6 +310,43 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     await dismissToast();
   });
 
+  await step("signs in to Bitbucket with an email and an API token, and out of it", async () => {
+    await page.evaluate(() => (window.__PREVIEW__.bitbucket = { account: null }));
+    await page.keyboard.press("Control+Comma");
+    await page.getByRole("tab", { name: "Accounts" }).click();
+    const overview = page.locator(".settings-page-row", { hasText: "Bitbucket" });
+    await overview.getByText("Not signed in.").waitFor({ timeout: 5000 });
+    await overview.click();
+    const row = page.locator(".settings-row", { hasText: "Bitbucket" });
+    await row.getByRole("button", { name: "Sign in…" }).click();
+    let dialog = page.locator(".dialog", { hasText: "Sign in to Bitbucket" });
+    // Where to make a token, and the scopes it needs.
+    const make = dialog.getByRole("button", { name: "Make an API token" });
+    expect((await make.getAttribute("data-url")) === "https://id.atlassian.com/manage-profile/security/api-tokens", `the token page is ${await make.getAttribute("data-url")}`);
+    expect((await dialog.locator(".token-scopes li").count()) === 7, "the scopes aren't all listed");
+    await dialog.getByLabel("Atlassian account email").fill("maya@example.com");
+    await dialog.getByLabel("API token").fill("bad");
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    await dialog.getByText("Bitbucket didn't accept that email and token.").waitFor({ timeout: 5000 });
+    await accessible("the Bitbucket sign-in");
+    // Git Credential Manager didn't keep it for git: that stays on screen until read.
+    await dialog.getByLabel("API token").fill("ATATT3x-example-gcm");
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    dialog = page.locator(".dialog", { hasText: "Signed in to Bitbucket as maya-chen" });
+    await dialog.getByText("credential.bitbucketValidateStoredCredentials false").waitFor({ timeout: 5000 });
+    await dialog.getByRole("button", { name: "Done" }).click();
+    let text = await toast();
+    expect(text.includes("Signed in to Bitbucket as maya-chen"), `toast "${text}"`);
+    await row.getByText("Signed in as maya-chen (Maya Chen).").waitFor({ timeout: 5000 });
+    await dismissToast();
+    await row.getByRole("button", { name: "Sign out" }).click();
+    text = await toast();
+    expect(text.includes("Signed out of Bitbucket"), `toast "${text}"`);
+    await row.getByRole("button", { name: "Sign in…" }).waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await dismissToast();
+  });
+
   await step("lists your SSH keys in Settings, the public key shown only when asked", async () => {
     await page.keyboard.press("Control+,");
     await page.locator(".settings-nav [role=tab]", { hasText: "SSH keys" }).click();

@@ -26,9 +26,9 @@ interface Props {
   signIn: (forge: Forge) => void;
 }
 
-/** Whether the site can be asked for `owner`'s review: people, and teams except on GitLab (not email addresses). */
+/** Whether the site can be asked for `owner`'s review: people, and teams except on GitLab and Bitbucket (not email addresses). */
 function canAsk(owner: string, forge: NewRequestInfo["forge"]): boolean {
-  return owner.startsWith("@") && (forge !== "gitlab" || !owner.includes("/"));
+  return owner.startsWith("@") && ((forge !== "gitlab" && forge !== "bitbucket") || !owner.includes("/"));
 }
 
 /**
@@ -199,7 +199,13 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
                     <label
                       key={owner}
                       className="checkbox"
-                      title={askable ? undefined : info.forge === "gitlab" && owner.includes("/") ? "GitLab can't ask a group" : "Only people with an account can be asked"}
+                      title={
+                        askable
+                          ? undefined
+                          : owner.includes("/") && (info.forge === "gitlab" || info.forge === "bitbucket")
+                            ? `${info.forge === "gitlab" ? "GitLab" : "Bitbucket"} can't ask a group`
+                            : "Only people with an account can be asked"
+                      }
                     >
                       <input
                         type="checkbox"

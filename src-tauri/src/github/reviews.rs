@@ -314,6 +314,10 @@ pub(crate) async fn merge(
             MergeMethod::Merge => "merge",
             MergeMethod::Squash => "squash",
             MergeMethod::Rebase => "rebase",
+            // Turned away before: only Bitbucket has them.
+            MergeMethod::FastForward | MergeMethod::SquashFastForward | MergeMethod::RebaseMerge => {
+                "merge"
+            }
         },
     });
     if !options.title.trim().is_empty() && options.method != MergeMethod::Rebase {

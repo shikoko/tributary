@@ -497,6 +497,10 @@ fn merge_payload(options: &MergeRequestOptions) -> Value {
             MergeMethod::Merge => "merge",
             MergeMethod::Squash => "squash",
             MergeMethod::Rebase => "rebase",
+            // Turned away before: only Bitbucket has them.
+            MergeMethod::FastForward | MergeMethod::SquashFastForward | MergeMethod::RebaseMerge => {
+                "merge"
+            }
         },
         "delete_branch_after_merge": options.delete_branch,
     });

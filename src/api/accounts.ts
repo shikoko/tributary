@@ -1,9 +1,9 @@
-// Your repositories on GitHub, GitLab and Forgejo servers like Codeberg, and signing in to
-// GitLab and Forgejo servers (GitHub's sign-in is in ./github). Tokens are git's: its
-// credential helper keeps them, never Tributary.
+// Your repositories on GitHub, GitLab, Forgejo servers like Codeberg and Bitbucket, and
+// signing in to GitLab, Forgejo servers and Bitbucket (GitHub's sign-in is in ./github).
+// Tokens are git's: its credential helper keeps them, never Tributary.
 import { invoke } from "./invoke";
-import type { AccountRepo, ForgejoAccount, ForgejoStatus, Fork, ForkCommit, ForkForge, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, ServerForks, SyncBy, SyncOutcome } from "./generated";
-export type { AccountRepo, ForgejoAccount, ForgejoStatus, Fork, ForkCommit, ForkForge, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, ServerForks, SyncBy, SyncOutcome };
+import type { AccountRepo, BitbucketAccount, BitbucketStatus, ForgejoAccount, ForgejoStatus, Fork, ForkCommit, ForkForge, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, ServerForks, SyncBy, SyncOutcome } from "./generated";
+export type { AccountRepo, BitbucketAccount, BitbucketStatus, ForgejoAccount, ForgejoStatus, Fork, ForkCommit, ForkForge, ForkParent, Forks, ForkStatus, ForkSync, GitLabAccount, GitLabStatus, ServerForks, SyncBy, SyncOutcome };
 
 /** Your repositories on GitHub, the most recently pushed first (none when you aren't signed in). */
 export function gitHubRepositories(): Promise<AccountRepo[]> {
@@ -62,4 +62,23 @@ export function signOutOfForgejo(host: string): Promise<void> {
 /** Your repositories on a Forgejo server, the most recently changed first (none when you aren't signed in). */
 export function forgejoRepositories(host: string): Promise<AccountRepo[]> {
   return invoke("forgejo_repositories", { host });
+}
+
+/** Who's signed in to Bitbucket. */
+export function bitbucketStatus(): Promise<BitbucketStatus> {
+  return invoke("bitbucket_status");
+}
+
+/** Sign in to Bitbucket with your Atlassian account's email and an API token. */
+export function signInToBitbucket(email: string, token: string): Promise<BitbucketAccount> {
+  return invoke("bitbucket_sign_in", { email, token });
+}
+
+export function signOutOfBitbucket(): Promise<void> {
+  return invoke("bitbucket_sign_out");
+}
+
+/** Your repositories in your Bitbucket workspaces, the most recently changed first (none when you aren't signed in). */
+export function bitbucketRepositories(): Promise<AccountRepo[]> {
+  return invoke("bitbucket_repositories");
 }

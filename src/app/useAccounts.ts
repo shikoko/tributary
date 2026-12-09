@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  bitbucketStatus,
   forgejoStatus,
   gitHubStatus,
   gitLabStatus,
+  signOutOfBitbucket,
   signOutOfForgejo,
   signOutOfGitHub,
   signOutOfGitLab,
+  type BitbucketStatus,
   type ForgejoStatus,
   type GitHubStatus,
   type GitLabStatus,
@@ -25,7 +28,7 @@ export const CODEBERG = "codeberg.org";
 export const FORGEJO_SECTION = "Codeberg and Forgejo";
 
 /** The Settings section for signing in to a site. */
-export const accountSection = (forge: Forge) => (forge === "github" ? "GitHub" : forge === "gitlab" ? "GitLab" : FORGEJO_SECTION);
+export const accountSection = (forge: Forge) => (forge === "github" ? "GitHub" : forge === "gitlab" ? "GitLab" : forge === "bitbucket" ? "Bitbucket" : FORGEJO_SECTION);
 
 /** What to call a Forgejo server: Codeberg, or its name. */
 export const forgejoName = (host: string) => (host === CODEBERG ? "Codeberg" : host);
@@ -40,6 +43,7 @@ export interface ForgejoServer {
 export interface Accounts {
   github: { status: GitHubStatus | null; error: string | null };
   gitlab: { status: GitLabStatus | null; error: string | null; host: string; setHost: (host: string) => void };
+  bitbucket: { status: BitbucketStatus | null; error: string | null };
   /** Codeberg, then the other Forgejo servers you signed in to. */
   forgejo: {
     servers: ForgejoServer[];
@@ -56,8 +60,8 @@ export interface Accounts {
 }
 
 /**
- * Who's signed in to GitHub, to your GitLab server and to your Forgejo servers, going by the
- * tokens git keeps. Asked once `active` (the start screen, Settings or the clone dialog is
+ * Who's signed in to GitHub, to your GitLab server, to Bitbucket and to your Forgejo servers,
+ * going by the tokens git keeps. Asked once `active` (the start screen, Settings or the clone dialog is
  * showing), and again after `recheck`. Null until known.
  */
 export function useAccounts(active: boolean, notify: (toast: ToastMessage) => void): Accounts {
@@ -66,6 +70,7 @@ export function useAccounts(active: boolean, notify: (toast: ToastMessage) => vo
   const hosts = useMemo(() => [CODEBERG, ...others.filter((other) => other !== CODEBERG)], [others]);
   const [github, setGitHub] = useState<Accounts["github"]>({ status: null, error: null });
   const [gitlab, setGitLab] = useState<{ status: GitLabStatus | null; error: string | null }>({ status: null, error: null });
+  const [bitbucket, setBitbucket] = useState<Accounts["bitbucket"]>({ status: null, error: null });
   const [forgejo, setForgejo] = useState<Record<string, Omit<ForgejoServer, "host">>>({});
   const [signingIn, setSigningIn] = useState(CODEBERG);
   const [checks, setChecks] = useState(0);
@@ -78,6 +83,9 @@ export function useAccounts(active: boolean, notify: (toast: ToastMessage) => vo
     gitLabStatus(host)
       .then((status) => live && setGitLab({ status, error: null }))
       .catch((e) => live && setGitLab({ status: null, error: String(e) }));
+    bitbucketStatus()
+      .then((status) => live && setBitbucket({ status, error: null }))
+      .catch((e) => live && setBitbucket({ status: null, error: String(e) }));
     for (const server of hosts) {
       forgejoStatus(server)
         .then((status) => live && setForgejo((known) => ({ ...known, [server]: { status, error: null } })))
@@ -97,8 +105,8 @@ export function useAccounts(active: boolean, notify: (toast: ToastMessage) => vo
   const signOut = useCallback(
     (forge: Forge, server?: string) => {
       const forgejoHost = server ?? CODEBERG;
-      const name = forge === "github" ? "GitHub" : forge === "gitlab" ? (host === GITLAB_COM ? "GitLab" : host) : forgejoName(forgejoHost);
-      const done = forge === "github" ? signOutOfGitHub() : forge === "gitlab" ? signOutOfGitLab(host) : signOutOfForgejo(forgejoHost);
+      const name = forge === "github" ? "GitHub" : forge === "gitlab" ? (host === GITLAB_COM ? "GitLab" : host) : forge === "bitbucket" ? "Bitbucket" : forgejoName(forgejoHost);
+      const done = forge === "github" ? signOutOfGitHub() : forge === "gitlab" ? signOutOfGitLab(host) : forge === "bitbucket" ? signOutOfBitbucket() : signOutOfForgejo(forgejoHost);
       done
         .then(() => {
           notify({ text: `Signed out of ${name}` });
@@ -113,6 +121,7 @@ export function useAccounts(active: boolean, notify: (toast: ToastMessage) => vo
   return {
     github,
     gitlab: { ...gitlab, host, setHost },
+    bitbucket,
     forgejo: { servers, add, signingIn, setSigningIn },
     recheck,
     signOut,
@@ -123,9 +132,9 @@ export function useAccounts(active: boolean, notify: (toast: ToastMessage) => vo
  * Opens the sign-in for a site: for a Forgejo server, `host`'s (Codeberg when not given, ""
  * for one to type).
  */
-export function openSignIn(accounts: Accounts, show: (overlay: "signIn" | "gitlabSignIn" | "forgejoSignIn") => void) {
+export function openSignIn(accounts: Accounts, show: (overlay: "signIn" | "gitlabSignIn" | "forgejoSignIn" | "bitbucketSignIn") => void) {
   return (forge: Forge, host?: string) => {
     if (forge === "forgejo") accounts.forgejo.setSigningIn(host ?? CODEBERG);
-    show(forge === "github" ? "signIn" : forge === "gitlab" ? "gitlabSignIn" : "forgejoSignIn");
+    show(forge === "github" ? "signIn" : forge === "gitlab" ? "gitlabSignIn" : forge === "bitbucket" ? "bitbucketSignIn" : "forgejoSignIn");
   };
 }

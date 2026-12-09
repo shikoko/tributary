@@ -24,7 +24,14 @@ const METHODS: Record<MergeMethod, { label: string; hint: string }> = {
   merge: { label: "Merge", hint: "Its commits as they are, joined by a merge commit." },
   squash: { label: "Squash and merge", hint: "All its commits as one." },
   rebase: { label: "Rebase and merge", hint: "Its commits replayed on top, one by one, without a merge commit." },
+  // Bitbucket's own.
+  fastForward: { label: "Fast-forward", hint: "Its commits as they are, without a merge commit: only when nothing new is in the branch it goes into." },
+  squashFastForward: { label: "Squash, fast-forward", hint: "All its commits as one, without a merge commit: only when nothing new is in the branch it goes into." },
+  rebaseMerge: { label: "Rebase, merge", hint: "Its commits replayed on top, then joined by a merge commit." },
 };
+
+/** The methods that make no commit of their own, so take no summary. */
+const noCommit = (method: MergeMethod) => method === "rebase" || method === "fastForward";
 
 /** A review's verdict, as a tag beside its author's name. */
 const VERDICTS: Record<NonNullable<RequestComment["review"]>, string> = {
@@ -69,7 +76,7 @@ export function MergeRequestDialog({
     setRunning(true);
     setError(null);
     try {
-      const done = await mergeRequest(repoPath, details.number, { method, title: method === "rebase" ? "" : title, message: method === "rebase" ? "" : message, deleteBranch });
+      const done = await mergeRequest(repoPath, details.number, { method, title: noCommit(method) ? "" : title, message: noCommit(method) ? "" : message, deleteBranch });
       // Merged here: not news later.
       noteMergedHere(repoPath, details.number);
       onDone(done);
@@ -110,9 +117,9 @@ export function MergeRequestDialog({
           ))}
         </div>
       )}
-      {method !== "rebase" && (
+      {!noCommit(method) && (
         <>
-          <Field label={method === "squash" ? "Commit summary" : "Merge commit summary"}>
+          <Field label={method === "squash" || method === "squashFastForward" ? "Commit summary" : "Merge commit summary"}>
             <input className="text-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="The site's usual one" spellCheck />
           </Field>
           <Field label="Description">

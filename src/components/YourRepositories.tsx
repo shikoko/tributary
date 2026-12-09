@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { forgejoRepositories, gitHubRepositories, gitLabRepositories, type AccountRepo } from "../api";
+import { bitbucketRepositories, forgejoRepositories, gitHubRepositories, gitLabRepositories, type AccountRepo } from "../api";
 import type { Accounts } from "../app/useAccounts";
 import { relativeTime } from "../lib/format";
 import { ChevronDownIcon, LockIcon, SearchIcon } from "./Icons";
@@ -9,6 +9,7 @@ function useYourRepositories(accounts: Accounts) {
   const github = accounts.github.status?.account?.login ?? null;
   const gitlab = accounts.gitlab.status?.account?.username ?? null;
   const host = accounts.gitlab.host;
+  const bitbucket = accounts.bitbucket.status?.account?.username ?? null;
   // The Forgejo servers you're signed in to, as one key, so a new status alone doesn't ask again.
   const servers = accounts.forgejo.servers
     .filter((server) => server.status?.account)
@@ -17,7 +18,7 @@ function useYourRepositories(accounts: Accounts) {
   const [repos, setRepos] = useState<AccountRepo[] | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   useEffect(() => {
-    if (!github && !gitlab && !servers) {
+    if (!github && !gitlab && !bitbucket && !servers) {
       setRepos([]);
       return;
     }
@@ -26,6 +27,7 @@ function useYourRepositories(accounts: Accounts) {
     const asks = [
       github ? gitHubRepositories() : Promise.resolve([]),
       gitlab ? gitLabRepositories(host) : Promise.resolve([]),
+      bitbucket !== null ? bitbucketRepositories() : Promise.resolve([]),
       ...(servers ? servers.split(" ") : []).map((server) => forgejoRepositories(server)),
     ];
     Promise.allSettled(asks).then((answers) => {
@@ -37,7 +39,7 @@ function useYourRepositories(accounts: Accounts) {
     return () => {
       live = false;
     };
-  }, [github, gitlab, host, servers]);
+  }, [github, gitlab, host, bitbucket, servers]);
   return { repos, errors };
 }
 

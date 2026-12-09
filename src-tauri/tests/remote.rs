@@ -130,6 +130,7 @@ fn fetches_a_pull_requests_own_commits_from_a_fork() {
         number,
         forge,
         base: base.into(),
+        branch: None,
     };
     let kept = |bob: &TempRepo| {
         bob.git(&[
@@ -167,6 +168,7 @@ fn fetches_a_pull_requests_own_commits_from_a_fork() {
             number: 7,
             forge: Forge::GitHub,
             base: "main".into(),
+            branch: None,
         },
     );
     assert_eq!(message, "This repository has no remote called upstream.");
@@ -175,6 +177,29 @@ fn fetches_a_pull_requests_own_commits_from_a_fork() {
     // One the site doesn't have.
     assert!(run(&bob, request(99, Forge::GitHub, "main")).is_err());
     assert_eq!(kept(&bob).len(), 2);
+
+    // Bitbucket keeps no ref for a pull request: its branch is fetched by name.
+    let bitbucket = |branch: Option<&str>| Action::FetchRequest {
+        remote: "origin".into(),
+        number: 12,
+        forge: Forge::Bitbucket,
+        base: "main".into(),
+        branch: branch.map(Into::into),
+    };
+    let (message, _) = failure(&bob, bitbucket(None));
+    assert_eq!(
+        message,
+        "Which branch the pull request is from wasn't said."
+    );
+    let (message, _) = failure(&bob, bitbucket(Some("--upload-pack=touch")));
+    assert_eq!(message, "--upload-pack=touch isn't a branch's name.");
+    alice.git(&["push", "--quiet", "origin", "feature"]);
+    assert_eq!(
+        run(&bob, bitbucket(Some("feature"))).unwrap(),
+        "Fetched #12 from origin"
+    );
+    assert_eq!(kept(&bob).len(), 3);
+    assert!(kept(&bob).contains(&head));
 }
 
 #[test]

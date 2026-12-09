@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::actions::{self, Action, Outcome};
 use crate::error::{Error, Result};
-use crate::{accounts, diagnostics, forgejo, forks, git, github, locks, repo, updates};
+use crate::{accounts, bitbucket, diagnostics, forgejo, forks, git, github, locks, repo, updates};
 
 /// How many commits to load when the frontend doesn't ask for a specific amount.
 const DEFAULT_LIMIT: usize = 10_000;
@@ -1072,6 +1072,35 @@ pub async fn forgejo_sign_out(host: String) -> Result<()> {
 #[tauri::command]
 pub async fn forgejo_repositories(host: String) -> Result<Vec<accounts::AccountRepo>> {
     forgejo::account::repositories(&host).await
+}
+
+/// Who's signed in to Bitbucket (going by what git keeps for its API).
+#[tauri::command]
+pub async fn bitbucket_status() -> Result<bitbucket::account::BitbucketStatus> {
+    bitbucket::account::status().await
+}
+
+/// Sign in to Bitbucket with an Atlassian account's email and an API token, kept by git's
+/// credential helper for the API and for git.
+#[tauri::command]
+pub async fn bitbucket_sign_in(
+    email: String,
+    token: String,
+) -> Result<bitbucket::account::BitbucketAccount> {
+    bitbucket::account::sign_in(&email, &token).await
+}
+
+/// Forget the sign-ins git keeps for Bitbucket.
+#[tauri::command]
+pub async fn bitbucket_sign_out() -> Result<()> {
+    blocking(bitbucket::account::sign_out).await
+}
+
+/// Your repositories on Bitbucket, in each of your workspaces, to clone one from a list (none
+/// when you aren't signed in).
+#[tauri::command]
+pub async fn bitbucket_repositories() -> Result<Vec<accounts::AccountRepo>> {
+    bitbucket::account::repositories().await
 }
 
 /// The repository's working trees: the main one and the linked ones.

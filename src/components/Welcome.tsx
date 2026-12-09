@@ -28,7 +28,7 @@ interface Props {
   onOpen: (path: string) => void;
   onForget: (path: string) => void;
   onPin: (path: string, pinned: boolean) => void;
-  /** Who's signed in to GitHub, GitLab and Forgejo servers, for the chips under the buttons. */
+  /** Who's signed in to GitHub, GitLab, Bitbucket and Forgejo servers, for the chips under the buttons. */
   accounts: Accounts;
   onSignIn: (forge: Forge, host?: string) => void;
   /** Where git is: when it isn't anywhere, that comes first. */

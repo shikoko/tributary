@@ -180,11 +180,16 @@ pub enum Action {
     FetchLatest,
     /// Fetch a pull (or merge) request's own commits from `remote`, the remote it's on,
     /// with `base`, the branch it goes into: from a fork too, whose branch isn't there.
+    /// `branch` is its own branch, fetched by name where the site keeps no ref for it
+    /// (Bitbucket).
     FetchRequest {
         remote: String,
         number: u64,
         forge: Forge,
         base: String,
+        #[ts(optional)]
+        #[serde(default)]
+        branch: Option<String>,
     },
     /// Pull, then push, the checked-out branch: for one with commits of its own and its
     /// remote branch's. Stops on conflicts, and before pulling into a rewritten branch.
@@ -783,7 +788,19 @@ fn perform(
             number,
             forge,
             base,
-        } => remote::fetch_request(&repo, &git, remote, number, forge, base, on_progress),
+            branch,
+        } => remote::fetch_request(
+            &repo,
+            &git,
+            remote::RequestToFetch {
+                remote,
+                number,
+                forge,
+                base,
+                branch,
+            },
+            on_progress,
+        ),
         Action::Sync => remote::sync(&repo, &git, on_progress, extra),
         Action::Push {
             force,

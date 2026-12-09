@@ -16,6 +16,9 @@
 //                  [{ fork, status, sync }] (demo.mjs's demoForks), syncing changes them.
 //                  gitlab and forgejo take forks the same way (demoForksElsewhere), shown
 //                  when they're signed in
+//   bitbucket      a stand-in Bitbucket sign-in, like { account: null, repos: [AccountRepo] };
+//                  the token "bad" isn't accepted, one ending in "-gcm" signs in with a
+//                  note that Git Credential Manager didn't keep it for git
 //   issues         a stand-in issue tracker: { all: [issues], mine: [their keys], user },
 //                  instead of asking Jira, Linear, GitHub or GitLab
 //   recentRequests the pull requests Team activity counts, instead of asking GitHub
@@ -180,6 +183,22 @@
         (preview.forgejo.accounts ??= {})[host] = account;
         (preview.forgejoSignIns ??= []).push(host);
         resolve(account);
+      }, 400),
+    );
+
+  /** Bitbucket, when it's faked: an email and any token but "bad" sign in, as a made-up user. */
+  const fakeBitbucketSignIn = ({ email, token }) =>
+    new Promise((resolve, reject) =>
+      setTimeout(() => {
+        if (token === "bad")
+          return reject(
+            "Bitbucket didn't accept that email and token. Check that the email is your Atlassian account's, and that the token was copied whole, is for Bitbucket, and hasn't expired.",
+          );
+        const gitNote = token.endsWith("-gcm")
+          ? "Git Credential Manager didn't keep the token for git: it checks Bitbucket sign-ins in a way API tokens don't pass. Run git config --global credential.bitbucketValidateStoredCredentials false, then sign in again."
+          : null;
+        preview.bitbucket.account = { username: "maya-chen", name: "Maya Chen", email: email.trim(), picture: null, gitNote };
+        resolve(preview.bitbucket.account);
       }, 400),
     );
 
@@ -447,6 +466,14 @@
         : server("forgejo_status", args),
     forgejo_sign_in: (args) => (preview.forgejo ? fakeForgejoSignIn(args) : server("forgejo_sign_in", args)),
     forgejo_sign_out: (args) => (preview.forgejo ? (delete preview.forgejo.accounts?.[args.host], null) : server("forgejo_sign_out", args)),
+    bitbucket_status: () =>
+      preview.bitbucket
+        ? { account: preview.bitbucket.account ?? null, tokenRejected: Boolean(preview.bitbucket.tokenRejected), canKeepToken: true }
+        : server("bitbucket_status", {}),
+    bitbucket_sign_in: (args) => (preview.bitbucket ? fakeBitbucketSignIn(args) : server("bitbucket_sign_in", args)),
+    bitbucket_sign_out: () => (preview.bitbucket ? ((preview.bitbucket.account = null), null) : server("bitbucket_sign_out", {})),
+    bitbucket_repositories: () =>
+      preview.bitbucket ? (preview.bitbucket.account ? structuredClone(preview.bitbucket.repos ?? []) : []) : server("bitbucket_repositories", {}),
     forgejo_repositories: (args) =>
       preview.forgejo
         ? preview.forgejo.accounts?.[args.host]

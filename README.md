@@ -52,7 +52,7 @@
 </p>
 
 <h3 align="center">Pull requests and checks, in the app.</h3>
-<p align="center">Reviews, checks, comments and merging, on GitHub, GitLab, Codeberg and other Forgejo servers.</p>
+<p align="center">Reviews, checks, comments and merging, on GitHub, GitLab, Bitbucket, Codeberg and other Forgejo servers.</p>
 <p align="center">
   <img src="docs/images/clips/requests.webp" alt="A pull request on Codeberg with its reviews and checks, merged with Codeberg's own merge methods" width="100%">
 </p>
@@ -126,7 +126,7 @@
 
 - **Clear and comfortable.** A colourful graph that's easy to follow, diffs coloured by syntax, a command palette for everything, and short guided tours to show you around.
 - **Hard to lose work.** Almost everything has Undo, your uncommitted changes are snapshotted every few minutes, and branches are backed up before they're rewritten or deleted.
-- **Works wherever your code lives.** Pull requests, checks and issues on GitHub, GitLab (gitlab.com or your own server), Codeberg and other Forgejo servers; commits and branches open on Bitbucket too, and everything else works with any git server. Your forks on GitHub stay in sync with their originals.
+- **Works wherever your code lives.** Pull requests, checks and issues on GitHub, GitLab (gitlab.com or your own server), Codeberg and other Forgejo servers, pull requests and builds on Bitbucket Cloud, and everything else works with any git server. Your forks on GitHub stay in sync with their originals.
 - **At home with big files.** Textures, models, sounds and Unreal or Unity files show as what they are, Git LFS downloads are fast and checked for disk space, and locks are part of the everyday flow.
 - **Simple mode for artists, designers and writers.** It gives anyone who doesn't live in git just what they need: Get latest, their changes, Submit.
 - **Built for big repositories.** History is read directly with [gitoxide](https://github.com/GitoxideLabs/gitoxide), only the rows on screen are drawn, and the changes git makes run through your own git, exactly as on the command line.
@@ -172,7 +172,7 @@ One line each here; the [feature guide](docs/features.md) has the details.
 → [More about investigating](docs/features.md#who-changed-what-and-why)
 
 ### Pull requests, CI and issues
-- Pull and merge requests in the app: open, review, comment and merge, and see an open one from its branch's commit. On Codeberg and other Forgejo servers too.
+- Pull and merge requests in the app: open, review, comment and merge, and see an open one from its branch's commit. On Bitbucket, Codeberg and other Forgejo servers too.
 - Checks drawn as streams flowing into the verdict, over a timeline of each workflow run.
 - CI status on every commit (merges show it on their own dot), and re-running failed jobs.
 - GitHub, GitLab, Codeberg, Jira and Linear issues, with branches named after them.

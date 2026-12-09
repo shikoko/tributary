@@ -16,6 +16,7 @@ import { LicencesDialog } from "../components/LicencesDialog";
 import { GitHubSignInDialog } from "../components/GitHubSignInDialog";
 import { GitLabSignInDialog } from "../components/GitLabSignInDialog";
 import { ForgejoSignInDialog } from "../components/ForgejoSignInDialog";
+import { BitbucketSignInDialog } from "../components/BitbucketSignInDialog";
 import { FolderIcon } from "../components/Icons";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { ShortcutsDialog } from "../components/ShortcutsDialog";
@@ -49,9 +50,9 @@ interface Props {
   cloning: boolean;
   onCloneCancel: () => void;
   onCloned: (path: string) => void;
-  /** Signed in to GitHub, GitLab or a Forgejo server (pull requests can be asked for again). */
+  /** Signed in to GitHub, GitLab, Bitbucket or a Forgejo server (pull requests can be asked for again). */
   onSignedIn: () => void;
-  /** Who's signed in to GitHub, GitLab and the Forgejo servers. */
+  /** Who's signed in to GitHub, GitLab, Bitbucket and the Forgejo servers. */
   accounts: Accounts;
   toast: ToastMessage | null;
   notify: (toast: ToastMessage) => void;
@@ -66,7 +67,7 @@ export function AppOverlays(props: Props) {
   const { theme } = useContext(ThemeContext);
   const { open, hide, show } = overlays;
   const { accounts } = props;
-  const { github, gitlab, forgejo } = accounts;
+  const { github, gitlab, bitbucket, forgejo } = accounts;
   const signIn = openSignIn(accounts, show);
   const appRows = useAppRows();
   const diffTools = useDiffToolRows({ open: open.settings, repoPath: props.repoPath, notify: (text) => notify({ text }) });
@@ -149,6 +150,8 @@ export function AppOverlays(props: Props) {
               githubError: github.error,
               gitlab: gitlab.status,
               gitlabError: gitlab.error,
+              bitbucket: bitbucket.status,
+              bitbucketError: bitbucket.error,
               forgejo: forgejo.servers,
               onSignIn: signIn,
               onSignOut: accounts.signOut,
@@ -194,6 +197,19 @@ export function AppOverlays(props: Props) {
             hide("forgejoSignIn");
             notify({ text: `Signed in to ${forgejoName(host)} as ${account.username}` });
             forgejo.add(host);
+            accounts.recheck();
+            void askAgainForMissingAvatars();
+            props.onSignedIn();
+          }}
+        />
+      )}
+      {open.bitbucketSignIn && (
+        <BitbucketSignInDialog
+          status={bitbucket.status}
+          onCancel={() => hide("bitbucketSignIn")}
+          onDone={(account) => {
+            hide("bitbucketSignIn");
+            notify({ text: `Signed in to Bitbucket as ${account.username || account.email}` });
             accounts.recheck();
             void askAgainForMissingAvatars();
             props.onSignedIn();

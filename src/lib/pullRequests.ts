@@ -55,12 +55,13 @@ export function requestNoun(forge: Forge | undefined): string {
 }
 
 /**
- * What to call the site a request is on: GitHub, GitLab, or a Forgejo server (Codeberg, or
- * its name, from `url`, any address on it).
+ * What to call the site a request is on: GitHub, GitLab, Bitbucket, or a Forgejo server
+ * (Codeberg, or its name, from `url`, any address on it).
  */
 export function forgeSite(forge: Forge, url: string): string {
   if (forge === "github") return "GitHub";
   if (forge === "gitlab") return "GitLab";
+  if (forge === "bitbucket") return "Bitbucket";
   let host = "";
   try {
     host = new URL(url).host;

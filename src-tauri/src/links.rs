@@ -89,6 +89,9 @@ pub fn web_url(remote_url: &str) -> Option<(Host, String)> {
         Host::GitLab
     } else if host_name == "bitbucket.org" {
         Host::Bitbucket
+    } else if host_name == "ssh.bitbucket.org" || host_name == "altssh.bitbucket.org" {
+        // Bitbucket's SSH addresses: its pages are on bitbucket.org.
+        return Some((Host::Bitbucket, format!("https://bitbucket.org/{path}")));
     } else if host_name == "codeberg.org"
         || host_name.starts_with("gitea.")
         || host_name.starts_with("forgejo.")
@@ -149,6 +152,18 @@ mod tests {
             web("git@bitbucket.org:team/repo.git"),
             Some((Host::Bitbucket, "https://bitbucket.org/team/repo".into()))
         );
+        // Bitbucket's SSH addresses, as its clone links give them, and the one on port 443.
+        for url in [
+            "git@ssh.bitbucket.org:team/repo.git",
+            "ssh://git@altssh.bitbucket.org:443/team/repo.git",
+            "https://maya@bitbucket.org/team/repo.git",
+        ] {
+            assert_eq!(
+                web(url),
+                Some((Host::Bitbucket, "https://bitbucket.org/team/repo".into())),
+                "{url}"
+            );
+        }
         assert_eq!(
             web("https://codeberg.org/someone/thing.git"),
             Some((Host::Gitea, "https://codeberg.org/someone/thing".into()))

@@ -62,10 +62,10 @@ pub fn sign_ins_kept_apart() {
             // Config given this way comes on top of the global one, for every git run.
             std::env::set_var("GIT_CONFIG_COUNT", "1");
             std::env::set_var("GIT_CONFIG_KEY_0", "credential.helper");
-            std::env::set_var(
-                "GIT_CONFIG_VALUE_0",
-                format!("store --file={}", file.display()),
-            );
+            // Git runs the helper through its shell, which takes a Windows path's
+            // backslashes for escapes: forward slashes, which git for Windows reads too.
+            let file = file.display().to_string().replace('\\', "/");
+            std::env::set_var("GIT_CONFIG_VALUE_0", format!("store --file=\"{file}\""));
             std::env::set_var("GIT_TERMINAL_PROMPT", "0");
         }
     });

@@ -64,7 +64,9 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
   const [folders, setFolders] = useState("");
   const [depth, setDepth] = useState<number | null>(null);
   const [submodules, setSubmodules] = useState(true);
-  const signedIn = Boolean(accounts.github.status?.account || accounts.gitlab.status?.account || accounts.forgejo.servers.some((server) => server.status?.account));
+  const signedIn = Boolean(
+    accounts.github.status?.account || accounts.gitlab.status?.account || accounts.bitbucket.status?.account || accounts.forgejo.servers.some((server) => server.status?.account),
+  );
 
   useEffect(() => {
     if (!nameEdited) setName(repoNameFromUrl(url));

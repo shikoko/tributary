@@ -13,6 +13,7 @@ pub mod apps;
 pub mod avatars;
 #[cfg(test)]
 mod bindings;
+pub mod bitbucket;
 pub mod ci;
 pub mod ci_log;
 pub mod codeowners;
