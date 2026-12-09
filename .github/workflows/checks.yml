@@ -169,13 +169,14 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test forgejo -- --ignored server_ --nocapture
 
       # Bitbucket Cloud itself (src-tauri/tests/bitbucket_live.rs; tests/bitbucket.rs, run
-      # with the others, has a stand-in for it): a public repository read without signing
+      # with the others, has a stand-in for it): public repositories read without signing
       # in, and a repository of the test account's own written to, from signing in to
-      # merging. Only on a merge into develop: Bitbucket allows few requests without a
-      # sign-in, and pull requests have no secrets.
+      # merging, with a pipeline it waits for when Pipelines is on there. Only on a merge
+      # into develop: Bitbucket allows few requests without a sign-in, and pull requests
+      # have no secrets.
       - name: Bitbucket tests
         if: runner.os == 'Linux' && github.event_name == 'push'
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           BITBUCKET_TEST_EMAIL: ${{ secrets.BITBUCKET_TEST_EMAIL }}
           BITBUCKET_TEST_TOKEN: ${{ secrets.BITBUCKET_TEST_TOKEN }}
