@@ -35,7 +35,8 @@ import {
   CompareIcon,
   DiffIcon,
   DownloadIcon,
-  SplitCommitIcon } from "../components/Icons";
+  SplitCommitIcon,
+  SquashIcon } from "../components/Icons";
 import { worktreeOf, canResetTo, splitRemoteBranch, commitLabel, headSide, type MenuContext } from "./context";
 
 /** Right-click while several commits are selected. */
@@ -55,11 +56,20 @@ export function selectionMenu(ctx: MenuContext, commits: CommitRow[]): MenuItem[
           },
         ]
       : [];
+  // One commit in place of them, with the message written in the details panel.
+  const squash = ctx.squashable(commits);
   return [
     ...compare,
     {
-      label: `Cherry-pick ${commits.length} commits onto ${branch ?? "HEAD"}`,
+      label: typeof squash === "string" ? `Squash into one: ${squash}` : `Squash ${commits.length} commits into one…`,
       separated: compare.length > 0,
+      icon: <SquashIcon />,
+      disabled: !ctx.canChange || ctx.snapshot.operation !== null || typeof squash === "string",
+      onSelect: ctx.squash,
+    },
+    {
+      label: `Cherry-pick ${commits.length} commits onto ${branch ?? "HEAD"}`,
+      separated: true,
       icon: <CherryIcon />,
       disabled: blocked,
       onSelect: () => ctx.run({ kind: "cherryPickMany", ids: oldestFirst }),

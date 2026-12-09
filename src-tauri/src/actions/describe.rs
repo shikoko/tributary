@@ -186,6 +186,7 @@ impl Action {
             | Action::InteractiveRebase { .. }
             | Action::FixupInto { .. }
             | Action::EditMessage { .. }
+            | Action::SquashCommits { .. }
             | Action::EditContents { .. }
             | Action::SaveEditedCommit { .. }
             | Action::SplitCommit { .. }
@@ -270,6 +271,7 @@ impl Action {
             }
             Action::FixupInto { .. } => ("Fixing up an earlier commit", NEW_IDS, "Fix it up"),
             Action::EditMessage { .. } => ("Editing a commit's message", NEW_IDS, "Save message"),
+            Action::SquashCommits { .. } => ("Squashing commits", NEW_IDS, "Squash them"),
             // Asked before editing starts, not when it's saved: the work is done by then.
             Action::EditContents { .. } => ("Editing a commit's contents", NEW_IDS, "Edit it"),
             Action::SplitCommit { .. } => ("Splitting a commit", NEW_IDS, "Split it"),
@@ -355,11 +357,12 @@ pub fn undo(action: &Action, before: &Before, backup: Option<&str>) -> Option<Ac
         Action::CherryPickOnto { branch, .. } if before.branch.as_ref() == Some(branch) => {
             reset_hard()
         }
-        // The files are as they were (split, a new message), or the staged changes go back to
-        // being staged (commit), or what a soft reset staged goes back into its commits:
-        // moving the branch back is enough.
+        // The files are as they were (split, a new message, squashed), or the staged changes
+        // go back to being staged (commit), or what a soft reset staged goes back into its
+        // commits: moving the branch back is enough.
         Action::SplitCommit { .. }
         | Action::EditMessage { .. }
+        | Action::SquashCommits { .. }
         | Action::Commit { .. }
         | Action::FixupInto { .. }
         | Action::ResetSoft { .. } => reset_soft(),

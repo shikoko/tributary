@@ -105,6 +105,7 @@ export type Action =
   | { kind: "interactiveRebase"; onto: string; steps: Array<RebaseStep> }
   | { kind: "fixupInto"; id: string }
   | { kind: "editMessage"; id: string; message: string }
+  | { kind: "squashCommits"; ids: Array<string>; message: string }
   | { kind: "editContents"; id: string }
   | { kind: "saveEditedCommit"; message: string; noVerify?: boolean; branch: string; tip: string }
   | { kind: "splitCommit"; id: string; paths: Array<string>; first: string; second: string }

@@ -254,6 +254,47 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await dismissToast();
   });
 
+  await step("squashes two selected commits into one in the details panel, and undoes it", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const tip = git("rev-parse", "main");
+    const below = git("rev-parse", "main~3");
+    // One by one: a range would take in the other branches' commits between them.
+    await row("Use the editor kit's faster rendering").click();
+    await row("Fix the note counter in the sidebar").click({ modifiers: ["ControlOrMeta"] });
+    await page.locator(".details").getByText("2 commits selected").waitFor({ timeout: 5000 });
+    await row("Fix the note counter in the sidebar").click({ button: "right" });
+    await page.locator(".menu-item", { hasText: "Squash 2 commits into one…" }).click();
+    // It starts from the oldest one's message, lists the other and credits its author.
+    const summary = page.getByLabel("Commit summary");
+    await summary.waitFor({ timeout: 5000 });
+    expect((await summary.inputValue()) === "Fix the note counter in the sidebar", "the summary didn't start from the oldest commit's");
+    const body = await page.getByLabel("Commit description").inputValue();
+    expect(body === "- Use the editor kit's faster rendering\n\nCo-authored-by: Priya Nair <priya@example.com>", `the description starts as "${body}"`);
+    const note = await page.locator(".message-edit-note").innerText();
+    expect(note.includes("The commit after them is made again on top of it."), `the note says "${note}"`);
+    await accessible("squashing commits");
+    await page.locator(".message-edit").getByRole("button", { name: "Squash 2 commits" }).click();
+    // main is protected: its name is typed first.
+    await page.getByLabel("Type main to confirm").fill("main");
+    await page.locator(".dialog").getByRole("button", { name: "Squash them" }).click();
+    const said = await toast("Squashed 2 commits into one");
+    expect(said.startsWith("Squashed 2 commits into one"), `the toast says "${said}"`);
+    const log = git("log", "--format=%an: %s", "-2").split("\n");
+    expect(log[1] === "Lena Fischer: Fix the note counter in the sidebar", `main's history is ${log}`);
+    expect(git("rev-parse", "main~2") === below, "the squashed commit isn't on the one before them");
+    expect(git("rev-parse", "main^{tree}") === git("rev-parse", `${tip}^{tree}`), "the files changed");
+    // The commit made in their place is the one shown.
+    await page.locator(".details-summary", { hasText: "Fix the note counter in the sidebar" }).waitFor({ timeout: 5000 });
+    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    for (const until = Date.now() + 10_000; git("rev-parse", "main") !== tip; ) {
+      expect(Date.now() < until, "undo didn't put main back");
+      await page.waitForTimeout(200);
+    }
+    // The undo's own toast, gone before the next step reads its own.
+    await toast(`Moved main back to ${tip.slice(0, 7)}`);
+    await dismissToast();
+  });
+
   await step("edits an older commit's contents in the details panel, saves it, undoes it, and gives up on it", async () => {
     const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
     const tip = git("rev-parse", "main");

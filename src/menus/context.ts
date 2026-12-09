@@ -3,6 +3,7 @@ import type { Action, CommitRow, Lock, PullRequest, RebasedUpstream, RepoSnapsho
 import type { PullRequestLookup } from "../lib/pullRequests";
 import { type RefPill } from "../lib/refs";
 import { shortId } from "../lib/format";
+import type { SquashPlan } from "../lib/squash";
 import type { CompareRequest } from "../app/useComparison";
 
 /** Dialogs the app can show. */
@@ -123,6 +124,10 @@ export interface MenuContext {
   toggleProtected: (name: string) => void;
   /** The commits after `commit` on the checked-out branch, newest first, or why they can't be rewritten. */
   rewritable: (commit: CommitRow) => CommitRow[] | string;
+  /** Whether selected commits can be squashed into one (which, oldest first), or why not. */
+  squashable: (commits: CommitRow[]) => SquashPlan | string;
+  /** Squash the selected commits into one: their message is written in the details panel. */
+  squash: () => void;
   /** The commit is in the checked-out commit's history (and isn't it). */
   beforeHead: (commit: CommitRow) => boolean;
   openUrl: (url: string) => void;

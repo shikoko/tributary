@@ -10,6 +10,7 @@ import { withCoAuthor } from "../lib/commitMessage";
 import type { LfsLocks } from "../lib/locks";
 import { useLaneHover } from "../lib/lanes";
 import { labelledRows, type RefEntry } from "../lib/refs";
+import { squashable } from "../lib/squash";
 import { checkoutFor, commitMenu, dropMenu, pillForEntry, pillMenu, pillRefNames, selectionMenu, type OpenDialog } from "../menus";
 import { ActivityPanel } from "../components/ActivityPanel";
 import { SimpleView } from "../components/SimpleView";
@@ -195,6 +196,12 @@ export function RepositoryView(props: Props) {
   // commits after it are made again; it ends when another commit is shown.
   const [editingMessage, setEditingMessage] = useState<{ id: string; later: number } | null>(null);
   if (editingMessage && selection.selectedId !== editingMessage.id) setEditingMessage(null);
+  // The selected commits squashed into one, with its message written in the details panel;
+  // it ends when the selection changes.
+  const squashKey = selectedCommits.map((commit) => commit.id).join(" ");
+  const [squashing, setSquashing] = useState<string | null>(null);
+  if (squashing !== null && squashing !== squashKey) setSquashing(null);
+  const squash = useMemo(() => squashable(selectedCommits, snapshot, counts.headHistory, byId), [selectedCommits, snapshot, counts.headHistory, byId]);
   // The failed check whose log is shown (CheckWhy), from wherever it was asked for.
   const [why, setWhy] = useState<WhyCheck | null>(null);
   const shownIn = useRef(snapshot.path);
@@ -290,6 +297,12 @@ export function RepositoryView(props: Props) {
       if (comparing.request) comparing.compare(null);
       select(commit.id);
       setEditingMessage({ id: commit.id, later });
+    },
+    squash: () => {
+      // In the details panel, in place of the selected commits' buttons.
+      if (props.request) props.onCloseRequest();
+      if (comparing.request) comparing.compare(null);
+      setSquashing(squashKey);
     },
     stacks,
     highlight,
@@ -522,6 +535,10 @@ export function RepositoryView(props: Props) {
         onShowChecks={setChecksOf}
         editingMessage={editingMessage}
         onStopEditing={() => setEditingMessage(null)}
+        squash={squash}
+        squashing={squashing === squashKey}
+        onSquash={() => setSquashing(squashKey)}
+        onStopSquashing={() => setSquashing(null)}
         tab={preferences.detailsTab}
         onTab={preferences.setDetailsTab}
         snapshot={snapshot}
