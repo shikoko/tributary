@@ -106,12 +106,15 @@ async function open(repo, { theme = "dark", storage = {}, fakes = {}, width = 12
   return page;
 }
 
-/** Moves the pointer to the middle of `target` (a locator, or { x, y }), at a steady pace. */
-async function point(page, target, { dx = 0, dy = 0 } = {}) {
+/**
+ * Moves the pointer to the middle of `target` (a locator, or { x, y }), at a steady pace:
+ * `pace` pixels a step, more for a long way across the window.
+ */
+async function point(page, target, { dx = 0, dy = 0, pace = 14 } = {}) {
   const box = "x" in target && !("boundingBox" in target) ? { ...target, width: 0, height: 0 } : await target.boundingBox();
   const to = { x: box.x + box.width / 2 + dx, y: box.y + box.height / 2 + dy };
   const from = page.pointerAt;
-  const steps = Math.max(8, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 14));
+  const steps = Math.max(8, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / pace));
   await page.mouse.move(to.x, to.y, { steps });
   page.pointerAt = to;
 }
