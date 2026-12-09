@@ -323,7 +323,9 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     // Where to make a token, and the scopes it needs.
     const make = dialog.getByRole("button", { name: "Make an API token" });
     expect((await make.getAttribute("data-url")) === "https://id.atlassian.com/manage-profile/security/api-tokens", `the token page is ${await make.getAttribute("data-url")}`);
-    expect((await dialog.locator(".token-scopes li").count()) === 7, "the scopes aren't all listed");
+    expect((await dialog.locator(".token-scopes li").count()) === 8, "the scopes aren't all listed");
+    // Running a pipeline again needs its own scope.
+    await dialog.locator(".token-scopes li", { hasText: "write:pipeline:bitbucket" }).waitFor({ timeout: 5000 });
     await dialog.getByLabel("Atlassian account email").fill("maya@example.com");
     await dialog.getByLabel("API token").fill("bad");
     await dialog.getByRole("button", { name: "Sign in", exact: true }).click();

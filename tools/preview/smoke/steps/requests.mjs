@@ -569,6 +569,71 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     await dismissToast();
   });
 
+  await step("shows a pull request on Bitbucket with its tasks, ticks one off, and asks for a review by name", async () => {
+    const onBitbucket = (pr) => ({ ...pr, forge: "bitbucket", url: pr.url.replace("https://github.com/example/feast/pull/", "https://bitbucket.org/northwind/feast/pull-requests/") });
+    const task = (id, text, done, more = {}) => ({ id, text, done, author: "Rosa Bell", created: `2026-12-0${id}T10:00:00Z`, comment: null, doneBy: done ? "Rosa Bell" : null, ...more });
+    const was = await page.evaluate(
+      ({ list, details, tasks }) => {
+        const was = structuredClone(window.__PREVIEW__.conversations?.[12] ?? null);
+        Object.assign(window.__PREVIEW__, { pullRequests: list, pullRequestDetails: details });
+        window.__PREVIEW__.conversations = window.__PREVIEW__.conversations ?? {};
+        window.__PREVIEW__.conversations[12] = { ...(was ?? { comments: [], you: "maya-chen", canRequestChanges: true }), mergeMethods: ["merge", "squash", "fastForward"], tasks };
+        return was;
+      },
+      {
+        list: STUDIO_PULL_REQUESTS.map(onBitbucket),
+        details: { 12: onBitbucket(STUDIO_PULL_REQUEST_DETAILS[12]) },
+        tasks: [task(1, "Re-export the apron's normal map at 2K", true), task(2, "Update the CHANGELOG\nIf it fixes a bug or adds a feature.", false, { author: "studio-review-bot" }), task(3, "Playtest the tavern scene", false)],
+      },
+    );
+    try {
+      await page.keyboard.press("F5");
+      await page.locator(".pr-badge", { hasText: "#12" }).first().click();
+      const view = page.locator(".request-view");
+      await view.getByRole("button", { name: "Open on Bitbucket" }).waitFor({ timeout: 10_000 });
+      // Its tasks, under the description as its checklists are: how many are done, and a box to tick each.
+      const tasks = view.getByRole("region", { name: "Description" }).getByRole("group", { name: "Tasks" });
+      await tasks.getByText("1 of 3 done").waitFor({ timeout: 5000 });
+      await tasks.getByText("If it fixes a bug or adds a feature.").waitFor({ timeout: 5000 });
+      expect((await tasks.locator(".markdown-task .markdown-box").count()) === 3, "the tasks aren't drawn as the description's checklist");
+      expect((await tasks.getByRole("checkbox", { name: "Re-export the apron's normal map at 2K" }).getAttribute("aria-checked")) === "true", "the done task isn't ticked");
+      await accessible("a Bitbucket pull request's tasks");
+      const playtest = tasks.getByRole("checkbox", { name: "Playtest the tavern scene" });
+      await playtest.click();
+      await tasks.getByText("2 of 3 done").waitFor({ timeout: 5000 });
+      expect((await playtest.getAttribute("aria-checked")) === "true", "the task wasn't ticked off");
+      // And unticked again.
+      await playtest.click();
+      await tasks.getByText("1 of 3 done").waitFor({ timeout: 5000 });
+      expect((await playtest.getAttribute("aria-checked")) === "false", "the task wasn't unticked");
+      // Drafts and reviews are here, but merging by itself isn't: Bitbucket has none.
+      expect((await view.locator(".request-caret").count()) === 0, "Bitbucket's pull request offers merging by itself");
+      await view.locator(".request-toolbar").getByRole("button", { name: "More" }).click();
+      await page.locator(".menu-item", { hasText: "Back to draft" }).waitFor({ timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await view.getByRole("button", { name: "Ask for review…" }).click();
+      const who = view.getByLabel("Who to ask");
+      expect((await who.getAttribute("placeholder")) === "Names or nicknames, like Maya Chen, theo", `the placeholder is ${await who.getAttribute("placeholder")}`);
+      await who.fill("Lena Fischer");
+      await view.getByRole("button", { name: "Ask", exact: true }).click();
+      await page.locator(".toast", { hasText: "Asked Lena Fischer to review #12" }).waitFor({ timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await view.waitFor({ state: "detached", timeout: 5000 });
+    } finally {
+      // As it was, for the steps after this one.
+      await page.evaluate(
+        ({ list, details, was }) => {
+          Object.assign(window.__PREVIEW__, { pullRequests: list, pullRequestDetails: details });
+          if (was) window.__PREVIEW__.conversations[12] = was;
+          else delete window.__PREVIEW__.conversations[12];
+        },
+        { list: STUDIO_PULL_REQUESTS, details: STUDIO_PULL_REQUEST_DETAILS, was },
+      );
+      await page.keyboard.press("F5");
+      await dismissToast();
+    }
+  });
+
   await step("opens a pull request from a branch's menu", async () => {
     const git = (...args) => execFileSync("git", ["-C", demos.studio, ...args], { encoding: "utf8" }).trim();
     // On a commit with no other labels, so its label shows (not folded into "+N").

@@ -34,6 +34,7 @@ import { CheckTributaries } from "./CheckTributaries";
 import { Markdown } from "./Markdown";
 import { AskForReview, useRequestChange } from "./RequestControls";
 import { ConversationList, MergeRequestDialog, ReviewBox } from "./RequestReview";
+import { TasksInDescription, useRequestTasks } from "./RequestTasks";
 import { SectionButton, SiteChip } from "./DetailsSite";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
@@ -243,6 +244,8 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
   }, [repoPath, remoteBranch, details?.headSha]);
   const canAct = Boolean(conversation?.you) && open;
   const created = details ? Date.parse(details.created) / 1000 : NaN;
+  // Its tasks (Bitbucket's), ticked off here.
+  const tasks = useRequestTasks(repoPath, request.number, conversation?.tasks);
 
   /** A menu under the button that opened it. */
   const showMenu = (button: HTMLElement, items: MenuItem[]) => {
@@ -456,6 +459,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
 
             <section className="request-card request-description-card" aria-label="Description">
               {details.body.trim() ? <Markdown text={details.body.trim()} openUrl={openUrl} /> : <p className="muted request-empty">No description.</p>}
+              <TasksInDescription state={tasks} canTick={canAct} />
             </section>
 
             <section className="request-section" aria-label="Conversation">
