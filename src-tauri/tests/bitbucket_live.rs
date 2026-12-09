@@ -284,7 +284,10 @@ fn account_from_signing_in_to_merging() {
         .as_secs();
     let branch = format!("tributary-test/{seconds}");
     repo.git(&["switch", "--quiet", "--create", &branch]);
-    let head = repo.commit("TRIBUTARY-TEST.md", "Check Tributary against Bitbucket");
+    // A file of the run's own: each run's pull request is merged, so a file an earlier run
+    // added is already there, and two runs at once don't touch the same file.
+    std::fs::create_dir_all(repo.path().join("tributary-test")).unwrap();
+    let head = repo.commit(&format!("{branch}.md"), "Check Tributary against Bitbucket");
     repo.git(&["push", "--quiet", "origin", &branch]);
 
     // A pull request opened in Tributary.
