@@ -1,7 +1,8 @@
 //! Bitbucket Cloud itself. These need bitbucket.org, so a plain `cargo test` leaves them
 //! out (`cargo test --test bitbucket_live -- --ignored`):
 //!
-//! - the `bitbucket_` ones read a public repository without signing in;
+//! - the `bitbucket_` ones read a public repository, signed in only if the `account_`
+//!   one, running beside them, has signed in by then;
 //! - the `account_` one signs in to a Bitbucket account and writes to one of its
 //!   repositories: a branch, a pull request, comments and a merge. It needs the account's
 //!   email, an API token with the scopes Tributary lists, and the repository, in
@@ -149,7 +150,8 @@ fn bitbucket_pull_request_view() {
         Err(error) if slowed_down(&error) => return,
         Err(error) => panic!("{error}"),
     };
-    assert_eq!(talk.you, None);
+    // Who `you` are isn't checked: the `account_` test, in this same process, may have
+    // signed in by now.
     assert!(!talk.merge_methods.is_empty());
     for comment in &talk.comments {
         assert!(!comment.author.is_empty() && !comment.created.is_empty());
