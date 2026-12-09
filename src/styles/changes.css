@@ -7,8 +7,10 @@
   margin-left: calc(-1 * var(--space-8));
 }
 
+/* Inside the button's trimmed words (.button-label), so it sits on their line, as the
+   forks' site counts do. */
 .details-tab-count {
-  margin-left: var(--space-6);
+  margin-left: var(--space-4);
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
