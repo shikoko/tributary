@@ -32,7 +32,7 @@ export function useCheckWhy() {
 
 /** The site a check's page is on, by its address. */
 function siteOf(url: string) {
-  return url.startsWith("https://github.com/") ? "GitHub" : "GitLab";
+  return url.startsWith("https://github.com/") ? "GitHub" : url.startsWith("https://bitbucket.org/") ? "Bitbucket" : "GitLab";
 }
 
 function stepState(state: CheckState | null): RunState {
@@ -107,7 +107,7 @@ export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPa
             Open on {site}
           </Button>
           <Button kind="primary" disabled={busy || !log?.canRerun} onClick={rerun} title={log && !log.canRerun ? `Sign in to ${site} to run it again` : undefined}>
-            {busy ? "Asking…" : "Re-run job"}
+            {busy ? "Asking…" : site === "Bitbucket" ? "Run pipeline again" : "Re-run job"}
           </Button>
         </>
       }

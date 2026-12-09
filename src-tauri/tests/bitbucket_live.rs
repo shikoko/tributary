@@ -4,10 +4,12 @@
 //! - the `bitbucket_` ones read a public repository, signed in only if the `account_`
 //!   one, running beside them, has signed in by then;
 //! - the `account_` one signs in to a Bitbucket account and writes to one of its
-//!   repositories: a branch, a pull request, comments and a merge. It needs the account's
-//!   email, an API token with the scopes Tributary lists, and the repository, in
-//!   `BITBUCKET_TEST_EMAIL`, `BITBUCKET_TEST_TOKEN` and `BITBUCKET_TEST_REPO` (like
-//!   "northwind/sandbox"), and passes without doing anything when they aren't set.
+//!   repositories: a branch, a pull request, comments, a task, a draft and a merge, and,
+//!   when the repository has Pipelines turned on, a pipeline that fails on purpose, run
+//!   again. It needs the account's email, an API token with the scopes Tributary lists, and
+//!   the repository, in `BITBUCKET_TEST_EMAIL`, `BITBUCKET_TEST_TOKEN` and
+//!   `BITBUCKET_TEST_REPO` (like "northwind/sandbox"), and passes without doing anything
+//!   when they aren't set.
 //!
 //! Bitbucket allows a computer that isn't signed in 60 requests an hour, so the `bitbucket_`
 //! ones ask for little; when Bitbucket says there were too many, they stop there and pass.
@@ -22,13 +24,22 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use common::TempRepo;
 use tributary_lib::actions::Action;
 use tributary_lib::bitbucket::account;
-use tributary_lib::github::{Forge, open_requests};
-use tributary_lib::requests::{NewRequest, RequestState, create_request, request_details};
+use tributary_lib::forks::{Fork, ForkForge, ForkParent, SyncBy};
+use tributary_lib::github::{CheckState, Forge, open_requests};
+use tributary_lib::requests::{
+    NewRequest, RequestChange, RequestState, change_request, create_request, recent_requests,
+    request_details,
+};
 use tributary_lib::reviews::{self, MergeMethod, MergeRequestOptions};
 
 /// Atlassian's interface library: public, with open pull requests and builds on them.
 const PUBLIC_REPO: &str = "https://bitbucket.org/atlassian/aui.git";
 const PUBLIC_API: &str = "https://api.bitbucket.org/2.0/repositories/atlassian/aui";
+
+/// One of Atlassian's pipes: public, with Pipelines builds whose steps run side by side.
+const PIPELINES_REPO: &str = "https://bitbucket.org/atlassian/aws-s3-deploy.git";
+/// A commit of it on master, and its pipeline: a step, then three side by side, then one.
+const PIPELINES_COMMIT: &str = "fdd0efb820730333c541a6828dcf06a944d9ae6f";
 
 /// The app's work, waited for.
 fn wait<T>(work: impl Future<Output = T>) -> T {
@@ -203,6 +214,138 @@ fn bitbucket_commit_builds() {
     println!("None of the first open pull requests had builds.");
 }
 
+#[test]
+#[ignore = "reads Bitbucket"]
+fn bitbucket_pipeline_steps_side_by_side() {
+    let repo = TempRepo::new("bitbucket-pipelines");
+    repo.git(&["remote", "add", "origin", PIPELINES_REPO]);
+    let runs = match wait(tributary_lib::ci::commit_runs(
+        repo.path(),
+        PIPELINES_COMMIT.into(),
+    )) {
+        Ok(runs) => runs,
+        Err(error) if slowed_down(&error) => return,
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(runs.site, "Bitbucket");
+    let Some(run) = runs.runs.iter().find(|run| run.name == "Pipeline #189") else {
+        // Bitbucket answers no pipelines when it has slowed this computer down, too.
+        println!(
+            "No pipeline #189 now: {:?}",
+            runs.runs.iter().map(|run| &run.name).collect::<Vec<_>>()
+        );
+        return;
+    };
+    assert_eq!(run.trigger.as_deref(), Some("on push to master"));
+    assert_eq!(run.state, Some(CheckState::Success));
+    // From the commit's bitbucket-pipelines.yml.
+    assert_eq!(
+        run.groups
+            .iter()
+            .map(|group| group.jobs.len())
+            .collect::<Vec<_>>(),
+        [1, 3, 1]
+    );
+    assert!(run.groups[1].matrix);
+    for job in run.groups.iter().flat_map(|group| &group.jobs) {
+        let url = job.url.as_deref().unwrap_or_default();
+        assert!(
+            url.starts_with(
+                "https://bitbucket.org/atlassian/aws-s3-deploy/pipelines/results/189/steps/%7B"
+            ),
+            "{url}"
+        );
+        assert!(job.started_at.is_some() && job.finished_at.is_some());
+    }
+    println!(
+        "{}: {:?}",
+        run.name,
+        run.groups
+            .iter()
+            .map(|group| group
+                .jobs
+                .iter()
+                .map(|job| job.name.as_str())
+                .collect::<Vec<_>>())
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+#[ignore = "reads Bitbucket"]
+fn bitbucket_fork_compared_with_git() {
+    common::sign_ins_kept_apart();
+    let fork = Fork {
+        forge: ForkForge::Bitbucket,
+        server: "bitbucket.org".into(),
+        site: "Bitbucket".into(),
+        id: 0,
+        owner: "atlassian".into(),
+        name: "atlassian-pocketknife-dynamic-modules".into(),
+        branch: "master".into(),
+        private: false,
+        url: "https://bitbucket.org/atlassian/atlassian-pocketknife-dynamic-modules".into(),
+        git_url: "https://bitbucket.org/atlassian/atlassian-pocketknife-dynamic-modules.git".into(),
+        pushed: None,
+        compare_url: String::new(),
+        sync_by: SyncBy::Git,
+        parent: ForkParent {
+            id: 0,
+            owner: "atlassian".into(),
+            name: "atlassian-pocketknife".into(),
+            branch: "master".into(),
+            url: "https://bitbucket.org/atlassian/atlassian-pocketknife".into(),
+            git_url: "https://bitbucket.org/atlassian/atlassian-pocketknife.git".into(),
+        },
+    };
+    let status = wait(tributary_lib::forks::status(&fork)).unwrap();
+    // They went separate ways long ago.
+    assert!(status.new > 0 && status.own > 0, "{status:?}");
+    assert_eq!(status.commits.len(), (status.new as usize).min(20));
+    for commit in &status.commits {
+        assert_eq!(commit.id.len(), 40);
+        assert!(!commit.summary.is_empty() && !commit.date.is_empty());
+    }
+    println!(
+        "{} new, {} of its own; newest: {}",
+        status.new, status.own, status.commits[0].summary
+    );
+}
+
+#[test]
+#[ignore = "reads Bitbucket"]
+fn bitbucket_pull_requests_for_team_activity() {
+    let repo = on_bitbucket("bitbucket-team");
+    let recent = match wait(recent_requests(repo.path())) {
+        Ok(recent) => recent,
+        Err(error) if slowed_down(&error) => return,
+        Err(error) => panic!("{error}"),
+    };
+    if recent.is_empty() {
+        println!("Bitbucket gave none (slowed down?)");
+        return;
+    }
+    for request in &recent {
+        assert!(!request.title.is_empty() && !request.created.is_empty());
+        if let Some(merged) = &request.merged {
+            assert!(merged.as_str() >= request.created.as_str().get(..10).unwrap_or_default());
+            assert_eq!(request.closed.as_ref(), Some(merged));
+        }
+    }
+    println!(
+        "{} pull requests: {} merged, {} open",
+        recent.len(),
+        recent
+            .iter()
+            .filter(|request| request.merged.is_some())
+            .count(),
+        recent
+            .iter()
+            .filter(|request| request.merged.is_none() && request.closed.is_none())
+            .count()
+    );
+}
+
 /// The account and repository the `account_` test writes to, from the environment, if
 /// they're set.
 struct Sandbox {
@@ -231,6 +374,132 @@ fn sandbox_from_env() -> Option<Sandbox> {
             None
         }
     }
+}
+
+/// A request to Bitbucket's API as the sandbox's account, for what the app doesn't do
+/// itself: its answer, None when Bitbucket said no.
+fn as_sandbox(
+    sandbox: &Sandbox,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Option<serde_json::Value> {
+    wait(async {
+        let request = reqwest::Client::builder()
+            .user_agent("Tributary tests")
+            .build()
+            .unwrap()
+            .request(method, format!("https://api.bitbucket.org/2.0{path}"))
+            .basic_auth(&sandbox.email, Some(&sandbox.token));
+        let request = match body {
+            Some(body) => request.json(&body),
+            None => request,
+        };
+        let answer = request.send().await.unwrap();
+        if !answer.status().is_success() {
+            println!("{path}: {}", answer.status());
+            return None;
+        }
+        answer.json().await.ok()
+    })
+}
+
+/// The sandbox's pipeline, on the test's branches only: its second command fails, so the
+/// app has a failed step to say why of.
+const TEST_PIPELINE: &str = "pipelines:
+  branches:
+    'tributary-test/**':
+      - step:
+          name: Fails on purpose
+          script:
+            - echo \"Tributary's test\"
+            - test -f no-such-file
+";
+
+/// The test pipeline of `head`, pushed to `branch`: drawn once it's done, why its step failed,
+/// and run again. The workspace's build minutes are few (50 a month on Bitbucket's free plan),
+/// so the run started again is stopped at once, and a pipeline Bitbucket pauses, as it does
+/// once they're used up, is said and left.
+fn pipeline_checks(sandbox: &Sandbox, repo: &TempRepo, head: &str, branch: &str) {
+    let deadline = Instant::now() + Duration::from_secs(300);
+    let run = loop {
+        let runs = wait(tributary_lib::ci::commit_runs(repo.path(), head.to_owned())).unwrap();
+        if let Some(run) = runs
+            .runs
+            .iter()
+            .find(|run| run.state.is_some_and(|state| state != CheckState::Pending))
+        {
+            break run.clone();
+        }
+        if let Some(stage) = paused(sandbox, head) {
+            println!(
+                "Bitbucket paused the pipeline ({stage}): the workspace may be out of build minutes, so it isn't checked."
+            );
+            return;
+        }
+        assert!(Instant::now() < deadline, "no finished pipeline: {runs:?}");
+        std::thread::sleep(Duration::from_secs(10));
+    };
+    assert_eq!(run.state, Some(CheckState::Failure), "{run:?}");
+    assert_eq!(
+        run.trigger.as_deref(),
+        Some(format!("on push to {branch}").as_str())
+    );
+    let step = &run.groups[0].jobs[0];
+    assert_eq!(step.name, "Fails on purpose");
+    let url = step.url.clone().unwrap();
+    let why = wait(tributary_lib::ci_log::check_log(repo.path(), url.clone())).unwrap();
+    assert_eq!(why.missing, None, "{why:?}");
+    assert_eq!(why.step.as_deref(), Some("test -f no-such-file"), "{why:?}");
+    assert_eq!(
+        why.steps
+            .iter()
+            .map(|step| (step.name.as_str(), step.state))
+            .collect::<Vec<_>>(),
+        [
+            ("Build setup", Some(CheckState::Success)),
+            ("echo \"Tributary's test\"", Some(CheckState::Success)),
+            ("test -f no-such-file", Some(CheckState::Failure)),
+        ]
+    );
+    assert!(why.can_rerun);
+    let again = match wait(tributary_lib::ci_log::rerun_job(repo.path(), url)) {
+        Err(error) if error.to_string().contains("build minutes") => {
+            println!("Bitbucket didn't run it again: {error}");
+            return;
+        }
+        again => again.unwrap(),
+    };
+    println!("{again}");
+    // Stopped before it uses any: it's enough that Bitbucket started it.
+    let number: u64 = again
+        .strip_prefix("Running the pipeline again, as #")
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|digits| digits.parse().ok())
+        .unwrap_or_else(|| panic!("no build number in {again:?}"));
+    let path = format!("/repositories/{}/pipelines/{number}", sandbox.repo);
+    let started = as_sandbox(sandbox, reqwest::Method::GET, &path, None)
+        .unwrap_or_else(|| panic!("pipeline #{number} isn't there"));
+    let uuid = started["uuid"].as_str().unwrap().replace(['{', '}'], "");
+    let stop = format!(
+        "/repositories/{}/pipelines/%7B{uuid}%7D/stopPipeline",
+        sandbox.repo
+    );
+    as_sandbox(sandbox, reqwest::Method::POST, &stop, None);
+}
+
+/// The stage of `head`'s pipeline when Bitbucket has paused or halted it, as it does once the
+/// workspace's build minutes are used up (the test pipeline has no manual step to pause it).
+fn paused(sandbox: &Sandbox, head: &str) -> Option<String> {
+    let path = format!(
+        "/repositories/{}/pipelines/?target.commit.hash={head}&sort=-created_on",
+        sandbox.repo
+    );
+    let found = as_sandbox(sandbox, reqwest::Method::GET, &path, None)?;
+    found["values"].as_array()?.iter().find_map(|pipeline| {
+        let stage = pipeline["state"]["stage"]["name"].as_str()?;
+        matches!(stage, "PAUSED" | "HALTED").then(|| stage.to_owned())
+    })
 }
 
 /// Every step from signing in to merging a pull request, on a repository of the account's
@@ -287,6 +556,28 @@ fn account_from_signing_in_to_merging() {
     // A file of the run's own: each run's pull request is merged, so a file an earlier run
     // added is already there, and two runs at once don't touch the same file.
     std::fs::create_dir_all(repo.path().join("tributary-test")).unwrap();
+    // With Pipelines on, a pipeline that fails on purpose (merged with the rest, as the
+    // repository's main branch doesn't run it).
+    let pipelines = as_sandbox(
+        &sandbox,
+        reqwest::Method::GET,
+        &format!("/repositories/{}/pipelines_config", sandbox.repo),
+        None,
+    )
+    .is_some_and(|config| config["enabled"] == true);
+    let file = repo.path().join("bitbucket-pipelines.yml");
+    let new_file =
+        pipelines && std::fs::read_to_string(&file).ok().as_deref() != Some(TEST_PIPELINE);
+    if new_file {
+        std::fs::write(&file, TEST_PIPELINE).unwrap();
+        repo.git(&["add", "bitbucket-pipelines.yml"]);
+    }
+    if !pipelines {
+        println!(
+            "Pipelines isn't on for {}: its steps aren't checked.",
+            sandbox.repo
+        );
+    }
     let head = repo.commit(&format!("{branch}.md"), "Check Tributary against Bitbucket");
     repo.git(&["push", "--quiet", "origin", &branch]);
 
@@ -315,7 +606,7 @@ fn account_from_signing_in_to_merging() {
         (base.as_str(), branch.as_str())
     );
     assert_eq!(details.head_sha.as_deref(), Some(head.as_str()));
-    assert_eq!(details.files, Some(1));
+    assert_eq!(details.files, Some(if new_file { 2 } else { 1 }));
 
     // Fetching it, as the pull request view does.
     let fetched = common::run(
@@ -364,6 +655,86 @@ fn account_from_signing_in_to_merging() {
         .expect("the reply");
     assert!(reply.reply);
     assert_eq!(reply.thread, mine.thread);
+
+    // A task, made on Bitbucket: listed, and ticked off here.
+    let task = as_sandbox(
+        &sandbox,
+        reqwest::Method::POST,
+        &format!("/repositories/{}/pullrequests/{number}/tasks", sandbox.repo),
+        Some(serde_json::json!({ "content": { "raw": "Check the test's file" } })),
+    )
+    .expect("a task");
+    let task = task["id"].as_u64().unwrap();
+    let talk = wait(reviews::conversation(repo.path(), number)).unwrap();
+    let listed = talk
+        .tasks
+        .iter()
+        .find(|each| each.id == task)
+        .expect("the task");
+    assert_eq!(
+        (listed.text.as_str(), listed.done),
+        ("Check the test's file", false)
+    );
+    let ticked = wait(reviews::set_task(repo.path(), number, task, true)).unwrap();
+    assert!(ticked.done, "{ticked:?}");
+    let talk = wait(reviews::conversation(repo.path(), number)).unwrap();
+    assert!(talk.tasks.iter().any(|each| each.id == task && each.done));
+
+    // Back to a draft, and ready for review again.
+    let drafted = wait(change_request(
+        repo.path(),
+        number,
+        RequestChange::Draft { draft: true },
+    ))
+    .unwrap();
+    assert_eq!(drafted, format!("#{number} is a draft again"));
+    assert_eq!(
+        wait(request_details(repo.path(), number)).unwrap().state,
+        RequestState::Draft
+    );
+    wait(change_request(
+        repo.path(),
+        number,
+        RequestChange::Draft { draft: false },
+    ))
+    .unwrap();
+    assert_eq!(
+        wait(request_details(repo.path(), number)).unwrap().state,
+        RequestState::Open
+    );
+
+    // You can't review your own.
+    if let Some(name) = &you.name {
+        let refused = wait(change_request(
+            repo.path(),
+            number,
+            RequestChange::Reviewers {
+                reviewers: vec![name.clone()],
+            },
+        ))
+        .unwrap_err();
+        assert!(
+            refused
+                .to_string()
+                .contains("not the pull request's author"),
+            "{refused}"
+        );
+    }
+
+    // Team activity counts it, and your forks are listed without trouble.
+    let recent = wait(recent_requests(repo.path())).unwrap();
+    assert!(
+        recent.iter().any(|request| request.number == number),
+        "{recent:?}"
+    );
+    let forks = wait(tributary_lib::bitbucket::forks::forks());
+    assert!(forks.signed_in && forks.error.is_none(), "{forks:?}");
+    println!("{} forks in your workspaces", forks.forks.len());
+
+    // Its pipeline: drawn once it's done, why it failed, and run again.
+    if pipelines {
+        pipeline_checks(&sandbox, &repo, &head, &branch);
+    }
 
     // Merged, with a merge commit when the branch allows one, and its branch deleted.
     let method = if talk.merge_methods.contains(&MergeMethod::Merge) {

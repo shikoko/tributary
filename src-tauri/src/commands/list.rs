@@ -218,6 +218,7 @@ commands! {
         create_pull_request(path: String, request: crate::requests::NewRequest) -> github::PullRequest;
         pull_request_details(path: String, number: u64) -> crate::requests::RequestDetails;
         request_conversation(path: String, number: u64) -> crate::reviews::Conversation;
+        set_request_task(path: String, number: u64, task: u64, done: bool) -> crate::reviews::Task;
         comment_on_request(path: String, number: u64, body: String, thread: Option<String>) -> String;
         review_request(path: String, number: u64, verdict: crate::reviews::ReviewVerdict, body: String) -> String;
         issues(path: String, tracker: crate::issues::Tracker, keys: Vec<String>) -> Vec<crate::issues::Issue>;

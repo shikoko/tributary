@@ -1,10 +1,11 @@
-//! Your forks on GitHub, GitLab servers and Forgejo servers like Codeberg: how far each is
-//! behind the repository it was forked from, and syncing one with it. Each server lists its
-//! own forks and compares them (see `github::forks`, `gitlab::forks` and `forgejo::forks`).
-//! GitHub syncs a fork on its side, and so does Forgejo when the fork's branch has the same
-//! name as its original's; otherwise Tributary syncs it with git (see [`sync_with_git`]):
-//! it fetches the original's branch and pushes it to the fork's, which only works when the
-//! fork has no commits of its own.
+//! Your forks on GitHub, GitLab servers, Forgejo servers like Codeberg, and Bitbucket: how
+//! far each is behind the repository it was forked from, and syncing one with it. Each server
+//! lists its own forks (see `github::forks`, `gitlab::forks`, `forgejo::forks` and
+//! `bitbucket::forks`), and compares them, but Bitbucket, whose are compared with git (see
+//! [`status_with_git`]). GitHub syncs a fork on its side, and so does Forgejo when the fork's
+//! branch has the same name as its original's; otherwise Tributary syncs it with git (see
+//! [`sync_with_git`]): it fetches the original's branch and pushes it to the fork's, which
+//! only works when the fork has no commits of its own.
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -14,7 +15,7 @@ use ts_rs::TS;
 
 use crate::error::{Error, Result};
 use crate::git::Git;
-use crate::{forgejo, github, gitlab};
+use crate::{bitbucket, forgejo, github, gitlab};
 
 /// At most this many of the original's new commits are listed for a fork: the newest.
 pub(crate) const MOST_COMMITS: usize = 20;
@@ -27,6 +28,8 @@ pub enum ForkForge {
     GitLab,
     /// Codeberg, or another Forgejo (or Gitea) server.
     Forgejo,
+    /// Bitbucket Cloud.
+    Bitbucket,
 }
 
 /// How a fork is synced.
@@ -97,7 +100,8 @@ pub struct ServerForks {
     pub error: Option<String>,
 }
 
-/// Your forks on each server: GitHub first, then your GitLab server, then your Forgejo ones.
+/// Your forks on each server: GitHub first, then your GitLab server, your Forgejo ones, and
+/// Bitbucket.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Forks {
@@ -158,8 +162,9 @@ pub(crate) fn summary(message: &str) -> String {
     message.lines().next().unwrap_or_default().to_owned()
 }
 
-/// Your forks on GitHub, on the GitLab server `gitlab` and on the Forgejo servers `forgejo`,
-/// asked together. A server that can't be asked says why, beside the others' forks.
+/// Your forks on GitHub, on the GitLab server `gitlab`, on the Forgejo servers `forgejo` and
+/// on Bitbucket, asked together. A server that can't be asked says why, beside the others'
+/// forks.
 pub async fn forks(gitlab: &str, forgejo: &[String]) -> Result<Forks> {
     let github = tauri::async_runtime::spawn(github::forks::forks());
     let gitlab_host = gitlab.to_owned();
@@ -172,6 +177,7 @@ pub async fn forks(gitlab: &str, forgejo: &[String]) -> Result<Forks> {
             tauri::async_runtime::spawn(async move { forgejo::forks::forks(&host).await })
         })
         .collect();
+    let bitbucket = tauri::async_runtime::spawn(bitbucket::forks::forks());
     let mut servers = vec![
         github.await.map_err(|e| e.to_string())?,
         gitlab.await.map_err(|e| e.to_string())?,
@@ -179,6 +185,7 @@ pub async fn forks(gitlab: &str, forgejo: &[String]) -> Result<Forks> {
     for server in forgejo {
         servers.push(server.await.map_err(|e| e.to_string())?);
     }
+    servers.push(bitbucket.await.map_err(|e| e.to_string())?);
     Ok(Forks { servers })
 }
 
@@ -211,6 +218,7 @@ pub async fn status(fork: &Fork) -> Result<ForkStatus> {
         ForkForge::GitHub => github::forks::status(fork).await,
         ForkForge::GitLab => gitlab::forks::status(fork).await,
         ForkForge::Forgejo => forgejo::forks::status(fork).await,
+        ForkForge::Bitbucket => status_with_git(fork).await,
     }
 }
 
@@ -243,6 +251,84 @@ pub async fn sync_with_git(fork: &Fork) -> Result<ForkSync> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// How `fork`'s branch compares with its original's, from git, for a server that can't compare
+/// two repositories (Bitbucket): both branches are fetched into a folder of their own that's
+/// deleted after, with their commits only (no folders or files), and counted there. Git signs
+/// in to the server with what its credential helper keeps, as for any fetch.
+pub async fn status_with_git(fork: &Fork) -> Result<ForkStatus> {
+    let fork = fork.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = scratch_folder();
+        std::fs::create_dir_all(&folder)
+            .map_err(|e| format!("Couldn't make a folder to compare it in ({e})"))?;
+        let result = status_in(&folder, &fork);
+        let _ = std::fs::remove_dir_all(&folder);
+        result
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn status_in(folder: &std::path::Path, fork: &Fork) -> Result<ForkStatus> {
+    let git = Git::find(folder.to_path_buf())?.in_background();
+    git.run(&["init", "--bare", "--quiet"])?;
+    // The fork's first: fetching the original's after only brings what the fork lacks.
+    for (url, branch, to, what) in [
+        (
+            &fork.git_url,
+            &fork.branch,
+            FORK_REF,
+            format!("{}/{}", fork.owner, fork.name),
+        ),
+        (
+            &fork.parent.git_url,
+            &fork.parent.branch,
+            ORIGINAL_REF,
+            format!("{}/{}", fork.parent.owner, fork.parent.name),
+        ),
+    ] {
+        git.run(&[
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--filter=tree:0",
+            url,
+            &format!("+refs/heads/{branch}:{to}"),
+        ])
+        .map_err(|e| fetch_failed(&what, e))?;
+    }
+    let count = |range: &str| -> Result<u32> {
+        let counted = git.run(&["rev-list", "--count", range])?;
+        counted
+            .trim()
+            .parse()
+            .map_err(|_| format!("Git didn't count the commits ({counted})").into())
+    };
+    let new = count(&format!("{FORK_REF}..{ORIGINAL_REF}"))?;
+    let own = count(&format!("{ORIGINAL_REF}..{FORK_REF}"))?;
+    let listed = git.run(&[
+        "log",
+        "--no-show-signature",
+        &format!("--max-count={MOST_COMMITS}"),
+        "--format=%H%x00%s%x00%an%x00%ae%x00%aI",
+        &format!("{FORK_REF}..{ORIGINAL_REF}"),
+    ])?;
+    let commits = listed
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split('\0');
+            Some(ForkCommit {
+                id: parts.next()?.to_owned(),
+                summary: parts.next()?.to_owned(),
+                author: parts.next()?.to_owned(),
+                email: parts.next()?.to_owned(),
+                date: parts.next()?.to_owned(),
+            })
+        })
+        .collect();
+    Ok(ForkStatus { new, own, commits })
 }
 
 fn scratch_folder() -> PathBuf {
@@ -449,6 +535,82 @@ mod tests {
             refused.message
         );
         assert_eq!(git(&copy, &["rev-parse", "main"]), own);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn compares_a_fork_with_its_original_with_git() {
+        let dir = scratch_folder();
+        let (work, original, copy) = (
+            dir.join("work"),
+            dir.join("original.git"),
+            dir.join("fork.git"),
+        );
+        for repo in [&original, &copy] {
+            std::fs::create_dir_all(repo).unwrap();
+            git(repo, &["init", "--bare", "--quiet"]);
+        }
+        std::fs::create_dir_all(&work).unwrap();
+        git(&work, &["init", "--quiet"]);
+        let push = |repo: &std::path::Path, commit: &str| {
+            git(
+                &work,
+                &[
+                    "push",
+                    "--quiet",
+                    "--force",
+                    &repo.to_string_lossy(),
+                    &format!("{commit}:refs/heads/main"),
+                ],
+            );
+        };
+        let first = commit(&work, None, "First");
+        push(&original, &first);
+        push(&copy, &first);
+
+        let mut fork = fork_at(&copy.to_string_lossy());
+        fork.forge = ForkForge::Bitbucket;
+        fork.parent.git_url = original.to_string_lossy().into_owned();
+        let status = |name: &str| {
+            let folder = dir.join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            status_in(&folder, &fork).unwrap()
+        };
+        let same = status("a");
+        assert_eq!((same.new, same.own, same.commits.len()), (0, 0, 0));
+
+        // Two new commits on the original, and one of the fork's own.
+        let second = commit(&work, Some(&first), "Second\n\nWhy it changed.");
+        let third = commit(&work, Some(&second), "Third");
+        push(&original, &third);
+        push(&copy, &commit(&work, Some(&first), "Its own"));
+        let behind = status("b");
+        assert_eq!((behind.new, behind.own), (2, 1));
+        let summaries: Vec<_> = behind.commits.iter().map(|c| c.summary.as_str()).collect();
+        assert_eq!(summaries, ["Third", "Second"]);
+        assert_eq!(behind.commits[0].id, third);
+        assert_eq!(
+            (
+                behind.commits[0].author.as_str(),
+                behind.commits[0].email.as_str()
+            ),
+            ("Maya Chen", "maya@example.com")
+        );
+        assert!(
+            behind.commits[0].date.starts_with("20"),
+            "{}",
+            behind.commits[0].date
+        );
+
+        // A branch that isn't there says which repository it couldn't fetch.
+        fork.branch = "gone".into();
+        let folder = dir.join("c");
+        std::fs::create_dir_all(&folder).unwrap();
+        let error = status_in(&folder, &fork).unwrap_err().to_string();
+        assert!(
+            error.contains("Git couldn't fetch rosa-bell/notebook-sync"),
+            "{error}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

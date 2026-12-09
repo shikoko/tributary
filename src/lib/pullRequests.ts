@@ -54,6 +54,11 @@ export function requestNoun(forge: Forge | undefined): string {
   return forge === "gitlab" ? "merge request" : "pull request";
 }
 
+/** What Re-run failed does on `site`: Bitbucket runs each failed pipeline again whole, as it can't run one step again. */
+export function rerunFailedHint(site: string): string {
+  return site === "Bitbucket" ? "Run the failed pipelines again: Bitbucket can't run a single step again" : "Run the failed jobs again";
+}
+
 /**
  * What to call the site a request is on: GitHub, GitLab, Bitbucket, or a Forgejo server
  * (Codeberg, or its name, from `url`, any address on it).

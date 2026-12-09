@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { changeRequest, type RequestChange, type RequestDetails } from "../api";
+import { changeRequest, type Forge, type RequestChange, type RequestDetails } from "../api";
 import { Button } from "./ui/Button";
 
 /**
@@ -27,20 +27,33 @@ export function useRequestChange(repoPath: string, details: RequestDetails | nul
   return { busy, error, change };
 }
 
-/** Who to ask for a review: usernames (or teams), apart by spaces or commas. */
+/** The names typed to ask for a review: apart by spaces or commas, or on Bitbucket, whose names have spaces in them, by commas. */
+export function reviewerNames(forge: Forge, names: string): string[] {
+  return names
+    .split(forge === "bitbucket" ? /[,\n]+/ : /[\s,]+/)
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+const ASK_PLACEHOLDER: Partial<Record<Forge, string>> = {
+  gitlab: "Usernames, like maya, theo",
+  bitbucket: "Names or nicknames, like Maya Chen, theo",
+};
+
+/** Who to ask for a review: usernames (or teams, on GitHub). */
 export function AskForReview({
-  gitlab,
+  forge,
   busy,
   onAsk,
   onCancel,
 }: {
-  gitlab: boolean;
+  forge: Forge;
   busy: boolean;
   onAsk: (reviewers: string[]) => void;
   onCancel: () => void;
 }) {
   const [names, setNames] = useState("");
-  const reviewers = names.split(/[\s,]+/).filter(Boolean);
+  const reviewers = reviewerNames(forge, names);
   return (
     <form
       className="request-ask"
@@ -59,7 +72,7 @@ export function AskForReview({
             onCancel();
           }
         }}
-        placeholder={gitlab ? "Usernames, like maya, theo" : "Usernames or teams, like maya, @studio/art"}
+        placeholder={ASK_PLACEHOLDER[forge] ?? "Usernames or teams, like maya, @studio/art"}
         aria-label="Who to ask"
         autoFocus
         spellCheck={false}

@@ -308,7 +308,10 @@ pub async fn recent_requests(path: &Path) -> Result<Vec<RecentRequest>> {
         Site::GitLab { project, token } => {
             crate::gitlab::recent_requests(&project, token.as_deref()).await
         }
-        Site::Forgejo { .. } | Site::Bitbucket { .. } => Ok(Vec::new()),
+        Site::Bitbucket { repo, sign_in } => {
+            Ok(crate::bitbucket::pulls::recent(&repo, sign_in.as_ref()).await)
+        }
+        Site::Forgejo { .. } => Ok(Vec::new()),
     }
 }
 
@@ -726,8 +729,9 @@ pub async fn change_request(path: &Path, number: u64, change: RequestChange) -> 
             repo.site()
         )
         .into()),
-        Site::Bitbucket { .. } => {
-            Err("Tributary can't change pull requests on Bitbucket yet: change it there.".into())
+        Site::Bitbucket { repo, sign_in } => {
+            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
+            crate::bitbucket::pulls::change(&repo, &sign_in, number, change).await
         }
     }
 }

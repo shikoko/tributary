@@ -1,5 +1,6 @@
 //! Why a check failed, without leaving the app: its job's steps, and the end of the log of
-//! the step that failed, from GitHub Actions or GitLab. And running that one job again.
+//! the step that failed, from GitHub Actions, GitLab or Bitbucket Pipelines. And running that
+//! one job again (on Bitbucket, its whole pipeline).
 
 use std::path::Path;
 
@@ -134,11 +135,9 @@ pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
             missing: Some(format!("Its log is on {}: open it there.", repo.site())),
             ..CheckLog::default()
         }),
-        // Pipelines' step logs come later: Bitbucket's page has them.
-        Site::Bitbucket { .. } => Ok(CheckLog {
-            missing: Some("Its log is on Bitbucket: open it there.".to_owned()),
-            ..CheckLog::default()
-        }),
+        Site::Bitbucket { repo, sign_in } => {
+            crate::bitbucket::pipelines::step_log(&repo, sign_in.as_ref(), &url).await
+        }
     }
 }
 
@@ -166,8 +165,17 @@ pub async fn rerun_job(path: &Path, url: String) -> Result<String> {
             )
             .into());
         }
-        Site::Bitbucket { .. } => {
-            return Err("Tributary can't run Bitbucket's builds again yet: run it there.".into());
+        // Bitbucket runs a whole pipeline again, not one step.
+        Site::Bitbucket { repo, sign_in } => {
+            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
+            let build =
+                crate::bitbucket::pipelines::rerun_pipeline_of(&repo, &sign_in, &url).await?;
+            crate::ci::forget_states(path);
+            return Ok(if build > 0 {
+                format!("Running the pipeline again, as #{build}")
+            } else {
+                "Running the pipeline again".to_owned()
+            });
         }
     }
     crate::ci::forget_states(path);
@@ -448,6 +456,77 @@ pub(crate) fn gitlab_log(trace: &str) -> (Vec<LogStep>, Option<String>, Vec<LogL
     (steps, step, lines, cut)
 }
 
+/// A Bitbucket Pipelines step's commands as its steps (after "Build setup", which clones the
+/// repository), the one that failed when the step `failed` (the last one it got to), that
+/// step's name, and the end of the log from where that command started.
+///
+/// Pipelines writes each command it runs as `+ <command>`, as `bash -x` does, then what the
+/// command wrote; the commands are the step's `script`, in order.
+pub(crate) fn bitbucket_log(
+    log: &str,
+    commands: &[String],
+    failed: bool,
+) -> (Vec<LogStep>, Option<String>, Vec<LogLine>, bool) {
+    let first_line = |command: &str| command.lines().next().unwrap_or_default().trim().to_owned();
+    let names: Vec<String> = commands.iter().map(|command| first_line(command)).collect();
+    let mut steps: Vec<LogStep> = std::iter::once("Build setup".to_owned())
+        .chain(names.iter().cloned())
+        .map(|name| LogStep {
+            name,
+            state: None,
+            started_at: None,
+            finished_at: None,
+        })
+        .collect();
+    let mut lines = Vec::new();
+    // Where each command's lines start, once it has.
+    let mut starts: Vec<Option<usize>> = vec![None; names.len()];
+    let mut next = 0;
+    for raw in log.lines() {
+        let text = plain(last_drawn(raw));
+        // A pipe is written as its `pipe: …` line, without the `+ `.
+        let traced = text
+            .strip_prefix("+ ")
+            .or_else(|| text.starts_with("pipe: ").then_some(text.as_str()));
+        if let Some(traced) = traced {
+            let traced = traced.trim();
+            if let Some(found) = (next..names.len()).find(|&index| names[index] == traced) {
+                starts[found] = Some(lines.len());
+                next = found + 1;
+            }
+            lines.push(LogLine {
+                text,
+                kind: LogLineKind::Command,
+            });
+            continue;
+        }
+        let kind = kind_of(&text);
+        lines.push(LogLine { text, kind });
+    }
+    // The last command it got to (its index in `steps`): "Build setup" (0) when it got to
+    // none, or the last command when none can be told apart in the log.
+    let last = match starts.iter().rposition(Option::is_some) {
+        Some(index) => index + 1,
+        None if failed && !log.contains("\n+ ") && !log.starts_with("+ ") => names.len(),
+        None => 0,
+    };
+    for (index, step) in steps.iter_mut().enumerate() {
+        step.state = match index.cmp(&last) {
+            _ if !failed => Some(CheckState::Success),
+            std::cmp::Ordering::Less => Some(CheckState::Success),
+            std::cmp::Ordering::Equal => Some(CheckState::Failure),
+            std::cmp::Ordering::Greater => None,
+        };
+    }
+    let step = failed.then(|| steps[last].name.clone());
+    let from = match last.checked_sub(1) {
+        Some(index) if failed => starts[index].unwrap_or(0),
+        _ => 0,
+    };
+    let (lines, cut) = tail(lines.split_off(from));
+    (steps, step, lines, cut)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -457,6 +536,83 @@ mod tests {
             text: text.to_owned(),
             kind,
         }
+    }
+
+    #[test]
+    fn splits_a_bitbucket_steps_log_by_its_commands() {
+        // Written as Pipelines writes a step's log; the test that failed is made up.
+        let log = include_str!("../tests/bitbucket/step-log.txt");
+        let commands = [
+            "pip install -r test/requirements.txt".to_owned(),
+            "flake8 --ignore E501,E125".to_owned(),
+            "pytest test/test.py --verbose --capture=no".to_owned(),
+            "echo done".to_owned(),
+        ];
+        let (steps, step, lines, cut) = bitbucket_log(log, &commands, true);
+        let states: Vec<_> = steps
+            .iter()
+            .map(|step| (step.name.as_str(), step.state))
+            .collect();
+        assert_eq!(
+            states,
+            [
+                ("Build setup", Some(CheckState::Success)),
+                (
+                    "pip install -r test/requirements.txt",
+                    Some(CheckState::Success)
+                ),
+                ("flake8 --ignore E501,E125", Some(CheckState::Success)),
+                (
+                    "pytest test/test.py --verbose --capture=no",
+                    Some(CheckState::Failure)
+                ),
+                ("echo done", None),
+            ]
+        );
+        assert_eq!(
+            step.as_deref(),
+            Some("pytest test/test.py --verbose --capture=no")
+        );
+        assert!(!cut);
+        // From the command that failed on: its line, what it wrote, and the teardown after.
+        assert_eq!(
+            lines[0],
+            line(
+                "+ pytest test/test.py --verbose --capture=no",
+                LogLineKind::Command
+            )
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.text.starts_with("FAILED test/test.py"))
+        );
+        assert!(!lines.iter().any(|line| line.text.contains("Cloning into")));
+
+        // A step that passed: every command did.
+        let (steps, step, lines, _) = bitbucket_log(log, &commands, false);
+        assert!(
+            steps
+                .iter()
+                .all(|step| step.state == Some(CheckState::Success))
+        );
+        assert_eq!(step, None);
+        assert_eq!(lines[0].text, "+ umask 000");
+
+        // A step that failed before its commands: in its setup.
+        let (steps, step, _, _) = bitbucket_log(
+            "+ umask 000\nfatal: could not read Username\n",
+            &commands,
+            true,
+        );
+        assert_eq!(step.as_deref(), Some("Build setup"));
+        assert_eq!(steps[0].state, Some(CheckState::Failure));
+        assert_eq!(steps[1].state, None);
+
+        // A log that names no commands: the last one is blamed, and all of it is shown.
+        let (_, step, lines, _) = bitbucket_log("Error: out of memory\n", &commands, true);
+        assert_eq!(step.as_deref(), Some("echo done"));
+        assert_eq!(lines, [line("Error: out of memory", LogLineKind::Error)]);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { commitChecks, rerunFailedChecks, type CommitChecks as Checks, type RequestCheck } from "../api";
 import { CiStatesContext } from "../lib/ciStates";
-import { anyRunning, checkName, checkTime } from "../lib/pullRequests";
+import { anyRunning, checkName, checkTime, rerunFailedHint } from "../lib/pullRequests";
 import { useNow } from "../lib/useNow";
 import { openInBrowser } from "../lib/weblinks";
 import { checksHeadline, checksVerdict } from "../lib/checkSummary";
@@ -113,7 +113,7 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
             </Button>
           )}
           {again && (
-            <Button kind="link" disabled={busy} onClick={rerun}>
+            <Button kind="link" disabled={busy} onClick={rerun} title={rerunFailedHint(checks.site)}>
               {busy ? "Asking…" : "Re-run failed"}
             </Button>
           )}

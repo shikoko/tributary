@@ -41,11 +41,12 @@ const many = (count: number) => count.toLocaleString("en-US");
 const synced_ = (sync: ForkSync) => synced(sync.outcome);
 
 /**
- * Your forks on GitHub, GitLab and Forgejo servers like Codeberg, in place of the history, in
- * one list: how far each is behind the repository it was forked from, the original's new
- * commits, and Sync, for one or all of them. When they're on more than one site, each says
- * which, and buttons above them show one site's alone. GitHub and Forgejo sync a fork on
- * their side; GitLab's are synced with git. A fork's Auto switch has it synced by itself.
+ * Your forks on GitHub, GitLab, Forgejo servers like Codeberg, and Bitbucket, in place of the
+ * history, in one list: how far each is behind the repository it was forked from, the
+ * original's new commits, and Sync, for one or all of them. When they're on more than one
+ * site, each says which, and buttons above them show one site's alone. GitHub and Forgejo
+ * sync a fork on their side; GitLab's and Bitbucket's are synced with git. A fork's Auto
+ * switch has it synced by itself.
  */
 export function ForksView({ auto, setAuto, servers, every, onSignIn, openUrl, onClose }: Props) {
   const [list, setList] = useState<{ forks: Forks | null; error: string | null } | null>(null);
@@ -191,7 +192,7 @@ export function ForksView({ auto, setAuto, servers, every, onSignIn, openUrl, on
     body = (
       <div className="diff-message">
         <strong>Sign in to see your forks</strong>
-        <span>Tributary asks GitHub, GitLab and Codeberg which of your repositories are forks, and syncs them. Sign in to GitLab and Forgejo servers in Settings → Accounts.</span>
+        <span>Tributary asks GitHub, GitLab, Codeberg and Bitbucket which of your repositories are forks, and syncs them. Sign in to GitLab, Forgejo servers and Bitbucket in Settings → Accounts.</span>
         <Button kind="primary" onClick={onSignIn}>
           Sign in to GitHub
         </Button>

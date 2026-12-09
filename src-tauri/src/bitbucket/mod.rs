@@ -23,6 +23,8 @@ use crate::links::Host;
 
 pub mod account;
 pub(crate) mod ci;
+pub mod forks;
+pub(crate) mod pipelines;
 pub(crate) mod pulls;
 
 /// Answers kept a while: each with when it was asked.
@@ -147,6 +149,21 @@ pub(crate) fn bitbucket_repo(path: &Path) -> Result<Option<Repo>> {
             slug,
         })
     }))
+}
+
+/// Text in an address, like a branch's name or a query: its slashes stay, the rest is
+/// escaped.
+pub(crate) fn encode(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
 }
 
 /// The sign-in git keeps for Bitbucket's API (an email and an API token), if any.
@@ -488,7 +505,7 @@ pub(crate) fn name_of(user: Option<&RawUser>) -> String {
     user.map(RawUser::name).unwrap_or_default()
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct RawName {
     pub(crate) name: String,
 }

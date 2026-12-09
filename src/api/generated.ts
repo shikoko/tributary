@@ -805,6 +805,10 @@ export type Commands = {
   create_pull_request: { args: { path: string; request: NewRequest }; returns: PullRequest };
   pull_request_details: { args: { path: string; number: number }; returns: RequestDetails };
   request_conversation: { args: { path: string; number: number }; returns: RequestConversation };
+  set_request_task: {
+    args: { path: string; number: number; task: number; done: boolean };
+    returns: RequestTask;
+  };
   comment_on_request: {
     args: { path: string; number: number; body: string; thread?: string | null };
     returns: string;
@@ -1462,7 +1466,8 @@ export type ForkCommit = {
 export type ForkForge =
   | "gitHub"
   | "gitLab"
-  | "forgejo";
+  | "forgejo"
+  | "bitbucket";
 
 /**
  * The repository a fork was forked from.
@@ -1503,7 +1508,8 @@ export type ForkStatus = {
 export type ForkSync = { outcome: SyncOutcome; message: string };
 
 /**
- * Your forks on each server: GitHub first, then your GitLab server, then your Forgejo ones.
+ * Your forks on each server: GitHub first, then your GitLab server, your Forgejo ones, and
+ * Bitbucket.
  */
 export type Forks = { servers: Array<ServerForks> };
 
@@ -3124,6 +3130,10 @@ export type RequestConversation = {
    * Asking for changes is possible (GitHub).
    */
   canRequestChanges: boolean;
+  /**
+   * Its tasks, the oldest first (Bitbucket's; empty elsewhere).
+   */
+  tasks: Array<RequestTask>;
 };
 
 /**
@@ -3178,6 +3188,35 @@ export type RequestReview = { author: string; state: ReviewState };
  * Where a request is.
  */
 export type RequestState = "open" | "draft" | "merged" | "closed";
+
+/**
+ * A task on a pull request: something to do before it's merged, ticked off once it's done.
+ * Bitbucket has them.
+ */
+export type RequestTask = {
+  id: number;
+  /**
+   * As written (Markdown).
+   */
+  text: string;
+  done: boolean;
+  /**
+   * Who made it, when it says.
+   */
+  author: string | null;
+  /**
+   * When (RFC 3339).
+   */
+  created: string;
+  /**
+   * The comment it was made on, when it was: its id, as in `comments`.
+   */
+  comment: string | null;
+  /**
+   * Who ticked it off, when it's done.
+   */
+  doneBy: string | null;
+};
 
 /**
  * What a reviewer made of a request.

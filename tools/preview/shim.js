@@ -18,7 +18,8 @@
 //                  when they're signed in
 //   bitbucket      a stand-in Bitbucket sign-in, like { account: null, repos: [AccountRepo] };
 //                  the token "bad" isn't accepted, one ending in "-gcm" signs in with a
-//                  note that Git Credential Manager didn't keep it for git
+//                  note that Git Credential Manager didn't keep it for git; with forks, its
+//                  forks too, as github's (shown when GitHub's are faked)
 //   issues         a stand-in issue tracker: { all: [issues], mine: [their keys], user },
 //                  instead of asking Jira, Linear, GitHub or GitLab
 //   recentRequests the pull requests Team activity counts, instead of asking GitHub
@@ -110,9 +111,9 @@
     );
 
   /** Your forks, when faked: one by its name, its comparison, and syncing it (which changes it). */
-  const allFakeForks = () => [...(preview.github?.forks ?? []), ...(preview.gitlab?.forks ?? []), ...(preview.forgejo?.forks ?? [])];
+  const allFakeForks = () => [...(preview.github?.forks ?? []), ...(preview.gitlab?.forks ?? []), ...(preview.forgejo?.forks ?? []), ...(preview.bitbucket?.forks ?? [])];
   const fakeFork = (fork) => allFakeForks().find((each) => each.fork.server === fork.server && each.fork.owner === fork.owner && each.fork.name === fork.name);
-  /** Your forks on each server, as the backend lists them: GitHub, your GitLab server, then your Forgejo ones. */
+  /** Your forks on each server, as the backend lists them: GitHub, your GitLab server, your Forgejo ones, then Bitbucket. */
   const fakeForks = ({ gitlab, forgejo }) => {
     const on = (forge, server, site, signedIn, entries) => ({
       forge,
@@ -127,6 +128,7 @@
         on("gitHub", "github.com", "GitHub", Boolean(preview.github.account), preview.github.forks),
         on("gitLab", gitlab, "GitLab", Boolean(preview.gitlab?.account), preview.gitlab?.forks),
         ...forgejo.map((host) => on("forgejo", host, forgejoName(host), Boolean(preview.forgejo?.accounts?.[host]), preview.forgejo?.forks)),
+        on("bitbucket", "bitbucket.org", "Bitbucket", Boolean(preview.bitbucket?.account), preview.bitbucket?.forks),
       ],
     };
   };
@@ -244,7 +246,7 @@
   /** A request's conversation, made up when the script didn't give one. */
   const conversationOf = (number) => {
     preview.conversations = preview.conversations || {};
-    preview.conversations[number] = preview.conversations[number] || { comments: [], you: "maya-chen", mergeMethods: ["merge", "squash", "rebase"], canRequestChanges: true };
+    preview.conversations[number] = preview.conversations[number] || { comments: [], you: "maya-chen", mergeMethods: ["merge", "squash", "rebase"], canRequestChanges: true, tasks: [] };
     return preview.conversations[number];
   };
   const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 300));
@@ -291,6 +293,13 @@
       comments.splice(at, 0, { id: `fake${comments.length + 1}`, author: conversationOf(number).you, body, created: new Date().toISOString(), review: null, ...where, hunk: null, thread, reply: true });
     } else say(number, body);
     return later(thread ? "Replied" : "Commented");
+  };
+  /** A task ticked off, or not done again, by you. */
+  const fakeSetTask = ({ number, task, done }) => {
+    const found = conversationOf(number).tasks.find((each) => each.id === task);
+    if (!found) return Promise.reject("Bitbucket couldn't tick the task off: it isn't there, or you can't see it.");
+    Object.assign(found, { done, doneBy: done ? "Maya Chen" : null });
+    return later(structuredClone(found));
   };
   const fakeReview = ({ number, verdict, body }) => {
     const state = { approve: "approved", requestChanges: "changesRequested", comment: "commented" }[verdict];
@@ -411,6 +420,7 @@
     pull_request_details: (args) => (faking() ? fakeDetails(args) : server("pull_request_details", args)),
     request_conversation: (args) => (faking() ? structuredClone(conversationOf(args.number)) : server("request_conversation", args)),
     comment_on_request: (args) => (faking() ? fakeComment(args) : server("comment_on_request", args)),
+    set_request_task: (args) => (faking() ? fakeSetTask(args) : server("set_request_task", args)),
     review_request: (args) => (faking() ? fakeReview(args) : server("review_request", args)),
     merge_request: (args) => (faking() ? fakeMerge(args) : server("merge_request", args)),
     create_pull_request: (args) => (faking() ? fakeCreate(args) : server("create_pull_request", args)),

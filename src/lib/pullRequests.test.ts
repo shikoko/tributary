@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RequestCheck, RequestDetails } from "../api";
-import { anyRunning, byStart, forgeSite, requestNoun, requestNumber, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch } from "./pullRequests";
+import { anyRunning, byStart, forgeSite, rerunFailedHint, requestNoun, requestNumber, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch } from "./pullRequests";
 
 describe("suggestRequest", () => {
   it("uses a single commit's message", () => {
@@ -313,5 +313,13 @@ describe("forgeSite", () => {
     expect(requestNumber({ forge: "forgejo", number: 12 })).toBe("#12");
     expect(requestNumber({ forge: "gitlab", number: 12 })).toBe("!12");
     expect(requestNoun("forgejo")).toBe("pull request");
+  });
+});
+
+describe("rerunFailedHint", () => {
+  it("says Bitbucket runs whole pipelines again, and the others their jobs", () => {
+    expect(rerunFailedHint("Bitbucket")).toBe("Run the failed pipelines again: Bitbucket can't run a single step again");
+    expect(rerunFailedHint("GitHub")).toBe("Run the failed jobs again");
+    expect(rerunFailedHint("GitLab")).toBe("Run the failed jobs again");
   });
 });

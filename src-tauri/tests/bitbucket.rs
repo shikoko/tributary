@@ -20,7 +20,8 @@ use serde_json::{Value, json};
 use tributary_lib::bitbucket::account;
 use tributary_lib::github::{CheckState, Forge, open_requests};
 use tributary_lib::requests::{
-    Mergeable, NewRequest, RequestState, ReviewState, create_request, request_details,
+    Mergeable, NewRequest, RequestChange, RequestState, ReviewState, change_request,
+    create_request, recent_requests, request_details,
 };
 use tributary_lib::reviews::{self, LineSide, MergeMethod, MergeRequestOptions, ReviewVerdict};
 
@@ -91,6 +92,8 @@ const GOOD: &str = "ATATT3x-good-token";
 const NO_USER_SCOPE: &str = "ATATT3x-no-account-scope";
 const NO_PULL_SCOPE: &str = "ATATT3x-no-pullrequest-scope";
 const ROOT: &str = "/repositories/northwind/atlas-ui";
+/// The commit whose pipeline (#189) failed, in the stand-in.
+const PIPELINE_COMMIT: &str = "fdd0efb820730333c541a6828dcf06a944d9ae6f";
 
 fn person(name: &str, nickname: &str, uuid: &str) -> Value {
     json!({ "type": "user", "display_name": name, "nickname": nickname, "uuid": uuid, "account_id": format!("712020:{nickname}") })
@@ -133,7 +136,9 @@ fn answer(asked: &Asked, switches: &mut Switches, root: &str) -> Reply {
             json!({ "values": [{ "type": "workspace_access", "workspace": { "slug": "northwind" } }], "pagelen": 100 }),
         ),
         (true, _, "/repositories/northwind", _) if token.is_some() => {
-            if asked.query.contains("fields=values.slug") {
+            if asked.query.contains("parent.uuid") {
+                recorded(200, include_str!("bitbucket/forks.json"))
+            } else if asked.query.contains("fields=values.slug") {
                 reply(200, json!({ "values": [{ "slug": "atlas-ui" }] }))
             } else {
                 let repository: Value =
@@ -154,11 +159,88 @@ fn answer(asked: &Asked, switches: &mut Switches, root: &str) -> Reply {
     }
 }
 
+/// The recorded pipelines (names changed), as a commit's: #189, made to have failed.
+fn commit_pipelines(query: &str) -> Value {
+    let mut page: Value = serde_json::from_str(include_str!("bitbucket/pipelines.json")).unwrap();
+    let values = page["values"].as_array_mut().unwrap();
+    values
+        .retain(|pipeline| query.contains(pipeline["target"]["commit"]["hash"].as_str().unwrap()));
+    for pipeline in values.iter_mut() {
+        if pipeline["build_number"] == 189 {
+            pipeline["state"] = json!({ "name": "COMPLETED", "result": { "name": "FAILED" } });
+        }
+    }
+    page
+}
+
+/// #189's steps: its tests failed, so the last step didn't run.
+fn failed_steps() -> Value {
+    let mut page: Value =
+        serde_json::from_str(include_str!("bitbucket/pipeline-steps.json")).unwrap();
+    for step in page["values"].as_array_mut().unwrap() {
+        match step["name"].as_str().unwrap() {
+            "Test" => {
+                step["state"] = json!({ "name": "COMPLETED", "result": { "name": "FAILED" } })
+            }
+            "Push and Tag" => {
+                step["state"] = json!({ "name": "COMPLETED", "result": { "name": "NOT_RUN" } })
+            }
+            _ => {}
+        }
+    }
+    page
+}
+
 /// The repository northwind/atlas-ui's part of the API: `own` is the path after it.
 fn repository(asked: &Asked, own: &str, token: Option<&str>, root: &str) -> Reply {
     let get = asked.method == "GET";
     let post = asked.method == "POST";
+    let put = asked.method == "PUT";
     match own {
+        // Team activity's: every state, the most recently changed first.
+        "/pullrequests" if get && asked.query.contains("state=MERGED") => {
+            recorded(200, include_str!("bitbucket/pullrequests-recent.json"))
+        }
+        "/pullrequests/5647" if put => {
+            let mut changed: Value =
+                serde_json::from_str(include_str!("bitbucket/pullrequest-open.json")).unwrap();
+            for (key, value) in asked.body.as_object().unwrap() {
+                changed[key] = value.clone();
+            }
+            reply(200, changed)
+        }
+        "/pullrequests/5647/tasks" if get => recorded(200, include_str!("bitbucket/tasks.json")),
+        _ if put && own.starts_with("/pullrequests/5647/tasks/") => {
+            let resolved = asked.body["state"] == "RESOLVED";
+            reply(
+                200,
+                json!({
+                    "id": own.rsplit('/').next().unwrap().parse::<u64>().unwrap(),
+                    "state": asked.body["state"],
+                    "content": { "raw": "Update docs (if any functionality changed) [allow-automerge]" },
+                    "created_on": "2026-12-07T16:12:55.774857+00:00",
+                    "resolved_by": if resolved { person("Maya Chen", "maya", MAYA) } else { Value::Null },
+                }),
+            )
+        }
+        "/pipelines/" if get => reply(200, commit_pipelines(&asked.query)),
+        "/pipelines/" if post => reply(
+            201,
+            json!({ "type": "pipeline", "uuid": "{0b6f3c2e-1d4a-4e8b-9c7f-2a5d6e8f1b3c}", "build_number": 190 }),
+        ),
+        "/pipelines/189" if get => {
+            let page = commit_pipelines(PIPELINE_COMMIT);
+            reply(200, page["values"][0].clone())
+        }
+        _ if get && own.starts_with("/pipelines/%7B") && own.ends_with("/steps/") => {
+            reply(200, failed_steps())
+        }
+        _ if get && own.starts_with("/pipelines/%7B") && own.ends_with("/log") => {
+            recorded(200, include_str!("bitbucket/step-log.txt"))
+        }
+        _ if get && own == format!("/src/{PIPELINE_COMMIT}/bitbucket-pipelines.yml") => {
+            recorded(200, include_str!("bitbucket/bitbucket-pipelines.yml"))
+        }
         "/pullrequests" if get => {
             if token == Some(NO_PULL_SCOPE) {
                 return error(
@@ -576,6 +658,105 @@ fn from_a_clone_to_merging() {
     assert_eq!(reply.thread, first.thread);
     assert_eq!(reply.path, first.path);
     assert_eq!(talk.comments[reply_at - 1].thread, first.thread);
+    // Its tasks, the oldest first.
+    assert_eq!(talk.tasks.len(), 6);
+    assert_eq!(talk.tasks[0].id, 2003311184);
+    assert_eq!(talk.tasks[5].comment.as_deref(), Some("2013938448"));
+    assert!(
+        paths(&bitbucket.asked())
+            .contains(&"GET /repositories/northwind/atlas-ui/pullrequests/5647/tasks".to_owned())
+    );
+
+    // Ticking one off, and back.
+    let ticked = wait(reviews::set_task(repo.path(), 5647, 2003311184, true)).unwrap();
+    assert!(ticked.done);
+    assert_eq!(ticked.done_by.as_deref(), Some("Maya Chen"));
+    let asked = bitbucket.asked();
+    assert_eq!(
+        paths(&asked),
+        ["PUT /repositories/northwind/atlas-ui/pullrequests/5647/tasks/2003311184"]
+    );
+    assert_eq!(asked[0].body, json!({ "state": "RESOLVED" }));
+    let open = wait(reviews::set_task(repo.path(), 5647, 2003311184, false)).unwrap();
+    assert!(!open.done && open.done_by.is_none());
+    assert_eq!(bitbucket.asked()[0].body, json!({ "state": "UNRESOLVED" }));
+
+    // Back to a draft, and ready for review: Bitbucket's PUT takes the title with it.
+    let drafted = wait(change_request(
+        repo.path(),
+        5647,
+        RequestChange::Draft { draft: true },
+    ))
+    .unwrap();
+    assert_eq!(drafted, "#5647 is a draft again");
+    let asked = bitbucket.asked();
+    assert_eq!(
+        paths(&asked),
+        [
+            "GET /repositories/northwind/atlas-ui/pullrequests/5647",
+            "PUT /repositories/northwind/atlas-ui/pullrequests/5647"
+        ]
+    );
+    assert_eq!(
+        asked[1].body,
+        json!({ "title": "ATLAS-212: Let the review bot count as an owner", "draft": true })
+    );
+    // More reviewers: those already asked stay, as Bitbucket takes the whole list.
+    let asked_more = wait(change_request(
+        repo.path(),
+        5647,
+        RequestChange::Reviewers {
+            reviewers: vec!["@maya".into()],
+        },
+    ))
+    .unwrap();
+    assert_eq!(asked_more, "Asked maya to review #5647");
+    let sent = bitbucket
+        .asked()
+        .into_iter()
+        .find(|asked| asked.method == "PUT")
+        .unwrap();
+    let recorded: Value =
+        serde_json::from_str(include_str!("bitbucket/pullrequest-open.json")).unwrap();
+    let mut wanted: Vec<Value> = recorded["reviewers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|reviewer| json!({ "uuid": reviewer["uuid"] }))
+        .collect();
+    wanted.push(json!({ "uuid": MAYA }));
+    assert_eq!(sent.body["reviewers"], Value::Array(wanted));
+    assert_eq!(sent.body["title"], recorded["title"]);
+    let unknown = wait(change_request(
+        repo.path(),
+        5647,
+        RequestChange::Reviewers {
+            reviewers: vec!["rosa".into()],
+        },
+    ))
+    .unwrap_err();
+    assert!(
+        unknown
+            .to_string()
+            .starts_with("rosa isn't in the northwind workspace"),
+        "{unknown}"
+    );
+    let by_itself = wait(change_request(
+        repo.path(),
+        5647,
+        RequestChange::AutoMerge {
+            on: true,
+            method: None,
+        },
+    ))
+    .unwrap_err();
+    assert!(
+        by_itself
+            .to_string()
+            .starts_with("Bitbucket can't merge a pull request by itself"),
+        "{by_itself}"
+    );
+    bitbucket.asked();
 
     // Replying, approving with a comment, and asking for changes.
     bitbucket.asked();
@@ -722,6 +903,132 @@ fn from_a_clone_to_merging() {
             "reviewers": [{ "uuid": LENA }, { "uuid": SAM }],
         })
     );
+
+    // Team activity: every state, the most recently changed first.
+    let recent = wait(recent_requests(repo.path())).unwrap();
+    assert_eq!(recent.len(), 5);
+    assert!(
+        recent
+            .iter()
+            .any(|request| request.number == 5510 && request.closed.is_some())
+    );
+    let asked = bitbucket.asked();
+    assert!(
+        asked[0].query.contains("sort=-updated_on"),
+        "{:?}",
+        asked[0]
+    );
+    assert!(asked[0].query.contains("state=DECLINED"), "{:?}", asked[0]);
+
+    // Your forks, in each of your workspaces: the repositories that are forks.
+    let forks = wait(tributary_lib::bitbucket::forks::forks());
+    assert!(forks.signed_in && forks.error.is_none(), "{forks:?}");
+    assert_eq!(
+        forks
+            .forks
+            .iter()
+            .map(|fork| format!(
+                "{}/{} from {}/{}",
+                fork.owner, fork.name, fork.parent.owner, fork.parent.name
+            ))
+            .collect::<Vec<_>>(),
+        [
+            "northwind/atlas-tools-modules from harbour/atlas-tools",
+            "northwind/forge-workshop from harbour/getting-started"
+        ]
+    );
+    let asked = bitbucket.asked();
+    assert_eq!(
+        paths(&asked),
+        ["GET /user/workspaces", "GET /repositories/northwind"]
+    );
+    assert!(
+        asked[1].query.contains("role=contributor"),
+        "{:?}",
+        asked[1]
+    );
+    assert!(
+        asked[1].query.contains("q=parent.uuid%20%21%3D%20null"),
+        "{:?}",
+        asked[1]
+    );
+
+    // A commit's pipeline: its steps, those side by side from its bitbucket-pipelines.yml.
+    let runs = wait(tributary_lib::ci::commit_runs(
+        repo.path(),
+        PIPELINE_COMMIT.into(),
+    ))
+    .unwrap();
+    assert!(runs.signed_in);
+    assert_eq!(runs.runs.len(), 1);
+    let run = &runs.runs[0];
+    assert_eq!(run.name, "Pipeline #189");
+    assert_eq!(run.state, Some(CheckState::Failure));
+    assert_eq!(
+        run.groups
+            .iter()
+            .map(|group| group.jobs.len())
+            .collect::<Vec<_>>(),
+        [1, 3, 1]
+    );
+    let test = run.groups[1]
+        .jobs
+        .iter()
+        .find(|job| job.name == "Test")
+        .unwrap();
+    assert_eq!(test.state, Some(CheckState::Failure));
+    let step_url = test.url.clone().unwrap();
+    assert!(
+        step_url.starts_with(
+            "https://bitbucket.org/northwind/atlas-ui/pipelines/results/189/steps/%7B"
+        )
+    );
+    let asked = paths(&bitbucket.asked());
+    assert!(
+        asked.contains(&format!(
+            "GET /repositories/northwind/atlas-ui/src/{PIPELINE_COMMIT}/bitbucket-pipelines.yml"
+        )),
+        "{asked:?}"
+    );
+
+    // Why its tests failed: the step's log, split by its commands.
+    let why = wait(tributary_lib::ci_log::check_log(
+        repo.path(),
+        step_url.clone(),
+    ))
+    .unwrap();
+    assert_eq!(why.missing, None);
+    assert!(why.can_rerun);
+    assert_eq!(
+        why.step.as_deref(),
+        Some("pytest test/test.py --verbose --capture=no")
+    );
+    assert_eq!(why.steps[0].name, "Build setup");
+    assert!(paths(&bitbucket.asked()).last().unwrap().ends_with("/log"));
+
+    // Running it again: the whole pipeline, on the same commit and branch.
+    let again = wait(tributary_lib::ci_log::rerun_job(
+        repo.path(),
+        step_url.clone(),
+    ))
+    .unwrap();
+    assert_eq!(again, "Running the pipeline again, as #190");
+    let sent = bitbucket
+        .asked()
+        .into_iter()
+        .find(|asked| asked.method == "POST")
+        .unwrap();
+    assert_eq!(sent.path, "/repositories/northwind/atlas-ui/pipelines/");
+    assert_eq!(sent.body["target"]["commit"]["hash"], PIPELINE_COMMIT);
+    assert_eq!(sent.body["target"]["ref_name"], "master");
+    assert!(sent.body["target"].get("links").is_none());
+    let failed = wait(tributary_lib::ci::rerun_failed(
+        repo.path(),
+        PIPELINE_COMMIT.into(),
+    ))
+    .unwrap();
+    assert_eq!(failed, "Running the failed pipeline again");
+    bitbucket.asked();
 
     // A token that has expired: Tributary says so, and reads a public repository without it.
     bitbucket.switch(|switches| switches.refuse_all = true);

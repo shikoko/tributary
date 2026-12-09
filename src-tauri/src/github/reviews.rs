@@ -198,6 +198,7 @@ pub(crate) async fn conversation(
         you,
         merge_methods,
         can_request_changes: true,
+        tasks: Vec::new(),
     })
 }
 
