@@ -252,10 +252,19 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
         }
         Site::Bitbucket { repo, sign_in } => {
             let client = crate::bitbucket::client()?;
+            let checks =
+                crate::bitbucket::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
+            // Only Pipelines' builds can be run again from here, not other servers'.
+            let pipelines_stopped = checks.iter().any(|check| {
+                crate::bitbucket::pipelines::from_pipelines(check)
+                    && matches!(
+                        check.state,
+                        Some(CheckState::Failure | CheckState::Cancelled)
+                    )
+            });
             (
-                crate::bitbucket::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await,
-                // Running Bitbucket's builds again isn't in Tributary yet.
-                false,
+                checks,
+                sign_in.is_some() && pipelines_stopped,
                 crate::bitbucket::SITE.to_owned(),
             )
         }
@@ -331,16 +340,26 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
             let url = format!("{}/{}/commit/{id}", repo.base, repo.full_name);
             (Vec::new(), others, false, repo.site(), Some(url))
         }
-        // Its builds as a list: Pipelines' steps come later.
+        // Its pipelines with their steps, and other servers' builds as a list.
         Site::Bitbucket { repo, sign_in } => {
             let client = crate::bitbucket::client()?;
-            let others =
+            let runs =
+                crate::bitbucket::pipelines::commit_runs(&client, repo, sign_in.as_ref(), &id)
+                    .await;
+            let checks =
                 crate::bitbucket::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
+            // A pipeline's own status says what its run does, once its run is read.
+            let others = checks
+                .into_iter()
+                .filter(|check| {
+                    runs.is_empty() || !crate::bitbucket::pipelines::from_pipelines(check)
+                })
+                .collect();
             let url = format!("{}/commits/{id}", repo.page());
             (
-                Vec::new(),
+                runs,
                 others,
-                false,
+                sign_in.is_some(),
                 crate::bitbucket::SITE.to_owned(),
                 Some(url),
             )
@@ -444,6 +463,13 @@ pub(crate) fn pipeline(url: Option<String>, jobs: Vec<Check>) -> Run {
     }
 }
 
+/// Forget what's known of commit `id`'s CI, to ask afresh: it's running again.
+fn forget(path: &Path, id: &str) {
+    if let Some(known) = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        known.remove(&(path.to_string_lossy().into_owned(), id.to_owned()));
+    }
+}
+
 /// Forget what's known of the repository's commits' CI, to ask afresh: a job is running again.
 pub(crate) fn forget_states(path: &Path) {
     let repo = path.to_string_lossy();
@@ -477,14 +503,18 @@ pub async fn rerun_failed(path: &Path, id: String) -> Result<String> {
             )
             .into());
         }
-        Site::Bitbucket { .. } => {
-            return Err("Tributary can't run Bitbucket's builds again yet: run them there.".into());
+        Site::Bitbucket { repo, sign_in } => {
+            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
+            let started = crate::bitbucket::pipelines::rerun_failed(&repo, &sign_in, &id).await?;
+            forget(path, &id);
+            return Ok(match started {
+                0 => "No pipeline had failed to run again".to_owned(),
+                1 => "Running the failed pipeline again".to_owned(),
+                n => format!("Running the {n} failed pipelines again"),
+            });
         }
     };
-    // Running again: ask afresh next time.
-    if let Some(known) = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        known.remove(&(path.to_string_lossy().into_owned(), id));
-    }
+    forget(path, &id);
     Ok(match count {
         0 => "Nothing had failed to run again".to_owned(),
         1 => "Running the failed jobs again".to_owned(),

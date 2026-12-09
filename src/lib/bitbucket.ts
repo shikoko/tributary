@@ -13,4 +13,5 @@ export const BITBUCKET_SCOPES = [
   "read:pullrequest:bitbucket",
   "write:pullrequest:bitbucket",
   "read:pipeline:bitbucket",
+  "write:pipeline:bitbucket",
 ];

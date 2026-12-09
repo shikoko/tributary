@@ -23,6 +23,7 @@ use crate::links::Host;
 
 pub mod account;
 pub(crate) mod ci;
+pub(crate) mod pipelines;
 pub(crate) mod pulls;
 
 /// Answers kept a while: each with when it was asked.
@@ -488,7 +489,7 @@ pub(crate) fn name_of(user: Option<&RawUser>) -> String {
     user.map(RawUser::name).unwrap_or_default()
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct RawName {
     pub(crate) name: String,
 }

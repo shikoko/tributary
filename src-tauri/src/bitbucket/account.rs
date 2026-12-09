@@ -24,7 +24,7 @@ const MOST_REPOSITORIES: usize = 300;
 
 /// The scopes a token needs for what Tributary does on Bitbucket: who you are, your
 /// workspaces and repositories, reading and writing pull requests, pushing, and the builds.
-pub const SCOPES: [&str; 7] = [
+pub const SCOPES: [&str; 8] = [
     "read:user:bitbucket",
     "read:workspace:bitbucket",
     "read:repository:bitbucket",
@@ -32,6 +32,7 @@ pub const SCOPES: [&str; 7] = [
     "read:pullrequest:bitbucket",
     "write:pullrequest:bitbucket",
     "read:pipeline:bitbucket",
+    "write:pipeline:bitbucket",
 ];
 
 /// You, on Bitbucket.
