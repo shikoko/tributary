@@ -643,16 +643,17 @@ fn server_from_a_clone_to_merging() {
         ["The lantern flickers"]
     );
 
-    // A private repository of rosa's, which maya can't see: its account is chosen as rosa's.
+    // A private repository of maya's, which rosa can't see: its account is chosen as maya's.
+    // (Maya is the server's administrator, who can push anywhere, so it's rosa who can't.)
     let sketches = format!("sketches-{}", std::process::id());
     server.api(
-        &server.rosa,
+        &server.maya,
         Method::POST,
         "/user/repos",
         json!({ "name": sketches, "private": true, "auto_init": true, "default_branch": "main" }),
     );
-    let theirs = TempRepo::new("forgejo-rosa");
-    let address = format!("https://{host}/rosa/{sketches}.git");
+    let theirs = TempRepo::new("forgejo-sketches");
+    let address = format!("https://{host}/maya/{sketches}.git");
     theirs.git(&["remote", "add", "origin", &address]);
     let chosen = wait(repo_account::choose(theirs.path(), &known))
         .unwrap()
@@ -660,35 +661,35 @@ fn server_from_a_clone_to_merging() {
     assert!(chosen.chosen);
     assert_eq!(
         (chosen.account.user.as_deref(), chosen.account.chosen_by),
-        (Some("rosa"), ChosenBy::Repository)
+        (Some("maya"), ChosenBy::Repository)
     );
     let access: Vec<(&str, Access)> = chosen
         .access
         .iter()
         .map(|found| (found.user.as_str(), found.access))
         .collect();
-    assert_eq!(access, [("rosa", Access::Push), ("maya", Access::None)]);
+    assert_eq!(access, [("rosa", Access::None), ("maya", Access::Push)]);
     // Chosen once, it stays chosen.
     let again = wait(repo_account::choose(theirs.path(), &known))
         .unwrap()
         .unwrap();
     assert!(!again.chosen && again.access.is_empty());
     // An address that names an account goes first, and choosing another changes it there.
-    let named = format!("https://maya@{host}/rosa/{sketches}.git");
+    let named = format!("https://rosa@{host}/maya/{sketches}.git");
     theirs.git(&["remote", "set-url", "origin", &named]);
     let here = repo_account::account(theirs.path()).unwrap().unwrap();
     assert_eq!(
         (here.user.as_deref(), here.chosen_by),
-        (Some("maya"), ChosenBy::Address)
+        (Some("rosa"), ChosenBy::Address)
     );
-    repo_account::set(theirs.path(), &as_rosa).unwrap();
+    repo_account::set(theirs.path(), &as_maya).unwrap();
     assert_eq!(
         theirs.git(&["remote", "get-url", "origin"]).trim(),
-        format!("https://rosa@{host}/rosa/{sketches}.git")
+        format!("https://maya@{host}/maya/{sketches}.git")
     );
-    let repos = wait(account::repositories(host, Some("rosa"))).unwrap();
-    assert!(repos.iter().any(|repo| repo.name == sketches), "{repos:?}");
     let repos = wait(account::repositories(host, Some("maya"))).unwrap();
+    assert!(repos.iter().any(|repo| repo.name == sketches), "{repos:?}");
+    let repos = wait(account::repositories(host, Some("rosa"))).unwrap();
     assert!(!repos.iter().any(|repo| repo.name == sketches), "{repos:?}");
 
     // Signing out of one account leaves the other; git then uses the one left.
