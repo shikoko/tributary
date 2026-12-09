@@ -35,6 +35,8 @@ struct Asked {
     /// Who it was signed in as: "email:token", from its Basic authorization.
     who: Option<String>,
     if_none_match: Option<String>,
+    /// What it takes back, from its Accept header.
+    accept: Option<String>,
     body: Value,
 }
 
@@ -235,8 +237,14 @@ fn repository(asked: &Asked, own: &str, token: Option<&str>, root: &str) -> Repl
         _ if get && own.starts_with("/pipelines/%7B") && own.ends_with("/steps/") => {
             reply(200, failed_steps())
         }
+        // A step's log is a file (application/octet-stream), not JSON: Bitbucket answers a
+        // request that takes only JSON back with 406 Not Acceptable.
         _ if get && own.starts_with("/pipelines/%7B") && own.ends_with("/log") => {
-            recorded(200, include_str!("bitbucket/step-log.txt"))
+            if asked.accept.as_deref() == Some("application/json") {
+                error(406, "Not Acceptable", &[])
+            } else {
+                recorded(200, include_str!("bitbucket/step-log.txt"))
+            }
         }
         _ if get && own == format!("/src/{PIPELINE_COMMIT}/bitbucket-pipelines.yml") => {
             recorded(200, include_str!("bitbucket/bitbucket-pipelines.yml"))
@@ -391,7 +399,7 @@ fn read_request(stream: &std::net::TcpStream) -> Option<Asked> {
     let mut parts = line.split_whitespace();
     let method = parts.next()?.to_owned();
     let target = parts.next()?.to_owned();
-    let (mut length, mut who, mut if_none_match) = (0, None, None);
+    let (mut length, mut who, mut if_none_match, mut accept) = (0, None, None, None);
     loop {
         let mut header = String::new();
         reader.read_line(&mut header).ok()?;
@@ -404,6 +412,7 @@ fn read_request(stream: &std::net::TcpStream) -> Option<Asked> {
         match name.to_ascii_lowercase().as_str() {
             "content-length" => length = value.parse().ok()?,
             "if-none-match" => if_none_match = Some(value.to_owned()),
+            "accept" => accept = Some(value.to_owned()),
             "authorization" => {
                 let encoded = value.strip_prefix("Basic ")?;
                 let decoded = base64::engine::general_purpose::STANDARD
@@ -424,6 +433,7 @@ fn read_request(stream: &std::net::TcpStream) -> Option<Asked> {
         query: query.to_owned(),
         who,
         if_none_match,
+        accept,
         body: serde_json::from_slice(&body).unwrap_or(Value::Null),
     })
 }

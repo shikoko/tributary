@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use yaml_rust2::{Yaml, YamlLoader};
 
-use super::{Page, RawName, Repo, all_pages, explain, get, send};
+use super::{Page, RawName, Repo, all_pages, explain, get, get_file, send};
 use crate::ci::{Job, JobGroup, Run};
 use crate::ci_log::{CheckLog, bitbucket_log};
 use crate::error::Result;
@@ -629,7 +629,7 @@ pub(crate) async fn step_log(
         encoded_uuid(&pipeline.uuid),
         encoded_uuid(&step.uuid)
     );
-    let response = get(&client, &log_url, sign_in).await?;
+    let response = get_file(&client, &log_url, sign_in).await?;
     let can_rerun = sign_in.is_some();
     if !response.status().is_success() {
         let missing = if sign_in.is_some() {

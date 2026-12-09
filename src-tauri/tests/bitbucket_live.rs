@@ -457,7 +457,18 @@ fn pipeline_checks(sandbox: &Sandbox, repo: &TempRepo, head: &str, branch: &str,
     let step = &run.groups[0].jobs[0];
     assert_eq!(step.name, "Fails on purpose");
     let url = step.url.clone().unwrap();
-    let why = wait(tributary_lib::ci_log::check_log(repo.path(), url.clone())).unwrap();
+    // A step's log can come a little after the step has ended.
+    let deadline = Instant::now() + Duration::from_secs(90);
+    let why = loop {
+        let why = wait(tributary_lib::ci_log::check_log(repo.path(), url.clone())).unwrap();
+        if why.missing.is_none() || Instant::now() > deadline {
+            break why;
+        }
+        std::thread::sleep(Duration::from_secs(10));
+    };
+    if why.missing.is_some() {
+        log_answer(sandbox, &url);
+    }
     assert_eq!(why.missing, None, "{why:?}");
     assert_eq!(why.step.as_deref(), Some("test -f no-such-file"), "{why:?}");
     assert_eq!(
@@ -495,6 +506,55 @@ fn pipeline_checks(sandbox: &Sandbox, repo: &TempRepo, head: &str, branch: &str,
         sandbox.repo
     );
     as_sandbox(sandbox, reqwest::Method::POST, &stop, None);
+}
+
+/// What Bitbucket answers for the log of the step at `url` (its page), without following a
+/// redirect: its status, where it sends the request (the host only, as the address is signed)
+/// and the start of its body. For when the app couldn't read it.
+fn log_answer(sandbox: &Sandbox, url: &str) {
+    let Some((build, step)) = url
+        .split_once("/pipelines/results/")
+        .and_then(|(_, rest)| rest.split_once("/steps/"))
+    else {
+        return println!("No pipeline step in {url}");
+    };
+    let step = step.replace("%7B", "").replace("%7D", "");
+    let path = format!("/repositories/{}/pipelines/{build}", sandbox.repo);
+    let Some(pipeline) = as_sandbox(sandbox, reqwest::Method::GET, &path, None) else {
+        return;
+    };
+    let pipeline = pipeline["uuid"]
+        .as_str()
+        .unwrap_or_default()
+        .replace(['{', '}'], "");
+    let log = format!(
+        "https://api.bitbucket.org/2.0/repositories/{}/pipelines/%7B{pipeline}%7D/steps/%7B{step}%7D/log",
+        sandbox.repo
+    );
+    wait(async {
+        let answer = reqwest::Client::builder()
+            .user_agent("Tributary tests")
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap()
+            .get(&log)
+            .basic_auth(&sandbox.email, Some(&sandbox.token))
+            .send()
+            .await
+            .unwrap();
+        let status = answer.status();
+        let to = answer
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|location| location.to_str().ok())
+            .and_then(|location| reqwest::Url::parse(location).ok())
+            .and_then(|location| location.host_str().map(str::to_owned));
+        let body = answer.text().await.unwrap_or_default();
+        println!(
+            "The step's log: {status}, to {to:?}: {}",
+            body.chars().take(300).collect::<String>()
+        );
+    });
 }
 
 /// The stage of `head`'s pipeline when Bitbucket has paused or halted it, as it does once the
