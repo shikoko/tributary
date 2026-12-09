@@ -252,6 +252,30 @@ pub(crate) async fn get(
     Ok(answer)
 }
 
+/// A GET of something the API gives as it is rather than as JSON, like a step's log, which
+/// Bitbucket sends as `application/octet-stream`: signed in, then without the sign-in when
+/// Bitbucket turns it down, as `get` does.
+pub(crate) async fn get_file(
+    client: &reqwest::Client,
+    url: &str,
+    sign_in: Option<&Credential>,
+) -> Result<reqwest::Response> {
+    let ask = |sign_in: Option<&Credential>| {
+        let request = client
+            .get(url)
+            .header("Accept", "application/octet-stream, text/plain, */*");
+        match sign_in {
+            Some(sign_in) => request.basic_auth(&sign_in.username, Some(&sign_in.password)),
+            None => request,
+        }
+    };
+    let answer = send_request(ask(sign_in)).await?;
+    if answer.status() == reqwest::StatusCode::UNAUTHORIZED && sign_in.is_some() {
+        return send_request(ask(None)).await;
+    }
+    Ok(answer)
+}
+
 /// A GET from the API read as JSON, or None when Bitbucket doesn't give it.
 pub(crate) async fn get_json<T: serde::de::DeserializeOwned>(
     client: &reqwest::Client,
