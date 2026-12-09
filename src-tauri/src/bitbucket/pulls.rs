@@ -1,6 +1,7 @@
 //! Pull requests on Bitbucket: opening one, reading one in full (its reviewers, builds and
-//! whether it can be merged), its conversation, and commenting on, approving, asking for
-//! changes to and merging it.
+//! whether it can be merged), its conversation and tasks, and commenting on, approving,
+//! asking for changes to and merging it, ticking its tasks off, making it a draft or ready for
+//! review, and asking more people to review it.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -18,9 +19,13 @@ use super::{
 use crate::error::Result;
 use crate::git::{Credential, Git};
 use crate::github::{Forge, PullRequest};
-use crate::requests::{Mergeable, NewRequest, RequestDetails, RequestState, Review, ReviewState};
+use crate::requests::{
+    Mergeable, NewRequest, RecentRequest, RequestChange, RequestDetails, RequestState, Review,
+    ReviewState,
+};
 use crate::reviews::{
-    Comment, Conversation, LineSide, MergeMethod, MergeRequestOptions, ReviewVerdict, in_threads,
+    Comment, Conversation, LineSide, MergeMethod, MergeRequestOptions, ReviewVerdict, Task,
+    in_threads,
 };
 
 /// How long a merge that Bitbucket finishes by itself is followed, and how often.
@@ -107,6 +112,39 @@ fn reviewers(wanted: &[String], people: &[RawUser]) -> (Vec<String>, Vec<String>
     (found, missing)
 }
 
+/// The uuids of the people `wanted` (as [`reviewers`] takes them), among the members of the
+/// repository's workspace, or who isn't one.
+async fn reviewer_uuids(
+    client: &reqwest::Client,
+    repo: &Repo,
+    sign_in: &Credential,
+    wanted: &[String],
+) -> Result<Vec<String>> {
+    let members: Vec<RawMember> = all_pages(
+        client,
+        &format!(
+            "{}/workspaces/{}/members?pagelen=100",
+            api().root,
+            repo.workspace
+        ),
+        Some(sign_in),
+        5,
+        "look up the reviewers",
+    )
+    .await?;
+    let people: Vec<RawUser> = members.into_iter().map(|member| member.user).collect();
+    let (found, missing) = reviewers(wanted, &people);
+    if !missing.is_empty() {
+        return Err(format!(
+            "{} isn't in the {} workspace on Bitbucket: ask for a review from someone who is.",
+            super::listed(&missing),
+            repo.workspace
+        )
+        .into());
+    }
+    Ok(found)
+}
+
 /// Open a pull request from `request.branch` into `request.base`, with the people asked to
 /// review it and the repository's default reviewers (as Bitbucket's own page adds them).
 pub(crate) async fn create(
@@ -118,29 +156,7 @@ pub(crate) async fn create(
     let me = you(&client, sign_in).await;
     let mut uuids = Vec::new();
     if !request.reviewers.is_empty() {
-        let members: Vec<RawMember> = all_pages(
-            &client,
-            &format!(
-                "{}/workspaces/{}/members?pagelen=100",
-                api().root,
-                repo.workspace
-            ),
-            Some(sign_in),
-            5,
-            "look up the reviewers",
-        )
-        .await?;
-        let people: Vec<RawUser> = members.into_iter().map(|member| member.user).collect();
-        let (found, missing) = reviewers(&request.reviewers, &people);
-        if !missing.is_empty() {
-            return Err(format!(
-                "{} isn't in the {} workspace on Bitbucket: ask for a review from someone who is.",
-                super::listed(&missing),
-                repo.workspace
-            )
-            .into());
-        }
-        uuids.extend(found);
+        uuids.extend(reviewer_uuids(&client, repo, sign_in, &request.reviewers).await?);
     }
     let defaults: Vec<RawUser> = all_pages::<Value>(
         &client,
@@ -863,12 +879,280 @@ pub(crate) async fn conversation(
     };
     let merge_methods =
         merge_methods_of(&client, repo, sign_in, &talk.destination.branch.name).await;
+    // Without them (a token that can't read them, say), the rest still shows.
+    let tasks: Vec<RawPullTask> = all_pages(
+        &client,
+        &format!("{}/pullrequests/{number}/tasks?pagelen=100", repo.api()),
+        sign_in,
+        3,
+        "list the tasks",
+    )
+    .await
+    .unwrap_or_default();
     Ok(Conversation {
         comments: conversation_comments(raw, &talk.participants),
         you,
         merge_methods,
         can_request_changes: true,
+        tasks: tasks_from(tasks),
     })
+}
+
+#[derive(Deserialize)]
+struct RawPullTask {
+    id: u64,
+    /// "RESOLVED" or "UNRESOLVED".
+    #[serde(default)]
+    state: String,
+    content: RawPullTaskContent,
+    #[serde(default)]
+    created_on: String,
+    #[serde(default)]
+    creator: Option<RawUser>,
+    #[serde(default)]
+    comment: Option<RawCommentId>,
+    #[serde(default)]
+    resolved_by: Option<RawUser>,
+}
+
+#[derive(Deserialize)]
+struct RawPullTaskContent {
+    #[serde(default)]
+    raw: String,
+}
+
+#[derive(Deserialize)]
+struct RawCommentId {
+    id: u64,
+}
+
+fn task_from(raw: RawPullTask) -> Task {
+    let done = raw.state == "RESOLVED";
+    Task {
+        id: raw.id,
+        text: raw.content.raw.trim().to_owned(),
+        done,
+        author: raw.creator.as_ref().map(RawUser::name),
+        created: raw.created_on,
+        comment: raw.comment.map(|comment| comment.id.to_string()),
+        done_by: raw.resolved_by.as_ref().filter(|_| done).map(RawUser::name),
+    }
+}
+
+/// A pull request's tasks, the oldest first (Bitbucket lists the newest first).
+fn tasks_from(raw: Vec<RawPullTask>) -> Vec<Task> {
+    let mut tasks: Vec<Task> = raw.into_iter().map(task_from).collect();
+    tasks.sort_by(|a, b| a.created.cmp(&b.created).then(a.id.cmp(&b.id)));
+    tasks
+}
+
+/// Tick task `task` of pull request `number` off (`done`), or mark it not done again.
+pub(crate) async fn set_task(
+    repo: &Repo,
+    sign_in: &Credential,
+    number: u64,
+    task: u64,
+    done: bool,
+) -> Result<Task> {
+    let sent = send(
+        sign_in,
+        reqwest::Method::PUT,
+        &format!("{}/pullrequests/{number}/tasks/{task}", repo.api()),
+        json!({ "state": if done { "RESOLVED" } else { "UNRESOLVED" } }),
+        if done {
+            "tick the task off"
+        } else {
+            "mark the task not done"
+        },
+    )
+    .await?;
+    let raw: RawPullTask = serde_json::from_value(sent.body)
+        .map_err(|e| format!("Couldn't read Bitbucket's answer ({e})"))?;
+    Ok(task_from(raw))
+}
+
+/// The fields a pull request is read for, for Team activity.
+const RECENT_FIELDS: &str = "next,values.id,values.title,values.state,values.draft,values.created_on,values.updated_on,values.merge_commit.date,values.author.display_name,values.author.nickname";
+
+#[derive(Deserialize)]
+struct RawRecent {
+    id: u64,
+    #[serde(default)]
+    title: String,
+    /// "OPEN", "MERGED", "DECLINED" or "SUPERSEDED".
+    #[serde(default)]
+    state: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    created_on: String,
+    #[serde(default)]
+    updated_on: Option<String>,
+    #[serde(default)]
+    merge_commit: Option<RawMergeCommit>,
+    #[serde(default)]
+    author: Option<RawUser>,
+}
+
+#[derive(Deserialize)]
+struct RawMergeCommit {
+    #[serde(default)]
+    date: Option<String>,
+}
+
+/// A pull request, for Team activity. Bitbucket doesn't say when one was merged or declined:
+/// a merge commit's date is when it was merged, unless it's older than the pull request (a
+/// fast-forward, whose commit was written before); otherwise it's when it last changed.
+fn recent_from(raw: RawRecent) -> RecentRequest {
+    let created = crate::ci_log::seconds(&raw.created_on);
+    let merged = (raw.state == "MERGED").then(|| {
+        raw.merge_commit
+            .and_then(|commit| commit.date)
+            .filter(|date| crate::ci_log::seconds(date) >= created)
+            .or_else(|| raw.updated_on.clone())
+            .unwrap_or_else(|| raw.created_on.clone())
+    });
+    let closed = match raw.state.as_str() {
+        "MERGED" => merged.clone(),
+        "DECLINED" | "SUPERSEDED" => Some(raw.updated_on.unwrap_or_else(|| raw.created_on.clone())),
+        _ => None,
+    };
+    RecentRequest {
+        number: raw.id,
+        title: raw.title,
+        author: name_of(raw.author.as_ref()),
+        draft: raw.draft,
+        created: raw.created_on,
+        merged,
+        closed,
+    }
+}
+
+/// The repository's latest pull requests, open or not, the most recently changed first (at
+/// most 100), for Team activity: none when Bitbucket doesn't give them.
+pub(crate) async fn recent(repo: &Repo, sign_in: Option<&Credential>) -> Vec<RecentRequest> {
+    let Ok(client) = client() else {
+        return Vec::new();
+    };
+    let url = format!(
+        "{}/pullrequests?state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED&sort=-updated_on&pagelen=50&fields={RECENT_FIELDS}",
+        repo.api()
+    );
+    let raw: Vec<RawRecent> = all_pages(&client, &url, sign_in, 2, "list the pull requests")
+        .await
+        .unwrap_or_default();
+    raw.into_iter().map(recent_from).collect()
+}
+
+const NO_AUTO_MERGE: &str =
+    "Bitbucket can't merge a pull request by itself once its builds pass: merge it when they have.";
+
+/// What a pull request is changed from: Bitbucket's PUT needs its title.
+#[derive(Deserialize)]
+struct RawEditable {
+    title: String,
+    #[serde(default)]
+    reviewers: Vec<RawUser>,
+    #[serde(default)]
+    author: Option<RawUser>,
+}
+
+/// Change pull request `number`: back to a draft or ready for review, or more people asked to
+/// review it. Bitbucket can't merge one by itself once its builds pass.
+pub(crate) async fn change(
+    repo: &Repo,
+    sign_in: &Credential,
+    number: u64,
+    change: RequestChange,
+) -> Result<String> {
+    if let RequestChange::AutoMerge { .. } = change {
+        return Err(NO_AUTO_MERGE.into());
+    }
+    let client = client()?;
+    let url = format!("{}/pullrequests/{number}", repo.api());
+    let response = get(
+        &client,
+        &format!("{url}?fields=title,reviewers.uuid,author.uuid"),
+        Some(sign_in),
+    )
+    .await?;
+    let status = response.status();
+    if !status.is_success() {
+        let body: Value = response.json().await.unwrap_or_default();
+        return Err(explain(status, &body, "change it", true));
+    }
+    let current: RawEditable = response
+        .json()
+        .await
+        .map_err(|e| format!("Couldn't read Bitbucket's answer ({e})"))?;
+    match change {
+        RequestChange::Draft { draft } => {
+            send(
+                sign_in,
+                reqwest::Method::PUT,
+                &url,
+                json!({ "title": current.title, "draft": draft }),
+                if draft {
+                    "make it a draft"
+                } else {
+                    "mark it ready for review"
+                },
+            )
+            .await?;
+            Ok(if draft {
+                format!("#{number} is a draft again")
+            } else {
+                format!("#{number} is ready for review")
+            })
+        }
+        RequestChange::Reviewers { reviewers } => {
+            let author = current.author.and_then(|author| author.uuid);
+            let found = reviewer_uuids(&client, repo, sign_in, &reviewers).await?;
+            let asked: Vec<String> = found
+                .into_iter()
+                .filter(|uuid| Some(uuid) != author.as_ref())
+                .collect();
+            if asked.is_empty() {
+                return Err(
+                    "Name someone to ask (not the pull request's author), like maya.".into(),
+                );
+            }
+            // Those already asked stay: Bitbucket takes the whole list.
+            let mut uuids: Vec<String> = current
+                .reviewers
+                .into_iter()
+                .filter_map(|reviewer| reviewer.uuid)
+                .collect();
+            let mut seen: HashSet<String> = uuids.iter().cloned().collect();
+            uuids.extend(
+                asked
+                    .iter()
+                    .filter(|uuid| seen.insert((*uuid).clone()))
+                    .cloned(),
+            );
+            send(
+                sign_in,
+                reqwest::Method::PUT,
+                &url,
+                json!({
+                    "title": current.title,
+                    "reviewers": uuids.iter().map(|uuid| json!({ "uuid": uuid })).collect::<Vec<_>>(),
+                }),
+                "ask them to review it",
+            )
+            .await?;
+            let names: Vec<String> = reviewers
+                .iter()
+                .map(|name| name.trim().trim_start_matches('@').to_owned())
+                .filter(|name| !name.is_empty())
+                .collect();
+            Ok(format!(
+                "Asked {} to review #{number}",
+                super::listed(&names)
+            ))
+        }
+        RequestChange::AutoMerge { .. } => Err(NO_AUTO_MERGE.into()),
+    }
 }
 
 /// Comment on pull request `number`, or reply in a thread (`thread`, its first comment).
@@ -1313,5 +1597,113 @@ mod tests {
         );
         assert_eq!(found, ["{1}", "{2}"]);
         assert_eq!(missing, ["nobody"]);
+    }
+
+    #[test]
+    fn says_when_pull_requests_were_merged_or_declined() {
+        // As Bitbucket gave them (names changed): open and declined ones, then merged ones.
+        let page: Page<RawRecent> = serde_json::from_str(include_str!(
+            "../../tests/bitbucket/pullrequests-recent.json"
+        ))
+        .unwrap_or_else(|e| panic!("{e}"));
+        let recent: Vec<RecentRequest> = page.values.into_iter().map(recent_from).collect();
+        assert_eq!(recent.len(), 5);
+        let open = &recent[0];
+        assert_eq!(
+            (
+                open.number,
+                open.author.as_str(),
+                open.merged.as_deref(),
+                open.closed.as_deref()
+            ),
+            (5624, "studio-renovate-bot", None, None)
+        );
+        let declined = recent
+            .iter()
+            .find(|request| request.number == 5510)
+            .unwrap();
+        assert_eq!(declined.merged, None);
+        assert!(declined.closed.is_some());
+
+        let page: Page<RawRecent> = serde_json::from_str(include_str!(
+            "../../tests/bitbucket/pullrequests-merged.json"
+        ))
+        .unwrap_or_else(|e| panic!("{e}"));
+        let merged: Vec<RecentRequest> = page.values.into_iter().map(recent_from).collect();
+        assert_eq!(merged[1].author, "Rosa Bell");
+        assert_eq!(
+            merged[1].merged.as_deref(),
+            Some("2026-12-07T09:01:09+00:00")
+        );
+        assert_eq!(merged[1].closed, merged[1].merged);
+
+        // A fast-forward's commit was written before the pull request: when it last changed.
+        let fast = recent_from(
+            serde_json::from_value(json!({
+                "id": 9, "title": "Fix the export", "state": "MERGED",
+                "created_on": "2026-12-04T10:00:00+00:00",
+                "updated_on": "2026-12-05T08:30:00.5+00:00",
+                "merge_commit": {"hash": "abc", "date": "2026-12-03T22:00:00+02:00"},
+                "author": {"display_name": "Maya Chen", "nickname": "maya"},
+            }))
+            .unwrap_or_else(|e| panic!("{e}")),
+        );
+        assert_eq!(fast.merged.as_deref(), Some("2026-12-05T08:30:00.5+00:00"));
+        assert_eq!(fast.author, "Maya Chen");
+    }
+
+    #[test]
+    fn lists_a_pull_requests_tasks_oldest_first() {
+        // A pull request's tasks, as Bitbucket gave them (names changed): the newest first,
+        // five made with it, one a bot made on a comment.
+        let page: Page<RawPullTask> =
+            serde_json::from_str(include_str!("../../tests/bitbucket/tasks.json"))
+                .unwrap_or_else(|e| panic!("{e}"));
+        let tasks = tasks_from(page.values);
+        assert_eq!(tasks.len(), 6);
+        assert_eq!(
+            (tasks[0].id, tasks[0].text.as_str(), tasks[0].done),
+            (
+                2003311184,
+                "Update docs (if any functionality changed) [allow-automerge]",
+                false
+            )
+        );
+        assert_eq!(
+            (tasks[0].author.as_deref(), tasks[0].comment.as_deref()),
+            (None, None)
+        );
+        let bots = &tasks[5];
+        assert_eq!(bots.author.as_deref(), Some("studio-review-bot"));
+        assert_eq!(bots.comment.as_deref(), Some("2013938448"));
+        assert!(
+            bots.text
+                .starts_with("Verify if the visual changes are intended\n")
+        );
+
+        // One ticked off says who did.
+        let done = task_from(
+            serde_json::from_value(json!({
+                "id": 7, "state": "RESOLVED", "content": {"raw": " Rename the export button "},
+                "created_on": "2026-12-01T10:00:00+00:00",
+                "creator": {"display_name": "Maya Chen"},
+                "resolved_by": {"display_name": "Theo Park"},
+            }))
+            .unwrap_or_else(|e| panic!("{e}")),
+        );
+        assert_eq!(
+            (
+                done.text.as_str(),
+                done.done,
+                done.done_by.as_deref(),
+                done.author.as_deref()
+            ),
+            (
+                "Rename the export button",
+                true,
+                Some("Theo Park"),
+                Some("Maya Chen")
+            )
+        );
     }
 }

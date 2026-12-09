@@ -837,6 +837,17 @@ pub async fn request_conversation(
     crate::reviews::conversation(&PathBuf::from(path), number).await
 }
 
+/// Tick a pull request's task off, or mark it not done again (Bitbucket's).
+#[tauri::command]
+pub async fn set_request_task(
+    path: String,
+    number: u64,
+    task: u64,
+    done: bool,
+) -> Result<crate::reviews::Task> {
+    crate::reviews::set_task(&PathBuf::from(path), number, task, done).await
+}
+
 /// Comment on a request, or reply in one of its threads.
 #[tauri::command]
 pub async fn comment_on_request(

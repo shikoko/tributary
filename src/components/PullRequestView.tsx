@@ -113,8 +113,10 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
   const forge = details?.forge ?? request.forge;
   const noun = requestNoun(forge);
   const site = forgeSite(forge, details?.url ?? request.url);
-  // Forgejo's and Bitbucket's drafts, reviewers and merging by itself are changed on the site, for now.
-  const controls = forge === "github" || forge === "gitlab";
+  // Forgejo's drafts and reviewers are changed on the site, for now; only GitHub and GitLab
+  // merge one by itself once its checks pass.
+  const controls = forge === "github" || forge === "gitlab" || forge === "bitbucket";
+  const autoMerge = forge === "github" || forge === "gitlab";
 
   const load = useCallback(() => {
     let current = true;
@@ -352,7 +354,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                         <span className="button-label">Ready for review</span>
                       </Button>
                     ) : null
-                  ) : conversation.mergeMethods.length > 0 && !controls ? (
+                  ) : conversation.mergeMethods.length > 0 && !autoMerge ? (
                     <Button kind="primary" className="request-primary" onClick={() => setMerging(true)}>
                       <MergeIcon size={14} />
                       <span className="button-label">Merge…</span>
@@ -448,7 +450,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                 <ChevronDownIcon size={13} />
               </Button>
             </div>
-            {asking && <AskForReview gitlab={details.forge === "gitlab"} busy={busy} onAsk={(reviewers) => void change({ kind: "reviewers", reviewers })} onCancel={() => setAsking(false)} />}
+            {asking && <AskForReview forge={details.forge} busy={busy} onAsk={(reviewers) => void change({ kind: "reviewers", reviewers })} onCancel={() => setAsking(false)} />}
             {changeError && <p className="review-error">{changeError}</p>}
             {reviewing && conversation && <ReviewBox repoPath={repoPath} details={details} conversation={conversation} onDone={done} onCancel={() => setReviewing(false)} />}
 

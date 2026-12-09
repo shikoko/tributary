@@ -1124,6 +1124,7 @@ export const STUDIO_PULL_REQUEST_CONVERSATIONS = {
     you: "maya-chen",
     mergeMethods: ["squash", "merge", "rebase"],
     canRequestChanges: true,
+    tasks: [],
   },
   14: {
     comments: [
@@ -1133,6 +1134,7 @@ export const STUDIO_PULL_REQUEST_CONVERSATIONS = {
     you: "maya-chen",
     mergeMethods: ["squash", "merge", "rebase"],
     canRequestChanges: true,
+    tasks: [],
   },
 };
 

@@ -23,7 +23,7 @@ use crate::links::Host;
 
 pub mod account;
 pub(crate) mod ci;
-pub(crate) mod forks;
+pub mod forks;
 pub(crate) mod pipelines;
 pub(crate) mod pulls;
 

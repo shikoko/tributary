@@ -98,6 +98,28 @@ pub struct Conversation {
     pub merge_methods: Vec<MergeMethod>,
     /// Asking for changes is possible (GitHub).
     pub can_request_changes: bool,
+    /// Its tasks, the oldest first (Bitbucket's; empty elsewhere).
+    pub tasks: Vec<Task>,
+}
+
+/// A task on a pull request: something to do before it's merged, ticked off once it's done.
+/// Bitbucket has them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename = "RequestTask")]
+pub struct Task {
+    pub id: u64,
+    /// As written (Markdown).
+    pub text: String,
+    pub done: bool,
+    /// Who made it, when it says.
+    pub author: Option<String>,
+    /// When (RFC 3339).
+    pub created: String,
+    /// The comment it was made on, when it was: its id, as in `comments`.
+    pub comment: Option<String>,
+    /// Who ticked it off, when it's done.
+    pub done_by: Option<String>,
 }
 
 /// Comments in reading order: each thread's first comment where it was written, its
@@ -148,6 +170,18 @@ pub async fn conversation(path: &Path, number: u64) -> Result<Conversation> {
         Site::Bitbucket { repo, sign_in } => {
             crate::bitbucket::pulls::conversation(&repo, sign_in.as_ref(), number).await
         }
+    }
+}
+
+/// Tick task `task` of request `number` off (`done`), or mark it not done again. Only
+/// Bitbucket's pull requests have tasks. Returns the task as it is now.
+pub async fn set_task(path: &Path, number: u64, task: u64, done: bool) -> Result<Task> {
+    match site_of(path).await? {
+        Site::Bitbucket { repo, sign_in } => {
+            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
+            crate::bitbucket::pulls::set_task(&repo, &sign_in, number, task, done).await
+        }
+        _ => Err("Only Bitbucket's pull requests have tasks.".into()),
     }
 }
 

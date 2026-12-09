@@ -246,7 +246,7 @@
   /** A request's conversation, made up when the script didn't give one. */
   const conversationOf = (number) => {
     preview.conversations = preview.conversations || {};
-    preview.conversations[number] = preview.conversations[number] || { comments: [], you: "maya-chen", mergeMethods: ["merge", "squash", "rebase"], canRequestChanges: true };
+    preview.conversations[number] = preview.conversations[number] || { comments: [], you: "maya-chen", mergeMethods: ["merge", "squash", "rebase"], canRequestChanges: true, tasks: [] };
     return preview.conversations[number];
   };
   const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 300));
@@ -293,6 +293,13 @@
       comments.splice(at, 0, { id: `fake${comments.length + 1}`, author: conversationOf(number).you, body, created: new Date().toISOString(), review: null, ...where, hunk: null, thread, reply: true });
     } else say(number, body);
     return later(thread ? "Replied" : "Commented");
+  };
+  /** A task ticked off, or not done again, by you. */
+  const fakeSetTask = ({ number, task, done }) => {
+    const found = conversationOf(number).tasks.find((each) => each.id === task);
+    if (!found) return Promise.reject("Bitbucket couldn't tick the task off: it isn't there, or you can't see it.");
+    Object.assign(found, { done, doneBy: done ? "Maya Chen" : null });
+    return later(structuredClone(found));
   };
   const fakeReview = ({ number, verdict, body }) => {
     const state = { approve: "approved", requestChanges: "changesRequested", comment: "commented" }[verdict];
@@ -413,6 +420,7 @@
     pull_request_details: (args) => (faking() ? fakeDetails(args) : server("pull_request_details", args)),
     request_conversation: (args) => (faking() ? structuredClone(conversationOf(args.number)) : server("request_conversation", args)),
     comment_on_request: (args) => (faking() ? fakeComment(args) : server("comment_on_request", args)),
+    set_request_task: (args) => (faking() ? fakeSetTask(args) : server("set_request_task", args)),
     review_request: (args) => (faking() ? fakeReview(args) : server("review_request", args)),
     merge_request: (args) => (faking() ? fakeMerge(args) : server("merge_request", args)),
     create_pull_request: (args) => (faking() ? fakeCreate(args) : server("create_pull_request", args)),
