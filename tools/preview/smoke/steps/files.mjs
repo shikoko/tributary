@@ -86,7 +86,7 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     Object.assign(maps.fork.parent, { name: "inn-maps", url: "https://github.com/typeforge/inn-maps" });
     maps.status = { new: 2, own: 0, commits: maps.status.commits.slice(0, 2) };
     const before = await page.evaluate((forks) => {
-      const was = { github: window.__PREVIEW__.github, gitlab: window.__PREVIEW__.gitlab, forgejo: window.__PREVIEW__.forgejo };
+      const was = { github: window.__PREVIEW__.github, gitlab: window.__PREVIEW__.gitlab, forgejo: window.__PREVIEW__.forgejo, bitbucket: window.__PREVIEW__.bitbucket };
       window.__PREVIEW__.github = { account: { login: "maya-chen", name: "Maya Chen" }, forks };
       localStorage.removeItem("tributary.forks.run");
       return was;
@@ -157,14 +157,15 @@ export default async function ({ page, folder, locks, preview, step, accessible,
         JSON.stringify(synced) === JSON.stringify(["maya-chen/inn-maps", "maya-chen/pixel-fonts", "maya-chen/lantern-ui", "maya-chen/tavern-assets"]),
         `synced ${JSON.stringify(synced)}`,
       );
-      // Signed in to GitLab and Codeberg too: their forks join the list, each saying which
-      // site it's on, and buttons above show one site's alone.
+      // Signed in to GitLab, Codeberg and Bitbucket too: their forks join the list, each
+      // saying which site it's on, and buttons above show one site's alone.
       await page.evaluate((elsewhere) => {
         window.__PREVIEW__.gitlab = { ...(window.__PREVIEW__.gitlab ?? {}), account: { username: "maya.chen", name: "Maya Chen" }, forks: elsewhere.gitlab };
         window.__PREVIEW__.forgejo = { ...(window.__PREVIEW__.forgejo ?? {}), accounts: { "codeberg.org": { username: "maya", name: "Maya Chen" } }, forks: elsewhere.forgejo };
+        window.__PREVIEW__.bitbucket = { ...(window.__PREVIEW__.bitbucket ?? {}), account: { username: "maya-chen", name: "Maya Chen", email: "maya@example.com", picture: null, gitNote: null }, forks: elsewhere.bitbucket };
       }, demoForksElsewhere());
       await page.getByRole("button", { name: "Look at your forks again" }).click();
-      await view.locator(".forks-summary", { hasText: "9 forks of yours on GitHub, GitLab and Codeberg" }).waitFor({ timeout: 10_000 });
+      await view.locator(".forks-summary", { hasText: "10 forks of yours on GitHub, GitLab, Codeberg and Bitbucket" }).waitFor({ timeout: 10_000 });
       await view.getByRole("group", { name: "Show the forks on" }).getByRole("button", { name: /^GitLab/ }).click();
       await view.locator(".forks-summary", { hasText: "2 forks of yours on GitLab · 2 behind their originals" }).waitFor({ timeout: 5000 });
       expect((await view.getByRole("listitem").count()) === 2, "showing GitLab's forks alone");
@@ -177,6 +178,13 @@ export default async function ({ page, folder, locks, preview, step, accessible,
       await view.getByRole("button", { name: "Sync maya.chen/pixel-fonts on GitLab" }).click();
       await gitlabFonts.locator(".forks-state.good", { hasText: "Synced" }).waitFor({ timeout: 5000 });
       await accessible("your forks on GitLab");
+      // Bitbucket's, synced with git too.
+      await view.getByRole("group", { name: "Show the forks on" }).getByRole("button", { name: /^Bitbucket/ }).click();
+      await view.locator(".forks-summary", { hasText: "1 fork of yours on Bitbucket · 1 behind its original" }).waitFor({ timeout: 5000 });
+      const pipes = view.getByRole("listitem", { name: "maya-chen/lantern-pipes on Bitbucket" });
+      await pipes.getByRole("img", { name: "0 of its own, 3 new" }).waitFor({ timeout: 5000 });
+      await view.getByRole("button", { name: "Sync maya-chen/lantern-pipes on Bitbucket" }).click();
+      await pipes.locator(".forks-state.good", { hasText: "Synced" }).waitFor({ timeout: 5000 });
       await view.getByRole("group", { name: "Show the forks on" }).getByRole("button", { name: /^All/ }).click();
       await view.getByRole("listitem", { name: "maya/glyph-maps on Codeberg" }).waitFor({ timeout: 5000 });
       await page.keyboard.press("Escape");

@@ -23,6 +23,7 @@ use crate::links::Host;
 
 pub mod account;
 pub(crate) mod ci;
+pub(crate) mod forks;
 pub(crate) mod pipelines;
 pub(crate) mod pulls;
 
@@ -148,6 +149,21 @@ pub(crate) fn bitbucket_repo(path: &Path) -> Result<Option<Repo>> {
             slug,
         })
     }))
+}
+
+/// Text in an address, like a branch's name or a query: its slashes stay, the rest is
+/// escaped.
+pub(crate) fn encode(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
 }
 
 /// The sign-in git keeps for Bitbucket's API (an email and an API token), if any.

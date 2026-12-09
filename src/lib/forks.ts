@@ -1,4 +1,4 @@
-// Your forks on GitHub, GitLab and Forgejo servers like Codeberg: their names, which to sync
+// Your forks on GitHub, GitLab, Forgejo servers like Codeberg, and Bitbucket: their names, which to sync
 // by themselves and when, and what to say about how syncing went. The Forks screen (components/ForksView) and the automatic sync
 // (app/useForkSync) share these.
 import type { Fork, ForkStatus, ForkSync, SyncOutcome } from "../api";

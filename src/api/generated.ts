@@ -1462,7 +1462,8 @@ export type ForkCommit = {
 export type ForkForge =
   | "gitHub"
   | "gitLab"
-  | "forgejo";
+  | "forgejo"
+  | "bitbucket";
 
 /**
  * The repository a fork was forked from.
@@ -1503,7 +1504,8 @@ export type ForkStatus = {
 export type ForkSync = { outcome: SyncOutcome; message: string };
 
 /**
- * Your forks on each server: GitHub first, then your GitLab server, then your Forgejo ones.
+ * Your forks on each server: GitHub first, then your GitLab server, your Forgejo ones, and
+ * Bitbucket.
  */
 export type Forks = { servers: Array<ServerForks> };
 

@@ -413,33 +413,49 @@ pub(crate) fn account_repo(raw: RawRepo) -> Option<AccountRepo> {
 /// The fields a repository is read for, in the list to clone from.
 const REPO_FIELDS: &str = "next,values.slug,values.full_name,values.description,values.is_private,values.updated_on,values.links.clone";
 
-/// Your repositories on Bitbucket, from each of your workspaces, the most recently changed
-/// first. Empty when you aren't signed in.
-pub async fn repositories() -> Result<Vec<AccountRepo>> {
+/// The sign-in git keeps for Bitbucket's API, if any.
+pub(crate) async fn kept() -> Result<Option<Credential>> {
     let host = api().host;
-    let Some(kept) = tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || {
         Ok::<_, Error>(git()?.fill_credential(&host, false, LOOKUP))
     })
     .await
-    .map_err(|e| e.to_string())??
-    else {
-        return Ok(Vec::new());
-    };
-    let client = client()?;
+    .map_err(|e| e.to_string())?
+}
+
+/// The slugs of the workspaces you're in, the first [`MOST_WORKSPACES`] of them.
+pub(crate) async fn workspaces(
+    client: &reqwest::Client,
+    sign_in: &Credential,
+) -> Result<Vec<String>> {
     let root = api().root;
-    let workspaces: Vec<RawWorkspaceAccess> = all_pages(
-        &client,
+    let found: Vec<RawWorkspaceAccess> = all_pages(
+        client,
         &format!("{root}/user/workspaces?pagelen=100&fields=next,values.workspace.slug"),
-        Some(&kept),
+        Some(sign_in),
         1,
         "list your workspaces",
     )
     .await?;
+    Ok(found
+        .into_iter()
+        .take(MOST_WORKSPACES)
+        .map(|access| access.workspace.slug)
+        .collect())
+}
+
+/// Your repositories on Bitbucket, from each of your workspaces, the most recently changed
+/// first. Empty when you aren't signed in.
+pub async fn repositories() -> Result<Vec<AccountRepo>> {
+    let Some(kept) = kept().await? else {
+        return Ok(Vec::new());
+    };
+    let client = client()?;
+    let root = api().root;
     let mut repos = Vec::new();
-    for access in workspaces.iter().take(MOST_WORKSPACES) {
+    for workspace in workspaces(&client, &kept).await? {
         let url = format!(
-            "{root}/repositories/{}?role=member&sort=-updated_on&pagelen=100&fields={REPO_FIELDS}",
-            access.workspace.slug
+            "{root}/repositories/{workspace}?role=member&sort=-updated_on&pagelen=100&fields={REPO_FIELDS}"
         );
         let raw: Vec<RawRepo> =
             all_pages(&client, &url, Some(&kept), 3, "list your repositories").await?;

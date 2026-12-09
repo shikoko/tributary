@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 
 use super::account::{RawYou, Who, who};
 use super::{
-    Kept, Page, RawEnd, RawPull, RawPullLinks, RawUser, Repo, all_pages, api, client, explain,
-    from_repo, get, get_json, name_of, send,
+    Kept, Page, RawEnd, RawPull, RawPullLinks, RawUser, Repo, all_pages, api, client, encode,
+    explain, from_repo, get, get_json, name_of, send,
 };
 use crate::error::Result;
 use crate::git::{Credential, Git};
@@ -802,20 +802,6 @@ async fn merge_methods_of(
         .unwrap_or_else(|e| e.into_inner())
         .insert(key, (Instant::now(), methods.clone()));
     methods
-}
-
-/// A branch's name in an address: its slashes stay, the rest is escaped.
-fn encode(text: &str) -> String {
-    let mut out = String::new();
-    for byte in text.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
-                out.push(byte as char)
-            }
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
 }
 
 /// The fields a pull request's conversation needs of it.

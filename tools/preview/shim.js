@@ -18,7 +18,8 @@
 //                  when they're signed in
 //   bitbucket      a stand-in Bitbucket sign-in, like { account: null, repos: [AccountRepo] };
 //                  the token "bad" isn't accepted, one ending in "-gcm" signs in with a
-//                  note that Git Credential Manager didn't keep it for git
+//                  note that Git Credential Manager didn't keep it for git; with forks, its
+//                  forks too, as github's (shown when GitHub's are faked)
 //   issues         a stand-in issue tracker: { all: [issues], mine: [their keys], user },
 //                  instead of asking Jira, Linear, GitHub or GitLab
 //   recentRequests the pull requests Team activity counts, instead of asking GitHub
@@ -110,9 +111,9 @@
     );
 
   /** Your forks, when faked: one by its name, its comparison, and syncing it (which changes it). */
-  const allFakeForks = () => [...(preview.github?.forks ?? []), ...(preview.gitlab?.forks ?? []), ...(preview.forgejo?.forks ?? [])];
+  const allFakeForks = () => [...(preview.github?.forks ?? []), ...(preview.gitlab?.forks ?? []), ...(preview.forgejo?.forks ?? []), ...(preview.bitbucket?.forks ?? [])];
   const fakeFork = (fork) => allFakeForks().find((each) => each.fork.server === fork.server && each.fork.owner === fork.owner && each.fork.name === fork.name);
-  /** Your forks on each server, as the backend lists them: GitHub, your GitLab server, then your Forgejo ones. */
+  /** Your forks on each server, as the backend lists them: GitHub, your GitLab server, your Forgejo ones, then Bitbucket. */
   const fakeForks = ({ gitlab, forgejo }) => {
     const on = (forge, server, site, signedIn, entries) => ({
       forge,
@@ -127,6 +128,7 @@
         on("gitHub", "github.com", "GitHub", Boolean(preview.github.account), preview.github.forks),
         on("gitLab", gitlab, "GitLab", Boolean(preview.gitlab?.account), preview.gitlab?.forks),
         ...forgejo.map((host) => on("forgejo", host, forgejoName(host), Boolean(preview.forgejo?.accounts?.[host]), preview.forgejo?.forks)),
+        on("bitbucket", "bitbucket.org", "Bitbucket", Boolean(preview.bitbucket?.account), preview.bitbucket?.forks),
       ],
     };
   };
