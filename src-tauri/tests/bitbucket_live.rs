@@ -201,15 +201,16 @@ fn bitbucket_commit_builds() {
     println!("None of the first open pull requests had builds.");
 }
 
-/// The account the `account_` test signs in to, from the environment, if it's set.
-struct Account {
+/// The account and repository the `account_` test writes to, from the environment, if
+/// they're set.
+struct Sandbox {
     email: String,
     token: String,
     /// Like "northwind/sandbox".
     repo: String,
 }
 
-fn account_from_env() -> Option<Account> {
+fn sandbox_from_env() -> Option<Sandbox> {
     let var = |name: &str| {
         std::env::var(name)
             .ok()
@@ -220,7 +221,7 @@ fn account_from_env() -> Option<Account> {
         var("BITBUCKET_TEST_TOKEN"),
         var("BITBUCKET_TEST_REPO"),
     ) {
-        (Some(email), Some(token), Some(repo)) => Some(Account { email, token, repo }),
+        (Some(email), Some(token), Some(repo)) => Some(Sandbox { email, token, repo }),
         _ => {
             println!(
                 "BITBUCKET_TEST_EMAIL, BITBUCKET_TEST_TOKEN and BITBUCKET_TEST_REPO aren't all set: nothing to do."
@@ -235,14 +236,14 @@ fn account_from_env() -> Option<Account> {
 #[test]
 #[ignore = "writes to a Bitbucket repository"]
 fn account_from_signing_in_to_merging() {
-    let Some(account) = account_from_env() else {
+    let Some(sandbox) = sandbox_from_env() else {
         return;
     };
     common::sign_ins_kept_apart();
     tributary_lib::github::install_tls_provider();
 
     // Signing in keeps the token for the API and for git.
-    let you = wait(account::sign_in(&account.email, &account.token)).unwrap();
+    let you = wait(account::sign_in(&sandbox.email, &sandbox.token)).unwrap();
     assert!(!you.username.is_empty());
     assert_eq!(you.git_note, None);
     let status = wait(account::status()).unwrap();
@@ -256,12 +257,12 @@ fn account_from_signing_in_to_merging() {
     let listed = repos
         .iter()
         .find(|listed| {
-            format!("{}/{}", listed.owner, listed.name).eq_ignore_ascii_case(&account.repo)
+            format!("{}/{}", listed.owner, listed.name).eq_ignore_ascii_case(&sandbox.repo)
         })
         .unwrap_or_else(|| {
             panic!(
                 "{} isn't among {:?}",
-                account.repo,
+                sandbox.repo,
                 repos
                     .iter()
                     .map(|r| format!("{}/{}", r.owner, r.name))
