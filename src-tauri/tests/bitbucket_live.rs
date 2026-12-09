@@ -419,11 +419,20 @@ const TEST_PIPELINE: &str = "pipelines:
 /// The test pipeline of `head`, pushed to `branch`: drawn once it's done, why its step failed,
 /// and run again. The workspace's build minutes are few (50 a month on Bitbucket's free plan),
 /// so the run started again is stopped at once, and a pipeline Bitbucket pauses, as it does
-/// once they're used up, is said and left.
-fn pipeline_checks(sandbox: &Sandbox, repo: &TempRepo, head: &str, branch: &str) {
-    let deadline = Instant::now() + Duration::from_secs(300);
+/// once they're used up, is said and left. `unsure` when Pipelines may be off: then no
+/// pipeline within a minute means it is.
+fn pipeline_checks(sandbox: &Sandbox, repo: &TempRepo, head: &str, branch: &str, unsure: bool) {
+    let started = Instant::now();
+    let deadline = started + Duration::from_secs(300);
     let run = loop {
         let runs = wait(tributary_lib::ci::commit_runs(repo.path(), head.to_owned())).unwrap();
+        if unsure && runs.runs.is_empty() && started.elapsed() > Duration::from_secs(60) {
+            println!(
+                "No pipeline started for {head} in a minute: Pipelines seems to be off for {}, so its steps aren't checked.",
+                sandbox.repo
+            );
+            return;
+        }
         if let Some(run) = runs
             .runs
             .iter()
@@ -556,23 +565,25 @@ fn account_from_signing_in_to_merging() {
     // A file of the run's own: each run's pull request is merged, so a file an earlier run
     // added is already there, and two runs at once don't touch the same file.
     std::fs::create_dir_all(repo.path().join("tributary-test")).unwrap();
-    // With Pipelines on, a pipeline that fails on purpose (merged with the rest, as the
-    // repository's main branch doesn't run it).
+    // A pipeline that fails on purpose (merged with the rest, as the repository's main branch
+    // doesn't run it). Whether Pipelines is on: its settings say, when the token may read them
+    // (that takes admin:repository:bitbucket, which Tributary doesn't ask for); else whether a
+    // pipeline starts.
     let pipelines = as_sandbox(
         &sandbox,
         reqwest::Method::GET,
         &format!("/repositories/{}/pipelines_config", sandbox.repo),
         None,
     )
-    .is_some_and(|config| config["enabled"] == true);
+    .map(|config| config["enabled"] == true);
     let file = repo.path().join("bitbucket-pipelines.yml");
-    let new_file =
-        pipelines && std::fs::read_to_string(&file).ok().as_deref() != Some(TEST_PIPELINE);
+    let new_file = pipelines != Some(false)
+        && std::fs::read_to_string(&file).ok().as_deref() != Some(TEST_PIPELINE);
     if new_file {
         std::fs::write(&file, TEST_PIPELINE).unwrap();
         repo.git(&["add", "bitbucket-pipelines.yml"]);
     }
-    if !pipelines {
+    if pipelines == Some(false) {
         println!(
             "Pipelines isn't on for {}: its steps aren't checked.",
             sandbox.repo
@@ -732,8 +743,8 @@ fn account_from_signing_in_to_merging() {
     println!("{} forks in your workspaces", forks.forks.len());
 
     // Its pipeline: drawn once it's done, why it failed, and run again.
-    if pipelines {
-        pipeline_checks(&sandbox, &repo, &head, &branch);
+    if pipelines != Some(false) {
+        pipeline_checks(&sandbox, &repo, &head, &branch, pipelines.is_none());
     }
 
     // Merged, with a merge commit when the branch allows one, and its branch deleted.
