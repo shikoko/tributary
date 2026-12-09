@@ -34,6 +34,7 @@ pub mod locks;
 pub mod open_folder;
 pub mod problems;
 pub mod repo;
+pub mod repo_account;
 pub mod requests;
 pub mod reviews;
 pub mod settings_repo;

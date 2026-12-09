@@ -570,3 +570,15 @@
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* The account the repository signs in as, with its picture. */
+.status-account {
+  gap: var(--space-6);
+}
+
+.status-account-picture {
+  flex: none;
+  display: block;
+  border-radius: 50%;
+  object-fit: cover;
+}

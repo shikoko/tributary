@@ -22,12 +22,16 @@ interface Props {
   /** The server signed in to before (or gitlab.com). */
   host: string;
   status: GitLabStatus | null;
+  /** You're signed in to another account there already, which stays signed in. */
+  another?: boolean;
   onCancel: () => void;
   onDone: (account: GitLabAccount, host: string) => void;
 }
 
 /** Sign in to gitlab.com or your own GitLab: in the browser with Git Credential Manager, or with a token. */
-export function GitLabSignInDialog({ host: startHost, status, onCancel, onDone }: Props) {
+export function GitLabSignInDialog({ host: startHost, status, another = false, onCancel, onDone }: Props) {
+  // Git Credential Manager signs in to a server's first account only.
+  const browser = Boolean(status?.browserSignIn) && !another;
   const [host, setHost] = useState(startHost);
   const [token, setToken] = useState("");
   const [running, setRunning] = useState<"browser" | "token" | null>(null);
@@ -49,7 +53,7 @@ export function GitLabSignInDialog({ host: startHost, status, onCancel, onDone }
 
   return (
     <Dialog
-      title="Sign in to GitLab"
+      title={another ? "Sign in to another GitLab account" : "Sign in to GitLab"}
       error={error}
       busy={running !== null}
       onCancel={onCancel}
@@ -64,10 +68,17 @@ export function GitLabSignInDialog({ host: startHost, status, onCancel, onDone }
         </>
       }
     >
-      <p>
-        With your GitLab sign-in, Tributary lists your projects to clone, shows merge requests and their pipelines for private projects
-        too, and git uses it to push. Git's credential helper keeps it, not Tributary.
-      </p>
+      {another ? (
+        <p>
+          Your other GitLab account stays signed in. Each project uses the account that can push to it, and the status bar shows which,
+          to switch. Git's credential helper keeps the token, not Tributary.
+        </p>
+      ) : (
+        <p>
+          With your GitLab sign-in, Tributary lists your projects to clone, shows merge requests and their pipelines for private projects
+          too, and git uses it to push. Git's credential helper keeps it, not Tributary.
+        </p>
+      )}
       <form
         className="dialog-form"
         onSubmit={(event) => {
@@ -90,7 +101,7 @@ export function GitLabSignInDialog({ host: startHost, status, onCancel, onDone }
             disabled={running !== null}
           />
         </Field>
-        {status?.browserSignIn && (
+        {browser && (
           <div className="sign-in-browser">
             <Button type="button" kind="outline" onClick={() => signIn("browser")} disabled={running !== null || !server}>
               <span className="button-label">{running === "browser" ? "Waiting for the browser…" : "Sign in with browser"}</span>
@@ -98,7 +109,7 @@ export function GitLabSignInDialog({ host: startHost, status, onCancel, onDone }
             <span className="hint">With Git Credential Manager.</span>
           </div>
         )}
-        <Field label={status?.browserSignIn ? "Or a personal access token" : "Personal access token"}>
+        <Field label={browser ? "Or a personal access token" : "Personal access token"}>
           <input
             className="text-input"
             type="password"
@@ -112,7 +123,7 @@ export function GitLabSignInDialog({ host: startHost, status, onCancel, onDone }
             autoCapitalize="off"
             autoCorrect="off"
             autoComplete="off"
-            autoFocus={!status?.browserSignIn}
+            autoFocus={!browser}
             disabled={running !== null}
           />
         </Field>

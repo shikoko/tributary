@@ -6,7 +6,7 @@ import type { Accounts, Forge } from "../app/useAccounts";
 import { AccountChips } from "./AccountChips";
 import { Dialog } from "./Dialog";
 import { ProgressBars, ProgressText } from "./ProgressStrip";
-import { YourRepositories } from "./YourRepositories";
+import { YourRepositories, type ListedRepo } from "./YourRepositories";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 
@@ -64,9 +64,9 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
   const [folders, setFolders] = useState("");
   const [depth, setDepth] = useState<number | null>(null);
   const [submodules, setSubmodules] = useState(true);
-  const signedIn = Boolean(
-    accounts.github.status?.account || accounts.gitlab.status?.account || accounts.bitbucket.status?.account || accounts.forgejo.servers.some((server) => server.status?.account),
-  );
+  const signedIn = accounts.signedIn.some((account) => !account.rejected);
+  // The repository picked from yours: the clone signs in as the account it's listed for.
+  const [listed, setListed] = useState<ListedRepo | null>(null);
 
   useEffect(() => {
     if (!nameEdited) setName(repoNameFromUrl(url));
@@ -84,7 +84,10 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
     setProgress(null);
     const stop = await onProgress(setProgress).catch(() => undefined);
     try {
-      const options: CloneOptions = { skipLfs, folders: parseFolders(folders), depth, submodules };
+      // With more than one account on its site, the clone keeps the one it was listed for.
+      const account = listed && listed.url === url.trim() && listed.severalOnSite ? listed.account : null;
+      const signInAs = account ? [{ host: account.host, user: account.user, login: account.login }] : [];
+      const options: CloneOptions = { skipLfs, folders: parseFolders(folders), depth, submodules, signInAs };
       const path = await cloneRepository(url.trim(), parent, name.trim(), options);
       onDone(path);
     } catch (e) {
@@ -131,6 +134,7 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
               accounts={accounts}
               picked={url.trim()}
               onPick={(repo) => {
+                setListed(repo);
                 setUrl(repo.url);
                 setNameEdited(false);
                 setError(null);

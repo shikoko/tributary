@@ -28,7 +28,7 @@ import { settingsTransferRows } from "../components/SettingsTransferRow";
 import { useDiffToolRows } from "../components/DiffToolRows";
 import { useAiRows } from "../components/AiSettingsRows";
 import { settingsSections } from "./settingsSections";
-import { forgejoName, GITLAB_COM, openSignIn, type Accounts } from "./useAccounts";
+import { accountsOn, BITBUCKET_ORG, forgejoName, GITHUB_COM, GITLAB_COM, openSignIn, type Accounts, type Forge } from "./useAccounts";
 import type { ContextMenuState } from "./useMenus";
 import type { Overlays } from "./useOverlays";
 import type { Preferences } from "./usePreferences";
@@ -69,6 +69,8 @@ export function AppOverlays(props: Props) {
   const { accounts } = props;
   const { github, gitlab, bitbucket, forgejo } = accounts;
   const signIn = openSignIn(accounts, show);
+  // Signed in there already, with a token that works: a sign-in adds another account.
+  const signedInOn = (forge: Forge, host: string) => accountsOn(accounts.signedIn, host).some((account) => account.forge === forge && !account.rejected);
   const appRows = useAppRows();
   const diffTools = useDiffToolRows({ open: open.settings, repoPath: props.repoPath, notify: (text) => notify({ text }) });
   const aiRows = useAiRows(Boolean(open.settings));
@@ -153,6 +155,7 @@ export function AppOverlays(props: Props) {
               bitbucket: bitbucket.status,
               bitbucketError: bitbucket.error,
               forgejo: forgejo.servers,
+              signedIn: accounts.signedIn,
               onSignIn: signIn,
               onSignOut: accounts.signOut,
             },
@@ -163,10 +166,12 @@ export function AppOverlays(props: Props) {
       {open.signIn && (
         <GitHubSignInDialog
           status={github.status}
+          another={signedInOn("github", GITHUB_COM)}
           onCancel={() => hide("signIn")}
           onDone={(account) => {
             hide("signIn");
             notify({ text: `Signed in to GitHub as ${account.login}` });
+            accounts.remember({ forge: "github", host: GITHUB_COM, user: account.login, login: account.login });
             accounts.recheck();
             void askAgainForMissingAvatars();
             props.onSignedIn();
@@ -177,10 +182,12 @@ export function AppOverlays(props: Props) {
         <GitLabSignInDialog
           host={gitlab.host}
           status={gitlab.status}
+          another={signedInOn("gitlab", gitlab.host)}
           onCancel={() => hide("gitlabSignIn")}
           onDone={(account, host) => {
             hide("gitlabSignIn");
             notify({ text: `Signed in to ${host === GITLAB_COM ? "GitLab" : host} as ${account.username}` });
+            accounts.remember({ forge: "gitlab", host, user: account.username, login: account.username });
             gitlab.setHost(host);
             accounts.recheck();
             void askAgainForMissingAvatars();
@@ -192,10 +199,12 @@ export function AppOverlays(props: Props) {
         <ForgejoSignInDialog
           host={forgejo.signingIn}
           status={forgejo.servers.find((server) => server.host === forgejo.signingIn)?.status ?? null}
+          another={forgejo.signingIn !== "" && signedInOn("forgejo", forgejo.signingIn)}
           onCancel={() => hide("forgejoSignIn")}
           onDone={(account, host) => {
             hide("forgejoSignIn");
             notify({ text: `Signed in to ${forgejoName(host)} as ${account.username}` });
+            accounts.remember({ forge: "forgejo", host, user: account.username, login: account.username });
             forgejo.add(host);
             accounts.recheck();
             void askAgainForMissingAvatars();
@@ -206,10 +215,12 @@ export function AppOverlays(props: Props) {
       {open.bitbucketSignIn && (
         <BitbucketSignInDialog
           status={bitbucket.status}
+          another={signedInOn("bitbucket", BITBUCKET_ORG)}
           onCancel={() => hide("bitbucketSignIn")}
           onDone={(account) => {
             hide("bitbucketSignIn");
             notify({ text: `Signed in to Bitbucket as ${account.username || account.email}` });
+            accounts.remember({ forge: "bitbucket", host: BITBUCKET_ORG, user: account.email, login: account.username || account.email });
             accounts.recheck();
             void askAgainForMissingAvatars();
             props.onSignedIn();

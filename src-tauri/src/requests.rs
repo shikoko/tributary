@@ -205,9 +205,10 @@ impl Site {
 /// the badges),
 /// with the token git keeps.
 pub(crate) fn site(path: &Path) -> Result<Site> {
-    let git = Git::find(path.to_owned())?;
+    use crate::accounts::repo_sign_in;
     if let Some((remote, full_name)) = crate::github::github_repository(path)? {
-        let token = git.stored_password(crate::github::HOST);
+        let token =
+            repo_sign_in(path, &remote, crate::github::HOST).map(|sign_in| sign_in.password);
         return Ok(Site::GitHub {
             remote,
             full_name,
@@ -215,11 +216,12 @@ pub(crate) fn site(path: &Path) -> Result<Site> {
         });
     }
     if let Some(project) = crate::gitlab::gitlab_project(path)? {
-        let token = git.stored_password(&project.host);
+        let token =
+            repo_sign_in(path, &project.remote, &project.host).map(|sign_in| sign_in.password);
         return Ok(Site::GitLab { project, token });
     }
     if let Some(repo) = crate::forgejo::forgejo_repo(path)? {
-        let sign_in = git.stored_credential(&repo.host);
+        let sign_in = crate::forgejo::stored_sign_in(path, &repo);
         return Ok(Site::Forgejo { repo, sign_in });
     }
     if let Some(repo) = crate::bitbucket::bitbucket_repo(path)? {

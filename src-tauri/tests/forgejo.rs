@@ -18,6 +18,7 @@ use tributary_lib::ci;
 use tributary_lib::forgejo::account;
 use tributary_lib::github::{CheckState, Forge, open_requests};
 use tributary_lib::issues::{Tracker, TrackerKind};
+use tributary_lib::repo_account::{self, Access, ChosenBy, KnownAccount};
 use tributary_lib::requests::{
     Mergeable, NewRequest, RequestState, ReviewState, create_request, request_details,
 };
@@ -256,8 +257,8 @@ impl Server {
 }
 
 /// Every step from a repository someone else set up to merging a pull request, on a server
-/// whose name doesn't say it runs Forgejo: in one test, as each step needs the one before
-/// (and git keeps one sign-in for the server at a time).
+/// whose name doesn't say it runs Forgejo, signed in to two accounts there: in one test, as
+/// each step needs the one before (and the sign-ins git keeps are the same for all).
 #[test]
 #[ignore = "needs a Forgejo server"]
 fn server_from_a_clone_to_merging() {
@@ -310,7 +311,7 @@ fn server_from_a_clone_to_merging() {
         refused.to_string().contains("didn't accept that token"),
         "{refused}"
     );
-    let status = wait(account::status(host)).unwrap();
+    let status = wait(account::status(host, None)).unwrap();
     assert!(status.account.is_none() && !status.token_rejected && status.can_keep_token);
     let you = wait(account::sign_in(
         &format!("https://{}/", host.to_uppercase()),
@@ -321,7 +322,7 @@ fn server_from_a_clone_to_merging() {
         (you.username.as_str(), you.name.as_deref()),
         ("maya", Some("Maya Chen"))
     );
-    let status = wait(account::status(host)).unwrap();
+    let status = wait(account::status(host, None)).unwrap();
     assert_eq!(status.host, host);
     assert_eq!(
         status.account.map(|account| account.username).as_deref(),
@@ -330,7 +331,7 @@ fn server_from_a_clone_to_merging() {
     assert!(!status.token_rejected);
 
     // Your repositories, to clone one.
-    let repos = wait(account::repositories(host)).unwrap();
+    let repos = wait(account::repositories(host, None)).unwrap();
     let listed = repos
         .iter()
         .find(|listed| listed.name == name)
@@ -473,8 +474,67 @@ fn server_from_a_clone_to_merging() {
         None,
     ))
     .unwrap();
+    // rosa signs in beside maya: git goes on using maya's sign-in where nothing else says,
+    // and this repository chooses rosa's in its settings.
     assert_eq!(
         wait(account::sign_in(host, &server.rosa)).unwrap().username,
+        "rosa"
+    );
+    let signed_in_as = |user: Option<&str>| {
+        wait(account::status(host, user))
+            .unwrap()
+            .account
+            .map(|account| account.username)
+    };
+    assert_eq!(signed_in_as(None).as_deref(), Some("maya"));
+    assert_eq!(signed_in_as(Some("maya")).as_deref(), Some("maya"));
+    assert_eq!(signed_in_as(Some("rosa")).as_deref(), Some("rosa"));
+    let as_maya = KnownAccount {
+        host: host.to_owned(),
+        user: "maya".into(),
+        login: "maya".into(),
+    };
+    let as_rosa = KnownAccount {
+        host: host.to_owned(),
+        user: "rosa".into(),
+        login: "rosa".into(),
+    };
+    let here = repo_account::account(repo.path()).unwrap().unwrap();
+    assert_eq!(
+        (here.user.as_deref(), here.chosen_by, here.name.as_str()),
+        (
+            Some("maya"),
+            ChosenBy::Default,
+            format!("maya/{name}").as_str()
+        )
+    );
+    // Both can push to maya's repository: asked to choose, it takes the owner's.
+    let known = [as_rosa.clone(), as_maya.clone()];
+    let chosen = wait(repo_account::choose(repo.path(), &known))
+        .unwrap()
+        .unwrap();
+    assert!(chosen.chosen);
+    assert_eq!(chosen.account.user.as_deref(), Some("maya"));
+    assert!(
+        chosen
+            .access
+            .iter()
+            .all(|found| found.access == Access::Push),
+        "{:?}",
+        chosen.access
+    );
+    let set = repo_account::set(repo.path(), &as_rosa).unwrap();
+    assert_eq!(
+        (set.user.as_deref(), set.chosen_by),
+        (Some("rosa"), ChosenBy::Repository)
+    );
+    assert_eq!(
+        repo.git(&[
+            "config",
+            "--get",
+            &format!("credential.https://{host}.username")
+        ])
+        .trim(),
         "rosa"
     );
     wait(reviews::review(
@@ -514,7 +574,7 @@ fn server_from_a_clone_to_merging() {
     assert_eq!(details.checks.len(), 1);
 
     // maya merges it, once the server has found it can be merged.
-    wait(account::sign_in(host, &server.maya)).unwrap();
+    repo_account::set(repo.path(), &as_maya).unwrap();
     let started = Instant::now();
     while wait(request_details(repo.path(), number))
         .unwrap()
@@ -583,8 +643,60 @@ fn server_from_a_clone_to_merging() {
         ["The lantern flickers"]
     );
 
-    // Signing out: git forgets the token.
-    account::sign_out(host).unwrap();
-    let status = wait(account::status(host)).unwrap();
+    // A private repository of rosa's, which maya can't see: its account is chosen as rosa's.
+    let sketches = format!("sketches-{}", std::process::id());
+    server.api(
+        &server.rosa,
+        Method::POST,
+        "/user/repos",
+        json!({ "name": sketches, "private": true, "auto_init": true, "default_branch": "main" }),
+    );
+    let theirs = TempRepo::new("forgejo-rosa");
+    let address = format!("https://{host}/rosa/{sketches}.git");
+    theirs.git(&["remote", "add", "origin", &address]);
+    let chosen = wait(repo_account::choose(theirs.path(), &known))
+        .unwrap()
+        .unwrap();
+    assert!(chosen.chosen);
+    assert_eq!(
+        (chosen.account.user.as_deref(), chosen.account.chosen_by),
+        (Some("rosa"), ChosenBy::Repository)
+    );
+    let access: Vec<(&str, Access)> = chosen
+        .access
+        .iter()
+        .map(|found| (found.user.as_str(), found.access))
+        .collect();
+    assert_eq!(access, [("rosa", Access::Push), ("maya", Access::None)]);
+    // Chosen once, it stays chosen.
+    let again = wait(repo_account::choose(theirs.path(), &known))
+        .unwrap()
+        .unwrap();
+    assert!(!again.chosen && again.access.is_empty());
+    // An address that names an account goes first, and choosing another changes it there.
+    let named = format!("https://maya@{host}/rosa/{sketches}.git");
+    theirs.git(&["remote", "set-url", "origin", &named]);
+    let here = repo_account::account(theirs.path()).unwrap().unwrap();
+    assert_eq!(
+        (here.user.as_deref(), here.chosen_by),
+        (Some("maya"), ChosenBy::Address)
+    );
+    repo_account::set(theirs.path(), &as_rosa).unwrap();
+    assert_eq!(
+        theirs.git(&["remote", "get-url", "origin"]).trim(),
+        format!("https://rosa@{host}/rosa/{sketches}.git")
+    );
+    let repos = wait(account::repositories(host, Some("rosa"))).unwrap();
+    assert!(repos.iter().any(|repo| repo.name == sketches), "{repos:?}");
+    let repos = wait(account::repositories(host, Some("maya"))).unwrap();
+    assert!(!repos.iter().any(|repo| repo.name == sketches), "{repos:?}");
+
+    // Signing out of one account leaves the other; git then uses the one left.
+    account::sign_out(host, "maya").unwrap();
+    assert_eq!(signed_in_as(Some("maya")), None);
+    assert_eq!(signed_in_as(Some("rosa")).as_deref(), Some("rosa"));
+    assert_eq!(signed_in_as(None).as_deref(), Some("rosa"));
+    account::sign_out(host, "rosa").unwrap();
+    let status = wait(account::status(host, None)).unwrap();
     assert!(status.account.is_none() && !status.token_rejected);
 }

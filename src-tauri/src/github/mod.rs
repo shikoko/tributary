@@ -18,7 +18,6 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::error::{Error, Result};
-use crate::git::Git;
 use crate::links::Host;
 
 /// GitHub's host, for git's credential helper.
@@ -232,9 +231,8 @@ pub async fn pull_requests(path: &Path) -> Result<Vec<PullRequest>, Error> {
     let path = path.to_owned();
     let (found, token) = tauri::async_runtime::spawn_blocking(move || {
         let found = github_repository(&path)?;
-        let token = found.as_ref().and_then(|_| {
-            let git = Git::find(path.clone()).ok()?;
-            git.stored_password(HOST)
+        let token = found.as_ref().and_then(|(remote, _)| {
+            crate::accounts::repo_sign_in(&path, remote, HOST).map(|sign_in| sign_in.password)
         });
         Ok::<_, Error>((found, token))
     })

@@ -349,6 +349,72 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     await dismissToast();
   });
 
+  await step("signs in to a second GitHub account, and switches the repository's from the status bar", async () => {
+    await page.evaluate(() => {
+      window.__PREVIEW__.github = { account: { login: "maya-chen", name: "Maya Chen" } };
+      // Only the work account can see the repository.
+      window.__PREVIEW__.repoAccount = {
+        forge: "github",
+        site: "GitHub",
+        host: "github.com",
+        name: "acme-studio/notebook",
+        user: "maya-chen",
+        chosenBy: "default",
+        access: { "maya-chen": "none", "maya-acme": "push" },
+      };
+    });
+    await page.keyboard.press("Control+Comma");
+    await page.getByRole("tab", { name: "GitHub", exact: true }).click();
+    await page.getByText("Signed in as maya-chen (Maya Chen).").waitFor({ timeout: 5000 });
+    // One account: nothing about it in the status bar.
+    expect((await page.locator(".status-bar .status-account").count()) === 0, "the status bar shows the only account");
+    await page.locator(".settings-row", { hasText: "Another account" }).getByRole("button", { name: "Add…" }).click();
+    const dialog = page.locator(".dialog", { hasText: "Sign in to another GitHub account" });
+    await dialog.getByText("Your other GitHub account stays signed in.").waitFor({ timeout: 5000 });
+    await dialog.getByPlaceholder(/ghp_/).fill("ghp_work");
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    let text = await toast();
+    expect(text.includes("Signed in to GitHub as maya-acme"), `toast "${text}"`);
+    // Both are listed, the first still the one git uses by default.
+    await page.getByText(/^Signed in as maya-chen \(Maya Chen\)\. Git uses it unless a repository chooses another\./).waitFor({ timeout: 5000 });
+    await page.getByText(/^Also signed in as maya-acme/).waitFor({ timeout: 5000 });
+    await accessible("Settings → GitHub with two accounts");
+    await page.keyboard.press("Escape");
+    await dismissToast();
+
+    // The repository's account, in the status bar: a click says what each may do there.
+    const chip = page.locator(".status-bar .status-account");
+    await chip.filter({ hasText: "maya-chen" }).waitFor({ timeout: 5000 });
+    await chip.click();
+    const menu = page.locator(".context-menu");
+    await menu.locator(".menu-item", { hasText: "maya-acme" }).getByText("Can push to acme-studio/notebook").waitFor({ timeout: 5000 });
+    await menu.locator(".menu-item", { hasText: "maya-chen" }).getByText("Can't see this repository").waitFor();
+    await menu.locator(".menu-item", { hasText: "Sign in to another GitHub account…" }).waitFor();
+    await accessible("the account menu", page, { within: ".context-menu" });
+    await menu.locator(".menu-item", { hasText: "maya-acme" }).click();
+    text = await toast();
+    expect(text.includes("acme-studio/notebook now uses your GitHub account maya-acme"), `toast "${text}"`);
+    await chip.filter({ hasText: "maya-acme" }).waitFor({ timeout: 5000 });
+    await dismissToast();
+
+    // Signed out of the work account, which the repository still uses: the chip stays, to
+    // switch back. With the one account left, it goes.
+    await page.keyboard.press("Control+Comma");
+    await page.getByRole("tab", { name: "GitHub", exact: true }).click();
+    await page.getByRole("button", { name: "Sign out of maya-acme" }).click();
+    text = await toast();
+    expect(text.includes("Signed out of GitHub as maya-acme"), `toast "${text}"`);
+    await page.getByText(/^Also signed in as maya-acme/).waitFor({ state: "detached", timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await dismissToast();
+    await chip.filter({ hasText: "maya-acme" }).click();
+    await menu.locator(".menu-item", { hasText: "maya-acme" }).getByText(/^Not signed in here/).waitFor({ timeout: 5000 });
+    await menu.locator(".menu-item", { hasText: "maya-chen" }).click();
+    await chip.waitFor({ state: "detached", timeout: 5000 });
+    await dismissToast();
+    await page.evaluate(() => delete window.__PREVIEW__.repoAccount);
+  });
+
   await step("lists your SSH keys in Settings, the public key shown only when asked", async () => {
     await page.keyboard.press("Control+,");
     await page.locator(".settings-nav [role=tab]", { hasText: "SSH keys" }).click();

@@ -22,7 +22,6 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
-use crate::git::Git;
 use crate::github::{self, api_request, client};
 use crate::gitlab::{self, encode_path};
 
@@ -179,12 +178,14 @@ struct Forges {
 async fn look_up(path: &Path, addresses: &[String]) -> Result<()> {
     let path = path.to_owned();
     let forges = tauri::async_runtime::spawn_blocking(move || {
-        let git = Git::find(path.clone()).ok();
-        let token = |host: &str| git.as_ref().and_then(|git| git.stored_password(host));
         let github = github::github_repository(&path)
             .ok()
             .flatten()
-            .map(|(_, full_name)| (full_name, token(github::HOST)));
+            .map(|(remote, full_name)| {
+                let token = crate::accounts::repo_sign_in(&path, &remote, github::HOST)
+                    .map(|sign_in| sign_in.password);
+                (full_name, token)
+            });
         let gitlab = gitlab::gitlab_project(&path)
             .ok()
             .flatten()

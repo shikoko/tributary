@@ -23,12 +23,14 @@ interface Props {
   /** The server to sign in to, or "" for one to type. */
   host: string;
   status: ForgejoStatus | null;
+  /** You're signed in to another account there already, which stays signed in. */
+  another?: boolean;
   onCancel: () => void;
   onDone: (account: ForgejoAccount, host: string) => void;
 }
 
 /** Sign in to Codeberg, or another server running Forgejo or Gitea, with an access token. */
-export function ForgejoSignInDialog({ host: startHost, status, onCancel, onDone }: Props) {
+export function ForgejoSignInDialog({ host: startHost, status, another = false, onCancel, onDone }: Props) {
   const [host, setHost] = useState(startHost);
   const [token, setToken] = useState("");
   const [running, setRunning] = useState(false);
@@ -51,7 +53,7 @@ export function ForgejoSignInDialog({ host: startHost, status, onCancel, onDone 
 
   return (
     <Dialog
-      title={fixed ? `Sign in to ${forgejoName(startHost)}` : "Sign in to a Forgejo server"}
+      title={fixed ? (another ? `Sign in to another ${forgejoName(startHost)} account` : `Sign in to ${forgejoName(startHost)}`) : "Sign in to a Forgejo server"}
       error={error}
       busy={running}
       onCancel={onCancel}
@@ -66,10 +68,17 @@ export function ForgejoSignInDialog({ host: startHost, status, onCancel, onDone 
         </>
       }
     >
-      <p>
-        With your sign-in, Tributary lists your repositories to clone and shows pull requests and their checks for private repositories too,
-        and git uses it to push. Git's credential helper keeps it, not Tributary.
-      </p>
+      {another && fixed ? (
+        <p>
+          Your other {forgejoName(startHost)} account stays signed in. Each repository uses the account that can push to it, and the status
+          bar shows which, to switch. Git's credential helper keeps the token, not Tributary.
+        </p>
+      ) : (
+        <p>
+          With your sign-in, Tributary lists your repositories to clone and shows pull requests and their checks for private repositories
+          too, and git uses it to push. Git's credential helper keeps it, not Tributary.
+        </p>
+      )}
       <form
         className="dialog-form"
         onSubmit={(event) => {

@@ -101,14 +101,38 @@
     });
 
   /** Any token but "bad" signs in, as a made-up user, after a moment. */
+  // Signed in already: the token is another account's (Maya's work one), which joins `others`.
   const fakeSignIn = (token) =>
     new Promise((resolve, reject) =>
       setTimeout(() => {
         if (token === "bad") return reject("GitHub didn't accept that token. Check that it was copied whole and hasn't expired.");
+        if (preview.github.account && preview.github.account.login !== "maya-acme") {
+          const work = { login: "maya-acme", name: "Maya Chen" };
+          preview.github.others = { ...preview.github.others, [work.login]: work };
+          return resolve(work);
+        }
         preview.github.account = { login: "maya-chen", name: "Maya Chen" };
         resolve(preview.github.account);
       }, 400),
     );
+  /** One of your GitHub accounts, when faked: `login`'s (one of `others`), else the default one. */
+  const fakeGitHubAccount = (login) => (login && login !== preview.github.account?.login ? (preview.github.others?.[login] ?? null) : (preview.github.account ?? null));
+  /** Signing out of one: when it's the default, another becomes it. */
+  const fakeGitHubSignOut = (login) => {
+    const others = { ...preview.github.others };
+    if (!login || login === preview.github.account?.login) {
+      const [next] = Object.keys(others);
+      preview.github.account = next ? others[next] : null;
+      if (next) delete others[next];
+    } else delete others[login];
+    preview.github.others = others;
+    return null;
+  };
+  /** The account a repository signs in as, when faked (`repoAccount`: a RepoAccount, with `access` by user). */
+  const fakeRepoAccount = () => {
+    const { access: _access, chosen: _chosen, ...account } = preview.repoAccount;
+    return structuredClone(account);
+  };
 
   /** Your forks, when faked: one by its name, its comparison, and syncing it (which changes it). */
   const allFakeForks = () => [...(preview.github?.forks ?? []), ...(preview.gitlab?.forks ?? []), ...(preview.forgejo?.forks ?? []), ...(preview.bitbucket?.forks ?? [])];
@@ -451,14 +475,33 @@
     git_install: () => preview.gitInstall ?? server("git_install", {}),
     look_for_git: () => preview.gitInstall ?? server("look_for_git", {}),
     install_command_line_tools: () => ((preview.opened ??= []).push("xcode-select --install"), null),
-    github_status: () =>
+    github_status: (args) =>
       preview.github
-        ? { account: preview.github.account ?? null, tokenRejected: false, canKeepToken: true, browserSignIn: Boolean(preview.github.browserSignIn) }
-        : server("github_status", {}),
+        ? { account: fakeGitHubAccount(args.login), tokenRejected: false, canKeepToken: true, browserSignIn: Boolean(preview.github.browserSignIn) }
+        : server("github_status", args),
     github_sign_in: (args) => (preview.github ? fakeSignIn(args.token) : server("github_sign_in", args)),
     github_sign_in_with_browser: () => (preview.github ? fakeSignIn("browser") : server("github_sign_in_with_browser", {})),
-    github_sign_out: () => (preview.github ? ((preview.github.account = null), null) : server("github_sign_out", {})),
-    github_repositories: () => (preview.github ? (preview.github.account ? structuredClone(preview.github.repos ?? []) : []) : server("github_repositories", {})),
+    github_sign_out: (args) => (preview.github ? fakeGitHubSignOut(args.login) : server("github_sign_out", args)),
+    github_repositories: (args) =>
+      preview.github
+        ? fakeGitHubAccount(args.login)
+          ? structuredClone(args.login && args.login !== preview.github.account?.login ? (preview.github.reposOf?.[args.login] ?? []) : (preview.github.repos ?? []))
+          : []
+        : server("github_repositories", args),
+    // The account a repository signs in as, when faked; else the backend's (which asks no site with one account).
+    repo_account: (args) => (preview.repoAccount ? fakeRepoAccount() : server("repo_account", args)),
+    choose_repo_account: (args) =>
+      preview.repoAccount ? { account: fakeRepoAccount(), chosen: Boolean(preview.repoAccount.chosen), access: [] } : server("choose_repo_account", args),
+    repo_account_access: (args) =>
+      preview.repoAccount
+        ? new Promise((resolve) =>
+            setTimeout(() => resolve(Object.entries(preview.repoAccount.access ?? {}).map(([user, access]) => ({ user, access }))), 300),
+          )
+        : server("repo_account_access", args),
+    set_repo_account: (args) =>
+      preview.repoAccount
+        ? (Object.assign(preview.repoAccount, { user: args.account.user, chosenBy: "repository" }), fakeRepoAccount())
+        : server("set_repo_account", args),
     your_forks: (args) => (preview.github ? fakeForks(args) : server("your_forks", args)),
     fork_status: ({ fork }) => (preview.github ? fakeForkStatus(fork) : server("fork_status", { fork })),
     sync_fork: ({ fork }) => (preview.github ? fakeSyncFork(fork) : server("sync_fork", { fork })),

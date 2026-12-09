@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { RepoSnapshot } from "../api";
 import { plural, relativeTime } from "../lib/format";
 import { isMac } from "../lib/platform";
@@ -33,6 +33,8 @@ interface Props {
   onElsewhere: (anchor: HTMLElement) => void;
   onPrune: (() => void) | null;
   onDismissPruneHint: () => void;
+  /** The account the repository signs in as on its site, when worth showing (after where the branch stands). */
+  account?: ReactNode;
 }
 
 /** A thin bar at the bottom of the window: where the branch stands, and the repository's folder. */
@@ -82,6 +84,7 @@ export function StatusBar(props: Props) {
         ) : (
           snapshot.remotes.length > 0 && <span className="status-item muted"><span className="button-label">Not pushed yet</span></span>
         ))}
+      {props.account}
       {snapshot.remotes.length > 0 &&
         (onFetch ? (
           <button className="status-item status-button" onClick={onFetch} title="Fetch now">

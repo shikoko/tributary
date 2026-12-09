@@ -534,7 +534,7 @@ fn from_a_clone_to_merging() {
         "{no_pulls}"
     );
     bitbucket.asked();
-    let status = wait(account::status()).unwrap();
+    let status = wait(account::status(None)).unwrap();
     assert!(status.account.is_none() && !status.token_rejected && status.can_keep_token);
 
     let you = wait(account::sign_in(
@@ -569,7 +569,7 @@ fn from_a_clone_to_merging() {
         kept.contains(&format!("https://maya-chen:{GOOD}@bitbucket.org")),
         "{kept}"
     );
-    let status = wait(account::status()).unwrap();
+    let status = wait(account::status(None)).unwrap();
     assert_eq!(
         status.account.map(|account| account.username).as_deref(),
         Some("maya-chen")
@@ -577,7 +577,7 @@ fn from_a_clone_to_merging() {
 
     // Your repositories, to clone one: with addresses git signs in to by itself.
     bitbucket.asked();
-    let yours = wait(account::repositories()).unwrap();
+    let yours = wait(account::repositories(None)).unwrap();
     assert_eq!(yours.len(), 1);
     assert_eq!(yours[0].forge, "Bitbucket");
     assert_eq!(yours[0].url, "https://bitbucket.org/northwind/atlas-ui.git");
@@ -1042,7 +1042,7 @@ fn from_a_clone_to_merging() {
 
     // A token that has expired: Tributary says so, and reads a public repository without it.
     bitbucket.switch(|switches| switches.refuse_all = true);
-    let status = wait(account::status()).unwrap();
+    let status = wait(account::status(None)).unwrap();
     assert!(status.account.is_none() && status.token_rejected);
     bitbucket.asked();
     wait(request_details(repo.path(), 5647)).unwrap();
@@ -1080,7 +1080,7 @@ fn from_a_clone_to_merging() {
     assert!(bitbucket.asked().is_empty(), "asked while waiting");
 
     // Signing out forgets both sign-ins.
-    account::sign_out().unwrap();
+    account::sign_out("maya@example.com", Some("maya-chen")).unwrap();
     let kept = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("tributary-tests.credentials"),
     )

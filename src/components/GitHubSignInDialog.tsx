@@ -11,12 +11,18 @@ const CREDENTIAL_MANAGER_URL = "https://gh.io/gcm";
 
 interface Props {
   status: GitHubStatus | null;
+  /** You're signed in to another account there already, which stays signed in. */
+  another?: boolean;
   onCancel: () => void;
   onDone: (account: GitHubAccount) => void;
 }
 
-/** Sign in to GitHub: in the browser with Git Credential Manager, or with a token. */
-export function GitHubSignInDialog({ status, onCancel, onDone }: Props) {
+/**
+ * Sign in to GitHub: in the browser with Git Credential Manager, or with a token. Another
+ * account, beside one signed in already, signs in with a token.
+ */
+export function GitHubSignInDialog({ status, another = false, onCancel, onDone }: Props) {
+  const browser = Boolean(status?.browserSignIn) && !another;
   const [token, setToken] = useState("");
   const [running, setRunning] = useState<"browser" | "token" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +41,7 @@ export function GitHubSignInDialog({ status, onCancel, onDone }: Props) {
 
   return (
     <Dialog
-      title="Sign in to GitHub"
+      title={another ? "Sign in to another GitHub account" : "Sign in to GitHub"}
       error={error}
       busy={running !== null}
       onCancel={onCancel}
@@ -50,11 +56,18 @@ export function GitHubSignInDialog({ status, onCancel, onDone }: Props) {
         </>
       }
     >
-      <p>
-        With your GitHub sign-in, Tributary shows pull requests and their checks for private repositories too, and git uses it to
-        push. Git's credential helper keeps it, not Tributary.
-      </p>
-      {status?.browserSignIn && (
+      {another ? (
+        <p>
+          Your other GitHub account stays signed in. Each repository uses the account that can push to it, and the status bar shows
+          which, to switch. Git's credential helper keeps the token, not Tributary.
+        </p>
+      ) : (
+        <p>
+          With your GitHub sign-in, Tributary shows pull requests and their checks for private repositories too, and git uses it to
+          push. Git's credential helper keeps it, not Tributary.
+        </p>
+      )}
+      {browser && (
         <div className="sign-in-browser">
           <Button kind="outline" onClick={() => signIn("browser")} disabled={running !== null}>
             <span className="button-label">{running === "browser" ? "Waiting for the browser…" : "Sign in with browser"}</span>
@@ -69,7 +82,7 @@ export function GitHubSignInDialog({ status, onCancel, onDone }: Props) {
           signIn("token");
         }}
       >
-        <Field label={status?.browserSignIn ? "Or a personal access token" : "Personal access token"}>
+        <Field label={browser ? "Or a personal access token" : "Personal access token"}>
           <input
             className="text-input"
             type="password"
@@ -83,7 +96,7 @@ export function GitHubSignInDialog({ status, onCancel, onDone }: Props) {
             autoCapitalize="off"
             autoCorrect="off"
             autoComplete="off"
-            autoFocus={!status?.browserSignIn}
+            autoFocus={!browser}
             disabled={running !== null}
           />
         </Field>

@@ -1,6 +1,7 @@
 //! Signing in to GitHub: the token is checked with GitHub, then kept by git's own
 //! credential helper (the system keychain, Git Credential Manager, …), so pushes and
-//! pull request badges both use it. Tributary never stores it itself.
+//! pull request badges both use it. Tributary never stores it itself. Each account you sign
+//! in to is kept under its login, beside the others (see [`crate::accounts`]).
 
 use std::time::Duration;
 
@@ -8,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{HOST, api_request, client};
+use crate::accounts::{forget_sign_in, keep_sign_in};
 use crate::error::{Error, Result};
 use crate::git::{Credential, Git};
 
@@ -70,12 +72,14 @@ async fn user(token: &str) -> Result<Option<Account>> {
     }
 }
 
-/// Who's signed in, going by the token git keeps for github.com.
-pub async fn status() -> Result<GitHubStatus> {
-    let (stored, helpers) = tauri::async_runtime::spawn_blocking(|| {
+/// Who's signed in as `login` (or, without one, as the account git uses when nothing else
+/// says), going by the token git keeps for github.com.
+pub async fn status(login: Option<&str>) -> Result<GitHubStatus> {
+    let login = login.map(str::to_owned);
+    let (stored, helpers) = tauri::async_runtime::spawn_blocking(move || {
         let git = git()?;
         Ok::<_, Error>((
-            git.fill_credential(HOST, false, LOOKUP),
+            git.fill_credential_as(HOST, login.as_deref(), false, LOOKUP),
             git.credential_helpers(),
         ))
     })
@@ -106,7 +110,8 @@ pub(crate) fn is_credential_manager(helper: &str) -> bool {
     name.starts_with("manager") || name.starts_with("git-credential-manager")
 }
 
-/// Sign in with a personal access token: check it with GitHub, then keep it.
+/// Sign in with a personal access token: check it with GitHub, then keep it, beside your
+/// other accounts.
 pub async fn sign_in_with_token(token: &str) -> Result<Account> {
     let token = token.trim().to_owned();
     if token.is_empty() || token.contains(char::is_whitespace) {
@@ -117,22 +122,11 @@ pub async fn sign_in_with_token(token: &str) -> Result<Account> {
     )?;
     let login = account.login.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let git = git()?;
         let credential = Credential {
             username: login,
-            password: token.clone(),
+            password: token,
         };
-        // A token kept from before would be found first: forget it.
-        git.reject_credential(HOST)?;
-        git.approve_credential(HOST, &credential)?;
-        // Without a credential helper, git keeps nothing, and says nothing about it.
-        let kept = git.fill_credential(HOST, false, LOOKUP);
-        if kept.is_none_or(|kept| kept.password != token) {
-            return Err(Error::Message(
-                "Git has nowhere safe to keep the token: set up a credential helper, like Git Credential Manager (https://gh.io/gcm), and try again.".into(),
-            ));
-        }
-        Ok(())
+        keep_sign_in(&git()?, HOST, &credential)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -140,6 +134,8 @@ pub async fn sign_in_with_token(token: &str) -> Result<Account> {
 }
 
 /// Sign in with Git Credential Manager, which opens GitHub's sign-in page in the browser.
+/// It signs in to the account git uses when nothing else says, so it's for the first one: a
+/// second takes a token.
 pub async fn sign_in_with_browser() -> Result<Account> {
     let credential = tauri::async_runtime::spawn_blocking(|| {
         git()?
@@ -157,9 +153,9 @@ pub async fn sign_in_with_browser() -> Result<Account> {
     Ok(account)
 }
 
-/// Forget the token git keeps for github.com.
-pub fn sign_out() -> Result<()> {
-    git()?.reject_credential(HOST)
+/// Forget the token git keeps for github.com as `login`, leaving your other accounts.
+pub fn sign_out(login: &str) -> Result<()> {
+    forget_sign_in(&git()?, HOST, login)
 }
 
 #[cfg(test)]

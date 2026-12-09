@@ -74,6 +74,9 @@ import { useSinceLastHere } from "./useSinceLastHere";
 import { GraphColoursContext, useGraphColours } from "./useGraphColours";
 import type { GraphColours } from "../lib/branchColours";
 import { ViewPanel } from "../components/ViewPanel";
+import { RepoAccountChip } from "../components/RepoAccountChip";
+import type { RepoAccountControl } from "./useRepoAccount";
+import type { SignedInAccount } from "./useAccounts";
 
 const REMOTE_ACTIONS: Record<RemoteAction, Action> = {
   fetch: { kind: "fetch" },
@@ -123,6 +126,8 @@ interface Props {
   onToggleTeam: () => void;
   /** Your forks (the toolbar's Forks button, when Settings shows them). */
   forks: ForksControl;
+  /** The account the repository signs in as on its site (in the status bar, to switch). */
+  account: { control: RepoAccountControl; signedIn: SignedInAccount[]; onSignInAnother: () => void };
   /** The View panel (from the View button, the View menu or the keyboard). */
   viewOpen: boolean;
   onToggleView: () => void;
@@ -850,6 +855,7 @@ export function RepositoryView(props: Props) {
         onDismissPruneHint={settings.dismissPruneHint}
         elsewhere={props.overlaps.length > 0 ? { count: props.overlaps.length, assets: props.overlaps.some((overlap) => overlap.unmergeable) } : null}
         onElsewhere={(anchor) => setElsewhereAt(elsewhereAt ? null : anchor)}
+        account={<RepoAccountChip control={props.account.control} signedIn={props.account.signedIn} onSignInAnother={props.account.onSignInAnother} />}
       />
       {props.dialog?.kind === "repoSettings" && (
         <RepoSettingsDialog

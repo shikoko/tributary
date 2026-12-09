@@ -11,6 +11,8 @@ const CREDENTIAL_MANAGER_URL = "https://gh.io/gcm";
 
 interface Props {
   status: BitbucketStatus | null;
+  /** You're signed in to another account there already, which stays signed in. */
+  another?: boolean;
   onCancel: () => void;
   onDone: (account: BitbucketAccount) => void;
 }
@@ -19,8 +21,8 @@ interface Props {
  * Sign in to Bitbucket with your Atlassian account's email and an API token. A note on how
  * git keeps the token (Git Credential Manager may not keep it) stays open until read.
  */
-export function BitbucketSignInDialog({ status, onCancel, onDone }: Props) {
-  const [email, setEmail] = useState(status?.account?.email ?? "");
+export function BitbucketSignInDialog({ status, another = false, onCancel, onDone }: Props) {
+  const [email, setEmail] = useState(another ? "" : (status?.account?.email ?? ""));
   const [token, setToken] = useState("");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +65,7 @@ export function BitbucketSignInDialog({ status, onCancel, onDone }: Props) {
 
   return (
     <Dialog
-      title="Sign in to Bitbucket"
+      title={another ? "Sign in to another Bitbucket account" : "Sign in to Bitbucket"}
       error={error}
       busy={running}
       onCancel={onCancel}
@@ -78,10 +80,17 @@ export function BitbucketSignInDialog({ status, onCancel, onDone }: Props) {
         </>
       }
     >
-      <p>
-        With your sign-in, Tributary lists your repositories to clone and shows pull requests and their builds for private repositories too, and
-        git uses it to push. Git's credential helper keeps it, not Tributary.
-      </p>
+      {another ? (
+        <p>
+          Your other Bitbucket account stays signed in. Each repository uses the account that can push to it, and the status bar shows
+          which, to switch. Git's credential helper keeps the token, not Tributary.
+        </p>
+      ) : (
+        <p>
+          With your sign-in, Tributary lists your repositories to clone and shows pull requests and their builds for private repositories
+          too, and git uses it to push. Git's credential helper keeps it, not Tributary.
+        </p>
+      )}
       <form
         className="dialog-form"
         onSubmit={(event) => {

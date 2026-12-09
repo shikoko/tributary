@@ -26,6 +26,54 @@ pub struct CloneOptions {
     /// Also clone its submodules (and theirs), each at the commit it records.
     #[ts(as = "Option<_>", optional)]
     pub submodules: bool,
+    /// Which of your accounts to sign in as, on each server (when you're signed in to more
+    /// than one there): set in the new repository's settings before it downloads anything,
+    /// so the clone, and pushes from it later, use it.
+    #[ts(as = "Option<_>", optional)]
+    pub sign_in_as: Vec<SignInAs>,
+}
+
+/// One of your accounts on a server, to sign in to it as.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInAs {
+    /// The server, like "github.com" (Bitbucket's is "bitbucket.org").
+    pub host: String,
+    /// The name git keeps the account's sign-in under (on Bitbucket, the Atlassian
+    /// account's email its API signs in with).
+    pub user: String,
+    /// On Bitbucket, the user name git signs in to its repositories with.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub login: Option<String>,
+}
+
+impl SignInAs {
+    /// The settings for `git clone -c`, like `credential.https://github.com.username=maya`;
+    /// for Bitbucket, one for its API's sign-in and one for git's.
+    fn settings(&self) -> Result<Vec<String>> {
+        let host = crate::accounts::server_name(&self.host)
+            .ok_or_else(|| format!("\"{}\" isn't a server's name.", self.host))?;
+        let user = account_name(&self.user)?;
+        if host == crate::bitbucket::HOST {
+            let login = account_name(self.login.as_deref().unwrap_or_default())?;
+            let api = crate::bitbucket::api().host;
+            return Ok(vec![
+                format!("credential.https://{api}.username={user}"),
+                format!("credential.https://{host}.username={login}"),
+            ]);
+        }
+        Ok(vec![format!("credential.https://{host}.username={user}")])
+    }
+}
+
+/// An account's name, as it can go in a setting.
+fn account_name(name: &str) -> Result<&str> {
+    let name = name.trim();
+    if name.is_empty() || name.starts_with('-') || name.contains(char::is_control) {
+        return Err(format!("\"{name}\" isn't an account's name.").into());
+    }
+    Ok(name)
 }
 
 impl CloneOptions {
@@ -110,7 +158,16 @@ pub fn clone_repository(
         Some(depth) => Some(depth.to_string()),
         None => None,
     };
+    let settings = options
+        .sign_in_as
+        .iter()
+        .map(SignInAs::settings)
+        .collect::<Result<Vec<_>>>()?
+        .concat();
     let mut args = vec!["clone", "--progress"];
+    for setting in &settings {
+        args.extend(["-c", setting.as_str()]);
+    }
     if let Some(depth) = &depth {
         args.extend(["--depth", depth.as_str()]);
     }
@@ -163,4 +220,53 @@ pub fn clone_repository(
         return Err(error);
     }
     Ok(target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SignInAs;
+
+    #[test]
+    fn signs_a_clone_in_as_the_chosen_account() {
+        let as_work = SignInAs {
+            host: "GitHub.com".into(),
+            user: "maya-acme".into(),
+            login: None,
+        };
+        assert_eq!(
+            as_work.settings().unwrap_or_default(),
+            ["credential.https://github.com.username=maya-acme"]
+        );
+        let on_bitbucket = SignInAs {
+            host: "bitbucket.org".into(),
+            user: "maya@acme.example".into(),
+            login: Some("maya-acme".into()),
+        };
+        assert_eq!(
+            on_bitbucket.settings().unwrap_or_default(),
+            [
+                format!(
+                    "credential.https://{}.username=maya@acme.example",
+                    crate::bitbucket::api().host
+                ),
+                "credential.https://bitbucket.org.username=maya-acme".to_owned(),
+            ]
+        );
+        for (host, user, login) in [
+            ("github.com", "-c", None),
+            ("github.com", "maya\nhelper=evil", None),
+            ("github.com", " ", None),
+            ("github.com/acme", "maya", None),
+            ("github.com\nevil", "maya", None),
+            ("bitbucket.org", "maya@acme.example", None),
+            ("bitbucket.org", "maya@acme.example", Some("-c")),
+        ] {
+            let bad = SignInAs {
+                host: host.into(),
+                user: user.into(),
+                login: login.map(str::to_owned),
+            };
+            assert!(bad.settings().is_err(), "{host:?} {user:?} {login:?}");
+        }
+    }
 }
