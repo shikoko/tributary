@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { commitRuns, rerunFailedChecks, type CommitRuns, type Job, type JobGroup, type Run } from "../api";
-import { shortId } from "../lib/format";
-import { checkName, checkTime } from "../lib/pullRequests";
+import { plural, shortId } from "../lib/format";
+import { checkName, checkTime, rerunFailedHint } from "../lib/pullRequests";
 import { anyGoing, countStates, elapsed, groupState, jobState, jobTime, memberName, runColumns, runState, STATE_WORDS, stepProgress, type RunState } from "../lib/runGraph";
 import { useNow } from "../lib/useNow";
 import { useCheckWhy, type WhyCheck } from "./CheckWhy";
@@ -103,7 +103,7 @@ export function ChecksView({ repoPath, commit, onClose, openUrl, notify }: Props
           <RefreshIcon size={14} />
         </Button>
         {runs?.canRerun && countStates(runs).some(([state]) => state === "failure") && (
-          <Button kind="outline" disabled={rerunning} onClick={rerun} title="Run the failed jobs again">
+          <Button kind="outline" disabled={rerunning} onClick={rerun} title={rerunFailedHint(site)}>
             <RefreshIcon size={13} />
             <span className="button-label">{rerunning ? "Asking…" : "Re-run failed"}</span>
           </Button>
@@ -135,7 +135,7 @@ export function ChecksView({ repoPath, commit, onClose, openUrl, notify }: Props
           <div className="checks-view-content">
             <Summary runs={runs} now={now} />
             {runs.runs.map((run, index) => (
-              <RunCard key={`${run.name}-${index}`} run={run} now={now} openUrl={openUrl} />
+              <RunCard key={`${run.name}-${index}`} run={run} now={now} openUrl={openUrl} unit={site === "Bitbucket" ? "step" : "job"} />
             ))}
             {runs.others.length > 0 && (
               <section className="run-card">
@@ -201,8 +201,11 @@ function Summary({ runs, now }: { runs: CommitRuns; now: number }) {
   );
 }
 
-/** A run: its name, what started it and how long it took, and its jobs as a graph. */
-function RunCard({ run, now, openUrl }: { run: Run; now: number; openUrl: (url: string) => void }) {
+/**
+ * A run: its name, what started it and how long it took, and its jobs as a graph. `unit` is
+ * what the site calls a run's parts: jobs, or steps on Bitbucket.
+ */
+function RunCard({ run, now, openUrl, unit }: { run: Run; now: number; openUrl: (url: string) => void; unit: string }) {
   const state = runState(run.state);
   const time = elapsed(run.startedAt, run.finishedAt, now);
   return (
@@ -223,7 +226,7 @@ function RunCard({ run, now, openUrl }: { run: Run; now: number; openUrl: (url: 
           </Button>
         )}
       </header>
-      <RunGraph run={run} now={now} openUrl={openUrl} />
+      <RunGraph run={run} now={now} openUrl={openUrl} unit={unit} />
     </section>
   );
 }
@@ -241,7 +244,7 @@ interface Edge {
  * lines are drawn once the boxes are laid out (and again when they move), from the right of
  * one box to the left of the next.
  */
-function RunGraph({ run, now, openUrl }: { run: Run; now: number; openUrl: (url: string) => void }) {
+function RunGraph({ run, now, openUrl, unit }: { run: Run; now: number; openUrl: (url: string) => void; unit: string }) {
   const columns = runColumns(run);
   const area = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -299,12 +302,12 @@ function RunGraph({ run, now, openUrl }: { run: Run; now: number; openUrl: (url:
   return (
     <div className="run-graph-frame">
       {more.left && (
-        <button className="run-graph-more left" onClick={() => scroll(-1)} title="Scroll to the jobs before" aria-label="Scroll to the jobs before">
+        <button className="run-graph-more left" onClick={() => scroll(-1)} title={`Scroll to the ${unit}s before`} aria-label={`Scroll to the ${unit}s before`}>
           <ChevronLeftIcon size={14} />
         </button>
       )}
       {more.right && (
-        <button className="run-graph-more right" onClick={() => scroll(1)} title="Scroll to the jobs after" aria-label="Scroll to the jobs after">
+        <button className="run-graph-more right" onClick={() => scroll(1)} title={`Scroll to the ${unit}s after`} aria-label={`Scroll to the ${unit}s after`}>
           <ChevronRightIcon size={14} />
         </button>
       )}
@@ -323,7 +326,7 @@ function RunGraph({ run, now, openUrl }: { run: Run; now: number; openUrl: (url:
             <div key={index} className="run-column">
               {column.map((group) =>
                 group.jobs.length > 1 ? (
-                  <GroupBox key={group.key} group={group} run={run} now={now} openUrl={openUrl} />
+                  <GroupBox key={group.key} group={group} run={run} now={now} openUrl={openUrl} unit={unit} />
                 ) : (
                   <div key={group.key} data-group={group.key} className="run-node">
                     {group.jobs.length === 1 ? (
@@ -342,13 +345,13 @@ function RunGraph({ run, now, openUrl }: { run: Run; now: number; openUrl: (url:
   );
 }
 
-/** A matrix job's jobs (or a GitLab stage's) in one box, under its name and how many there are. */
-function GroupBox({ group, run, now, openUrl }: { group: JobGroup; run: Run; now: number; openUrl: (url: string) => void }) {
+/** A matrix job's jobs (or a GitLab stage's, or a Bitbucket parallel block's steps) in one box, under its name and how many there are. */
+function GroupBox({ group, run, now, openUrl, unit }: { group: JobGroup; run: Run; now: number; openUrl: (url: string) => void; unit: string }) {
   return (
     <div className={`run-group ${groupState(group, run)}`} data-group={group.key}>
       <div className="run-group-head">
         <span className="run-group-name">{group.name}</span>
-        <span className="run-group-count">{group.jobs.length} jobs</span>
+        <span className="run-group-count">{plural(group.jobs.length, unit)}</span>
       </div>
       <div className="run-group-jobs">
         {group.jobs.map((job, index) => (

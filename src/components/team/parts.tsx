@@ -10,7 +10,7 @@ export interface TeamData {
   team: TeamActivity;
   /** What was changed (kinds of file, hotspots, lines), once read. */
   work: TeamWork | null;
-  /** Pull requests lately, when the repository is on GitHub or GitLab (Forgejo's aren't asked for yet). */
+  /** Pull requests lately, when the repository is on GitHub, GitLab or Bitbucket (Forgejo's aren't asked for yet). */
   requests: RecentRequest[] | null;
   /** The period's days, each as its midnight (milliseconds), and now. */
   days: number[];

@@ -4,6 +4,14 @@ import { studioCommitRuns, STUDIO_FORK_REQUEST, STUDIO_FORK_REQUEST_DETAILS, STU
 import { CONTROLS, EXCEPT } from "../../aligned.mjs";
 import { describeOffCentre, moving, offCentre as offInPixels, probe } from "../../../e2e/centred.mjs";
 
+/** Any "GitHub" in `root`'s text, tooltips, labels or links: none should show for a repository on another site. */
+const github = (root) =>
+  root.evaluate((element) =>
+    [element, ...element.querySelectorAll("*")]
+      .flatMap((each) => [...[...each.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent), ...["title", "aria-label", "placeholder", "data-url"].map((name) => each.getAttribute(name) ?? "")])
+      .filter((text) => /github/i.test(text)),
+  );
+
 export default async function ({ browserName, page, demos, folder, preview, browser, userAgent, errors, step, restoreSize, accessible, expect, toast, dismissToast, row, openNotebook, openStudio }) {
   await openNotebook();
   await openStudio();
@@ -261,6 +269,61 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     await page.keyboard.press("Escape");
     await view.waitFor({ state: "detached", timeout: 5000 });
     await current.click();
+  });
+
+  await step("shows a Bitbucket commit's pipelines in Bitbucket's words", async () => {
+    // As the backend reads them from Bitbucket: each pipeline a run, its steps its jobs, and
+    // the site Bitbucket.
+    const web = "https://bitbucket.org/northwind/feast";
+    const runs = studioCommitRuns();
+    Object.assign(runs, { site: "Bitbucket", url: `${web}/commits/main` });
+    runs.runs = runs.runs.map((run, index) => ({
+      ...run,
+      name: `Pipeline #${41 + index}`,
+      url: `${web}/pipelines/results/${41 + index}`,
+      groups: run.groups.map((group) => ({ ...group, jobs: group.jobs.map((job, at) => ({ ...job, url: `${web}/pipelines/results/${41 + index}/steps/%7B${group.key}-${at}%7D`, why: null })) })),
+    }));
+    const checks = { site: "Bitbucket", canRerun: true, checks: runs.runs.flatMap((run) => run.groups.flatMap((group) => group.jobs.map((job) => ({ name: job.name, state: job.state, url: job.url, detail: null, startedAt: job.startedAt, finishedAt: job.finishedAt, workflow: run.name, trigger: run.trigger })))) };
+    const was = await page.evaluate(
+      ({ runs, checks }) => {
+        const was = { commitRuns: window.__PREVIEW__.commitRuns, commitChecks: window.__PREVIEW__.commitChecks };
+        Object.assign(window.__PREVIEW__, { commitRuns: runs, commitChecks: checks });
+        return was;
+      },
+      { runs, checks },
+    );
+    try {
+      // Another commit, then the checked-out one again, so its checks are read again.
+      await page.locator(".commit-row", { hasNot: page.locator(".ref-pill.current") }).nth(2).click();
+      await page.locator(".commit-row", { has: page.locator(".ref-pill.current") }).first().click();
+      const details = page.locator(".details .commit-checks");
+      await details.getByText("Audio loudness").first().waitFor({ timeout: 10_000 });
+      await details.locator(".site-chip", { hasText: "Bitbucket" }).waitFor({ timeout: 5000 });
+      const again = details.getByRole("button", { name: "Re-run failed" });
+      expect((await again.getAttribute("title")) === "Run the failed pipelines again: Bitbucket can't run a single step again", `Re-run failed says ${await again.getAttribute("title")}`);
+      let found = await github(details);
+      expect(found.length === 0, `a Bitbucket commit's checks say ${JSON.stringify(found)}`);
+      // Its pipelines as graphs: a parallel block counts its steps.
+      await details.getByRole("button", { name: "Open" }).click();
+      const view = page.locator(".checks-view");
+      await view.locator(".run-card", { hasText: "Pipeline #41" }).locator(".run-group-count", { hasText: "3 steps" }).waitFor({ timeout: 10_000 });
+      await view.getByRole("button", { name: "Open on Bitbucket" }).waitFor({ timeout: 5000 });
+      found = await github(view);
+      expect(found.length === 0, `a Bitbucket commit's pipelines say ${JSON.stringify(found)}`);
+      // Why a step failed: its page is on Bitbucket, and the whole pipeline runs again.
+      await view.locator(".run-card-job", { hasText: "Audio loudness" }).click();
+      const why = page.locator(".dialog.check-why");
+      await why.getByRole("button", { name: "Open on Bitbucket" }).waitFor({ timeout: 5000 });
+      await why.getByRole("button", { name: "Run pipeline again" }).waitFor({ timeout: 5000 });
+      found = await github(why);
+      expect(found.length === 0, `why a Bitbucket step failed says ${JSON.stringify(found)}`);
+      await page.keyboard.press("Escape");
+      await why.waitFor({ state: "detached", timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await view.waitFor({ state: "detached", timeout: 5000 });
+    } finally {
+      await page.evaluate((was) => Object.assign(window.__PREVIEW__, was), was);
+    }
   });
 
   await step("shows a pull request's reviews and checks", async () => {
@@ -570,7 +633,13 @@ export default async function ({ browserName, page, demos, folder, preview, brow
   });
 
   await step("shows a pull request on Bitbucket with its tasks, ticks one off, and asks for a review by name", async () => {
-    const onBitbucket = (pr) => ({ ...pr, forge: "bitbucket", url: pr.url.replace("https://github.com/example/feast/pull/", "https://bitbucket.org/northwind/feast/pull-requests/") });
+    const pipeline = (check) => ({ ...check, url: check.url?.replace("https://github.com/example/feast/actions/runs/", "https://bitbucket.org/northwind/feast/pipelines/results/") ?? null });
+    const onBitbucket = (pr) => ({
+      ...pr,
+      forge: "bitbucket",
+      url: pr.url.replace("https://github.com/example/feast/pull/", "https://bitbucket.org/northwind/feast/pull-requests/"),
+      ...(Array.isArray(pr.checks) ? { checks: pr.checks.map(pipeline) } : {}),
+    });
     const task = (id, text, done, more = {}) => ({ id, text, done, author: "Rosa Bell", created: `2026-12-0${id}T10:00:00Z`, comment: null, doneBy: done ? "Rosa Bell" : null, ...more });
     const was = await page.evaluate(
       ({ list, details, tasks }) => {
@@ -606,6 +675,8 @@ export default async function ({ browserName, page, demos, folder, preview, brow
       await playtest.click();
       await tasks.getByText("1 of 3 done").waitFor({ timeout: 5000 });
       expect((await playtest.getAttribute("aria-checked")) === "false", "the task wasn't unticked");
+      const found = await github(view);
+      expect(found.length === 0, `a Bitbucket pull request says ${JSON.stringify(found)}`);
       // Drafts and reviews are here, but merging by itself isn't: Bitbucket has none.
       expect((await view.locator(".request-caret").count()) === 0, "Bitbucket's pull request offers merging by itself");
       await view.locator(".request-toolbar").getByRole("button", { name: "More" }).click();
