@@ -416,6 +416,92 @@ const TEST_PIPELINE: &str = "pipelines:
             - test -f no-such-file
 ";
 
+/// The test pipeline of `head`, pushed to `branch`: drawn once it's done, why its step failed,
+/// and run again. The workspace's build minutes are few (50 a month on Bitbucket's free plan),
+/// so the run started again is stopped at once, and a pipeline Bitbucket pauses, as it does
+/// once they're used up, is said and left.
+fn pipeline_checks(sandbox: &Sandbox, repo: &TempRepo, head: &str, branch: &str) {
+    let deadline = Instant::now() + Duration::from_secs(300);
+    let run = loop {
+        let runs = wait(tributary_lib::ci::commit_runs(repo.path(), head.to_owned())).unwrap();
+        if let Some(run) = runs
+            .runs
+            .iter()
+            .find(|run| run.state.is_some_and(|state| state != CheckState::Pending))
+        {
+            break run.clone();
+        }
+        if let Some(stage) = paused(sandbox, head) {
+            println!(
+                "Bitbucket paused the pipeline ({stage}): the workspace may be out of build minutes, so it isn't checked."
+            );
+            return;
+        }
+        assert!(Instant::now() < deadline, "no finished pipeline: {runs:?}");
+        std::thread::sleep(Duration::from_secs(10));
+    };
+    assert_eq!(run.state, Some(CheckState::Failure), "{run:?}");
+    assert_eq!(
+        run.trigger.as_deref(),
+        Some(format!("on push to {branch}").as_str())
+    );
+    let step = &run.groups[0].jobs[0];
+    assert_eq!(step.name, "Fails on purpose");
+    let url = step.url.clone().unwrap();
+    let why = wait(tributary_lib::ci_log::check_log(repo.path(), url.clone())).unwrap();
+    assert_eq!(why.missing, None, "{why:?}");
+    assert_eq!(why.step.as_deref(), Some("test -f no-such-file"), "{why:?}");
+    assert_eq!(
+        why.steps
+            .iter()
+            .map(|step| (step.name.as_str(), step.state))
+            .collect::<Vec<_>>(),
+        [
+            ("Build setup", Some(CheckState::Success)),
+            ("echo \"Tributary's test\"", Some(CheckState::Success)),
+            ("test -f no-such-file", Some(CheckState::Failure)),
+        ]
+    );
+    assert!(why.can_rerun);
+    let again = match wait(tributary_lib::ci_log::rerun_job(repo.path(), url)) {
+        Err(error) if error.to_string().contains("build minutes") => {
+            println!("Bitbucket didn't run it again: {error}");
+            return;
+        }
+        again => again.unwrap(),
+    };
+    println!("{again}");
+    // Stopped before it uses any: it's enough that Bitbucket started it.
+    let number: u64 = again
+        .strip_prefix("Running the pipeline again, as #")
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|digits| digits.parse().ok())
+        .unwrap_or_else(|| panic!("no build number in {again:?}"));
+    let path = format!("/repositories/{}/pipelines/{number}", sandbox.repo);
+    let started = as_sandbox(sandbox, reqwest::Method::GET, &path, None)
+        .unwrap_or_else(|| panic!("pipeline #{number} isn't there"));
+    let uuid = started["uuid"].as_str().unwrap().replace(['{', '}'], "");
+    let stop = format!(
+        "/repositories/{}/pipelines/%7B{uuid}%7D/stopPipeline",
+        sandbox.repo
+    );
+    as_sandbox(sandbox, reqwest::Method::POST, &stop, None);
+}
+
+/// The stage of `head`'s pipeline when Bitbucket has paused or halted it, as it does once the
+/// workspace's build minutes are used up (the test pipeline has no manual step to pause it).
+fn paused(sandbox: &Sandbox, head: &str) -> Option<String> {
+    let path = format!(
+        "/repositories/{}/pipelines/?target.commit.hash={head}&sort=-created_on",
+        sandbox.repo
+    );
+    let found = as_sandbox(sandbox, reqwest::Method::GET, &path, None)?;
+    found["values"].as_array()?.iter().find_map(|pipeline| {
+        let stage = pipeline["state"]["stage"]["name"].as_str()?;
+        matches!(stage, "PAUSED" | "HALTED").then(|| stage.to_owned())
+    })
+}
+
 /// Every step from signing in to merging a pull request, on a repository of the account's
 /// own: in one test, as each step needs the one before.
 #[test]
@@ -647,48 +733,7 @@ fn account_from_signing_in_to_merging() {
 
     // Its pipeline: drawn once it's done, why it failed, and run again.
     if pipelines {
-        let deadline = Instant::now() + Duration::from_secs(300);
-        let run = loop {
-            let runs = wait(tributary_lib::ci::commit_runs(repo.path(), head.clone())).unwrap();
-            if let Some(run) = runs
-                .runs
-                .iter()
-                .find(|run| run.state.is_some_and(|state| state != CheckState::Pending))
-            {
-                break run.clone();
-            }
-            assert!(Instant::now() < deadline, "no finished pipeline: {runs:?}");
-            std::thread::sleep(Duration::from_secs(10));
-        };
-        assert_eq!(run.state, Some(CheckState::Failure), "{run:?}");
-        assert_eq!(
-            run.trigger.as_deref(),
-            Some(format!("on push to {branch}").as_str())
-        );
-        let step = &run.groups[0].jobs[0];
-        assert_eq!(step.name, "Fails on purpose");
-        let url = step.url.clone().unwrap();
-        let why = wait(tributary_lib::ci_log::check_log(repo.path(), url.clone())).unwrap();
-        assert_eq!(why.missing, None, "{why:?}");
-        assert_eq!(why.step.as_deref(), Some("test -f no-such-file"), "{why:?}");
-        assert_eq!(
-            why.steps
-                .iter()
-                .map(|step| (step.name.as_str(), step.state))
-                .collect::<Vec<_>>(),
-            [
-                ("Build setup", Some(CheckState::Success)),
-                ("echo \"Tributary's test\"", Some(CheckState::Success)),
-                ("test -f no-such-file", Some(CheckState::Failure)),
-            ]
-        );
-        assert!(why.can_rerun);
-        let again = wait(tributary_lib::ci_log::rerun_job(repo.path(), url)).unwrap();
-        assert!(
-            again.starts_with("Running the pipeline again, as #"),
-            "{again}"
-        );
-        println!("{again}");
+        pipeline_checks(&sandbox, &repo, &head, &branch);
     }
 
     // Merged, with a merge commit when the branch allows one, and its branch deleted.
