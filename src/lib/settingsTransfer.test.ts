@@ -27,6 +27,8 @@ describe("moving settings", () => {
         "tributary.place./Users/maya/feast": "{}",
         "tributary.recentRepositories": "[]",
         "tributary.commitDrafts": '{"/Users/maya/feast":{"summary":"Fix the menu","description":"","amend":false}}',
+        // Git keeps the sign-ins on this computer only.
+        "tributary.accounts.signedIn": '[{"forge":"github","host":"github.com","user":"maya-chen","login":"maya-chen"}]',
         "tributary.pins:/Users/maya/feast": '["refs/heads/main"]',
         "other.thing": "1",
       }),

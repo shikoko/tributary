@@ -1,53 +1,91 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { bitbucketRepositories, forgejoRepositories, gitHubRepositories, gitLabRepositories, type AccountRepo } from "../api";
-import type { Accounts } from "../app/useAccounts";
+import { accountsOn, avatarName, type Accounts, type SignedInAccount } from "../app/useAccounts";
 import { relativeTime } from "../lib/format";
+import { Avatar } from "./Avatar";
 import { ChevronDownIcon, LockIcon, SearchIcon } from "./Icons";
 
-/** The repositories of the accounts you're signed in to, newest first, and what went wrong asking. */
+/** One of your repositories, and the account it's listed for. */
+export interface ListedRepo extends AccountRepo {
+  account: SignedInAccount;
+  /** You're signed in to more than one account on its site. */
+  severalOnSite: boolean;
+}
+
+/** An account's repositories, as its site lists them. */
+function repositoriesOf(account: SignedInAccount): Promise<AccountRepo[]> {
+  switch (account.forge) {
+    case "github":
+      return gitHubRepositories(account.user);
+    case "gitlab":
+      return gitLabRepositories(account.host, account.user);
+    case "bitbucket":
+      return bitbucketRepositories(account.user);
+    case "forgejo":
+      return forgejoRepositories(account.host, account.user);
+  }
+}
+
+/**
+ * The repositories of the accounts you're signed in to, newest first, and what went wrong
+ * asking. One that more than one of your accounts can see is listed once, for the account
+ * named like its owner, else the first.
+ */
 function useYourRepositories(accounts: Accounts) {
-  const github = accounts.github.status?.account?.login ?? null;
-  const gitlab = accounts.gitlab.status?.account?.username ?? null;
-  const host = accounts.gitlab.host;
-  const bitbucket = accounts.bitbucket.status?.account?.username ?? null;
-  // The Forgejo servers you're signed in to, as one key, so a new status alone doesn't ask again.
-  const servers = accounts.forgejo.servers
-    .filter((server) => server.status?.account)
-    .map((server) => server.host)
-    .join(" ");
-  const [repos, setRepos] = useState<AccountRepo[] | null>(null);
+  const signedIn = useMemo(() => accounts.signedIn.filter((account) => !account.rejected), [accounts.signedIn]);
+  // The accounts, as one key, so a new status alone doesn't ask again.
+  const key = signedIn.map((account) => `${account.forge} ${account.host} ${account.user}`).join("|");
+  const current = useRef(signedIn);
+  current.current = signedIn;
+  const [repos, setRepos] = useState<ListedRepo[] | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   useEffect(() => {
-    if (!github && !gitlab && !bitbucket && !servers) {
+    const asked = current.current;
+    if (asked.length === 0) {
       setRepos([]);
       return;
     }
     let live = true;
     setRepos(null);
-    const asks = [
-      github ? gitHubRepositories() : Promise.resolve([]),
-      gitlab ? gitLabRepositories(host) : Promise.resolve([]),
-      bitbucket !== null ? bitbucketRepositories() : Promise.resolve([]),
-      ...(servers ? servers.split(" ") : []).map((server) => forgejoRepositories(server)),
-    ];
-    Promise.allSettled(asks).then((answers) => {
+    Promise.allSettled(asked.map(repositoriesOf)).then((answers) => {
       if (!live) return;
-      const found = answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : []));
-      setRepos(found.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)));
+      const byUrl = new Map<string, ListedRepo>();
+      answers.forEach((answer, index) => {
+        if (answer.status !== "fulfilled") return;
+        const account = asked[index];
+        const severalOnSite = accountsOn(asked, account.host).filter((other) => other.forge === account.forge).length > 1;
+        for (const repo of answer.value) {
+          const before = byUrl.get(repo.url);
+          const owns = repo.owner.toLowerCase() === account.login.toLowerCase();
+          if (!before || (owns && before.owner.toLowerCase() !== before.account.login.toLowerCase())) byUrl.set(repo.url, { ...repo, account, severalOnSite });
+        }
+      });
+      setRepos([...byUrl.values()].sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)));
       setErrors(answers.flatMap((answer) => (answer.status === "rejected" ? [String(answer.reason)] : [])));
     });
     return () => {
       live = false;
     };
-  }, [github, gitlab, host, bitbucket, servers]);
+  }, [key]);
   return { repos, errors };
+}
+
+/** The account a repository is listed for, when you're signed in to more than one on its site. */
+function AccountBadge({ repo }: { repo: ListedRepo }) {
+  if (!repo.severalOnSite) return null;
+  const { account } = repo;
+  return (
+    <span className="your-repo-forge your-repo-account" title={`Listed for your ${repo.forge} account ${account.login}: the clone signs in as it`}>
+      {account.picture ? <img src={account.picture} alt="" /> : <Avatar name={avatarName(account.login)} email="" size={12} />}@{account.login}
+    </span>
+  );
 }
 
 /**
  * Your repositories to clone one from: a search field, with the matches in a list that opens
  * over the window (so the window keeps its size). ↑ ↓ move, Enter picks, Esc closes the list.
  */
-export function YourRepositories({ accounts, picked, onPick }: { accounts: Accounts; picked: string; onPick: (repo: AccountRepo) => void }) {
+export function YourRepositories({ accounts, picked, onPick }: { accounts: Accounts; picked: string; onPick: (repo: ListedRepo) => void }) {
   const { repos, errors } = useYourRepositories(accounts);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -61,7 +99,7 @@ export function YourRepositories({ accounts, picked, onPick }: { accounts: Accou
   const chosen = (repos ?? []).find((repo) => repo.url === picked) ?? null;
   // Which site each is on, only when both are listed.
   const both = new Set((repos ?? []).map((repo) => repo.forge)).size > 1;
-  const pick = (repo: AccountRepo) => {
+  const pick = (repo: ListedRepo) => {
     onPick(repo);
     setQuery("");
     setOpen(false);
@@ -114,6 +152,7 @@ export function YourRepositories({ accounts, picked, onPick }: { accounts: Accou
           autoFocus
         />
         {chosen && !open && both && <span className="your-repo-forge">{chosen.forge}</span>}
+        {chosen && !open && <AccountBadge repo={chosen} />}
         <button
           type="button"
           className="your-repos-toggle"
@@ -151,6 +190,7 @@ export function YourRepositories({ accounts, picked, onPick }: { accounts: Accou
                   {repo.name}
                   {repo.private && <LockIcon size={11} />}
                   {both && <span className="your-repo-forge">{repo.forge}</span>}
+                  <AccountBadge repo={repo} />
                 </span>
                 {repo.description && <span className="your-repo-desc">{repo.description}</span>}
               </span>

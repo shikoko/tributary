@@ -1,11 +1,11 @@
 // Moving Tributary's settings to another computer: everything kept in local storage,
 // except what only makes sense here (open tabs, places in lists, what you last saw of each
-// repository, folders, commit messages being written, notices dismissed). Repository settings (pins, protected and hidden branches, the issue tracker)
+// repository, folders, commit messages being written, notices dismissed, the accounts signed in to here). Repository settings (pins, protected and hidden branches, the issue tracker)
 // go along, and land on the repository with the same folder name there.
 
 const PREFIX = "tributary.";
 /** Kept here only. */
-const LOCAL_ONLY = [/^tabs\./, /^place\./, /^seen\./, /^speed\.offered$/, /^clone\.parent$/, /^recentRepositories$/, /^commitDrafts$/, /Dismissed$/];
+const LOCAL_ONLY = [/^tabs\./, /^place\./, /^seen\./, /^speed\.offered$/, /^clone\.parent$/, /^recentRepositories$/, /^commitDrafts$/, /Dismissed$/, /^accounts\.signedIn$/];
 
 export interface SettingsFile {
   app: "Tributary";

@@ -3,8 +3,9 @@ import { invoke } from "./invoke";
 import type { CheckLog, CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, RequestTask, ReviewVerdict } from "./generated";
 export type { CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, RequestTask, ReviewVerdict };
 
-export function gitHubStatus(): Promise<GitHubStatus> {
-  return invoke("github_status");
+/** Who's signed in to GitHub: the account `login`, else the one git uses there by default. */
+export function gitHubStatus(login?: string): Promise<GitHubStatus> {
+  return invoke("github_status", { login: login ?? null });
 }
 
 export function signInToGitHub(token: string): Promise<GitHubAccount> {
@@ -15,8 +16,9 @@ export function signInToGitHubWithBrowser(): Promise<GitHubAccount> {
   return invoke("github_sign_in_with_browser");
 }
 
-export function signOutOfGitHub(): Promise<void> {
-  return invoke("github_sign_out");
+/** Sign out of one of your GitHub accounts (the others stay signed in). */
+export function signOutOfGitHub(login: string): Promise<void> {
+  return invoke("github_sign_out", { login });
 }
 
 export function pullRequests(path: string): Promise<PullRequest[]> {

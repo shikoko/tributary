@@ -7,7 +7,6 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
-use crate::git::Git;
 use crate::github::{CheckState, Forge, PullRequest, client};
 use crate::links::Host;
 
@@ -266,8 +265,8 @@ pub async fn merge_requests(path: &Path) -> Result<Vec<PullRequest>, Error> {
     let (project, token) = tauri::async_runtime::spawn_blocking(move || {
         let project = gitlab_project(&path)?;
         let token = project.as_ref().and_then(|project| {
-            let git = Git::find(path.clone()).ok()?;
-            git.stored_password(&project.host)
+            crate::accounts::repo_sign_in(&path, &project.remote, &project.host)
+                .map(|sign_in| sign_in.password)
         });
         Ok::<_, Error>((project, token))
     })

@@ -84,7 +84,7 @@ pub async fn forks() -> ServerForks {
 }
 
 async fn listing() -> Result<Option<Vec<Fork>>> {
-    let Some(sign_in) = kept().await? else {
+    let Some(sign_in) = kept(None).await? else {
         return Ok(None);
     };
     let client = client()?;

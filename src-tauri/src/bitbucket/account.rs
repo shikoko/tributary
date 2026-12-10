@@ -13,7 +13,7 @@ use ts_rs::TS;
 use super::{
     HOST, RawHref, SITE, all_pages, api, client, listed, missing_scopes, request, send_request,
 };
-use crate::accounts::{AccountRepo, LOOKUP, git};
+use crate::accounts::{AccountRepo, LOOKUP, NOWHERE_TO_KEEP, forget_sign_in, git, keep_sign_in};
 use crate::error::{Error, Result};
 use crate::git::Credential;
 
@@ -146,13 +146,15 @@ impl RawYou {
     }
 }
 
-/// Who's signed in to Bitbucket, going by what git keeps for its API.
-pub async fn status() -> Result<BitbucketStatus> {
+/// Who's signed in to Bitbucket with the Atlassian account `email` (or, without one, as the
+/// account git uses when nothing else says), going by what git keeps for its API.
+pub async fn status(email: Option<&str>) -> Result<BitbucketStatus> {
     let host = api().host;
+    let email = email.map(str::to_owned);
     let (stored, helpers) = tauri::async_runtime::spawn_blocking(move || {
         let git = git()?;
         Ok::<_, Error>((
-            git.fill_credential(&host, false, LOOKUP),
+            git.fill_credential_as(&host, email.as_deref(), false, LOOKUP),
             git.credential_helpers(),
         ))
     })
@@ -284,22 +286,13 @@ pub async fn sign_in(email: &str, token: &str) -> Result<BitbucketAccount> {
 }
 
 /// Keep `sign_in` (the email and token) as git's sign-in for the API, and the token with
-/// `username` as git's sign-in for bitbucket.org. Says so when git's own one didn't stick:
-/// Git Credential Manager checks a Bitbucket sign-in it keeps the way app passwords were
-/// checked, which API tokens don't pass.
+/// `username` as git's sign-in for bitbucket.org, each beside your other accounts'. Says so
+/// when git's own one didn't stick: Git Credential Manager checks a Bitbucket sign-in it
+/// keeps the way app passwords were checked, which API tokens don't pass.
 fn keep(sign_in: &Credential, username: &str) -> Result<Option<String>> {
     let git = git()?;
     let api_host = api().host;
-    // A sign-in kept from before would be found first: forget it.
-    git.reject_credential(&api_host)?;
-    git.approve_credential(&api_host, sign_in)?;
-    // Without a credential helper, git keeps nothing, and says nothing about it.
-    let kept = git.fill_credential(&api_host, false, LOOKUP);
-    if kept.is_none_or(|kept| kept.password != sign_in.password) {
-        return Err(Error::Message(
-            "Git has nowhere safe to keep the token: set up a credential helper, like Git Credential Manager (https://gh.io/gcm), and try again.".into(),
-        ));
-    }
+    keep_sign_in(&git, &api_host, sign_in)?;
     if username.is_empty() {
         return Ok(Some(
             "Bitbucket didn't say your user name, so git will ask for the token when it pushes."
@@ -310,10 +303,10 @@ fn keep(sign_in: &Credential, username: &str) -> Result<Option<String>> {
         username: username.to_owned(),
         password: sign_in.password.clone(),
     };
-    git.reject_credential(HOST)?;
-    git.approve_credential(HOST, &for_git)?;
-    let kept = git.fill_credential(HOST, false, LOOKUP);
-    if kept.is_none_or(|kept| kept.password != sign_in.password) {
+    let kept = keep_sign_in(&git, HOST, &for_git);
+    if let Err(Error::Message(message)) = &kept
+        && message == NOWHERE_TO_KEEP
+    {
         let manager = git
             .credential_helpers()
             .iter()
@@ -324,14 +317,19 @@ fn keep(sign_in: &Credential, username: &str) -> Result<Option<String>> {
             "Git's credential helper didn't keep the token for git, so git will ask for it when it pushes.".to_owned()
         }));
     }
+    kept?;
     Ok(None)
 }
 
-/// Forget the sign-ins git keeps for Bitbucket: its API's, and git's own.
-pub fn sign_out() -> Result<()> {
+/// Forget the sign-ins git keeps for Bitbucket as the Atlassian account `email`: its API's,
+/// and git's own, as `username`. Your other accounts stay signed in.
+pub fn sign_out(email: &str, username: Option<&str>) -> Result<()> {
     let git = git()?;
-    git.reject_credential(&api().host)?;
-    git.reject_credential(HOST)
+    forget_sign_in(&git, &api().host, email)?;
+    match username.filter(|name| !name.is_empty()) {
+        Some(username) => forget_sign_in(&git, HOST, username),
+        None => Ok(()),
+    }
 }
 
 #[derive(Deserialize)]
@@ -413,11 +411,13 @@ pub(crate) fn account_repo(raw: RawRepo) -> Option<AccountRepo> {
 /// The fields a repository is read for, in the list to clone from.
 const REPO_FIELDS: &str = "next,values.slug,values.full_name,values.description,values.is_private,values.updated_on,values.links.clone";
 
-/// The sign-in git keeps for Bitbucket's API, if any.
-pub(crate) async fn kept() -> Result<Option<Credential>> {
+/// The sign-in git keeps for Bitbucket's API, if any: as the Atlassian account `email`, or
+/// without one, the account git uses when nothing else says.
+pub(crate) async fn kept(email: Option<&str>) -> Result<Option<Credential>> {
     let host = api().host;
+    let email = email.map(str::to_owned);
     tauri::async_runtime::spawn_blocking(move || {
-        Ok::<_, Error>(git()?.fill_credential(&host, false, LOOKUP))
+        Ok::<_, Error>(git()?.fill_credential_as(&host, email.as_deref(), false, LOOKUP))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -445,9 +445,10 @@ pub(crate) async fn workspaces(
 }
 
 /// Your repositories on Bitbucket, from each of your workspaces, the most recently changed
-/// first. Empty when you aren't signed in.
-pub async fn repositories() -> Result<Vec<AccountRepo>> {
-    let Some(kept) = kept().await? else {
+/// first: the Atlassian account `email`'s, or the account git uses when nothing else says.
+/// Empty when you aren't signed in.
+pub async fn repositories(email: Option<&str>) -> Result<Vec<AccountRepo>> {
+    let Some(kept) = kept(email).await? else {
         return Ok(Vec::new());
     };
     let client = client()?;

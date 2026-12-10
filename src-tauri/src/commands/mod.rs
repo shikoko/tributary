@@ -16,7 +16,10 @@ use tauri::{AppHandle, Emitter};
 
 use crate::actions::{self, Action, Outcome};
 use crate::error::{Error, Result};
-use crate::{accounts, bitbucket, diagnostics, forgejo, forks, git, github, locks, repo, updates};
+use crate::{
+    accounts, bitbucket, diagnostics, forgejo, forks, git, github, locks, repo, repo_account,
+    updates,
+};
 
 /// How many commits to load when the frontend doesn't ask for a specific amount.
 const DEFAULT_LIMIT: usize = 10_000;
@@ -977,10 +980,11 @@ pub async fn install_command_line_tools() -> Result<()> {
     blocking(git::install::install_command_line_tools).await
 }
 
-/// Who's signed in to GitHub (going by the token git keeps), and how one can sign in.
+/// Who's signed in to GitHub as `login` (or, without one, as the account git uses when
+/// nothing else says), going by the token git keeps, and how one can sign in.
 #[tauri::command]
-pub async fn github_status() -> Result<github::account::GitHubStatus> {
-    github::account::status().await
+pub async fn github_status(login: Option<String>) -> Result<github::account::GitHubStatus> {
+    github::account::status(login.as_deref()).await
 }
 
 /// Sign in to GitHub with a personal access token, kept by git's credential helper.
@@ -995,16 +999,17 @@ pub async fn github_sign_in_with_browser() -> Result<github::account::Account> {
     github::account::sign_in_with_browser().await
 }
 
-/// Forget the GitHub token git keeps.
+/// Forget the GitHub token git keeps for `login`, leaving your other accounts.
 #[tauri::command]
-pub async fn github_sign_out() -> Result<()> {
-    blocking(github::account::sign_out).await
+pub async fn github_sign_out(login: String) -> Result<()> {
+    blocking(move || github::account::sign_out(&login)).await
 }
 
-/// Your repositories on GitHub, to clone one from a list (none when you aren't signed in).
+/// Your repositories on GitHub, as `login` (or the account git uses when nothing else says),
+/// to clone one from a list (none when you aren't signed in).
 #[tauri::command]
-pub async fn github_repositories() -> Result<Vec<accounts::AccountRepo>> {
-    accounts::github_repositories().await
+pub async fn github_repositories(login: Option<String>) -> Result<Vec<accounts::AccountRepo>> {
+    accounts::github_repositories(login.as_deref()).await
 }
 
 /// Your forks on GitHub, on the GitLab server `gitlab` and on the Forgejo servers
@@ -1026,10 +1031,11 @@ pub async fn sync_fork(fork: forks::Fork) -> Result<forks::ForkSync> {
     forks::sync(&fork).await
 }
 
-/// Who's signed in to a GitLab server (going by the token git keeps), and how one can sign in.
+/// Who's signed in to a GitLab server as `user` (or, without one, as the account git uses
+/// when nothing else says), going by the token git keeps, and how one can sign in.
 #[tauri::command]
-pub async fn gitlab_status(host: String) -> Result<accounts::GitLabStatus> {
-    accounts::gitlab_status(&host).await
+pub async fn gitlab_status(host: String, user: Option<String>) -> Result<accounts::GitLabStatus> {
+    accounts::gitlab_status(&host, user.as_deref()).await
 }
 
 /// Sign in to a GitLab server with a personal access token, kept by git's credential helper.
@@ -1044,22 +1050,30 @@ pub async fn gitlab_sign_in_with_browser(host: String) -> Result<accounts::GitLa
     accounts::gitlab_sign_in_with_browser(&host).await
 }
 
-/// Forget the token git keeps for a GitLab server.
+/// Forget the token git keeps for a GitLab server as `user`, leaving your other accounts.
 #[tauri::command]
-pub async fn gitlab_sign_out(host: String) -> Result<()> {
-    blocking(move || accounts::gitlab_sign_out(&host)).await
+pub async fn gitlab_sign_out(host: String, user: String) -> Result<()> {
+    blocking(move || accounts::gitlab_sign_out(&host, &user)).await
 }
 
-/// Your projects on a GitLab server, to clone one from a list (none when you aren't signed in).
+/// Your projects on a GitLab server, as `user` (or the account git uses when nothing else
+/// says), to clone one from a list (none when you aren't signed in).
 #[tauri::command]
-pub async fn gitlab_repositories(host: String) -> Result<Vec<accounts::AccountRepo>> {
-    accounts::gitlab_repositories(&host).await
+pub async fn gitlab_repositories(
+    host: String,
+    user: Option<String>,
+) -> Result<Vec<accounts::AccountRepo>> {
+    accounts::gitlab_repositories(&host, user.as_deref()).await
 }
 
-/// Who's signed in to Codeberg or another Forgejo server (going by what git keeps for it).
+/// Who's signed in to Codeberg or another Forgejo server as `user` (or, without one, as the
+/// account git uses when nothing else says), going by what git keeps for it.
 #[tauri::command]
-pub async fn forgejo_status(host: String) -> Result<forgejo::account::ForgejoStatus> {
-    forgejo::account::status(&host).await
+pub async fn forgejo_status(
+    host: String,
+    user: Option<String>,
+) -> Result<forgejo::account::ForgejoStatus> {
+    forgejo::account::status(&host, user.as_deref()).await
 }
 
 /// Sign in to Codeberg or another Forgejo server with an access token, kept by git's
@@ -1072,23 +1086,29 @@ pub async fn forgejo_sign_in(
     forgejo::account::sign_in(&host, &token).await
 }
 
-/// Forget the sign-in git keeps for a Forgejo server.
+/// Forget the sign-in git keeps for a Forgejo server as `user`, leaving your other accounts.
 #[tauri::command]
-pub async fn forgejo_sign_out(host: String) -> Result<()> {
-    blocking(move || forgejo::account::sign_out(&host)).await
+pub async fn forgejo_sign_out(host: String, user: String) -> Result<()> {
+    blocking(move || forgejo::account::sign_out(&host, &user)).await
 }
 
-/// Your repositories on a Forgejo server, to clone one from a list (none when you aren't
-/// signed in).
+/// Your repositories on a Forgejo server, as `user` (or the account git uses when nothing
+/// else says), to clone one from a list (none when you aren't signed in).
 #[tauri::command]
-pub async fn forgejo_repositories(host: String) -> Result<Vec<accounts::AccountRepo>> {
-    forgejo::account::repositories(&host).await
+pub async fn forgejo_repositories(
+    host: String,
+    user: Option<String>,
+) -> Result<Vec<accounts::AccountRepo>> {
+    forgejo::account::repositories(&host, user.as_deref()).await
 }
 
-/// Who's signed in to Bitbucket (going by what git keeps for its API).
+/// Who's signed in to Bitbucket as the Atlassian account `email` (or, without one, as the
+/// account git uses when nothing else says), going by what git keeps for its API.
 #[tauri::command]
-pub async fn bitbucket_status() -> Result<bitbucket::account::BitbucketStatus> {
-    bitbucket::account::status().await
+pub async fn bitbucket_status(
+    email: Option<String>,
+) -> Result<bitbucket::account::BitbucketStatus> {
+    bitbucket::account::status(email.as_deref()).await
 }
 
 /// Sign in to Bitbucket with an Atlassian account's email and an API token, kept by git's
@@ -1101,17 +1121,56 @@ pub async fn bitbucket_sign_in(
     bitbucket::account::sign_in(&email, &token).await
 }
 
-/// Forget the sign-ins git keeps for Bitbucket.
+/// Forget the sign-ins git keeps for Bitbucket as the Atlassian account `email` (and, for
+/// git, as `username`), leaving your other accounts.
 #[tauri::command]
-pub async fn bitbucket_sign_out() -> Result<()> {
-    blocking(bitbucket::account::sign_out).await
+pub async fn bitbucket_sign_out(email: String, username: Option<String>) -> Result<()> {
+    blocking(move || bitbucket::account::sign_out(&email, username.as_deref())).await
 }
 
-/// Your repositories on Bitbucket, in each of your workspaces, to clone one from a list (none
+/// Your repositories on Bitbucket, in each of your workspaces, as the Atlassian account
+/// `email` (or the account git uses when nothing else says), to clone one from a list (none
 /// when you aren't signed in).
 #[tauri::command]
-pub async fn bitbucket_repositories() -> Result<Vec<accounts::AccountRepo>> {
-    bitbucket::account::repositories().await
+pub async fn bitbucket_repositories(email: Option<String>) -> Result<Vec<accounts::AccountRepo>> {
+    bitbucket::account::repositories(email.as_deref()).await
+}
+
+/// Which of your accounts the repository signs in as on its site, and where that's chosen
+/// (none when its remotes aren't on a site Tributary knows).
+#[tauri::command]
+pub async fn repo_account(path: String) -> Result<Option<repo_account::RepoAccount>> {
+    blocking(move || repo_account::account(&PathBuf::from(path))).await
+}
+
+/// When the repository doesn't choose which account it signs in as, and you're signed in to
+/// more than one of `accounts` on its site, choose the one that can push to it, in its
+/// settings.
+#[tauri::command]
+pub async fn choose_repo_account(
+    path: String,
+    accounts: Vec<repo_account::KnownAccount>,
+) -> Result<Option<repo_account::ChosenAccount>> {
+    repo_account::choose(&PathBuf::from(path), &accounts).await
+}
+
+/// What each of `accounts` on the repository's site may do in it, as the site says.
+#[tauri::command]
+pub async fn repo_account_access(
+    path: String,
+    accounts: Vec<repo_account::KnownAccount>,
+) -> Result<Vec<repo_account::AccountAccess>> {
+    repo_account::access(&PathBuf::from(path), &accounts).await
+}
+
+/// Sign in to the repository as `account` from now on (in its settings, and in its remote's
+/// address when that names an account).
+#[tauri::command]
+pub async fn set_repo_account(
+    path: String,
+    account: repo_account::KnownAccount,
+) -> Result<repo_account::RepoAccount> {
+    blocking(move || repo_account::set(&PathBuf::from(path), &account)).await
 }
 
 /// The repository's working trees: the main one and the linked ones.

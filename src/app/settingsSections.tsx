@@ -7,7 +7,8 @@ import { SIDEBAR_SECTIONS } from "../components/sidebar/WorkLists";
 import { describeRun, nextRun, type ScheduleDays } from "../lib/schedule";
 import type { SettingRow, SettingsSection } from "../components/SettingsDialog";
 import type { BitbucketStatus, GitHubStatus, GitLabStatus } from "../api";
-import { CODEBERG, FORGEJO_SECTION, forgejoName, GITLAB_COM, type Forge, type ForgejoServer } from "./useAccounts";
+import { accountsOn, avatarName, BITBUCKET_ORG, CODEBERG, FORGEJO_SECTION, forgejoName, GITHUB_COM, GITLAB_COM, type Forge, type ForgejoServer, type SignedInAccount } from "./useAccounts";
+import { Avatar } from "../components/Avatar";
 import type { Theme } from "../lib/appearance";
 import { FETCH_MINUTES, HISTORY_MINUTES, SCHEDULE_TIMES, ZOOM_LEVELS } from "./constants";
 import type { NewCommitNotices, Preferences, ReleaseLocks, SubmoduleUpdates } from "./usePreferences";
@@ -30,9 +31,12 @@ interface Options {
     bitbucket: BitbucketStatus | null;
     bitbucketError: string | null;
     forgejo: ForgejoServer[];
+    /** Every account you're signed in to, site by site (each site's default first). */
+    signedIn: SignedInAccount[];
     /** For a Forgejo server, `host`'s sign-in ("" for another server). */
     onSignIn: (forge: Forge, host?: string) => void;
-    onSignOut: (forge: Forge, host?: string) => void;
+    /** Sign out of `user` on the site (its default account when not given). */
+    onSignOut: (forge: Forge, host?: string, user?: string) => void;
   };
   /** Which diff and merge tools git opens. */
   diffTools: SettingRow[];
@@ -56,9 +60,11 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
   const { historyMinutes, setHistoryMinutes, historyMaxMB, setHistoryMaxMB, historyDays, setHistoryDays } = preferences;
   const { scheduleDays, setScheduleDays, scheduleTime, setScheduleTime, scheduleRun } = preferences;
   const { forksShown, setForksShown, forksEvery, setForksEvery, forksRun } = preferences;
-  const githubWho = accounts.github?.account ? `${accounts.github.account.login}${accounts.github.account.name ? ` (${accounts.github.account.name})` : ""}` : null;
-  const gitlabWho = accounts.gitlab?.account ? `${accounts.gitlab.account.username}${accounts.gitlab.account.name ? ` (${accounts.gitlab.account.name})` : ""}` : null;
-  const bitbucketWho = accounts.bitbucket?.account ? `${accounts.bitbucket.account.username}${accounts.bitbucket.account.name ? ` (${accounts.bitbucket.account.name})` : ""}` : null;
+  const githubWho = whoOn(accounts.signedIn, "github", GITHUB_COM);
+  const gitlabHost = accounts.gitlab?.host ?? GITLAB_COM;
+  const gitlabWho = whoOn(accounts.signedIn, "gitlab", gitlabHost);
+  const bitbucketWho = whoOn(accounts.signedIn, "bitbucket", BITBUCKET_ORG);
+  const site = (forge: Forge, host: string, signIn: SettingRow, rejected: boolean) => siteRows(accounts.signedIn, forge, host, signIn, rejected, accounts.onSignIn, accounts.onSignOut);
   const next = nextRun(scheduleDays, scheduleTime, new Date());
   const looks = appearanceRows(preferences.appearance, preferences.setAppearance, theme);
   const zoomRow: SettingRow = {
@@ -221,7 +227,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
         { kind: "page", label: "GitHub", hint: accountSummary(githubWho, accounts.github !== null, accounts.githubError, Boolean(accounts.github?.tokenRejected)), to: "GitHub" },
         { kind: "page", label: "GitLab", hint: accountSummary(gitlabWho, accounts.gitlab !== null, accounts.gitlabError, Boolean(accounts.gitlab?.tokenRejected)), to: "GitLab" },
         { kind: "page", label: "Bitbucket", hint: accountSummary(bitbucketWho, accounts.bitbucket !== null, accounts.bitbucketError, Boolean(accounts.bitbucket?.tokenRejected)), to: "Bitbucket" },
-        { kind: "page", label: FORGEJO_SECTION, hint: forgejoSummary(accounts.forgejo), to: FORGEJO_SECTION },
+        { kind: "page", label: FORGEJO_SECTION, hint: forgejoSummary(accounts.forgejo, accounts.signedIn), to: FORGEJO_SECTION },
         { kind: "page", label: "Forks", hint: "Your forks on GitHub, GitLab and Codeberg, and syncing them.", to: "Forks" },
       ],
     },
@@ -229,59 +235,62 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
       title: "GitHub",
       icon: <GitHubIcon size={15} />,
       parent: "Accounts",
-      rows: [
+      intro: "Sign in to each GitHub account you use, like your own and your work's. Each repository uses the account that can push to it.",
+      rows: site(
+        "github",
+        GITHUB_COM,
         accountRow({
           forge: "github",
           name: "GitHub",
           error: accounts.githubError,
           known: accounts.github !== null,
-          who: githubWho,
           rejected: Boolean(accounts.github?.tokenRejected),
-          signedIn: "Pull requests of private repositories show too, and Clone lists your repositories.",
           signedOut: "Sign in to see pull requests of private repositories, pick from your repositories when cloning, and push without being asked.",
           onSignIn: accounts.onSignIn,
-          onSignOut: accounts.onSignOut,
         }),
-      ],
+        Boolean(accounts.github?.tokenRejected),
+      ),
     },
     {
       title: "GitLab",
       icon: <GlobeIcon size={15} />,
       parent: "Accounts",
-      rows: [
+      intro: "Sign in to each GitLab account you use, like your own and your work's. Each project uses the account that can push to it.",
+      rows: site(
+        "gitlab",
+        gitlabHost,
         accountRow({
           forge: "gitlab",
           name: accounts.gitlab && accounts.gitlab.host !== GITLAB_COM ? `GitLab (${accounts.gitlab.host})` : "GitLab",
           error: accounts.gitlabError,
           known: accounts.gitlab !== null,
-          who: gitlabWho,
           rejected: Boolean(accounts.gitlab?.tokenRejected),
-          signedIn: "Merge requests of private projects show too, and Clone lists your projects.",
           signedOut: "Sign in to gitlab.com or your company's GitLab to see merge requests of private projects, pick from your projects when cloning, and push without being asked.",
           onSignIn: accounts.onSignIn,
-          onSignOut: accounts.onSignOut,
         }),
-      ],
+        Boolean(accounts.gitlab?.tokenRejected),
+      ),
     },
     {
       title: "Bitbucket",
       icon: <GlobeIcon size={15} />,
       parent: "Accounts",
-      rows: [
+      intro: "Sign in to each Bitbucket account you use, like your own and your work's. Each repository uses the account that can push to it.",
+      rows: site(
+        "bitbucket",
+        BITBUCKET_ORG,
         accountRow({
           forge: "bitbucket",
           name: "Bitbucket",
           error: accounts.bitbucketError,
           known: accounts.bitbucket !== null,
-          who: bitbucketWho,
           rejected: Boolean(accounts.bitbucket?.tokenRejected),
-          signedIn: "Pull requests of private repositories show too, and Clone lists the repositories of your workspaces.",
           signedOut:
             "Sign in with your Atlassian account's email and an API token to see pull requests of private repositories, pick from your workspaces' repositories when cloning, and push without being asked.",
           onSignIn: accounts.onSignIn,
-          onSignOut: accounts.onSignOut,
         }),
-      ],
+        Boolean(accounts.bitbucket?.tokenRejected),
+      ),
     },
     {
       title: FORGEJO_SECTION,
@@ -289,7 +298,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
       parent: "Accounts",
       intro: "Codeberg, and any other server running Forgejo or Gitea.",
       rows: [
-        ...accounts.forgejo.map((server) => forgejoRow(server, accounts.onSignIn, accounts.onSignOut)),
+        ...accounts.forgejo.flatMap((server) => site("forgejo", server.host, forgejoRow(server, accounts.onSignIn), Boolean(server.status?.tokenRejected))),
         {
           kind: "custom",
           label: "Another server",
@@ -524,26 +533,104 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
 
 /** One site on the Accounts page: who's signed in there, in a few words. */
 function accountSummary(who: string | null, known: boolean, error: string | null, rejected: boolean): string {
+  if (who) return `Signed in as ${who}.`;
   if (error) return "Couldn't check.";
   if (!known) return "Checking…";
-  if (who) return `Signed in as ${who}.`;
   return rejected ? "Sign in again: the token git keeps doesn't work any more." : "Not signed in.";
 }
 
-/** The Forgejo servers on the Accounts page: the ones signed in to. */
-function forgejoSummary(servers: ForgejoServer[]): string {
-  if (servers.some((server) => !server.status && !server.error)) return "Checking…";
-  const signedIn = servers.filter((server) => server.status?.account).map((server) => forgejoName(server.host));
-  if (signedIn.length === 0) return "Not signed in.";
-  const list = signedIn.length === 1 ? signedIn[0] : `${signedIn.slice(0, -1).join(", ")} and ${signedIn[signedIn.length - 1]}`;
-  return `Signed in on ${list}.`;
+/** "a, b and c". */
+const listed = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+/** Who you're signed in as on a site, like "maya-chen and maya-acme"; null for no one. */
+function whoOn(signedIn: SignedInAccount[], forge: Forge, host: string): string | null {
+  const here = accountsOn(signedIn, host).filter((account) => account.forge === forge && !account.rejected);
+  if (here.length === 1) return `${here[0].login}${here[0].name ? ` (${here[0].name})` : ""}`;
+  return here.length > 1 ? listed(here.map((account) => account.login)) : null;
 }
 
-/** A Forgejo server's row: who's signed in there, and buttons to sign in or out. */
-function forgejoRow(server: ForgejoServer, onSignIn: (forge: Forge, host?: string) => void, onSignOut: (forge: Forge, host?: string) => void): SettingRow {
+/** The Forgejo servers on the Accounts page: the ones signed in to. */
+function forgejoSummary(servers: ForgejoServer[], accounts: SignedInAccount[]): string {
+  const signedIn = servers.filter((server) => whoOn(accounts, "forgejo", server.host)).map((server) => forgejoName(server.host));
+  if (signedIn.length > 0) return `Signed in on ${listed(signedIn)}.`;
+  if (servers.some((server) => !server.status && !server.error)) return "Checking…";
+  return "Not signed in.";
+}
+
+/** An account's picture, or its initials. */
+const picture = (account: SignedInAccount) => (account.picture ? <img src={account.picture} alt="" /> : <Avatar name={avatarName(account.login)} email="" size={22} />);
+
+/**
+ * A site's rows: one for each account you're signed in to there and one to add another, or
+ * (signed in to none, or the default's token turned down) `signIn`'s.
+ */
+function siteRows(
+  all: SignedInAccount[],
+  forge: Forge,
+  host: string,
+  signIn: SettingRow,
+  /** The token git keeps for the site's default account is turned down. */
+  rejected: boolean,
+  onSignIn: (forge: Forge, host?: string) => void,
+  onSignOut: (forge: Forge, host?: string, user?: string) => void,
+): SettingRow[] {
+  const accounts = accountsOn(all, host).filter((account) => account.forge === forge);
+  if (accounts.length === 0) return [signIn];
+  const several = accounts.length > 1;
+  const another = (
+    <Button kind="outline" onClick={() => onSignIn(forge, host)}>
+      <span className="button-label">{forge === "forgejo" ? "Another account…" : "Add…"}</span>
+    </Button>
+  );
+  const rows: SettingRow[] = accounts.map((account, index) => {
+    const role = !several ? "" : account.isDefault ? " Git uses it unless a repository chooses another." : " Repositories use it when it's the one that can push to them.";
+    const signOut = (
+      <Button kind="outline" onClick={() => onSignOut(forge, host, account.user)} aria-label={`Sign out of ${account.login}`}>
+        <span className="button-label">Sign out</span>
+      </Button>
+    );
+    return {
+      kind: "custom",
+      id: `${forge}:${host}:${account.user}`,
+      label: signIn.label,
+      icon: picture(account),
+      hint: account.rejected
+        ? `The token git keeps for ${account.login} doesn't work any more. Sign in again.`
+        : `${index === 0 ? "Signed in" : "Also signed in"} as ${account.login}${account.name ? ` (${account.name})` : ""}.${role}${forge === "forgejo" ? "" : " Signing out makes git forget its token too."}`,
+      content: account.rejected ? (
+        <span className="settings-buttons">
+          <Button kind="outline" onClick={() => onSignIn(forge, host)}>
+            <span className="button-label">Sign in again…</span>
+          </Button>
+          {signOut}
+        </span>
+      ) : forge === "forgejo" && index === 0 ? (
+        // A server's first row signs in to another account there.
+        <span className="settings-buttons">
+          {another}
+          {signOut}
+        </span>
+      ) : (
+        signOut
+      ),
+    };
+  });
+  // The default account's token was turned down: say so first.
+  if (rejected && !accounts.some((account) => account.isDefault)) rows.unshift(signIn);
+  if (forge !== "forgejo")
+    rows.push({
+      kind: "custom",
+      id: `${forge}:${host}:another`,
+      label: "Another account",
+      hint: `Your work account, say. Signing in to it keeps ${several ? "the others" : accounts[0].login} signed in.`,
+      content: another,
+    });
+  return rows;
+}
+
+/** A Forgejo server's row, when you aren't signed in there: why not, and a button to sign in. */
+function forgejoRow(server: ForgejoServer, onSignIn: (forge: Forge, host?: string) => void): SettingRow {
   const { host, status, error } = server;
-  const account = status?.account;
-  const who = account ? `${account.username}${account.name ? ` (${account.name})` : ""}` : null;
   return {
     kind: "custom",
     label: forgejoName(host),
@@ -551,23 +638,12 @@ function forgejoRow(server: ForgejoServer, onSignIn: (forge: Forge, host?: strin
       ? `Couldn't check: ${error}`
       : !status
         ? "Checking…"
-        : who
-          ? `Signed in as ${who}.`
-          : status.tokenRejected
-            ? "The token git keeps for it doesn't work any more. Sign in again."
-            : host === CODEBERG
-              ? "Not signed in."
-              : "Not signed in any more.",
-    content: who ? (
-      <span className="settings-buttons">
-        <Button kind="outline" onClick={() => onSignIn("forgejo", host)}>
-          <span className="button-label">Switch account…</span>
-        </Button>
-        <Button kind="outline" onClick={() => onSignOut("forgejo", host)}>
-          <span className="button-label">Sign out</span>
-        </Button>
-      </span>
-    ) : (
+        : status.tokenRejected
+          ? "The token git keeps for it doesn't work any more. Sign in again."
+          : host === CODEBERG
+            ? "Not signed in."
+            : "Not signed in any more.",
+    content: (
       <Button kind="outline" onClick={() => onSignIn("forgejo", host)} disabled={!status && !error}>
         <span className="button-label">{status?.tokenRejected ? "Sign in again…" : "Sign in…"}</span>
       </Button>
@@ -575,52 +651,29 @@ function forgejoRow(server: ForgejoServer, onSignIn: (forge: Forge, host?: strin
   };
 }
 
-/** An account's row: who's signed in (or why not), and a button to sign in or out. */
+/** A site's row, when you aren't signed in there: why not, and a button to sign in. */
 function accountRow({
   forge,
   name,
   error,
   known,
-  who,
   rejected,
-  signedIn,
   signedOut,
   onSignIn,
-  onSignOut,
 }: {
   forge: Forge;
   name: string;
   error: string | null;
   known: boolean;
-  who: string | null;
   rejected: boolean;
-  signedIn: string;
   signedOut: string;
   onSignIn: (forge: Forge) => void;
-  onSignOut: (forge: Forge) => void;
 }): SettingRow {
   return {
     kind: "custom",
     label: name,
-    hint: error
-      ? `Couldn't check: ${error}`
-      : !known
-        ? "Checking…"
-        : who
-          ? `Signed in as ${who}. ${signedIn} Signing out makes git forget the token too.`
-          : rejected
-            ? `The token git keeps for ${name} doesn't work any more. Sign in again.`
-            : signedOut,
-    content: who ? (
-      <span className="settings-buttons">
-        <Button kind="outline" onClick={() => onSignIn(forge)}>
-          <span className="button-label">Switch account…</span>
-        </Button>
-        <Button kind="outline" onClick={() => onSignOut(forge)}>
-          <span className="button-label">Sign out</span>
-        </Button>
-      </span>
-    ) : (
+    hint: error ? `Couldn't check: ${error}` : !known ? "Checking…" : rejected ? `The token git keeps for ${name} doesn't work any more. Sign in again.` : signedOut,
+    content: (
       <Button kind="outline" onClick={() => onSignIn(forge)} disabled={!known && !error}>
         <span className="button-label">{rejected ? "Sign in again…" : "Sign in…"}</span>
       </Button>

@@ -18,7 +18,8 @@ export type SettingRow =
       set: (value: string) => void;
       disabled?: boolean;
     }
-  | { kind: "custom"; label: string; hint?: string; content: ReactNode }
+  /** `id` tells rows with the same label apart; `icon` goes before the label (an account's picture, say). */
+  | { kind: "custom"; label: string; hint?: string; content: ReactNode; id?: string; icon?: ReactNode }
   /** Opens section `to`, one inside this one, as its name in the list does. */
   | { kind: "page"; label: string; hint?: string; to: string }
   /** Something of its own across the whole width, with no label beside it. */
@@ -126,7 +127,7 @@ export function SettingsDialog({
             {section.intro && <p className="settings-intro">{section.intro}</p>}
             {section.rows.map((row, index) => (
               // Rows of buttons have no label of their own: their place tells them apart.
-              <SettingRowView key={row.label || `row-${index}`} row={row} onOpen={setChosen} />
+              <SettingRowView key={(row.kind === "custom" && row.id) || row.label || `row-${index}`} row={row} onOpen={setChosen} />
             ))}
           </section>
         )}
@@ -154,7 +155,14 @@ function SettingRowView({ row, onOpen }: { row: SettingRow; onOpen: (section: st
   return (
     <div className={`settings-row${"disabled" in row && row.disabled ? " disabled" : ""}`}>
       <div className="settings-label">
-        <span>{row.label}</span>
+        {row.kind === "custom" && row.icon ? (
+          <span className="settings-label-icon">
+            {row.icon}
+            <span>{row.label}</span>
+          </span>
+        ) : (
+          <span>{row.label}</span>
+        )}
         {row.hint && <span className="settings-hint">{row.hint}</span>}
       </div>
       <div className="settings-control">

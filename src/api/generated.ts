@@ -2,6 +2,20 @@
 // hand: change the Rust type, and `cargo test` brings this file up to date.
 
 /**
+ * What an account may do in a repository.
+ */
+export type Access =
+  | "unknown"
+  | "none"
+  | "read"
+  | "push";
+
+/**
+ * What one of your accounts may do in the repository.
+ */
+export type AccountAccess = { user: string; access: Access };
+
+/**
  * One of your repositories, on GitHub, GitLab or a Forgejo server.
  */
 export type AccountRepo = {
@@ -621,6 +635,30 @@ export type CheckState =
 export type CheckStatus = "good" | "warning" | "problem";
 
 /**
+ * The account a repository signs in as, after [`choose`]: whether it was just chosen, and
+ * what each of your accounts on the site may do there, when they were asked.
+ */
+export type ChosenAccount = {
+  account: RepoAccount;
+  /**
+   * The account was chosen just now, and set in the repository's settings.
+   */
+  chosen: boolean;
+  /**
+   * What each account may do there; empty when the site wasn't asked.
+   */
+  access: Array<AccountAccess>;
+};
+
+/**
+ * Where the account a repository signs in as is chosen.
+ */
+export type ChosenBy =
+  | "address"
+  | "repository"
+  | "default";
+
+/**
  * Ways to make a clone of a big repository smaller and quicker.
  */
 export type CloneOptions = {
@@ -642,6 +680,12 @@ export type CloneOptions = {
    * Also clone its submodules (and theirs), each at the commit it records.
    */
   submodules?: boolean;
+  /**
+   * Which of your accounts to sign in as, on each server (when you're signed in to more
+   * than one there): set in the new repository's settings before it downloads anything,
+   * so the clone, and pushes from it later, use it.
+   */
+  signInAs?: Array<SignInAs>;
 };
 
 /**
@@ -840,27 +884,43 @@ export type Commands = {
   git_install: { args: Record<string, never>; returns: GitInstall };
   look_for_git: { args: Record<string, never>; returns: GitInstall };
   install_command_line_tools: { args: Record<string, never>; returns: void };
-  github_status: { args: Record<string, never>; returns: GitHubStatus };
+  github_status: { args: { login?: string | null }; returns: GitHubStatus };
   github_sign_in: { args: { token: string }; returns: GitHubAccount };
   github_sign_in_with_browser: { args: Record<string, never>; returns: GitHubAccount };
-  github_sign_out: { args: Record<string, never>; returns: void };
-  github_repositories: { args: Record<string, never>; returns: Array<AccountRepo> };
+  github_sign_out: { args: { login: string }; returns: void };
+  github_repositories: { args: { login?: string | null }; returns: Array<AccountRepo> };
   your_forks: { args: { gitlab: string; forgejo: Array<string> }; returns: Forks };
   fork_status: { args: { fork: Fork }; returns: ForkStatus };
   sync_fork: { args: { fork: Fork }; returns: ForkSync };
-  gitlab_status: { args: { host: string }; returns: GitLabStatus };
+  gitlab_status: { args: { host: string; user?: string | null }; returns: GitLabStatus };
   gitlab_sign_in: { args: { host: string; token: string }; returns: GitLabAccount };
   gitlab_sign_in_with_browser: { args: { host: string }; returns: GitLabAccount };
-  gitlab_sign_out: { args: { host: string }; returns: void };
-  gitlab_repositories: { args: { host: string }; returns: Array<AccountRepo> };
-  forgejo_status: { args: { host: string }; returns: ForgejoStatus };
+  gitlab_sign_out: { args: { host: string; user: string }; returns: void };
+  gitlab_repositories: {
+    args: { host: string; user?: string | null };
+    returns: Array<AccountRepo>;
+  };
+  forgejo_status: { args: { host: string; user?: string | null }; returns: ForgejoStatus };
   forgejo_sign_in: { args: { host: string; token: string }; returns: ForgejoAccount };
-  forgejo_sign_out: { args: { host: string }; returns: void };
-  forgejo_repositories: { args: { host: string }; returns: Array<AccountRepo> };
-  bitbucket_status: { args: Record<string, never>; returns: BitbucketStatus };
+  forgejo_sign_out: { args: { host: string; user: string }; returns: void };
+  forgejo_repositories: {
+    args: { host: string; user?: string | null };
+    returns: Array<AccountRepo>;
+  };
+  bitbucket_status: { args: { email?: string | null }; returns: BitbucketStatus };
   bitbucket_sign_in: { args: { email: string; token: string }; returns: BitbucketAccount };
-  bitbucket_sign_out: { args: Record<string, never>; returns: void };
-  bitbucket_repositories: { args: Record<string, never>; returns: Array<AccountRepo> };
+  bitbucket_sign_out: { args: { email: string; username?: string | null }; returns: void };
+  bitbucket_repositories: { args: { email?: string | null }; returns: Array<AccountRepo> };
+  repo_account: { args: { path: string }; returns: RepoAccount | null };
+  choose_repo_account: {
+    args: { path: string; accounts: Array<KnownAccount> };
+    returns: ChosenAccount | null;
+  };
+  repo_account_access: {
+    args: { path: string; accounts: Array<KnownAccount> };
+    returns: Array<AccountAccess>;
+  };
+  set_repo_account: { args: { path: string; account: KnownAccount }; returns: RepoAccount };
   worktrees: { args: { path: string }; returns: Array<Worktree> };
   reflog: { args: { path: string; limit?: number | null }; returns: Array<ReflogEntry> };
   remote_state: { args: { path: string }; returns: RemoteState };
@@ -1796,6 +1856,27 @@ export type KindCount = {
    * file it changed (so importing 2,000 generated files is one commit's work, not 2,000).
    */
   work: number;
+};
+
+/**
+ * One of your accounts, as the interface knows it.
+ */
+export type KnownAccount = {
+  /**
+   * The site's server, like "github.com", "gitlab.example.com", "codeberg.org" or
+   * "bitbucket.org".
+   */
+  host: string;
+  /**
+   * The name git keeps its sign-in under: the login, or for Bitbucket, the Atlassian
+   * account's email.
+   */
+  user: string;
+  /**
+   * The name the site shows, and git signs in to the site's repositories with (on
+   * Bitbucket, the user name).
+   */
+  login: string;
 };
 
 /**
@@ -2818,6 +2899,32 @@ export type RemoteState = {
 };
 
 /**
+ * The account a repository signs in as.
+ */
+export type RepoAccount = {
+  forge: Forge;
+  /**
+   * What to call the site: "GitHub", "GitLab" (or its server's name), "Codeberg" (or
+   * another Forgejo server's name), "Bitbucket".
+   */
+  site: string;
+  /**
+   * The site's server, like "github.com": what your accounts there are known by.
+   */
+  host: string;
+  /**
+   * The repository there, like "acme-studio/notebook".
+   */
+  name: string;
+  /**
+   * The name git keeps the sign-in it uses here under (see [`KnownAccount::user`]); None
+   * when git keeps none for the site.
+   */
+  user: string | null;
+  chosenBy: ChosenBy;
+};
+
+/**
  * Who commits are made as here, and where that comes from.
  */
 export type RepoIdentity = {
@@ -3444,6 +3551,25 @@ export type ShelfFile = {
  * Which version of a conflicted file to keep.
  */
 export type Side = "mine" | "theirs";
+
+/**
+ * One of your accounts on a server, to sign in to it as.
+ */
+export type SignInAs = {
+  /**
+   * The server, like "github.com" (Bitbucket's is "bitbucket.org").
+   */
+  host: string;
+  /**
+   * The name git keeps the account's sign-in under (on Bitbucket, the Atlassian
+   * account's email its API signs in with).
+   */
+  user: string;
+  /**
+   * On Bitbucket, the user name git signs in to its repositories with.
+   */
+  login?: string | null;
+};
 
 export type SignatureStatus = "good" | "untrusted" | "expired" | "revoked" | "bad" | "unchecked";
 

@@ -586,14 +586,14 @@ fn account_from_signing_in_to_merging() {
     let you = wait(account::sign_in(&sandbox.email, &sandbox.token)).unwrap();
     assert!(!you.username.is_empty());
     assert_eq!(you.git_note, None);
-    let status = wait(account::status()).unwrap();
+    let status = wait(account::status(None)).unwrap();
     assert_eq!(
         status.account.map(|found| found.username),
         Some(you.username.clone())
     );
 
     // The repository is among yours, and git clones it with the sign-in it keeps.
-    let repos = wait(account::repositories()).unwrap();
+    let repos = wait(account::repositories(None)).unwrap();
     let listed = repos
         .iter()
         .find(|listed| {
@@ -835,6 +835,6 @@ fn account_from_signing_in_to_merging() {
         std::thread::sleep(Duration::from_secs(3));
     }
 
-    account::sign_out().unwrap();
-    assert!(wait(account::status()).unwrap().account.is_none());
+    account::sign_out(&sandbox.email, Some(&you.username)).unwrap();
+    assert!(wait(account::status(None)).unwrap().account.is_none());
 }

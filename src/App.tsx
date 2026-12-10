@@ -60,6 +60,7 @@ import { ThemeContext, useAppearance } from "./app/useAppearance";
 import { BranchSyncContext } from "./lib/branchSync";
 import { useRepository } from "./app/useRepository";
 import { useRepositorySettings } from "./app/useRepositorySettings";
+import { useRepoAccount } from "./app/useRepoAccount";
 import { useSearch } from "./app/useSearch";
 import { useSelection } from "./app/useSelection";
 import { useTabs } from "./app/useTabs";
@@ -252,6 +253,8 @@ export default function App() {
   // A big repository without git's speed-ups: offered once.
   // Who's signed in: for the start screen's chips, the clone dialog's list and Settings.
   const accounts = useAccounts(!snapshot || overlays.open.settings || dialog?.kind === "clone", setToast);
+  // The account the repository signs in as, when you have more than one on its site: switching it asks for its pull requests again.
+  const repoAccount = useRepoAccount(snapshot?.path ?? null, accounts.known, setToast, () => prs.refresh(true));
   useSpeedOffer(snapshot, setToast, () => setDialog({ kind: "repoSettings", section: "Speed" }));
   usePullRequestNews({
     repoPath,
@@ -640,6 +643,11 @@ export default function App() {
               teamOpen={teamOpen}
               onCloseTeam={closeTeam}
               onToggleTeam={toggleTeam}
+              account={{
+                control: repoAccount,
+                signedIn: accounts.signedIn,
+                onSignInAnother: () => repoAccount.account && openSignIn(accounts, overlays.show)(repoAccount.account.forge, repoAccount.account.host),
+              }}
               forks={{
                 shown: preferences.forksShown,
                 open: forksOpen,

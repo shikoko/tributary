@@ -166,11 +166,13 @@ pub(crate) fn encode(text: &str) -> String {
     out
 }
 
-/// The sign-in git keeps for Bitbucket's API (an email and an API token), if any.
+/// The sign-in git uses for Bitbucket's API (an email and an API token) in the repository
+/// at `path`, if any: the account its settings choose, or the one git uses when nothing else
+/// says.
 pub(crate) fn stored_sign_in(path: &Path) -> Option<Credential> {
     Git::find(path.to_owned())
         .ok()?
-        .stored_credential(&api().host)
+        .repo_credential(&api().host, None)
 }
 
 /// A request to the API, with the sign-in when there is one.
