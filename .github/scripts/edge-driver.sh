@@ -34,7 +34,8 @@ folder="$temp/edge-driver"
 mkdir -p "$folder"
 for host in msedgedriver.microsoft.com msedgedriver.azureedge.net; do
   if curl -fsSL --retry 3 -o "$folder/driver.zip" "https://$host/$version/edgedriver_win64.zip"; then
-    unzip -o -q "$folder/driver.zip" -d "$folder"
+    # With PowerShell: Git Bash on the Windows runners no longer comes with unzip.
+    powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath '$(cygpath -w "$folder/driver.zip")' -DestinationPath '$(cygpath -w "$folder")'"
     break
   fi
   echo "::warning::Couldn't download msedgedriver $version from $host."
