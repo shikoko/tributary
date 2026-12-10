@@ -10,6 +10,10 @@ import { useTemplateRows } from "./TemplateSettingsRows";
 import { useUnityRows } from "./UnitySettingsRows";
 import { NameList, SettingsDialog, type SettingRow, type SettingsSection } from "./SettingsDialog";
 import { Button } from "./ui/Button";
+import { IdentityBadge } from "./IdentityBadge";
+import { describeIdentity, type Identity } from "../lib/identities";
+import { siteName } from "../app/useAccounts";
+import type { RepoIdentityControl } from "../app/useIdentities";
 
 interface Props {
   /** The repository's folder name, and its folder. */
@@ -21,6 +25,8 @@ interface Props {
   setProtectedBranches: (names: string[]) => void;
   /** Runs a git action; resolves to true when it worked. */
   run: (action: Action) => Promise<boolean>;
+  /** Your identities, and the one the repository commits as. */
+  identity?: { control: RepoIdentityControl; list: Identity[]; onNew: () => void };
   /** Open the Git LFS clean-up (this window closes for it). */
   onCleanUpLfs: () => void;
   onClose: () => void;
@@ -39,8 +45,10 @@ function describe(name: string | null, email: string | null): string {
  * One repository's own settings, from its tab's menu or the Repository menu: who commits
  * are made as here, its protected branches, and its Git LFS files.
  */
-export function RepoSettingsDialog({ name, path, automaticTracker, protectedBranches, setProtectedBranches, run, onCleanUpLfs, onClose, section }: Props) {
+export function RepoSettingsDialog({ name, path, automaticTracker, protectedBranches, setProtectedBranches, run, identity: identities, onCleanUpLfs, onClose, section }: Props) {
   const [identity, setIdentity] = useState<RepoIdentity | null>(null);
+  // Bumped when one of your identities was used here: the signing settings are read again.
+  const [round, setRound] = useState(0);
   const [draft, setDraft] = useState({ name: "", email: "" });
   const [saving, setSaving] = useState(false);
 
@@ -50,12 +58,12 @@ export function RepoSettingsDialog({ name, path, automaticTracker, protectedBran
         setIdentity(found);
         setDraft({ name: found.localName ?? "", email: found.localEmail ?? "" });
       })
-      .catch(() => setIdentity({ localName: null, localEmail: null, globalName: null, globalEmail: null }));
+      .catch(() => setIdentity({ localName: null, localEmail: null, globalName: null, globalEmail: null, name: null, email: null, sshKey: null }));
   }, [path]);
   useEffect(load, [load]);
 
   const lfsRows = useLfsSettingsRows({ path, run, onCleanUp: onCleanUpLfs });
-  const signingRows = useSigningRows(path, run);
+  const signingRows = useSigningRows(path, run, round);
   const remoteRows = useRemoteRows(path, run);
   const unityRows = useUnityRows(path, run);
   const sparseRows = useSparseRows(path, run);
@@ -70,13 +78,23 @@ export function RepoSettingsDialog({ name, path, automaticTracker, protectedBran
     await run({ kind: "setIdentity", name, email });
     setSaving(false);
     load();
+    // The status bar's identity follows.
+    identities?.control.reload();
   };
 
-  const sections: SettingsSection[] = [
-    {
-      title: "Commits",
-      icon: <UserIcon size={15} />,
-      rows: [
+  const identityRows: SettingRow[] =
+    identities && identities.list.length > 0
+      ? [
+          identityRow(identities, () => {
+            load();
+            setRound((count) => count + 1);
+          }),
+        ]
+      : [];
+  // Who commits here, and going back to the usual one: the identity's row says who, when there's one.
+  const whoRows: SettingRow[] = identities?.control.current
+    ? []
+    : [
         {
           kind: "custom",
           label: own ? `Here you commit as ${describe(identity!.localName, identity!.localEmail)}` : `Here you commit as yourself: ${usual}`,
@@ -89,6 +107,15 @@ export function RepoSettingsDialog({ name, path, automaticTracker, protectedBran
             </Button>
           ) : null,
         },
+      ];
+
+  const sections: SettingsSection[] = [
+    {
+      title: "Commits",
+      icon: <UserIcon size={15} />,
+      rows: [
+        ...identityRows,
+        ...whoRows,
         {
           kind: "custom",
           label: "Name",
@@ -184,6 +211,41 @@ export function RepoSettingsDialog({ name, path, automaticTracker, protectedBran
   return <SettingsDialog title={`Settings for ${name}`} sections={sections} initial={section} onClose={onClose} />;
 }
 
+/** The identity this repository uses, to change it: the first of the Commits settings. */
+function identityRow(identities: NonNullable<Props["identity"]>, onUsed: () => void): SettingRow {
+  const { control, list } = identities;
+  const current = control.current;
+  return {
+    kind: "custom",
+    id: "identity",
+    label: current ? `This repository uses your ${current.label} identity` : "This repository doesn't use one of your identities",
+    hint: current
+      ? `${describeIdentity(current, siteName)} To use a different name and email in this repository only, enter them below.`
+      : "Choose one to commit, sign and push as it in this repository.",
+    icon: current ? <IdentityBadge identity={current} size={22} /> : undefined,
+    content: (
+      <select
+        className="settings-select"
+        value={current?.id ?? ""}
+        onChange={(event) => {
+          const chosen = list.find((one) => one.id === event.target.value);
+          if (chosen) void control.use(chosen).then((worked) => worked && onUsed());
+          else if (event.target.value === "new") identities.onNew();
+        }}
+        aria-label="Identity for this repository"
+      >
+        {!current && <option value="">Choose an identity…</option>}
+        {list.map((one) => (
+          <option key={one.id} value={one.id}>
+            {one.label}
+          </option>
+        ))}
+        <option value="new">New identity…</option>
+      </select>
+    ),
+  };
+}
+
 const FORMATS: Record<string, string> = { openpgp: "GPG", ssh: "SSH", x509: "X.509" };
 
 /** How commits are signed with git's usual settings, in words. */
@@ -197,7 +259,7 @@ function baseKeyName(key: string): string {
 }
 
 /** Signing commits in this repository: as git usually does, never, or with a GPG or SSH key. */
-function useSigningRows(path: string, run: (action: Action) => Promise<boolean>): SettingRow[] {
+function useSigningRows(path: string, run: (action: Action) => Promise<boolean>, round: number): SettingRow[] {
   const [settings, setSettings] = useState<SigningSettings | null>(null);
   const [draft, setDraft] = useState<{ mode: SigningMode; key: string }>({ mode: "usual", key: "" });
   const [saving, setSaving] = useState(false);
@@ -209,7 +271,8 @@ function useSigningRows(path: string, run: (action: Action) => Promise<boolean>)
       })
       .catch(() => setSettings(null));
   }, [path]);
-  useEffect(load, [load]);
+  // Read again after an identity was used here (`round`).
+  useEffect(load, [load, round]);
   if (!settings) return [{ kind: "loading", label: "Reading the settings" }];
 
   const keys = settings.keys.filter((key) => key.format === draft.mode);

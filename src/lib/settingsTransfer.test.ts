@@ -30,11 +30,18 @@ describe("moving settings", () => {
         // Git keeps the sign-ins on this computer only.
         "tributary.accounts.signedIn": '[{"forge":"github","host":"github.com","user":"maya-chen","login":"maya-chen"}]',
         "tributary.pins:/Users/maya/feast": '["refs/heads/main"]',
+        // Identities go along; which repository was given which is this computer's.
+        "tributary.identities": '[{"id":"work","label":"Work","name":"Maya Chen","email":"maya@acme-studio.example"}]',
+        "tributary.identities.used": '{"/Users/maya/feast":"work"}',
         "other.thing": "1",
       }),
       new Date("2026-11-09T10:00:00Z"),
     );
-    expect(file.settings).toEqual({ zoom: "1.1", "pins:/Users/maya/feast": '["refs/heads/main"]' });
+    expect(file.settings).toEqual({
+      zoom: "1.1",
+      "pins:/Users/maya/feast": '["refs/heads/main"]',
+      identities: '[{"id":"work","label":"Work","name":"Maya Chen","email":"maya@acme-studio.example"}]',
+    });
     expect(file.exported).toBe("2026-11-09T10:00:00.000Z");
   });
 

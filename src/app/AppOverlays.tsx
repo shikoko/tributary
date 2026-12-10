@@ -28,6 +28,10 @@ import { settingsTransferRows } from "../components/SettingsTransferRow";
 import { useDiffToolRows } from "../components/DiffToolRows";
 import { useAiRows } from "../components/AiSettingsRows";
 import { settingsSections } from "./settingsSections";
+import { IdentityDialog } from "../components/IdentityDialog";
+import { blankIdentity, type Identity } from "../lib/identities";
+import { plural } from "../lib/format";
+import type { Identities } from "./useIdentities";
 import { accountsOn, BITBUCKET_ORG, forgejoName, GITHUB_COM, GITLAB_COM, openSignIn, type Accounts, type Forge } from "./useAccounts";
 import type { ContextMenuState } from "./useMenus";
 import type { Overlays } from "./useOverlays";
@@ -54,11 +58,25 @@ interface Props {
   onSignedIn: () => void;
   /** Who's signed in to GitHub, GitLab, Bitbucket and the Forgejo servers. */
   accounts: Accounts;
+  /** Your identities, and the one being made or changed. */
+  identities: Identities;
+  identityEdit: IdentityEdit | null;
+  onEditIdentity: (edit: IdentityEdit | null) => void;
+  /** A new identity started from the open repository was saved: use it there. */
+  onUseIdentity: (identity: Identity) => void;
   toast: ToastMessage | null;
   notify: (toast: ToastMessage) => void;
   hideToast: () => void;
   /** A folder is being dragged over the window. */
   dropping: boolean;
+}
+
+/** An identity being made or changed, in its window. */
+export interface IdentityEdit {
+  identity: Identity;
+  isNew: boolean;
+  /** The open repository it was started from: a new one is used there once saved. */
+  repoName?: string | null;
 }
 
 /** Everything that opens over the app, whether a repository is open or not. */
@@ -147,6 +165,10 @@ export function AppOverlays(props: Props) {
               hide("settings");
               void props.onFetchLatestNow();
             },
+            identities: {
+              list: props.identities.list,
+              onEdit: (identity) => props.onEditIdentity(identity ? { identity, isNew: false } : { identity: blankIdentity(), isNew: true }),
+            },
             accounts: {
               github: github.status,
               githubError: github.error,
@@ -161,6 +183,37 @@ export function AppOverlays(props: Props) {
             },
           })}
           onClose={() => hide("settings")}
+        />
+      )}
+      {props.identityEdit && (
+        <IdentityDialog
+          // A fresh window for each identity.
+          key={props.identityEdit.identity.id}
+          identity={props.identityEdit.identity}
+          isNew={props.identityEdit.isNew}
+          others={props.identities.list}
+          signedIn={accounts.signedIn}
+          repoName={props.identityEdit.repoName}
+          onCancel={() => props.onEditIdentity(null)}
+          onRemove={
+            props.identityEdit.isNew
+              ? undefined
+              : () => {
+                  const { identity } = props.identityEdit!;
+                  props.identities.remove(identity.id);
+                  props.onEditIdentity(null);
+                  notify({ text: `Removed the identity ${identity.label}. Repositories that used it keep its settings.` });
+                }
+          }
+          onSave={(identity) => {
+            const { isNew, repoName } = props.identityEdit!;
+            props.onEditIdentity(null);
+            void props.identities.save(identity).then((changed) => {
+              if (isNew && repoName) props.onUseIdentity(identity);
+              else if (changed > 0) notify({ text: `Saved ${identity.label}. ${plural(changed, "repository", "repositories")} using it ${changed === 1 ? "was" : "were"} updated too.` });
+              else notify({ text: isNew ? `Added the identity ${identity.label}` : `Saved the identity ${identity.label}` });
+            });
+          }}
         />
       )}
       {open.signIn && (

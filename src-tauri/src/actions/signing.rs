@@ -126,12 +126,8 @@ pub(super) fn set_signing(git: &Git, mode: SigningMode, key: Option<String>) -> 
             })
         }
         SigningMode::Ssh => {
+            check_signing(mode, key.as_deref())?;
             let key = key.ok_or("Choose the SSH key to sign with.")?;
-            // A file, unless it's the key itself ("key::ssh-ed25519 …" or "ssh-ed25519 …").
-            let literal = key.starts_with("key::") || key.starts_with("ssh-");
-            if !literal && !expand_home(&key).exists() {
-                return Err(format!("There's no SSH key at {key}.").into());
-            }
             git.run(&["config", "--local", "gpg.format", "ssh"])?;
             git.run(&["config", "--local", "user.signingkey", &key])?;
             git.run(&["config", "--local", "commit.gpgsign", "true"])?;
@@ -143,13 +139,30 @@ pub(super) fn set_signing(git: &Git, mode: SigningMode, key: Option<String>) -> 
     }
 }
 
+/// Why commits can't be signed with `mode` and `key`, if they can't: SSH needs a key, as a
+/// file that's there, unless it's the key itself ("key::ssh-ed25519 …" or "ssh-ed25519 …").
+pub(super) fn check_signing(mode: SigningMode, key: Option<&str>) -> Result<()> {
+    if mode != SigningMode::Ssh {
+        return Ok(());
+    }
+    let key = key
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
+        .ok_or("Choose the SSH key to sign with.")?;
+    let literal = key.starts_with("key::") || key.starts_with("ssh-");
+    if !literal && !expand_home(key).exists() {
+        return Err(format!("There's no SSH key at {key}.").into());
+    }
+    Ok(())
+}
+
 fn home() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
 }
 
-fn expand_home(path: &str) -> PathBuf {
+pub(super) fn expand_home(path: &str) -> PathBuf {
     match (path.strip_prefix("~/"), home()) {
         (Some(rest), Some(home)) => home.join(rest),
         _ => PathBuf::from(path),
@@ -209,12 +222,27 @@ fn parse_gpg_keys(listing: &str) -> Vec<SigningKey> {
     keys
 }
 
+/// The keys commits could be signed with, for no repository in particular: GPG's secret
+/// keys (with the GPG git is set up to use) and the SSH public keys in ~/.ssh.
+pub fn signing_keys() -> Result<Vec<SigningKey>, Error> {
+    let git = Git::find(std::env::temp_dir())?.in_background();
+    let program =
+        read(&git, &["config", "--get", "gpg.program"]).unwrap_or_else(|| "gpg".to_owned());
+    let mut keys = gpg_keys(&program);
+    keys.extend(ssh_keys());
+    Ok(keys)
+}
+
 /// The SSH public keys in ~/.ssh.
 fn ssh_keys() -> Vec<SigningKey> {
-    let Some(folder) = home().map(|home| home.join(".ssh")) else {
-        return Vec::new();
-    };
-    let Ok(entries) = std::fs::read_dir(&folder) else {
+    super::ssh::ssh_dir()
+        .map(|folder| ssh_keys_in(&folder))
+        .unwrap_or_default()
+}
+
+/// The SSH public keys in `folder`.
+fn ssh_keys_in(folder: &Path) -> Vec<SigningKey> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
     };
     let mut keys: Vec<SigningKey> = entries
@@ -269,6 +297,47 @@ uid:u::::1794171624::HASH::Encrypt only <enc@example.com>::::::::::0:
                 format: SigningMode::Gpg,
             }]
         );
+    }
+
+    #[test]
+    fn lists_the_ssh_keys_to_sign_with() {
+        let dir =
+            std::env::temp_dir().join(format!("tributary-signing-keys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = "AAAAC3NzaC1lZDI1NTE5AAAAIGxQ4oTTN0iSGKNPhlrkKZHzrqLmVp7HmVi2cQ6HTFxa";
+        std::fs::write(
+            dir.join("id_ed25519_acme.pub"),
+            format!("ssh-ed25519 {key} maya@acme\n"),
+        )
+        .unwrap();
+        std::fs::write(dir.join("id_ed25519.pub"), format!("ssh-ed25519 {key}\n")).unwrap();
+        std::fs::write(dir.join("id_ed25519"), "PRIVATE").unwrap();
+        std::fs::write(dir.join("notes.pub"), "not a key\n").unwrap();
+        let keys = ssh_keys_in(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        let labels: Vec<_> = keys.iter().map(|key| key.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            ["id_ed25519.pub", "id_ed25519_acme.pub (maya@acme)"]
+        );
+        assert!(
+            keys.iter()
+                .all(|key| key.format == SigningMode::Ssh && key.id.ends_with(".pub"))
+        );
+        assert!(ssh_keys_in(&dir).is_empty());
+    }
+
+    #[test]
+    fn checks_what_signing_needs() {
+        assert!(check_signing(SigningMode::Usual, None).is_ok());
+        assert!(check_signing(SigningMode::Off, None).is_ok());
+        assert!(check_signing(SigningMode::Gpg, None).is_ok());
+        assert!(check_signing(SigningMode::Ssh, None).is_err());
+        assert!(check_signing(SigningMode::Ssh, Some("  ")).is_err());
+        assert!(check_signing(SigningMode::Ssh, Some("/nowhere/id_ed25519.pub")).is_err());
+        assert!(check_signing(SigningMode::Ssh, Some("key::ssh-ed25519 AAAA")).is_ok());
+        assert!(check_signing(SigningMode::Ssh, Some("ssh-ed25519 AAAA")).is_ok());
     }
 
     #[test]

@@ -5,7 +5,7 @@
 
 const PREFIX = "tributary.";
 /** Kept here only. */
-const LOCAL_ONLY = [/^tabs\./, /^place\./, /^seen\./, /^speed\.offered$/, /^clone\.parent$/, /^recentRepositories$/, /^commitDrafts$/, /Dismissed$/, /^accounts\.signedIn$/];
+const LOCAL_ONLY = [/^tabs\./, /^place\./, /^seen\./, /^speed\.offered$/, /^clone\.parent$/, /^recentRepositories$/, /^commitDrafts$/, /Dismissed$/, /^accounts\.signedIn$/, /^identities\.used$/];
 
 export interface SettingsFile {
   app: "Tributary";

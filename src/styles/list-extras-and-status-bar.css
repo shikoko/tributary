@@ -571,8 +571,9 @@
   pointer-events: none;
 }
 
-/* The account the repository signs in as, with its picture. */
-.status-account {
+/* The account the repository signs in as, with its picture; the identity it commits as. */
+.status-account,
+.status-identity {
   gap: var(--space-6);
 }
 

@@ -197,6 +197,7 @@ commands! {
         unity_setup(path: String) -> actions::UnitySetup;
         signing_settings(path: String) -> actions::SigningSettings;
         ssh_keys() -> Vec<actions::SshKey>;
+        signing_keys() -> Vec<actions::SigningKey>;
         generate_ssh_key(name: String, comment: String, passphrase: String) -> actions::SshKey;
         check_ssh_key(host: String, public_key: String) -> actions::SshCheck;
         submodules(path: String) -> Vec<actions::Submodule>;

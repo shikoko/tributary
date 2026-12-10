@@ -215,6 +215,7 @@ impl Action {
             | Action::OpenInMergeTool { .. }
             | Action::UntrackWithLfs { .. }
             | Action::SetIdentity { .. }
+            | Action::UseIdentity { .. }
             | Action::SetCommitTemplate { .. }
             | Action::FixSetup { .. }
             | Action::BisectStart { .. }
