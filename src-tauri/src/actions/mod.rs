@@ -87,7 +87,7 @@ pub use elsewhere::{OtherChange, Overlap, changed_elsewhere};
 pub use file_names::{LONG_PATH, NameProblem, Problem};
 pub use files::{FileHistory, file_history};
 pub use goto::find_commit;
-pub use identity::{CommitTemplate, RepoIdentity, commit_template, repo_identity};
+pub use identity::{CommitTemplate, IdentitySetup, RepoIdentity, commit_template, repo_identity};
 pub use ignored::{IgnoreReason, IgnoreRule, ignore_reason};
 pub use lfs::{FileChecks, LargeFile, LfsStorage, file_checks, lfs_storage_of};
 pub use lfs_health::{LfsHealth, lfs_health};
@@ -116,7 +116,7 @@ pub use search::{
 };
 pub use setup_check::{CheckStatus, Engine, ProjectSetup, SetupCheck, SetupFix, project_setup};
 pub use shelves::{Shelf, ShelfFile, shelves};
-pub use signing::{SigningKey, SigningMode, SigningSettings, signing_settings};
+pub use signing::{SigningKey, SigningMode, SigningSettings, signing_keys, signing_settings};
 pub use size::{BigFile, RepoSize, SizeGroup, repo_size};
 pub use sparse::{FolderChoice, SparseSettings, sparse_settings};
 pub use speed::{SpeedSettings, SpeedUp, speed_settings};
@@ -512,6 +512,9 @@ pub enum Action {
     /// Commit as this name and email in this repository (`git config --local`); both
     /// empty go back to the usual ones.
     SetIdentity { name: String, email: String },
+    /// Commit, sign and push as one of your identities here: its name and email, how it
+    /// signs, the SSH key it pushes with, and its account on the repository's site.
+    UseIdentity { identity: IdentitySetup },
     /// Start new commits' messages from `text` here (empty: no template of this repository's own).
     SetCommitTemplate { text: String },
     /// Put one of the project setup check's findings right.
@@ -1010,6 +1013,7 @@ fn perform(
         }
         Action::OpenInMergeTool { path } => diff::open_in_merge_tool(&git, path),
         Action::SetIdentity { name, email } => identity::set_identity(&git, name, email),
+        Action::UseIdentity { identity } => identity::use_identity(&git, path, identity),
         Action::SetCommitTemplate { text } => identity::set_commit_template(&git, text),
         Action::FixSetup { fix } => {
             let top = repo.workdir().map(Path::to_owned).unwrap_or_default();

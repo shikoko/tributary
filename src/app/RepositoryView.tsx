@@ -75,7 +75,10 @@ import { GraphColoursContext, useGraphColours } from "./useGraphColours";
 import type { GraphColours } from "../lib/branchColours";
 import { ViewPanel } from "../components/ViewPanel";
 import { RepoAccountChip } from "../components/RepoAccountChip";
+import { IdentityChip } from "../components/IdentityChip";
 import type { RepoAccountControl } from "./useRepoAccount";
+import type { RepoIdentityControl } from "./useIdentities";
+import { accountOn, type Identity } from "../lib/identities";
 import type { SignedInAccount } from "./useAccounts";
 
 const REMOTE_ACTIONS: Record<RemoteAction, Action> = {
@@ -128,6 +131,8 @@ interface Props {
   forks: ForksControl;
   /** The account the repository signs in as on its site (in the status bar, to switch). */
   account: { control: RepoAccountControl; signedIn: SignedInAccount[]; onSignInAnother: () => void };
+  /** The identity the repository commits as (in the status bar and its settings, to change). */
+  identity: { control: RepoIdentityControl; list: Identity[]; onNew: () => void; onManage: () => void };
   /** The View panel (from the View button, the View menu or the keyboard). */
   viewOpen: boolean;
   onToggleView: () => void;
@@ -163,6 +168,10 @@ export function RepositoryView(props: Props) {
   const strip = useSidebarStrip();
   const canChange = !snapshot.bare && running === null;
   const run = (action: Action) => act(action);
+  // The identity says which account pushes, and it's the one in use: no need for the account's own chip.
+  const usedAccount = props.account.control.account;
+  const identityAccount = props.identity.control.current ? accountOn(props.identity.control.current, usedAccount?.host) : null;
+  const identitySaysAccount = Boolean(identityAccount && usedAccount?.user && identityAccount.user.toLowerCase() === usedAccount.user.toLowerCase());
   // Guided tours: Getting started for someone new, others offered as you reach their features.
   // Each commit's colours and its lines', for the graph, the labels and the details.
   const graphColours = useGraphColours(snapshot.commits);
@@ -855,7 +864,18 @@ export function RepositoryView(props: Props) {
         onDismissPruneHint={settings.dismissPruneHint}
         elsewhere={props.overlaps.length > 0 ? { count: props.overlaps.length, assets: props.overlaps.some((overlap) => overlap.unmergeable) } : null}
         onElsewhere={(anchor) => setElsewhereAt(elsewhereAt ? null : anchor)}
-        account={<RepoAccountChip control={props.account.control} signedIn={props.account.signedIn} onSignInAnother={props.account.onSignInAnother} />}
+        account={
+          <>
+            <IdentityChip
+              control={props.identity.control}
+              identities={props.identity.list}
+              account={props.account.control}
+              onNew={props.identity.onNew}
+              onManage={props.identity.onManage}
+            />
+            {!identitySaysAccount && <RepoAccountChip control={props.account.control} signedIn={props.account.signedIn} onSignInAnother={props.account.onSignInAnother} />}
+          </>
+        }
       />
       {props.dialog?.kind === "repoSettings" && (
         <RepoSettingsDialog
@@ -865,6 +885,7 @@ export function RepositoryView(props: Props) {
           protectedBranches={settings.protectedBranches}
           setProtectedBranches={settings.setProtectedBranches}
           run={(action) => act(action)}
+          identity={props.identity}
           onCleanUpLfs={() => openDialog({ kind: "pruneLfs" })}
           onClose={() => openDialog(null)}
           section={props.dialog.section}

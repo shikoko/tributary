@@ -160,6 +160,7 @@ export type Action =
   | { kind: "openInMergeTool"; path: string }
   | { kind: "untrackWithLfs"; patterns: Array<string> }
   | { kind: "setIdentity"; name: string; email: string }
+  | { kind: "useIdentity"; identity: IdentitySetup }
   | { kind: "setCommitTemplate"; text: string }
   | { kind: "fixSetup"; fix: SetupFix }
   | { kind: "bisectStart"; bad: string; good: string }
@@ -807,6 +808,7 @@ export type Commands = {
   unity_setup: { args: { path: string }; returns: UnitySetup };
   signing_settings: { args: { path: string }; returns: SigningSettings };
   ssh_keys: { args: Record<string, never>; returns: Array<SshKey> };
+  signing_keys: { args: Record<string, never>; returns: Array<SigningKey> };
   generate_ssh_key: {
     args: { name: string; comment: string; passphrase: string };
     returns: SshKey;
@@ -1739,6 +1741,37 @@ export type Hunk = {
  * The name and email address commits are made with (`user.name`, `user.email`).
  */
 export type Identity = { name: string | null; email: string | null };
+
+/**
+ * One of your identities, to commit, sign and push as in a repository.
+ */
+export type IdentitySetup = {
+  /**
+   * What you call it, like "Work".
+   */
+  label: string;
+  /**
+   * The name and email on commits.
+   */
+  name: string;
+  email: string;
+  /**
+   * How commits are signed: as git is set up everywhere, never, or with a key.
+   */
+  signing: SigningMode;
+  /**
+   * A GPG key's id, or an SSH public key's file.
+   */
+  signingKey?: string | null;
+  /**
+   * The public key's file (.pub) of the SSH key to push with; None: as ssh is set up.
+   */
+  sshKey?: string | null;
+  /**
+   * Its accounts, at most one a site: the one on the repository's site is used.
+   */
+  accounts: Array<KnownAccount>;
+};
 
 /**
  * Why a file is ignored, if it is.
@@ -2938,6 +2971,17 @@ export type RepoIdentity = {
    */
   globalName: string | null;
   globalEmail: string | null;
+  /**
+   * The ones git commits with here, from every level of its settings (including files
+   * those include, as `includeIf` does by folder).
+   */
+  name: string | null;
+  email: string | null;
+  /**
+   * The SSH key pushes over SSH use here, when this repository's settings choose one
+   * (`core.sshCommand`, as an identity sets it): its private key's file.
+   */
+  sshKey: string | null;
 };
 
 /**

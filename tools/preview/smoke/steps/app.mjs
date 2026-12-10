@@ -1,6 +1,6 @@
-// The smoke test: Worktrees, shortcuts, menus, the smallest window, signing in, who you commit as, signing, remotes, diagnostics, updates and WSL.
+// The smoke test: Worktrees, shortcuts, menus, the smallest window, signing in, who you commit as, signing, identities, remotes, diagnostics, updates and WSL.
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { crowded } from "../../fits.mjs";
 import { demoEnv } from "../../demo.mjs";
@@ -521,6 +521,172 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
       spawnSync("gpgconf", ["--kill", "gpg-agent"], { env: { ...process.env, GNUPGHOME: home } });
       removeFolder(home);
       await page.keyboard.press("F5");
+    }
+  });
+
+  await step("makes Work and Personal identities in Settings, and changes the repository's from the status bar", async () => {
+    const git = (...args) => spawnSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8", env: { ...process.env, ...demoEnv(demos) } }).stdout.trim();
+    const before = { name: git("config", "--local", "user.name"), email: git("config", "--local", "user.email") };
+    git("config", "--local", "user.name", "Maya Chen");
+    git("config", "--local", "user.email", "maya@work.example.com");
+    // A second SSH key, for work (its private half a stand-in: nothing connects with it).
+    const acme = join(demos.sshDir, "id_ed25519_acme");
+    writeFileSync(acme, "stand-in private key\n");
+    writeFileSync(`${acme}.pub`, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGxQ4oTTN0iSGKNPhlrkKZHzrqLmVp7HmVi2cQ6HTFxa maya@acme\n");
+    const settings = page.locator(".settings-window");
+    const editor = page.locator(".identity-dialog");
+    const chip = page.locator(".status-bar .status-identity");
+    const menu = page.locator(".context-menu");
+    try {
+      await page.locator(".tab", { hasText: /^notebook$/ }).dispatchEvent("mousedown", { button: 0 });
+      await row("Prepare the 0.3 release notes").waitFor({ timeout: 10_000 });
+      // No identities yet: nothing about them in the status bar.
+      expect((await chip.count()) === 0, "the status bar shows an identity before there are any");
+
+      // Accounts says what identities are, and opens them.
+      await page.keyboard.press("Control+Comma");
+      await page.getByRole("tab", { name: "Accounts" }).click();
+      await page.getByRole("button", { name: /^Identities Who you commit and push as/ }).click();
+      await settings.getByText(/^An identity is the name and email on your commits/).waitFor({ timeout: 5000 });
+
+      // Saving asks for what's missing.
+      await settings.getByRole("button", { name: "Add an identity" }).click();
+      await editor.getByRole("heading", { name: "New identity" }).waitFor({ timeout: 5000 });
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.getByText("Give the identity a name, like Work.").waitFor({ timeout: 5000 });
+      await editor.getByLabel("Identity name").fill("Work");
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.getByText("Enter the name to put on commits.").waitFor({ timeout: 5000 });
+      await editor.getByLabel("Name on commits").fill("Maya Chen");
+      await editor.getByLabel("Email on commits").fill("maya at work");
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.getByText(`"maya at work" doesn't look like an email address.`).waitFor({ timeout: 5000 });
+      // Work: the address notebook commits with already, signed and pushed with the work key.
+      await editor.getByLabel("Email on commits").fill("maya@work.example.com");
+      await editor.getByLabel("Sign commits").selectOption({ label: "With the SSH key id_ed25519_acme" });
+      await editor.getByLabel("SSH key for pushing").selectOption({ label: "id_ed25519_acme (maya@acme)" });
+      await accessible("the identity window", page, { within: ".identity-dialog" });
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.waitFor({ state: "detached", timeout: 5000 });
+      let text = await toast();
+      expect(text.includes("Added the identity Work"), `toast "${text}"`);
+      await settings
+        .locator(".settings-row", { hasText: "Work" })
+        .getByText("Commits as Maya Chen <maya@work.example.com>, signed with the SSH key id_ed25519_acme. Pushes over SSH with the key id_ed25519_acme.")
+        .waitFor({ timeout: 5000 });
+      await dismissToast();
+
+      // Personal, never signed. No two identities have the same name.
+      await settings.getByRole("button", { name: "Add an identity" }).click();
+      await editor.getByLabel("Identity name").fill("work");
+      await editor.getByLabel("Name on commits").fill("Maya Chen");
+      await editor.getByLabel("Email on commits").fill("maya.chen@example.com");
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.getByText("You already have an identity called work.").waitFor({ timeout: 5000 });
+      await editor.getByLabel("Identity name").fill("Personal");
+      await editor.getByLabel("Sign commits").selectOption({ label: "Don't sign them" });
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.waitFor({ state: "detached", timeout: 5000 });
+      await settings.locator(".settings-row", { hasText: "Personal" }).getByText("Commits as Maya Chen <maya.chen@example.com>, not signed.").waitFor({ timeout: 5000 });
+      await page.locator(".settings-panel-parent", { hasText: "Accounts" }).click();
+      await page.getByRole("button", { name: /^Identities 2 identities: Work, Personal\./ }).waitFor({ timeout: 5000 });
+      await page.getByRole("tab", { name: "Identities" }).click();
+      await accessible("Settings → Identities");
+      await page.keyboard.press("Escape");
+      await settings.waitFor({ state: "detached", timeout: 5000 });
+      await dismissToast();
+
+      // The status bar knows notebook commits as Work (its email), and changes it.
+      await chip.filter({ hasText: "Work" }).waitFor({ timeout: 5000 });
+      expect((await chip.getAttribute("title")).startsWith("This repository uses your Work identity"), await chip.getAttribute("title"));
+      await chip.click();
+      await menu.locator(".menu-item", { hasText: "Work" }).getByText("maya@work.example.com").waitFor({ timeout: 5000 });
+      await menu.locator(".menu-item", { hasText: "Personal" }).getByText("maya.chen@example.com").waitFor();
+      await menu.locator(".menu-item", { hasText: "New identity…" }).waitFor();
+      await menu.locator(".menu-item", { hasText: "Manage identities…" }).waitFor();
+      await accessible("the identity menu", page, { within: ".context-menu" });
+      await menu.locator(".menu-item", { hasText: "Personal" }).click();
+      text = await toast();
+      expect(text === "Commits here are made as Personal (maya.chen@example.com)", `toast "${text}"`);
+      await chip.filter({ hasText: "Personal" }).waitFor({ timeout: 5000 });
+      expect(git("config", "--local", "user.email") === "maya.chen@example.com", "notebook's email didn't change");
+      expect(git("config", "--local", "commit.gpgsign") === "false", "notebook's commits are still signed");
+      expect(git("config", "--local", "core.sshCommand") === "", "notebook still pushes with the work key");
+      await dismissToast();
+
+      // Back to Work: its key signs and pushes.
+      await chip.click();
+      await menu.locator(".menu-item", { hasText: "Work" }).click();
+      await chip.filter({ hasText: "Work" }).waitFor({ timeout: 5000 });
+      expect(git("config", "--local", "gpg.format") === "ssh", "notebook doesn't sign with SSH");
+      expect(git("config", "--local", "user.signingkey") === `${acme}.pub`, `notebook signs with ${git("config", "--local", "user.signingkey")}`);
+      const ssh = git("config", "--local", "core.sshCommand");
+      expect(ssh === `ssh -i '${acme.replaceAll("\\", "/")}' -o IdentitiesOnly=yes`, `notebook pushes with "${ssh}"`);
+      await dismissToast();
+
+      // Repository settings say which, and change it too.
+      await page.getByRole("button", { name: "Repository settings" }).click();
+      const dialog = page.locator(".dialog", { hasText: "Settings for notebook" });
+      await dialog.getByText("This repository uses your Work identity").waitFor({ timeout: 10_000 });
+      await dialog.getByLabel("Identity for this repository").selectOption({ label: "Personal" });
+      await dialog.getByText("This repository uses your Personal identity").waitFor({ timeout: 10_000 });
+      await dialog.getByRole("tab", { name: "Signing" }).click();
+      await dialog.getByText("Commits here aren't signed").waitFor({ timeout: 10_000 });
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached", timeout: 5000 });
+      await chip.filter({ hasText: "Personal" }).waitFor({ timeout: 5000 });
+      await dismissToast();
+
+      // A change to an identity reaches the repositories that use it.
+      await chip.click();
+      await menu.locator(".menu-item", { hasText: "Manage identities…" }).click();
+      await settings.getByText(/^An identity is the name and email on your commits/).waitFor({ timeout: 5000 });
+      await settings.getByRole("button", { name: "Edit the identity Personal" }).click();
+      await editor.getByRole("heading", { name: "Edit identity" }).waitFor({ timeout: 5000 });
+      await editor.getByLabel("Email on commits").fill("maya@home.example.com");
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      text = await toast();
+      expect(text === "Saved Personal. 1 repository using it was updated too.", `toast "${text}"`);
+      expect(git("config", "--local", "user.email") === "maya@home.example.com", "notebook's email didn't follow the identity");
+      await page.keyboard.press("Escape");
+      await settings.waitFor({ state: "detached", timeout: 5000 });
+      await chip.filter({ hasText: "Personal" }).waitFor({ timeout: 5000 });
+      await dismissToast();
+
+      // A new identity from the status bar starts from what notebook commits as, and is used there.
+      await chip.click();
+      await menu.locator(".menu-item", { hasText: "New identity…" }).click();
+      await editor.getByRole("heading", { name: "New identity" }).waitFor({ timeout: 5000 });
+      expect((await editor.getByLabel("Email on commits").inputValue()) === "maya@home.example.com", "the new identity didn't start from notebook's email");
+      await editor.getByLabel("Identity name").fill("Client");
+      await editor.getByLabel("Email on commits").fill("maya@client.example.com");
+      await editor.getByRole("button", { name: "Save and use in notebook" }).click();
+      await chip.filter({ hasText: "Client" }).waitFor({ timeout: 5000 });
+      expect(git("config", "--local", "user.email") === "maya@client.example.com", "notebook doesn't use the new identity");
+      await dismissToast();
+
+      // Removing identities leaves the repository's settings as they are; with none left, the chip goes.
+      await page.keyboard.press("Control+Comma");
+      await page.getByRole("tab", { name: "Identities" }).click();
+      for (const label of ["Client", "Personal", "Work"]) {
+        await settings.getByRole("button", { name: `Edit the identity ${label}` }).click();
+        await editor.getByRole("button", { name: "Remove" }).click();
+        await editor.waitFor({ state: "detached", timeout: 5000 });
+        await settings.getByRole("button", { name: `Edit the identity ${label}` }).waitFor({ state: "detached", timeout: 5000 });
+      }
+      await page.keyboard.press("Escape");
+      await chip.waitFor({ state: "detached", timeout: 5000 });
+      expect(git("config", "--local", "user.email") === "maya@client.example.com", "removing the identity changed notebook");
+      await dismissToast();
+    } finally {
+      // As it was, for the steps after this one.
+      for (const key of ["commit.gpgsign", "gpg.format", "user.signingkey", "core.sshCommand"]) git("config", "--local", "--unset", key);
+      for (const [key, value] of [["user.name", before.name], ["user.email", before.email]]) {
+        if (value) git("config", "--local", key, value);
+        else git("config", "--local", "--unset", key);
+      }
+      rmSync(acme, { force: true });
+      rmSync(`${acme}.pub`, { force: true });
     }
   });
 

@@ -61,6 +61,10 @@ import { BranchSyncContext } from "./lib/branchSync";
 import { useRepository } from "./app/useRepository";
 import { useRepositorySettings } from "./app/useRepositorySettings";
 import { useRepoAccount } from "./app/useRepoAccount";
+import { useIdentities, useRepoIdentity } from "./app/useIdentities";
+import { IDENTITIES_SECTION } from "./app/settingsSections";
+import type { IdentityEdit } from "./app/AppOverlays";
+import { blankIdentity } from "./lib/identities";
 import { useSearch } from "./app/useSearch";
 import { useSelection } from "./app/useSelection";
 import { useTabs } from "./app/useTabs";
@@ -255,6 +259,30 @@ export default function App() {
   const accounts = useAccounts(!snapshot || overlays.open.settings || dialog?.kind === "clone", setToast);
   // The account the repository signs in as, when you have more than one on its site: switching it asks for its pull requests again.
   const repoAccount = useRepoAccount(snapshot?.path ?? null, accounts.known, setToast, () => prs.refresh(true));
+  // Your identities, and the one the repository commits as: another may sign in as another account.
+  const identities = useIdentities();
+  const [identityEdit, setIdentityEdit] = useState<IdentityEdit | null>(null);
+  const repoIdentity = useRepoIdentity(snapshot?.path ?? null, identities, setToast, () => {
+    repoAccount.refresh();
+    prs.refresh(true);
+  });
+  // A new identity from what the repository commits as now, its account there included.
+  const newIdentityHere = () => {
+    const repo = repoIdentity.repo;
+    const site = repoAccount.account;
+    const account = site?.user ? accounts.known.find((one) => one.host.toLowerCase() === site.host.toLowerCase() && one.user.toLowerCase() === site.user!.toLowerCase()) : undefined;
+    setIdentityEdit({
+      identity: {
+        ...blankIdentity(),
+        name: repo?.name ?? "",
+        email: repo?.email ?? "",
+        sshKey: repo?.sshKey ? `${repo.sshKey}.pub` : null,
+        accounts: account ? [account] : [],
+      },
+      isNew: true,
+      repoName: snapshot?.name ?? null,
+    });
+  };
   useSpeedOffer(snapshot, setToast, () => setDialog({ kind: "repoSettings", section: "Speed" }));
   usePullRequestNews({
     repoPath,
@@ -648,6 +676,12 @@ export default function App() {
                 signedIn: accounts.signedIn,
                 onSignInAnother: () => repoAccount.account && openSignIn(accounts, overlays.show)(repoAccount.account.forge, repoAccount.account.host),
               }}
+              identity={{
+                control: repoIdentity,
+                list: identities.list,
+                onNew: newIdentityHere,
+                onManage: () => openSettings(IDENTITIES_SECTION),
+              }}
               forks={{
                 shown: preferences.forksShown,
                 open: forksOpen,
@@ -700,6 +734,10 @@ export default function App() {
             }}
             onSignedIn={() => prs.refresh(true)}
             accounts={accounts}
+            identities={identities}
+            identityEdit={identityEdit}
+            onEditIdentity={setIdentityEdit}
+            onUseIdentity={(identity) => void repoIdentity.use(identity)}
             toast={toast}
             notify={setToast}
             hideToast={hideToast}

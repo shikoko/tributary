@@ -659,6 +659,12 @@ pub async fn ssh_keys() -> Result<Vec<actions::SshKey>> {
     blocking(|| Ok(actions::ssh_keys())).await
 }
 
+/// The keys commits could be signed with, for an identity: GPG's and the SSH ones in ~/.ssh.
+#[tauri::command]
+pub async fn signing_keys() -> Result<Vec<actions::SigningKey>> {
+    blocking(actions::signing_keys).await
+}
+
 /// Make a new Ed25519 SSH key in ~/.ssh with ssh-keygen (never over one already there).
 #[tauri::command]
 pub async fn generate_ssh_key(

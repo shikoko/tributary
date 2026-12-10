@@ -7,16 +7,22 @@ import { SIDEBAR_SECTIONS } from "../components/sidebar/WorkLists";
 import { describeRun, nextRun, type ScheduleDays } from "../lib/schedule";
 import type { SettingRow, SettingsSection } from "../components/SettingsDialog";
 import type { BitbucketStatus, GitHubStatus, GitLabStatus } from "../api";
-import { accountsOn, avatarName, BITBUCKET_ORG, CODEBERG, FORGEJO_SECTION, forgejoName, GITHUB_COM, GITLAB_COM, type Forge, type ForgejoServer, type SignedInAccount } from "./useAccounts";
+import { accountsOn, avatarName, BITBUCKET_ORG, CODEBERG, FORGEJO_SECTION, forgejoName, GITHUB_COM, GITLAB_COM, siteName, type Forge, type ForgejoServer, type SignedInAccount } from "./useAccounts";
 import { Avatar } from "../components/Avatar";
 import type { Theme } from "../lib/appearance";
 import { FETCH_MINUTES, HISTORY_MINUTES, SCHEDULE_TIMES, ZOOM_LEVELS } from "./constants";
 import type { NewCommitNotices, Preferences, ReleaseLocks, SubmoduleUpdates } from "./usePreferences";
 import { Button } from "../components/ui/Button";
 import { AI_SECTION } from "../lib/ai";
+import { describeIdentity, type Identity } from "../lib/identities";
+import { IdentityBadge } from "../components/IdentityBadge";
+import { plural } from "../lib/format";
 
 /** The Settings section with the diff and merge tools, to open it at. */
 export const DIFF_SECTION = "Diff and merge";
+
+/** The Settings section with your identities, to open it at. */
+export const IDENTITIES_SECTION = "Identities";
 
 interface Options {
   preferences: Preferences;
@@ -38,6 +44,12 @@ interface Options {
     /** Sign out of `user` on the site (its default account when not given). */
     onSignOut: (forge: Forge, host?: string, user?: string) => void;
   };
+  /** Your identities, like Work and Personal. */
+  identities: {
+    list: Identity[];
+    /** Change one, or (null) make a new one. */
+    onEdit: (identity: Identity | null) => void;
+  };
   /** Which diff and merge tools git opens. */
   diffTools: SettingRow[];
   /** Writing commit messages with AI. */
@@ -51,7 +63,7 @@ interface Options {
 }
 
 /** Everything in the Settings window: the app's own settings (each repository has its own window). */
-export function settingsSections({ preferences, onFetchLatestNow, accounts, diffTools, ai, apps, transfer, theme }: Options): SettingsSection[] {
+export function settingsSections({ preferences, onFetchLatestNow, accounts, identities, diffTools, ai, apps, transfer, theme }: Options): SettingsSection[] {
   const { reopenTabs, setReopenTabs, autoFetch, setAutoFetch, fetchMinutes, setFetchMinutes } = preferences;
   const { newCommitNotices, setNewCommitNotices, requestNotices, setRequestNotices, largeFileMB, setLargeFileMB, autoLock, setAutoLock, dense, setDense } = preferences;
   const { releaseLocks, setReleaseLocks, submoduleUpdates, setSubmoduleUpdates } = preferences;
@@ -224,11 +236,56 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, diff
       icon: <UserIcon size={15} />,
       intro: "Signing in shows pull requests of private repositories, lists your repositories when cloning, and lets git push without asking.",
       rows: [
+        {
+          kind: "page",
+          label: IDENTITIES_SECTION,
+          hint:
+            identities.list.length === 0
+              ? "Who you commit and push as, like Work or Personal, chosen for each repository."
+              : `${plural(identities.list.length, "identity", "identities")}: ${identities.list.map((identity) => identity.label).join(", ")}.`,
+          to: IDENTITIES_SECTION,
+        },
         { kind: "page", label: "GitHub", hint: accountSummary(githubWho, accounts.github !== null, accounts.githubError, Boolean(accounts.github?.tokenRejected)), to: "GitHub" },
         { kind: "page", label: "GitLab", hint: accountSummary(gitlabWho, accounts.gitlab !== null, accounts.gitlabError, Boolean(accounts.gitlab?.tokenRejected)), to: "GitLab" },
         { kind: "page", label: "Bitbucket", hint: accountSummary(bitbucketWho, accounts.bitbucket !== null, accounts.bitbucketError, Boolean(accounts.bitbucket?.tokenRejected)), to: "Bitbucket" },
         { kind: "page", label: FORGEJO_SECTION, hint: forgejoSummary(accounts.forgejo, accounts.signedIn), to: FORGEJO_SECTION },
         { kind: "page", label: "Forks", hint: "Your forks on GitHub, GitLab and Codeberg, and syncing them.", to: "Forks" },
+      ],
+    },
+    {
+      title: IDENTITIES_SECTION,
+      icon: <UserIcon size={15} />,
+      parent: "Accounts",
+      intro:
+        "An identity is the name and email on your commits, the key that signs them and the accounts you push with. Choose one for each repository from the status bar. Tributary saves it in that repository's git settings, so git in a terminal uses it too.",
+      rows: [
+        ...identities.list.map(
+          (identity): SettingRow => ({
+            kind: "custom",
+            id: `identity:${identity.id}`,
+            label: identity.label,
+            hint: describeIdentity(identity, siteName),
+            icon: <IdentityBadge identity={identity} size={22} />,
+            content: (
+              <Button kind="outline" onClick={() => identities.onEdit(identity)} aria-label={`Edit the identity ${identity.label}`}>
+                <span className="button-label">Edit…</span>
+              </Button>
+            ),
+          }),
+        ),
+        {
+          kind: "custom",
+          label: "New identity",
+          hint:
+            identities.list.length === 0
+              ? "For example, one for work and one for your own projects. Only a name and email are required."
+              : "For example, one for each client you work for. Only a name and email are required.",
+          content: (
+            <Button kind="outline" onClick={() => identities.onEdit(null)} aria-label="Add an identity">
+              <span className="button-label">Add…</span>
+            </Button>
+          ),
+        },
       ],
     },
     {

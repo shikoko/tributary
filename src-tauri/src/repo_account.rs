@@ -20,7 +20,7 @@ use crate::git::{Credential, Git};
 use crate::github::Forge;
 
 /// One of your accounts, as the interface knows it.
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct KnownAccount {
     /// The site's server, like "github.com", "gitlab.example.com", "codeberg.org" or
@@ -363,6 +363,26 @@ pub fn set(path: &Path, account: &KnownAccount) -> Result<RepoAccount> {
     }
     set_in_settings(path, &site, account)?;
     current(path, &site)
+}
+
+/// Sign in to the repository at `path` as the one of `accounts` on its site, when there is
+/// one: what an identity does. None when its remotes aren't on a site, or none is there.
+pub fn use_one_of(path: &Path, accounts: &[KnownAccount]) -> Result<Option<KnownAccount>> {
+    if accounts.is_empty() {
+        return Ok(None);
+    }
+    let Some(site) = Site::of(path)? else {
+        return Ok(None);
+    };
+    let host = site.host();
+    let Some(account) = accounts
+        .iter()
+        .find(|account| account.host.eq_ignore_ascii_case(&host))
+    else {
+        return Ok(None);
+    };
+    set_in_settings(path, &site, account)?;
+    Ok(Some(account.clone()))
 }
 
 /// Set `account` in the repository's settings (for Bitbucket, git's user name and the API's

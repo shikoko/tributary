@@ -17,6 +17,8 @@ export interface RepoAccountControl {
   askAccess: () => void;
   /** Sign in to the repository as `account` from now on. */
   switchTo: (account: KnownSignIn) => void;
+  /** Read it again, after something else changed it (using an identity there, say). */
+  refresh: () => void;
 }
 
 /**
@@ -27,6 +29,7 @@ export interface RepoAccountControl {
 export function useRepoAccount(path: string | null, known: KnownSignIn[], notify: (toast: ToastMessage) => void, onChanged: () => void): RepoAccountControl {
   const [account, setAccount] = useState<RepoAccount | null>(null);
   const [access, setAccess] = useState<{ path: string; found: Record<string, Access> } | null>(null);
+  const [round, setRound] = useState(0);
   const changed = useRef(onChanged);
   changed.current = onChanged;
   // The accounts as one key, so the same list again doesn't ask again.
@@ -34,9 +37,14 @@ export function useRepoAccount(path: string | null, known: KnownSignIn[], notify
   const knownNow = useRef(known);
   knownNow.current = known;
   const accounts = useCallback(() => knownNow.current.map(({ host, user, login }) => ({ host, user, login })), []);
+  // The repository what's shown is for: another one's is cleared at once.
+  const shownFor = useRef<string | null>(null);
   useEffect(() => {
-    setAccount(null);
-    setAccess(null);
+    if (shownFor.current !== path) {
+      shownFor.current = path;
+      setAccount(null);
+      setAccess(null);
+    }
     if (!path) return;
     let live = true;
     chooseRepoAccount(path, accounts())
@@ -56,7 +64,7 @@ export function useRepoAccount(path: string | null, known: KnownSignIn[], notify
     return () => {
       live = false;
     };
-  }, [path, knownKey, accounts]);
+  }, [path, knownKey, accounts, round]);
   const choices = useMemo(() => (account ? accountsOn(known, account.host).filter((one) => one.forge === account.forge) : []), [account, known]);
   const user = account?.user ?? null;
   const signedInHere = user !== null && choices.some((one) => one.user.toLowerCase() === user.toLowerCase());
@@ -80,7 +88,8 @@ export function useRepoAccount(path: string | null, known: KnownSignIn[], notify
     },
     [path, notify],
   );
-  return { account, choices, shown, access: access?.path === path ? access.found : null, askAccess, switchTo };
+  const refresh = useCallback(() => setRound((count) => count + 1), []);
+  return { account, choices, shown, access: access?.path === path ? access.found : null, askAccess, switchTo, refresh };
 }
 
 /** What an account may do in the repository, in a few words. */
