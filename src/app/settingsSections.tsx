@@ -443,7 +443,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, iden
         {
           kind: "toggle",
           label: "Update other branches automatically",
-          hint: "After a fetch, a branch you're not on that only has new commits on the remote, like main, is moved up to them. A branch with commits of its own is left as it is.",
+          hint: "After a fetch, your other branches catch up with the remote, unless they have commits of their own.",
           value: updateOthers,
           set: setUpdateOthers,
         },
