@@ -80,6 +80,7 @@ import type { RepoAccountControl } from "./useRepoAccount";
 import type { RepoIdentityControl } from "./useIdentities";
 import { accountOn, type Identity } from "../lib/identities";
 import type { SignedInAccount } from "./useAccounts";
+import { t } from "../i18n";
 
 const REMOTE_ACTIONS: Record<RemoteAction, Action> = {
   fetch: { kind: "fetch" },
@@ -363,9 +364,9 @@ export function RepositoryView(props: Props) {
       // A hidden branch: its commit may not even be loaded.
       if (!name) return;
       menu.show(x, y, [
-        { label: `Show ${entry.name}`, icon: <EyeIcon />, onSelect: () => settings.setHidden(pillRefNames(pillForEntry(entry)), false) },
+        { label: t("repositoryView.showEntryname", { entryName: entry.name }), icon: <EyeIcon />, onSelect: () => settings.setHidden(pillRefNames(pillForEntry(entry)), false) },
         {
-          label: settings.pins.includes(name) ? `Unpin ${entry.name}` : `Pin ${entry.name} in the sidebar`,
+          label: settings.pins.includes(name) ? t("repositoryView.unpinEntryname", { entryName: entry.name }) : t("repositoryView.pinEntrynameInTheSidebar", { entryName: entry.name }),
           icon: <PlusIcon />,
           onSelect: () => settings.togglePin(name),
         },
@@ -400,7 +401,7 @@ export function RepositoryView(props: Props) {
   const myLocks = lfs.locks?.locks.filter((lock) => lock.mine) ?? [];
   // What arrived since you were last here, said in a banner and marked beside the scrollbar.
   const sinceHere = useSinceLastHere(snapshot, myLocks.map((lock) => lock.path));
-  const notLoaded = () => props.notify({ text: "That commit isn't loaded: load more commits, or fetch" });
+  const notLoaded = () => props.notify({ text: t("repositoryView.thatCommitIsntLoadedLoadMore") });
   // Go to Commit, and links to commits that aren't loaded yet (a parent, a commit a message
   // mentions): older history loads until they are.
   const { goTo } = useGoToCommit({
@@ -411,10 +412,10 @@ export function RepositoryView(props: Props) {
       props.notify({
         text:
           reason === "far"
-            ? "That commit is too far back to load here"
+            ? t("repositoryView.thatCommitIsTooFarBack")
             : snapshot.paths.length
-              ? `That commit didn't change this ${highlight.focus?.kind === "path" && highlight.focus.folder ? "folder" : "file"}: turn off "Only these commits" to see it`
-              : "That commit isn't in the graph as it's shown: its branch may be hidden, or it may only be in a stash or the reflog",
+              ? t(highlight.focus?.kind === "path" && highlight.focus.folder ? "repositoryView.thatCommitDidntChangeThisFolder" : "repositoryView.thatCommitDidntChangeThisFile")
+              : t("repositoryView.thatCommitIsntInTheGraph"),
       }),
   });
   /** The status bar's "changed elsewhere": the branches, and your files on each. */
@@ -512,13 +513,13 @@ export function RepositoryView(props: Props) {
   const stashCount = useMemo(() => sidebarLists(labelled, snapshot.hiddenRefs).stashes.length, [labelled, snapshot.hiddenRefs]);
   const locks = lfs.locks?.locks ?? null;
   const stripSections: StripSection[] = [
-    ...(settings.pins.length > 0 ? [{ id: "pinned", label: "Pinned", icon: <PinIcon size={16} /> }] : []),
-    { id: "branches", label: "Branches", icon: <BranchIcon size={16} /> },
-    { id: "tags", label: "Tags", icon: <TagIcon size={16} /> },
-    { id: "stashes", label: "Stashes", icon: <StashIcon size={16} />, count: stashCount },
-    ...(props.worktrees.length > 1 ? [{ id: "worktrees", label: "Worktrees", icon: <FolderIcon size={16} /> }] : []),
-    ...(props.submodules.list.length > 0 ? [{ id: "submodules", label: "Submodules", icon: <SubmoduleIcon size={16} /> }] : []),
-    ...(locks ? [{ id: "locks", label: "Locked files", icon: <LockIcon size={16} />, count: locks.length }] : []),
+    ...(settings.pins.length > 0 ? [{ id: "pinned", label: t("repositoryView.pinned"), icon: <PinIcon size={16} /> }] : []),
+    { id: "branches", label: t("common.branches"), icon: <BranchIcon size={16} /> },
+    { id: "tags", label: t("common.tags"), icon: <TagIcon size={16} /> },
+    { id: "stashes", label: t("common.stashes"), icon: <StashIcon size={16} />, count: stashCount },
+    ...(props.worktrees.length > 1 ? [{ id: "worktrees", label: t("common.worktrees"), icon: <FolderIcon size={16} /> }] : []),
+    ...(props.submodules.list.length > 0 ? [{ id: "submodules", label: t("common.submodules"), icon: <SubmoduleIcon size={16} /> }] : []),
+    ...(locks ? [{ id: "locks", label: t("common.lockedFiles"), icon: <LockIcon size={16} />, count: locks.length }] : []),
   ];
   const detailsOpen = !props.forks.open && Boolean(props.request || comparing.request || selection.selected || selection.multi);
   const detailsPanel = usePresence(
@@ -847,7 +848,7 @@ export function RepositoryView(props: Props) {
         snapshot={snapshot}
         ahead={counts.ahead}
         behind={counts.behind}
-        running={running === null ? null : (runningLabel ?? "Working")}
+        running={running === null ? null : (runningLabel ?? t("repositoryView.working"))}
         hiddenCount={settings.hiddenCount}
         soloing={settings.soloing}
         onShowAll={settings.showAllBranches}

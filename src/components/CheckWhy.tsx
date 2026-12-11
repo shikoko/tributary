@@ -8,6 +8,7 @@ import { Dialog } from "./Dialog";
 import { Loader } from "./Loader";
 import { RunStateIcon } from "./RunStateIcon";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /** A failed or cancelled check to say why of: its name, its page, and what it's part of. */
 export interface WhyCheck {
@@ -89,7 +90,7 @@ export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPa
   };
 
   const failedAt = log?.step ? log.steps.findIndex((step) => step.name === log.step) : -1;
-  const said = [[check.workflow, check.trigger].filter(Boolean).join(", "), took(check) && `after ${took(check)}`, failedAt >= 0 && `at step ${failedAt + 1} of ${log!.steps.length}`, cancelled && check.why].filter(Boolean).join(" · ");
+  const said = [[check.workflow, check.trigger].filter(Boolean).join(", "), took(check) && t("checkWhy.afterTook", { took: took(check) }), failedAt >= 0 && t("checkWhy.atStepCountOfStepcount", { count: failedAt + 1, stepCount: log!.steps.length }), cancelled && check.why].filter(Boolean).join(" · ");
 
   return (
     <Dialog
@@ -102,25 +103,25 @@ export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPa
       onCancel={onClose}
       buttons={
         <>
-          <Button kind="secondary" disabled={!log || log.lines.length === 0} onClick={() => log && copyText(log.lines.map((line) => line.text).join("\n")).then(() => notify("Copied the log"))}>
-            Copy log
+          <Button kind="secondary" disabled={!log || log.lines.length === 0} onClick={() => log && copyText(log.lines.map((line) => line.text).join("\n")).then(() => notify(t("checkWhy.copiedTheLog")))}>
+            {t("checkWhy.copyLog")}
           </Button>
           <Button kind="secondary" onClick={() => openUrl(check.url)} data-url={check.url}>
-            Open on {site}
+            {t("common.openOnSite", { site })}
           </Button>
-          <Button kind="primary" disabled={busy || !log?.canRerun} onClick={rerun} title={log && !log.canRerun ? `Sign in to ${site} to run it again` : undefined}>
-            {busy ? "Asking…" : site === "Bitbucket" ? "Run pipeline again" : "Re-run job"}
+          <Button kind="primary" disabled={busy || !log?.canRerun} onClick={rerun} title={log && !log.canRerun ? t("checkWhy.signInToSiteToRun", { site }) : undefined}>
+            {busy ? t("common.asking") : site === "Bitbucket" ? t("checkWhy.runPipelineAgain") : t("checkWhy.reRunJob")}
           </Button>
         </>
       }
     >
       {said && <p className="check-why-said">{said}</p>}
       {!log && !error ? (
-        <Loader title="Getting the log" size={64} inline />
+        <Loader title={t("checkWhy.gettingTheLog")} size={64} inline />
       ) : log ? (
         <>
           {log.steps.length > 0 && (
-            <ol className="check-why-steps" aria-label="Its steps">
+            <ol className="check-why-steps" aria-label={t("checkWhy.itsSteps")}>
               {log.steps.map((step, index) => (
                 <li key={`${step.name}-${index}`} className={`${stepState(step.state, cancelled)}${index === failedAt ? " failed-here" : ""}`}>
                   <RunStateIcon state={stepState(step.state, cancelled)} size={13} />
@@ -130,8 +131,8 @@ export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPa
             </ol>
           )}
           {log.lines.length > 0 && (
-            <div ref={lines} className="check-why-log" role="log" tabIndex={0} aria-label={log.step ? `The end of the log of ${log.step}` : "The end of the log"}>
-              {log.cut && <div className="check-why-cut">The lines before these are on its page on {site}.</div>}
+            <div ref={lines} className="check-why-log" role="log" tabIndex={0} aria-label={log.step ? t("checkWhy.theEndOfTheLogOf", { step: log.step }) : t("checkWhy.theEndOfTheLog")}>
+              {log.cut && <div className="check-why-cut">{t("checkWhy.theLinesBeforeTheseAreOn", { site })}</div>}
               {log.lines.map((line, index) => (
                 <div key={index} className={`check-why-line ${line.kind}`}>
                   {line.text || " "}
@@ -150,7 +151,7 @@ export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPa
 export function WhyChip() {
   return (
     <span className="check-why-chip" aria-hidden>
-      <span className="chip-text">Why?</span>
+      <span className="chip-text">{t("checkWhy.why")}</span>
     </span>
   );
 }

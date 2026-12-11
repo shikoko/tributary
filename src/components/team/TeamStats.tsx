@@ -2,19 +2,20 @@
 // removed, the files changed most, when the team works, and pull requests.
 import type { CSSProperties } from "react";
 import type { FileKind, KindCount, RecentRequest, TeamWork } from "../../api";
-import { plural } from "../../lib/format";
 import { baseName } from "../../lib/paths";
 import { dayLabel, median, perDay, punchCard, roughDuration } from "../../lib/team";
 import { Avatar } from "../Avatar";
 import { AreaTrend } from "./AreaTrend";
 import type { Tip } from "./parts";
+import { locale, t } from "../../i18n";
+import { tx } from "../../i18n/rich";
 
 export const KIND_NAMES: Record<FileKind, string> = {
-  code: "Code",
-  art: "Art & assets",
-  levels: "Levels",
-  audio: "Audio",
-  other: "Other",
+  code: t("teamStats.code"),
+  art: t("teamStats.artAssets"),
+  levels: t("teamStats.levels"),
+  audio: t("teamStats.audio"),
+  other: t("teamStats.other"),
 };
 
 const kindColor = (kind: FileKind) => `var(--kind-${kind})`;
@@ -38,7 +39,7 @@ export function KindBar({ kinds, tall = false, tip }: { kinds: KindCount[]; tall
             key={entry.kind}
             className={`team-kind kind-${entry.kind}`}
             style={{ flexGrow: entry.work, background: kindColor(entry.kind) }}
-            onMouseEnter={(event) => tip.show(event, <strong>{`${KIND_NAMES[entry.kind]} · ${percent}% of the work (${plural(entry.files, "file change")})`}</strong>)}
+            onMouseEnter={(event) => tip.show(event, <strong>{t("teamStats.kindNamesPercentOfTheWork", { KIND_NAMES: KIND_NAMES[entry.kind], percent, fileChanges: t("count.fileChange", { count: entry.files }) })}</strong>)}
             onMouseLeave={tip.hide}
           >
             {tall && percent >= 9 && <span className="team-kind-share">{percent}%</span>}
@@ -54,9 +55,9 @@ export function KindsCard({ work, tip }: { work: TeamWork; tip: Tip }) {
   return (
     <section className="team-panel">
       <header className="team-panel-head">
-        <h3>What kind of work</h3>
-        <span className="muted" title="Each commit counts as one, split between the kinds of file it changed">
-          by commit, not by file
+        <h3>{t("teamStats.whatKindOfWork")}</h3>
+        <span className="muted" title={t("teamStats.eachCommitCountsAsOneSplit")}>
+          {t("teamStats.byCommitNotByFile")}
         </span>
       </header>
       <KindBar kinds={work.kinds} tall tip={tip} />
@@ -65,7 +66,7 @@ export function KindsCard({ work, tip }: { work: TeamWork; tip: Tip }) {
           <li key={entry.kind}>
             <span className="team-swatch" style={{ background: kindColor(entry.kind) }} />
             {KIND_NAMES[entry.kind]}
-            <span className="muted" title={plural(entry.files, "file change")}>
+            <span className="muted" title={t("count.fileChange", { count: entry.files })}>
               {share.get(entry)}%
             </span>
           </li>
@@ -87,27 +88,27 @@ export function LinesCard({ work, days, today, tip }: { work: TeamWork; days: nu
       <strong>{dayLabel(days[index], today)}</strong>
       <span className="team-tip-row">
         <span className="team-swatch" style={{ background: "var(--added)" }} />
-        added<span className="team-tip-value">{added[index].toLocaleString()}</span>
+        {tx("teamStats.addedAdded", { added: <span className="team-tip-value">{added[index].toLocaleString(locale())}</span> })}
       </span>
       <span className="team-tip-row">
         <span className="team-swatch" style={{ background: "var(--removed)" }} />
-        removed<span className="team-tip-value">{removed[index].toLocaleString()}</span>
+        {tx("teamStats.removedRemoved", { removed: <span className="team-tip-value">{removed[index].toLocaleString(locale())}</span> })}
       </span>
     </>
   );
   return (
     <section className="team-panel">
       <header className="team-panel-head">
-        <h3>Lines of code</h3>
+        <h3>{t("teamStats.linesOfCode")}</h3>
         <span className="team-lines-totals">
-          <span className="added">+{totalAdded.toLocaleString()}</span>
-          <span className="removed">−{totalRemoved.toLocaleString()}</span>
+          <span className="added">+{totalAdded.toLocaleString(locale())}</span>
+          <span className="removed">−{totalRemoved.toLocaleString(locale())}</span>
         </span>
       </header>
       <div className="team-mirror">
-        <AreaTrend values={added} top={top} color="var(--added)" height={56} label="Lines of code added per day" tip={tip} describe={describe} />
+        <AreaTrend values={added} top={top} color="var(--added)" height={56} label={t("teamStats.linesOfCodeAddedPerDay")} tip={tip} describe={describe} />
         <span className="team-mirror-axis" />
-        <AreaTrend values={removed} top={top} color="var(--removed)" height={56} label="Lines of code removed per day" tip={tip} describe={describe} flipped />
+        <AreaTrend values={removed} top={top} color="var(--removed)" height={56} label={t("teamStats.linesOfCodeRemovedPerDay")} tip={tip} describe={describe} flipped />
       </div>
     </section>
   );
@@ -128,8 +129,8 @@ export function HotspotsCard({ work, nameOf, colorOf, tip }: { work: TeamWork; n
   return (
     <section className="team-panel">
       <header className="team-panel-head">
-        <h3>Hotspots</h3>
-        <span className="muted">changed most</span>
+        <h3>{t("teamStats.hotspots")}</h3>
+        <span className="muted">{t("teamStats.changedMost")}</span>
       </header>
       <ul className="team-hotspots">
         {work.hotspots.slice(0, 8).map((spot) => {
@@ -142,12 +143,12 @@ export function HotspotsCard({ work, nameOf, colorOf, tip }: { work: TeamWork; n
                 <span className="team-hotspot-file">
                   <span className="mono">{baseName(spot.path)}</span>
                   {risky && (
-                    <span className="team-hotspot-risk" title="Several people changed it and it can't be merged: one version will win">
-                      <span className="chip-text">can't merge</span>
+                    <span className="team-hotspot-risk" title={t("teamStats.severalPeopleChangedItAndIt")}>
+                      <span className="chip-text">{t("teamStats.cantMerge")}</span>
                     </span>
                   )}
                 </span>
-                <span className="muted">{folder || "top folder"}</span>
+                <span className="muted">{folder || t("teamStats.topFolder")}</span>
               </span>
               <span className="team-avatars">
                 {spot.people.slice(0, 3).map((email) => (
@@ -174,14 +175,14 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export function PunchCard({ times, tip }: { times: number[]; tip: Tip }) {
   const grid = punchCard(times);
   const most = Math.max(1, ...grid.flat());
-  const hour = (h: number) => new Date(2026, 0, 1, h).toLocaleTimeString(undefined, { hour: "numeric" });
+  const hour = (h: number) => new Date(2026, 0, 1, h).toLocaleTimeString(locale(), { hour: "numeric" });
   return (
     <section className="team-panel">
       <header className="team-panel-head">
-        <h3>When the team works</h3>
-        <span className="muted">your local time</span>
+        <h3>{t("teamStats.whenTheTeamWorks")}</h3>
+        <span className="muted">{t("teamStats.yourLocalTime")}</span>
       </header>
-      <div className="team-punch" role="img" aria-label="Commits by weekday and hour of the day">
+      <div className="team-punch" role="img" aria-label={t("teamStats.commitsByWeekdayAndHourOf")}>
         {grid.map((row, weekday) => (
           <div key={weekday} className="team-punch-row">
             <span className="team-punch-day">{WEEKDAYS[weekday]}</span>
@@ -189,7 +190,7 @@ export function PunchCard({ times, tip }: { times: number[]; tip: Tip }) {
               <span
                 key={h}
                 className="team-punch-cell"
-                onMouseEnter={(event) => tip.show(event, <strong>{`${WEEKDAYS[weekday]}, ${hour(h)}–${hour((h + 1) % 24)} · ${plural(count, "commit")}`}</strong>)}
+                onMouseEnter={(event) => tip.show(event, <strong>{`${WEEKDAYS[weekday]}, ${hour(h)}–${hour((h + 1) % 24)} · ${t("count.commit", { count: count })}`}</strong>)}
                 onMouseLeave={tip.hide}
               >
                 {count > 0 && <span className="team-punch-dot" style={{ "--size": `${4 + Math.sqrt(count / most) * 12}px`, opacity: 0.45 + (count / most) * 0.55 } as CSSProperties} />}
@@ -225,21 +226,21 @@ export function RequestsCard({ requests, since }: { requests: RecentRequest[]; s
   return (
     <section className="team-panel team-requests">
       <header className="team-panel-head">
-        <h3>Pull requests</h3>
-        <span className="muted">{plural(stillOpen, "open now", "open now")}</span>
+        <h3>{t("common.pullRequests")}</h3>
+        <span className="muted">{t("count.openNow", { count: stillOpen })}</span>
       </header>
       <div className="team-figures">
         <div>
           <span className="team-figure">{opened.length}</span>
-          <span className="muted">opened</span>
+          <span className="muted">{t("teamStats.opened")}</span>
         </div>
         <div>
           <span className="team-figure">{merged.length}</span>
-          <span className="muted">merged</span>
+          <span className="muted">{t("teamStats.merged")}</span>
         </div>
         <div>
           <span className="team-figure">{typical === null ? "–" : roughDuration(typical)}</span>
-          <span className="muted">typically, from opened to merged</span>
+          <span className="muted">{t("teamStats.typicallyFromOpenedToMerged")}</span>
         </div>
       </div>
       {authors.length > 0 && (
@@ -251,7 +252,7 @@ export function RequestsCard({ requests, since }: { requests: RecentRequest[]; s
               <span className="team-hotspot-bar">
                 <span style={{ width: `${(count / mostMerged) * 100}%` }} />
               </span>
-              <span className="team-hotspot-count">{count} merged</span>
+              <span className="team-hotspot-count">{t("teamStats.countMerged", { count })}</span>
             </li>
           ))}
         </ul>

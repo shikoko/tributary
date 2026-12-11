@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { branchVersions, pullRequestDetails, requestConversation, type MergeCheck, type PullRequest, type RequestCheck, type RequestConversation, type RequestDetails, type RequestReview } from "../api";
 import { copyText } from "../lib/clipboard";
-import { plural, relativeTime } from "../lib/format";
+import { relativeTime } from "../lib/format";
 import { riverWords } from "../lib/checkSummary";
 import { checkMerge, describeMergeCheck } from "../lib/mergeChecks";
 import { anyRunning, describeMergeable, describeReviews, forgeSite, requestNoun, requestNumber, requestStanding } from "../lib/pullRequests";
@@ -38,6 +38,8 @@ import { TasksInDescription, useRequestTasks } from "./RequestTasks";
 import { SectionButton, SiteChip } from "./DetailsSite";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 /** While checks are running, they're asked about again this often. */
 const POLL = 20_000;
@@ -64,13 +66,13 @@ interface Props {
   onShowChecks?: (id: string, summary: string) => void;
 }
 
-const STATES: Record<RequestDetails["state"], string> = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
+const STATES: Record<RequestDetails["state"], string> = { open: t("common.open"), draft: t("pullRequestView.draft"), merged: t("pullRequestView.merged"), closed: t("pullRequestView.closed") };
 
 const REVIEWS: Record<RequestReview["state"], string> = {
   approved: "approved",
-  changesRequested: "asked for changes",
+  changesRequested: t("pullRequestView.askedForChanges"),
   commented: "commented",
-  requested: "asked to review",
+  requested: t("pullRequestView.askedToReview"),
 };
 
 /** How the status card looks: good to merge, something wrong, waiting, or done. */
@@ -268,27 +270,27 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
             loadConversation();
           }}
           disabled={loading}
-          title="Refresh"
-          aria-label={`Refresh the ${noun}`}
+          title={t("common.refresh")}
+          aria-label={t("pullRequestView.refreshTheNoun", { noun })}
         >
           <RefreshIcon size={14} />
         </Button>
-        <Button kind="outline" onClick={() => openUrl(details?.url ?? request.url)} title={`Open it on ${site}`} data-url={details?.url ?? request.url}>
+        <Button kind="outline" onClick={() => openUrl(details?.url ?? request.url)} title={t("pullRequestView.openItOnSite", { site })} data-url={details?.url ?? request.url}>
           <ExternalLinkIcon size={13} />
-          <span className="button-label">Open on {site}</span>
+          <span className="button-label">{t("common.openOnSite", { site })}</span>
         </Button>
-        <Button kind="icon" onClick={onClose} title="Close (Esc)" aria-label={`Close the ${noun}`}>
+        <Button kind="icon" onClick={onClose} title={t("common.closeEsc")} aria-label={t("pullRequestView.closeTheNoun", { noun })}>
           <CloseIcon />
         </Button>
       </header>
       <div className="diff-body request-body-scroll">
         {error && !details ? (
           <div className="diff-message">
-            <strong>Couldn't read {noun} {requestNumber(request)}</strong>
+            <strong>{t("pullRequestView.couldntReadNounRequestnumber", { noun, requestNumber: requestNumber(request) })}</strong>
             <span>{error}</span>
           </div>
         ) : !details ? (
-          <Loader title={`Loading ${noun} ${requestNumber(request)}`} detail={request.title} size={96} />
+          <Loader title={t("pullRequestView.loadingNounRequestnumber", { noun, requestNumber: requestNumber(request) })} detail={request.title} size={96} />
         ) : (
           <div className="request-content">
             <div className="request-meta">
@@ -299,7 +301,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                 {STATES[details.state]}
               </Chip>
               <span className="request-who chip-text">
-                <strong>{details.author}</strong> wants to merge
+                {tx("pullRequestView.authorWantsToMerge", { author: <strong>{details.author}</strong> })}
               </span>
               <BranchChip
                 name={details.branch}
@@ -308,20 +310,20 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                     x,
                     y,
                     items: [
-                      { label: "Copy name", icon: <CopyIcon />, onSelect: () => void copyText(details.branch) },
-                      { label: `Highlight ${details.branch}'s history`, icon: <HistoryIcon />, onSelect: () => onShowBranch(details.branch) },
+                      { label: t("pullRequestView.copyName"), icon: <CopyIcon />, onSelect: () => void copyText(details.branch) },
+                      { label: t("pullRequestView.highlightBranchSHistory", { branch: details.branch }), icon: <HistoryIcon />, onSelect: () => onShowBranch(details.branch) },
                     ],
                   })
                 }
               />
-              <span className="request-into" role="img" aria-label="into">
+              <span className="request-into" role="img" aria-label={t("pullRequestView.into")}>
                 <ChevronRightIcon size={14} />
               </span>
               <BranchChip
                 name={details.base}
-                onMenu={(x, y) => setMenu({ x, y, items: [{ label: "Copy name", icon: <CopyIcon />, onSelect: () => void copyText(details.base) }] })}
+                onMenu={(x, y) => setMenu({ x, y, items: [{ label: t("pullRequestView.copyName"), icon: <CopyIcon />, onSelect: () => void copyText(details.base) }] })}
               />
-              {Number.isFinite(created) && <span className="request-when chip-text">opened {relativeTime(created)}</span>}
+              {Number.isFinite(created) && <span className="request-when chip-text">{t("pullRequestView.openedTime", { time: relativeTime(created) })}</span>}
             </div>
             <div className="request-facts">
               {details.additions !== null && details.deletions !== null && (
@@ -330,10 +332,10 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                   <span className="removed chip-text">−{details.deletions}</span>
                 </span>
               )}
-              {details.files !== null && <span className="chip-text">{plural(details.files, "file")}</span>}
-              <span className="chip-text">{plural(details.comments, "comment")}</span>
+              {details.files !== null && <span className="chip-text">{t("count.file", { count: details.files })}</span>}
+              <span className="chip-text">{t("count.comment", { count: details.comments })}</span>
               {details.reviews.length > 0 && (
-                <span className="request-avatars" aria-label={describeReviews(details.reviews) ?? "Reviewers"}>
+                <span className="request-avatars" aria-label={describeReviews(details.reviews) ?? t("pullRequestView.reviewers")}>
                   {details.reviews.map((review) => (
                     <span key={review.author} className={`request-avatar ${review.state}`} title={`${review.author} ${REVIEWS[review.state]}`}>
                       <Avatar name={review.author} email="" size={22} />
@@ -346,7 +348,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
             <StatusCard
               details={details}
               onShowChecks={onShowChecks && details.headSha ? () => onShowChecks(details.headSha!, details.title) : undefined}
-              title={standing?.text ?? (localSaid ? `Into ${details.base}: ${localSaid.text[0].toLowerCase() + localSaid.text.slice(1)} (checked here)` : "Open")}
+              title={standing?.text ?? (localSaid ? t("pullRequestView.intoBaseCountCheckedHere", { base: details.base, count: localSaid.text[0].toLowerCase() + localSaid.text.slice(1) }) : t("common.open"))}
               tone={standing?.tone ?? (localSaid ? (localSaid.tone === "bad" ? "bad" : localSaid.tone === "good" ? "good" : "waiting") : "neutral")}
               openUrl={openUrl}
               action={
@@ -354,31 +356,31 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                   details.state === "draft" ? (
                     controls ? (
                       <Button kind="primary" className="request-primary" disabled={busy} onClick={() => void change({ kind: "draft", draft: false })}>
-                        <span className="button-label">Ready for review</span>
+                        <span className="button-label">{t("pullRequestView.readyForReview")}</span>
                       </Button>
                     ) : null
                   ) : conversation.mergeMethods.length > 0 && !autoMerge ? (
                     <Button kind="primary" className="request-primary" onClick={() => setMerging(true)}>
                       <MergeIcon size={14} />
-                      <span className="button-label">Merge…</span>
+                      <span className="button-label">{t("pullRequestView.merge")}</span>
                     </Button>
                   ) : conversation.mergeMethods.length > 0 ? (
                     <span className="request-split">
                       <Button kind="primary" className="request-primary" onClick={() => setMerging(true)}>
                         <MergeIcon size={14} />
-                        <span className="button-label">Merge…</span>
+                        <span className="button-label">{t("pullRequestView.merge")}</span>
                       </Button>
                       <Button
                         kind="primary" className="request-primary request-caret"
                         disabled={busy}
-                        title="More ways to merge"
-                        aria-label="More ways to merge"
+                        title={t("pullRequestView.moreWaysToMerge")}
+                        aria-label={t("pullRequestView.moreWaysToMerge")}
                         onClick={(event) =>
                           showMenu(event.currentTarget, [
                             {
-                              label: details.forge === "gitlab" ? "Merge when the pipeline succeeds" : "Merge when checks pass",
+                              label: details.forge === "gitlab" ? t("pullRequestView.mergeWhenThePipelineSucceeds") : t("pullRequestView.mergeWhenChecksPass"),
                               checked: details.autoMerge,
-                              detail: details.autoMerge ? "It merges by itself: choose again to stop" : "It merges by itself once they pass",
+                              detail: details.autoMerge ? t("pullRequestView.itMergesByItselfChooseAgain") : t("pullRequestView.itMergesByItselfOnceThey"),
                               onSelect: () => void change({ kind: "autoMerge", on: !details.autoMerge, method: conversation.mergeMethods[0] }),
                             },
                           ])
@@ -393,19 +395,19 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
               note={
                 conversation && !conversation.you && open
                   ? details.forge === "gitlab"
-                    ? "To comment, review or merge here, git needs a token for GitLab: push or fetch once to sign in."
-                    : `To comment, review or merge here, sign in to ${site} in Settings.`
+                    ? t("pullRequestView.toCommentReviewOrMergeHere")
+                    : t("pullRequestView.toCommentReviewOrMergeHere2", { site })
                   : null
               }
             >
               {local?.outcome === "conflicts" && local.conflicts.length > 0 && (
                 <div className="request-conflicts">
-                  <span className="muted">{local.conflictCount === 1 ? "The file that conflicts" : `The ${local.conflictCount} files that conflict`}, as merged here:</span>
+                  <span className="muted">{t("pullRequestView.theCountFilesThatConflictAs", { count: local.conflictCount })}</span>
                   <ul className="mono">
                     {local.conflicts.slice(0, 12).map((file) => (
                       <li key={file}>{file}</li>
                     ))}
-                    {local.conflictCount > 12 && <li className="muted">and {plural(local.conflictCount - 12, "more file")}</li>}
+                    {local.conflictCount > 12 && <li className="muted">{t("common.andMorefiles", { moreFiles: t("count.moreFile", { count: local.conflictCount - 12 }) })}</li>}
                   </ul>
                 </div>
               )}
@@ -413,43 +415,43 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
 
             <div className="request-toolbar">
               {forcePushed && (
-                <Button kind="outline" onClick={() => onShowRewrite(details.branch, details.base)} title={`${details.branch} was force-pushed: see what changed, commit by commit`}>
+                <Button kind="outline" onClick={() => onShowRewrite(details.branch, details.base)} title={t("pullRequestView.branchWasForcePushedSeeWhat", { branch: details.branch })}>
                   <RebaseIcon size={14} />
-                  <span className="button-label">Since the force-push</span>
+                  <span className="button-label">{t("pullRequestView.sinceTheForcePush")}</span>
                 </Button>
               )}
               {canAct && (
                 <Button kind="outline" className={reviewing ? "active" : undefined} onClick={() => setReviewing(!reviewing)} aria-expanded={reviewing}>
                   <EyeIcon size={14} />
-                  <span className="button-label">Review</span>
+                  <span className="button-label">{t("pullRequestView.review")}</span>
                 </Button>
               )}
               {canAct && controls && (
                 <Button kind="outline" className={asking ? "active" : undefined} disabled={busy} onClick={() => setAsking(!asking)} aria-expanded={asking}>
                   <UserIcon size={14} />
-                  <span className="button-label">Ask for review…</span>
+                  <span className="button-label">{t("pullRequestView.askForReview")}</span>
                 </Button>
               )}
               <Button
                 kind="outline" className="quiet"
-                title="More"
+                title={t("pullRequestView.more")}
                 onClick={(event) =>
                   showMenu(event.currentTarget, [
                     ...(canAct && controls && details.state === "open"
-                      ? [{ label: "Back to draft", icon: <PencilIcon size={14} />, onSelect: () => void change({ kind: "draft", draft: true }) }]
+                      ? [{ label: t("pullRequestView.backToDraft"), icon: <PencilIcon size={14} />, onSelect: () => void change({ kind: "draft", draft: true }) }]
                       : []),
                     {
-                      label: "Copy link",
+                      label: t("pullRequestView.copyLink"),
                       icon: <CopyIcon size={14} />,
                       onSelect: () =>
                         void copyText(details.url)
-                          .then(() => notify(`Copied the link to ${requestNumber(request)}`))
+                          .then(() => notify(t("pullRequestView.copiedTheLinkToRequestnumber", { requestNumber: requestNumber(request) })))
                           .catch((e) => notify(String(e))),
                     },
                   ])
                 }
               >
-                <span className="button-label">More</span>
+                <span className="button-label">{t("pullRequestView.more")}</span>
                 <ChevronDownIcon size={13} />
               </Button>
             </div>
@@ -457,22 +459,22 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
             {changeError && <p className="review-error">{changeError}</p>}
             {reviewing && conversation && <ReviewBox repoPath={repoPath} details={details} conversation={conversation} onDone={done} onCancel={() => setReviewing(false)} />}
 
-            <section className="request-card request-description-card" aria-label="Description">
-              {details.body.trim() ? <Markdown text={details.body.trim()} openUrl={openUrl} /> : <p className="muted request-empty">No description.</p>}
+            <section className="request-card request-description-card" aria-label={t("common.description")}>
+              {details.body.trim() ? <Markdown text={details.body.trim()} openUrl={openUrl} /> : <p className="muted request-empty">{t("pullRequestView.noDescription")}</p>}
               <TasksInDescription state={tasks} canTick={canAct} />
             </section>
 
-            <section className="request-section" aria-label="Conversation">
-              <h3 className="team-heading">Conversation</h3>
+            <section className="request-section" aria-label={t("pullRequestView.conversation")}>
+              <h3 className="team-heading">{t("pullRequestView.conversation")}</h3>
               {conversation ? (
                 <ConversationList repoPath={repoPath} details={details} conversation={conversation} openUrl={openUrl} onDone={refresh} />
               ) : conversationError ? (
-                <p className="muted request-empty">Couldn't read the comments: {conversationError}</p>
+                <p className="muted request-empty">{t("pullRequestView.couldntReadTheCommentsConversationerror", { conversationError })}</p>
               ) : (
-                <Loader size={48} title="Reading the conversation" />
+                <Loader size={48} title={t("pullRequestView.readingTheConversation")} />
               )}
             </section>
-            {error && <p className="request-stale">Couldn't refresh it: {error}</p>}
+            {error && <p className="request-stale">{t("pullRequestView.couldntRefreshItError", { error })}</p>}
           </div>
         )}
       </div>
@@ -519,7 +521,7 @@ function StatusCard({
   // Running checks count up to the second; otherwise the clock's ends ("5 minutes ago") still move.
   const now = useNow(anyRunning(checks) ? 1000 : 30_000);
   return (
-    <section className={`request-status ${tone}`} aria-label="Where it stands">
+    <section className={`request-status ${tone}`} aria-label={t("pullRequestView.whereItStands")}>
       <div className="request-status-top">
         <span className="request-status-icon" aria-hidden>
           {TONE_ICONS[tone]}
@@ -535,9 +537,9 @@ function StatusCard({
       {checks.length > 0 && (
         <>
           <div className="request-checks-head">
-            <span className="request-checks-title">{gitlab ? "Pipeline" : "Checks"}</span>
+            <span className="request-checks-title">{gitlab ? t("pullRequestView.pipeline") : t("common.checks")}</span>
             <SiteChip site={forgeSite(details.forge, details.url)} />
-            {onShowChecks && <SectionButton onClick={onShowChecks} icon={<WorkflowIcon size={12} />} label="Open" title="Open the checks, each run as a graph of its jobs" />}
+            {onShowChecks && <SectionButton onClick={onShowChecks} icon={<WorkflowIcon size={12} />} label={t("common.open")} title={t("pullRequestView.openTheChecksEachRunAs")} />}
           </div>
           {/* How they went, said beside the river; with none that ran, there's no river to be beside. */}
           {ran.length > 0 ? (
@@ -556,7 +558,7 @@ function StatusCard({
 function CheckTime({ check, time }: { check: RequestCheck; time: string }) {
   const running = check.state === "pending";
   return (
-    <span className="request-check-time" title={running ? `Running for ${time}` : `Took ${time}`}>
+    <span className="request-check-time" title={running ? t("pullRequestView.runningForTime", { time }) : t("pullRequestView.tookTime", { time })}>
       {time}
     </span>
   );
@@ -565,7 +567,7 @@ function CheckTime({ check, time }: { check: RequestCheck; time: string }) {
 /** A check in a commit's details: its state, its name, how long it took, and its page. */
 export function CheckRow({ check, time, openUrl }: { check: RequestCheck; time: string | null; openUrl: (url: string) => void }) {
   const state = checkState(check);
-  const words = { success: "Passed", failure: "Failed", pending: "Running", cancelled: "Cancelled", skipped: "Skipped" }[state];
+  const words = { success: t("common.passed"), failure: t("common.failed"), pending: t("common.running"), cancelled: t("common.cancelled"), skipped: t("pullRequestView.skipped") }[state];
   return (
     <li className={`request-check ${state}`}>
       <span className="request-check-dot" aria-label={words} title={words} />
@@ -574,7 +576,7 @@ export function CheckRow({ check, time, openUrl }: { check: RequestCheck; time: 
       {time && <CheckTime check={check} time={time} />}
       {check.url && (
         <Button kind="link" className="request-check-link" onClick={() => openUrl(check.url!)} data-url={check.url}>
-          Details
+          {t("pullRequestView.details")}
         </Button>
       )}
     </li>
@@ -597,7 +599,7 @@ function BranchChip({ name, onMenu }: { name: string; onMenu: (x: number, y: num
         event.preventDefault();
         onMenu(event.clientX, event.clientY);
       }}
-      title={copied ? "Copied" : `Copy ${name} (right-click for more)`}
+      title={copied ? t("common.copied") : t("pullRequestView.copyNameRightClickForMore", { name })}
     >
       <span className="chip-text">{name}</span>
       {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}

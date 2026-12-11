@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { setRequestTask, type RequestTask } from "../api";
+import { t } from "../i18n";
 
 /**
  * A pull request's tasks (Bitbucket's), as they are here: ticking one off shows at once, and
@@ -37,7 +38,7 @@ export function useRequestTasks(repoPath: string, number: number, tasks: Request
 type RequestTasksState = ReturnType<typeof useRequestTasks>;
 
 /** "2 of 6 done". */
-const tasksDone = (tasks: RequestTask[]) => `${tasks.filter((task) => task.done).length} of ${tasks.length} done`;
+const tasksDone = (tasks: RequestTask[]) => t("requestTasks.filtercountOfTaskcountDone", { filterCount: tasks.filter((task) => task.done).length, taskCount: tasks.length });
 
 /**
  * A pull request's tasks, under its description, drawn as the description's own checklists are
@@ -47,9 +48,9 @@ export function TasksInDescription({ state, canTick }: { state: RequestTasksStat
   const { tasks, busy, error, tick } = state;
   if (tasks.length === 0) return null;
   return (
-    <div className="markdown request-tasks-described" role="group" aria-label="Tasks">
+    <div className="markdown request-tasks-described" role="group" aria-label={t("requestTasks.tasks")}>
       <p className="request-tasks-described-head">
-        <strong>Tasks</strong> <span className="muted">{tasksDone(tasks)}</span>
+        <strong>{t("requestTasks.tasks")}</strong> <span className="muted">{tasksDone(tasks)}</span>
       </p>
       <ul>
         {tasks.map((task) => {
@@ -65,7 +66,7 @@ export function TasksInDescription({ state, canTick }: { state: RequestTasksStat
                 className={`markdown-box request-task-tick${task.done ? " checked" : ""}`}
                 disabled={!canTick || busy.has(task.id)}
                 onClick={() => void tick(task, !task.done)}
-                title={canTick ? (task.done ? "Mark it not done" : "Tick it off") : undefined}
+                title={canTick ? (task.done ? t("requestTasks.markItNotDone") : t("requestTasks.tickItOff")) : undefined}
               />
               <div className="markdown-item">
                 <p>

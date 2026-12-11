@@ -3,6 +3,7 @@ import { repoIdentity, runAction, type RepoIdentity } from "../api";
 import type { ToastMessage } from "../components/Toast";
 import { IDENTITIES, USED_IDENTITIES, identityOf, setupOf, stillUsing, usedIn, type Identity } from "../lib/identities";
 import { useStoredState } from "../lib/settings";
+import { t } from "../i18n";
 
 /** Your identities, kept with Tributary's settings. */
 export interface Identities {
@@ -114,7 +115,7 @@ export function useRepoIdentity(path: string | null, identities: Identities, not
         changed.current();
         return true;
       } catch (e) {
-        notify({ text: `Couldn't use ${identity.label} here: ${e}` });
+        notify({ text: t("useIdentities.couldntUseIdentitylabelHereE", { identityLabel: identity.label, e: String(e) }) });
         return false;
       }
     },

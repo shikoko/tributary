@@ -4,31 +4,32 @@ import { isMac, isWindows } from "../lib/platform";
 import { openInBrowser } from "../lib/weblinks";
 import { RefreshIcon, WarningIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 const GIT_FOR_WINDOWS = "https://git-scm.com/download/win";
 const GIT_DOWNLOADS = "https://git-scm.com/downloads";
 
 /** This computer, as people call it. */
-const computer = isMac ? "this Mac" : "this PC";
+const computer = isMac ? t("gitNeeded.thisMac") : t("gitNeeded.thisPc");
 
 /** The button that gets git on this system, if there's one to press. */
 function GetGit({ install }: { install: GitInstallState }) {
   if (isMac && install.install?.needsCommandLineTools)
     return (
       <Button kind="primary" onClick={() => installCommandLineTools().catch(() => openInBrowser(GIT_DOWNLOADS))}>
-        Install the Command Line Tools
+        {t("gitNeeded.installTheCommandLineTools")}
       </Button>
     );
   if (isWindows)
     return (
       <Button kind="primary" onClick={() => openInBrowser(GIT_FOR_WINDOWS)} data-url={GIT_FOR_WINDOWS}>
-        Get Git for Windows
+        {t("gitNeeded.getGitForWindows")}
       </Button>
     );
   if (isMac)
     return (
       <Button kind="primary" onClick={() => openInBrowser(GIT_DOWNLOADS)} data-url={GIT_DOWNLOADS}>
-        Get git
+        {t("gitNeeded.getGit")}
       </Button>
     );
   return null;
@@ -47,7 +48,7 @@ function CheckAgain({ install, className = "secondary-button", then }: { install
       disabled={install.checking}
     >
       <RefreshIcon size={13} className={install.checking ? "spin" : undefined} />
-      <span className="button-label">{install.checking ? "Checking…" : "Check again"}</span>
+      <span className="button-label">{install.checking ? t("common.checking") : t("gitNeeded.checkAgain")}</span>
     </button>
   );
 }
@@ -55,10 +56,10 @@ function CheckAgain({ install, className = "secondary-button", then }: { install
 /** How to get git here, in a sentence. */
 function howTo(install: GitInstallState): string {
   if (isMac && install.install?.needsCommandLineTools)
-    return "Apple's Command Line Tools bring it: install them (it takes a few minutes), or install git with Homebrew (brew install git).";
-  if (isMac) return "Install it from git-scm.com, or with Homebrew (brew install git).";
-  if (isWindows) return "Install Git for Windows (the standard options are fine), then come back.";
-  return "Install it with your package manager, like sudo apt install git or sudo dnf install git.";
+    return t("gitNeeded.applesCommandLineToolsBringIt");
+  if (isMac) return t("gitNeeded.installItFromGitScmCom");
+  if (isWindows) return t("gitNeeded.installGitForWindowsTheStandard");
+  return t("gitNeeded.installItWithYourPackageManager");
 }
 
 /** On the start screen: Tributary can't do much without git, so this comes first. */
@@ -67,12 +68,10 @@ export function GitNeededCard({ install }: { install: GitInstallState }) {
     <section className="git-needed" role="alert">
       <div className="git-needed-head">
         <WarningIcon size={16} />
-        <strong>Tributary needs git</strong>
+        <strong>{t("gitNeeded.tributaryNeedsGit")}</strong>
       </div>
       <p>
-        It runs your own git for everything it does, so cloning, committing and syncing work just as they do on the command line, and git
-        isn't installed on {computer}. {howTo(install)}
-        {isWindows && " Repositories in WSL use the git installed there."}
+        {t("gitNeeded.itRunsYourOwnGitFor", { computer, howTo: howTo(install), value: isWindows && t("gitNeeded.repositoriesInWslUseTheGit") })}
       </p>
       <div className="git-needed-buttons">
         <GetGit install={install} />
@@ -87,7 +86,7 @@ export function GitNeededBanner({ install }: { install: GitInstallState }) {
   return (
     <div className="notice-banner git-needed-banner" role="alert">
       <WarningIcon size={14} />
-      <span>git isn't installed on {computer}, so changes, syncing and everything else that runs git can't work yet. {howTo(install)}</span>
+      <span>{t("gitNeeded.gitIsntInstalledOnComputerSo", { computer, howTo: howTo(install) })}</span>
       <GetGit install={install} />
       <CheckAgain install={install} className="notice-action" />
     </div>
@@ -101,8 +100,7 @@ export function WslGitNeededBanner({ install, distro, checked }: { install: GitI
     <div className="notice-banner git-needed-banner" role="alert">
       <WarningIcon size={14} />
       <span>
-        git isn't installed in {distro} (WSL), where this repository is. Install it there, for example with sudo apt install git, then check
-        again.
+        {t("gitNeeded.gitIsntInstalledInDistroWsl", { distro })}
       </span>
       <CheckAgain install={install} className="notice-action" then={checked} />
     </div>
@@ -113,9 +111,9 @@ export function WslGitNeededBanner({ install, distro, checked }: { install: GitI
 export function GitOldNote({ install }: { install: GitInstallState }) {
   return (
     <p className="git-old">
-      git {install.install?.version} works, but checking a merge before doing it needs git 2.38 or newer.{" "}
+      {t("gitNeeded.gitVersionWorksButCheckingA", { version: install.install?.version })}{" "}
       <Button kind="link" onClick={() => openInBrowser(isWindows ? GIT_FOR_WINDOWS : GIT_DOWNLOADS)} data-url={isWindows ? GIT_FOR_WINDOWS : GIT_DOWNLOADS}>
-        Get a newer git
+        {t("gitNeeded.getANewerGit")}
       </Button>
     </p>
   );

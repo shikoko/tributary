@@ -9,6 +9,7 @@ import { ProgressBars, ProgressText } from "./ProgressStrip";
 import { YourRepositories, type ListedRepo } from "./YourRepositories";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n";
 
 interface Props {
   onCancel: () => void;
@@ -36,10 +37,10 @@ export function parseFolders(text: string): string[] {
 
 /** How much history to download. */
 const DEPTHS: { label: string; depth: number | null }[] = [
-  { label: "All of it", depth: null },
-  { label: "The last 1,000 commits", depth: 1000 },
-  { label: "The last 100 commits", depth: 100 },
-  { label: "Only the latest commit", depth: 1 },
+  { label: t("cloneDialog.allOfIt"), depth: null },
+  { label: t("cloneDialog.theLast1000Commits"), depth: 1000 },
+  { label: t("cloneDialog.theLast100Commits"), depth: 100 },
+  { label: t("cloneDialog.onlyTheLatestCommit"), depth: 1 },
 ];
 
 /** Joins a folder and a name for display, with the separator the folder already uses. */
@@ -73,7 +74,7 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
   }, [url, nameEdited]);
 
   const choose = async () => {
-    const folder = await open({ directory: true, multiple: false, title: "Clone into which folder?" }).catch(() => null);
+    const folder = await open({ directory: true, multiple: false, title: t("cloneDialog.cloneIntoWhichFolder") }).catch(() => null);
     if (typeof folder === "string") setParent(folder);
   };
 
@@ -100,22 +101,22 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
 
   return (
     <Dialog
-      title="Clone a repository"
+      title={t("cloneDialog.cloneARepository")}
       error={error}
       busy={running}
       onCancel={onCancel}
       buttons={
         running ? (
           <Button kind="secondary" onClick={() => cancelAction().catch(() => {})}>
-            Cancel
+            {t("common.cancel")}
           </Button>
         ) : (
           <>
             <Button kind="secondary" onClick={onCancel}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button kind="primary" onClick={clone} disabled={!url.trim() || !parent || !name.trim()}>
-              Clone
+              {t("cloneDialog.clone")}
             </Button>
           </>
         )
@@ -129,7 +130,7 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
         }}
       >
         {signedIn ? (
-          <Field group label="Your repositories">
+          <Field group label={t("common.yourRepositories")}>
             <YourRepositories
               accounts={accounts}
               picked={url.trim()}
@@ -145,12 +146,12 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
         ) : (
           !running && (
             <div className="field clone-sign-in">
-              <span>Sign in to pick one of your repositories</span>
+              <span>{t("cloneDialog.signInToPickOneOf")}</span>
               <AccountChips accounts={accounts} onSignIn={onSignIn} />
             </div>
           )
         )}
-        <Field label={signedIn ? "Or its address" : "Address"}>
+        <Field label={signedIn ? t("cloneDialog.orItsAddress") : t("cloneDialog.address")}>
           <input
             className="text-input"
             value={url}
@@ -158,7 +159,7 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
               setUrl(event.target.value);
               setError(null);
             }}
-            placeholder="https://github.com/owner/repo.git or git@github.com:owner/repo.git"
+            placeholder={t("cloneDialog.httpsGithubComOwnerRepoGit")}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -166,15 +167,15 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
             disabled={running}
           />
         </Field>
-        <Field group label="Into">
+        <Field group label={t("cloneDialog.into")}>
           <div className="field-row">
-            <input className="text-input" value={parent} readOnly placeholder="Choose a folder" onClick={choose} disabled={running} />
+            <input className="text-input" value={parent} readOnly placeholder={t("cloneDialog.chooseAFolder")} onClick={choose} disabled={running} />
             <Button type="button" kind="secondary" onClick={choose} disabled={running}>
-              Choose…
+              {t("common.choose")}
             </Button>
           </div>
         </Field>
-        <Field label="Folder name">
+        <Field label={t("cloneDialog.folderName")}>
           <input
             className="text-input"
             value={name}
@@ -186,34 +187,34 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
             disabled={running}
           />
         </Field>
-        {parent && name.trim() && <p className="hint">The repository will be in {join(parent, name.trim())}</p>}
+        {parent && name.trim() && <p className="hint">{t("cloneDialog.theRepositoryWillBeInJoin", { join: join(parent, name.trim()) })}</p>}
         <label className="checkbox clone-submodules">
           <input type="checkbox" checked={submodules} onChange={(event) => setSubmodules(event.target.checked)} disabled={running} />
-          Also clone its submodules, if it has any
+          {t("cloneDialog.alsoCloneItsSubmodulesIfIt")}
         </label>
         {showOptions ? (
           <fieldset className="clone-options" disabled={running}>
-            <legend>For big repositories</legend>
+            <legend>{t("cloneDialog.forBigRepositories")}</legend>
             <label className="checkbox">
               <input type="checkbox" checked={skipLfs} onChange={(event) => setSkipLfs(event.target.checked)} />
-              Download Git LFS files later
+              {t("cloneDialog.downloadGitLfsFilesLater")}
             </label>
-            <p className="hint checkbox-hint">They arrive as small pointer files. Download them all from Repository → Git LFS, or as you check out branches.</p>
-            <Field label="Only these folders">
+            <p className="hint checkbox-hint">{t("cloneDialog.theyArriveAsSmallPointerFiles")}</p>
+            <Field label={t("cloneDialog.onlyTheseFolders")}>
               <input
                 className="text-input"
                 value={folders}
                 onChange={(event) => setFolders(event.target.value)}
-                placeholder="Everything, or like: Content/Maps, Source"
+                placeholder={t("cloneDialog.everythingOrLikeContentMapsSource")}
                 spellCheck={false}
                 autoCapitalize="off"
                 autoCorrect="off"
               />
             </Field>
             {parseFolders(folders).length > 0 && (
-              <p className="hint">Other folders aren't checked out, and their files aren't downloaded. Files at the top are always there.</p>
+              <p className="hint">{t("cloneDialog.otherFoldersArentCheckedOutAnd")}</p>
             )}
-            <Field label="History">
+            <Field label={t("cloneDialog.history")}>
               <select
                 className="text-input"
                 value={depth ?? ""}
@@ -230,13 +231,13 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
         ) : (
           !running && (
             <Button type="button" kind="link" className="clone-options-toggle" onClick={() => setShowOptions(true)}>
-              Options for big repositories…
+              {t("cloneDialog.optionsForBigRepositories")}
             </Button>
           )
         )}
         {running && (
           <div className="clone-progress">
-            <ProgressText label="Cloning" progress={progress} />
+            <ProgressText label={t("cloneDialog.cloning")} progress={progress} />
             <ProgressBars progress={progress} />
           </div>
         )}

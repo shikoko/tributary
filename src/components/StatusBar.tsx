@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { RepoSnapshot } from "../api";
-import { plural, relativeTime } from "../lib/format";
+import { relativeTime } from "../lib/format";
 import { isMac } from "../lib/platform";
 import { useLinkUrl } from "../lib/linkPreview";
 import { ActivityIcon, BranchIcon, BroomIcon, CloseIcon, CloudIcon, CommitIcon, ExternalLinkIcon, EyeOffIcon, FolderIcon, PencilIcon, TeamIcon, TerminalIcon } from "./Icons";
+import { locale, t } from "../i18n";
 
 interface Props {
   snapshot: RepoSnapshot;
@@ -52,7 +53,7 @@ export function StatusBar(props: Props) {
   const commits = snapshot.commits.filter((commit) => commit.kind === "commit").length;
   // Editing a commit's contents is a rebase underneath, said as what it is.
   const editing = Boolean(snapshot.operation?.editing);
-  const fetched = snapshot.lastFetched ? `Fetched ${relativeTime(snapshot.lastFetched)}` : "Never fetched";
+  const fetched = snapshot.lastFetched ? t("statusBar.fetchedTime", { time: relativeTime(snapshot.lastFetched) }) : t("statusBar.neverFetched");
   return (
     <footer className={`status-bar${link ? " showing-link" : ""}`}>
       {link && (
@@ -62,32 +63,32 @@ export function StatusBar(props: Props) {
         </span>
       )}
       {editing ? (
-        <span className="status-item strong" title="A commit's contents are being edited">
+        <span className="status-item strong" title={t("statusBar.aCommitsContentsAreBeingEdited")}>
           <PencilIcon size={12} />
-          <span className="button-label">Editing a commit of {snapshot.operation?.branch}</span>
+          <span className="button-label">{t("statusBar.editingACommitOfBranch", { branch: snapshot.operation?.branch })}</span>
         </span>
       ) : (
-        <span className="status-item strong" title={snapshot.headBranch ? `On ${snapshot.headBranch}` : "Detached HEAD"}>
+        <span className="status-item strong" title={snapshot.headBranch ? t("statusBar.onHeadbranch", { headBranch: snapshot.headBranch }) : t("statusBar.detachedHead")}>
           {snapshot.headBranch ? <BranchIcon size={12} /> : <CommitIcon size={12} />}
-          <span className="button-label">{snapshot.headBranch ?? `HEAD at ${snapshot.headCommit?.slice(0, 7) ?? "nothing"}`}</span>
+          <span className="button-label">{snapshot.headBranch ?? (snapshot.headCommit ? t("statusBar.headAtValue", { value: snapshot.headCommit.slice(0, 7) }) : t("statusBar.headAtNothing"))}</span>
         </span>
       )}
       {snapshot.headBranch &&
         (snapshot.upstream ? (
-          <span className="status-item" title={`${ahead} to push, ${behind} to pull`}>
+          <span className="status-item" title={t("statusBar.aheadToPushBehindToPull", { ahead, behind })}>
             <CloudIcon size={12} />
             <span className="button-label">{snapshot.upstream.name}</span>
             {ahead > 0 && <span className="status-count button-label">↑{ahead}</span>}
             {behind > 0 && <span className="status-count button-label">↓{behind}</span>}
-            {ahead === 0 && behind === 0 && <span className="muted button-label">up to date</span>}
+            {ahead === 0 && behind === 0 && <span className="muted button-label">{t("statusBar.upToDate")}</span>}
           </span>
         ) : (
-          snapshot.remotes.length > 0 && <span className="status-item muted"><span className="button-label">Not pushed yet</span></span>
+          snapshot.remotes.length > 0 && <span className="status-item muted"><span className="button-label">{t("statusBar.notPushedYet")}</span></span>
         ))}
       {props.account}
       {snapshot.remotes.length > 0 &&
         (onFetch ? (
-          <button className="status-item status-button" onClick={onFetch} title="Fetch now">
+          <button className="status-item status-button" onClick={onFetch} title={t("statusBar.fetchNow")}>
             <span className="button-label">{fetched}</span>
           </button>
         ) : (
@@ -98,13 +99,13 @@ export function StatusBar(props: Props) {
           <button
             className="status-button"
             onClick={props.onPrune}
-            title="Their remote branches were deleted, usually because their pull requests were merged"
+            title={t("statusBar.theirRemoteBranchesWereDeletedUsually")}
           >
             <BroomIcon size={12} />
-            <span className="button-label">{props.pruneHint.count} {props.pruneHint.count === 1 ? "branch" : "branches"} gone from {props.pruneHint.remote}</span>
-            <span className="status-hint-action button-label">Clean up</span>
+            <span className="button-label">{t("statusBar.countBranchesGoneFromRemote", { count: props.pruneHint.count, remote: props.pruneHint.remote })}</span>
+            <span className="status-hint-action button-label">{t("statusBar.cleanUp")}</span>
           </button>
-          <button className="status-hint-close" onClick={props.onDismissPruneHint} aria-label="Hide this" title="Hide this until another branch goes">
+          <button className="status-hint-close" onClick={props.onDismissPruneHint} aria-label={t("statusBar.hideThis")} title={t("statusBar.hideThisUntilAnotherBranchGoes")}>
             <CloseIcon size={10} />
           </button>
         </span>
@@ -114,27 +115,27 @@ export function StatusBar(props: Props) {
           className={`status-item status-button elsewhere${props.elsewhere.assets ? " assets" : ""}`}
           data-tour="elsewhere"
           onClick={(event) => props.onElsewhere(event.currentTarget)}
-          title="Files you're changing that someone also changed recently on another branch: click to see the branches"
+          title={t("statusBar.filesYoureChangingThatSomeoneAlso")}
           aria-haspopup="dialog"
         >
           <BranchIcon size={12} />
-          <span className="button-label">{props.elsewhere.count} {props.elsewhere.count === 1 ? "file" : "files"} also changed elsewhere</span>
+          <span className="button-label">{t("statusBar.countFilesAlsoChangedElsewhere", { count: props.elsewhere.count })}</span>
         </button>
       )}
       {running && <span className="status-item running"><span className="button-label">{running}…</span></span>}
       {snapshot.operation && !editing && (
         <span className="status-item warning">
           <span className="button-label">
-            {{ merge: "Merge", rebase: "Rebase", cherryPick: "Cherry-pick", revert: "Revert", applyPatches: "Applying patches", other: "Git operation" }[snapshot.operation.kind]}
-            {snapshot.operation.kind === "applyPatches" ? "" : " in progress"}
+            {{ merge: t("common.merge"), rebase: t("statusBar.rebase"), cherryPick: "Cherry-pick", revert: t("statusBar.revert"), applyPatches: t("statusBar.applyingPatches"), other: t("statusBar.gitOperation") }[snapshot.operation.kind]}
+            {snapshot.operation.kind === "applyPatches" ? "" : t("statusBar.inProgress")}
           </span>
         </span>
       )}
       <span className="status-fill" />
       {hiddenCount > 0 && (
-        <button className="status-item status-button" onClick={props.onShowAll} title="Show every branch">
+        <button className="status-item status-button" onClick={props.onShowAll} title={t("statusBar.showEveryBranch")}>
           <EyeOffIcon size={12} />
-          <span className="button-label">{soloing ? `Showing ${hiddenCount} soloed` : `${hiddenCount} hidden`}</span>
+          <span className="button-label">{soloing ? t("statusBar.showingHiddencountSoloed", { hiddenCount }) : t("statusBar.hiddencountHidden", { hiddenCount })}</span>
         </button>
       )}
       {props.pulse && props.pulse.people > 0 && (
@@ -142,42 +143,42 @@ export function StatusBar(props: Props) {
           className={`status-item status-button${props.teamOpen ? " active" : ""}`}
           data-tour="pulse"
           onClick={props.onToggleTeam}
-          title={`${plural(props.pulse.commits, "commit")} on any branch in the last 7 days: show team activity`}
+          title={t("statusBar.commitsOnAnyBranchInThe", { commits: t("count.commit", { count: props.pulse.commits }) })}
         >
           <TeamIcon size={12} />
-          <span className="button-label">{props.pulse.people === 1 ? "1 person" : `${props.pulse.people} people`} this week</span>
+          <span className="button-label">{t("statusBar.countPeopleThisWeek", { count: props.pulse.people })}</span>
         </button>
       )}
       <span className="status-item muted">
         <span className="button-label">
-          {commits.toLocaleString()}
-          {snapshot.truncated ? "+" : ""} {commits === 1 ? "commit" : "commits"}
+          {commits.toLocaleString(locale())}
+          {snapshot.truncated ? "+" : ""} {t("statusBar.commits", { count: commits })}
         </span>
       </span>
       <button
         className={`status-item status-button${activityOpen ? " active" : ""}`}
         data-tour="activity"
         onClick={props.onToggleActivity}
-        title="Show the git commands Tributary ran"
+        title={t("statusBar.showTheGitCommandsTributaryRan")}
       >
         <ActivityIcon size={12} />
-        <span className="button-label">Activity</span>
-        {activityFailed && <span className="status-dot" aria-label="The last command failed" />}
+        <span className="button-label">{t("common.activity")}</span>
+        {activityFailed && <span className="status-dot" aria-label={t("statusBar.theLastCommandFailed")} />}
       </button>
       {snapshot.wsl && (
         <span
           className={`wsl-chip${snapshot.wsl.git ? "" : " fallback"}`}
           title={
             snapshot.wsl.git
-              ? `Uses git ${snapshot.wsl.git} from ${snapshot.wsl.distro} (WSL)`
-              : `git isn't installed in ${snapshot.wsl.distro} (WSL), so Git for Windows is used`
+              ? t("statusBar.usesGitGitFromDistroWsl", { git: snapshot.wsl.git, distro: snapshot.wsl.distro })
+              : t("statusBar.gitIsntInstalledInDistroWsl", { distro: snapshot.wsl.distro })
           }
         >
           <TerminalIcon size={12} />
           <span className="chip-text">{snapshot.wsl.distro}</span>
         </span>
       )}
-      <button className="status-item status-button path" onClick={props.onReveal} title={isMac ? "Show in Finder" : "Show in Explorer"}>
+      <button className="status-item status-button path" onClick={props.onReveal} title={isMac ? t("common.showInFinder") : t("common.showInExplorer")}>
         <FolderIcon size={12} />
         {/* Inside WSL, the folder as it's known there. */}
         <span className="status-path">{snapshot.wsl?.path ?? snapshot.path}</span>

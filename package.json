@@ -19,6 +19,7 @@
     "setup:build": "vite build --config src-tauri/setup/vite.config.mjs",
     "tauri": "tauri",
     "test": "vitest run",
+    "i18n:check": "vitest run src/i18n",
     "lint": "eslint src"
   },
   "dependencies": {

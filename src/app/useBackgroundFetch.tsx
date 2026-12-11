@@ -7,6 +7,7 @@ import { describeNews, findNews, remoteTips, watchedBranches, watchedFor, type N
 import { notifySystem } from "../lib/notify";
 import { FIRST_AUTO_FETCH_DELAY } from "./constants";
 import type { NewCommitNotices } from "./usePreferences";
+import { t } from "../i18n";
 
 interface Options {
   /** The open repository. */
@@ -100,9 +101,9 @@ export function useBackgroundFetch(options: Options): Record<string, string> {
       const top = news[0];
       const pullable = top.branch === snapshot.upstream?.name && !snapshot.operation;
       notify({
-        text: describeNews(top) + (news.length > 1 ? `, and more on ${news.length - 1} other ${news.length === 2 ? "branch" : "branches"}` : ""),
+        text: describeNews(top) + (news.length > 1 ? t("useBackgroundFetch.andMoreOnCountOtherBranches", { count: news.length - 1 }) : ""),
         icon: <BellIcon size={14} />,
-        action: pullable ? { label: "Pull", onClick: pull } : { label: "Show", onClick: () => show(top.tip) },
+        action: pullable ? { label: t("common.pull"), onClick: pull } : { label: t("common.show"), onClick: () => show(top.tip) },
       });
       if (notices === "system" && !document.hasFocus()) {
         for (const item of news) notifySystem(snapshot.name, describeNews(item));
@@ -137,7 +138,7 @@ export function useBackgroundFetch(options: Options): Record<string, string> {
       notify({
         text: `${tab.name}: ${describeNews(news[0])}`,
         icon: <BellIcon size={14} />,
-        action: { label: "Open", onClick: () => switchTab(tab.path) },
+        action: { label: t("common.open"), onClick: () => switchTab(tab.path) },
       });
       if (notices === "system" && !document.hasFocus()) {
         for (const item of news) notifySystem(tab.name, describeNews(item));

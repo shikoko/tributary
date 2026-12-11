@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { errorKind, patchInfo, runAction, type PatchInfo } from "../api";
-import { plural } from "../lib/format";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /**
  * Apply a patch file: what's in it (its commits and files) and whether it applies to your
@@ -59,7 +59,7 @@ export function ApplyPatchDialog({
   const shown = info?.files.slice(0, 8) ?? [];
   return (
     <Dialog
-      title={`Apply ${name}?`}
+      title={t("applyPatchDialog.applyName", { name })}
       error={error}
       busy={running}
       onCancel={onCancel}
@@ -67,16 +67,16 @@ export function ApplyPatchDialog({
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel} disabled={running}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="primary" onClick={apply} disabled={running || !info}>
-            {running ? "Applying…" : asCommits && info && info.commits.length > 0 ? `Apply ${plural(info.commits.length, "commit")}` : "Apply the changes"}
+            {running ? t("applyPatchDialog.applying") : asCommits && info && info.commits.length > 0 ? t("applyPatchDialog.applyCommits", { commits: t("count.commit", { count: info.commits.length }) }) : t("applyPatchDialog.applyTheChanges")}
           </Button>
         </>
       }
     >
       {!info ? (
-        !error && <p className="muted">Reading the patch…</p>
+        !error && <p className="muted">{t("applyPatchDialog.readingThePatch")}</p>
       ) : (
         <>
           {info.commits.length > 0 ? (
@@ -89,7 +89,7 @@ export function ApplyPatchDialog({
               ))}
             </ul>
           ) : (
-            <p>Changes to {plural(info.files.length, "file")}, without commits of their own.</p>
+            <p>{t("applyPatchDialog.changesToFilesWithoutCommitsOf", { files: t("count.file", { count: info.files.length }) })}</p>
           )}
           <ul className="patch-files mono">
             {shown.map((each) => (
@@ -100,28 +100,28 @@ export function ApplyPatchDialog({
                     <span className="added">+{each.additions}</span> <span className="removed">−{each.deletions}</span>
                   </span>
                 ) : (
-                  <span className="muted">binary</span>
+                  <span className="muted">{t("applyPatchDialog.binary")}</span>
                 )}
               </li>
             ))}
-            {info.files.length > shown.length && <li className="muted">and {plural(info.files.length - shown.length, "more file")}</li>}
+            {info.files.length > shown.length && <li className="muted">{t("common.andMorefiles", { moreFiles: t("count.moreFile", { count: info.files.length - shown.length }) })}</li>}
           </ul>
           <p className={`dialog-note-line${info.applies ? "" : " warning"}`}>
             {info.applies
-              ? "It applies to your files as they are."
-              : "It conflicts with your files: git will stop at the conflicts for you to resolve them, then continue."}
+              ? t("applyPatchDialog.itAppliesToYourFilesAs")
+              : t("applyPatchDialog.itConflictsWithYourFilesGit")}
           </p>
           {info.commits.length > 0 && (
-            <div className="merge-methods" role="radiogroup" aria-label="How to apply it">
+            <div className="merge-methods" role="radiogroup" aria-label={t("applyPatchDialog.howToApplyIt")}>
               <label className={`merge-method${asCommits ? " selected" : ""}`}>
                 <input type="radio" name="apply-as" checked={asCommits} onChange={() => setAsCommits(true)} />
-                <span className="merge-method-label">As commits on {branch ?? "HEAD"}</span>
-                <span className="merge-method-hint">Each with its author and message, as it was made (git am).</span>
+                <span className="merge-method-label">{t("applyPatchDialog.asCommitsOnValue", { value: branch ?? "HEAD" })}</span>
+                <span className="merge-method-hint">{t("applyPatchDialog.eachWithItsAuthorAndMessage")}</span>
               </label>
               <label className={`merge-method${!asCommits ? " selected" : ""}`}>
                 <input type="radio" name="apply-as" checked={!asCommits} onChange={() => setAsCommits(false)} />
-                <span className="merge-method-label">As changes to commit yourself</span>
-                <span className="merge-method-hint">The files change; nothing is committed (git apply).</span>
+                <span className="merge-method-label">{t("applyPatchDialog.asChangesToCommitYourself")}</span>
+                <span className="merge-method-hint">{t("applyPatchDialog.theFilesChangeNothingIsCommitted")}</span>
               </label>
             </div>
           )}

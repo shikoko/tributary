@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { createPullRequest, newRequestInfo, type Forge, type NewRequestInfo, type PullRequest } from "../api";
-import { plural } from "../lib/format";
 import { forgeSite, requestNoun, suggestRequest } from "../lib/pullRequests";
 import { Dialog } from "./Dialog";
 import { Loader } from "./Loader";
 import { MarkdownField } from "./MarkdownField";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -83,7 +83,7 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
       setRunning("push");
       if (!(await push())) {
         setRunning(null);
-        setError(`Couldn't push ${local}: see the message in the window.`);
+        setError(t("createPullRequestDialog.couldntPushLocalSeeTheMessage", { local }));
         return;
       }
     }
@@ -98,37 +98,37 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
 
   const browserButton = browserUrl && (
     <Button kind="secondary" onClick={() => openUrl(browserUrl)} disabled={running !== null} data-url={browserUrl}>
-      Open on {site} instead
+      {t("createPullRequestDialog.openOnSiteInstead", { site })}
     </Button>
   );
 
   if (loadError) {
     return (
       <Dialog
-        title="New pull request"
+        title={t("createPullRequestDialog.newPullRequest")}
         error={loadError}
         onCancel={onCancel}
         buttons={
           <>
             <Button kind="secondary" onClick={onCancel}>
-              Close
+              {t("common.close")}
             </Button>
             {browserUrl && (
               <Button kind="primary" onClick={() => openUrl(browserUrl)} data-url={browserUrl}>
-                Open in the browser
+                {t("createPullRequestDialog.openInTheBrowser")}
               </Button>
             )}
           </>
         }
       >
-        <p>Couldn't get ready to open it here.</p>
+        <p>{t("createPullRequestDialog.couldntGetReadyToOpenIt")}</p>
       </Dialog>
     );
   }
 
   return (
     <Dialog
-      title={`New ${noun}`}
+      title={t("createPullRequestDialog.newNoun", { noun })}
       error={error}
       busy={running !== null}
       wide
@@ -139,16 +139,16 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
           {browserButton}
           <span className="spacer" />
           <Button kind="secondary" onClick={onCancel} disabled={running !== null}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="primary" onClick={() => void create()} disabled={!canCreate}>
-            {running === "push" ? `Pushing ${local}…` : running === "create" ? "Opening…" : `${willPush ? "Push and open" : "Open"} ${noun}`}
+            {running === "push" ? t("createPullRequestDialog.pushingLocal", { local }) : running === "create" ? t("createPullRequestDialog.opening") : `${willPush ? t("createPullRequestDialog.pushAndOpen") : t("common.open")} ${noun}`}
           </Button>
         </>
       }
     >
       {!info ? (
-        <Loader size={56} title="Reading its commits" />
+        <Loader size={56} title={t("createPullRequestDialog.readingItsCommits")} />
       ) : (
         <form
           className="dialog-form"
@@ -161,8 +161,8 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
             <span className="request-branch mono" title={`${info.remote}/${branch}`}>
               {branch}
             </span>
-            <span className="request-into">into</span>
-            <select className="text-input mono request-base" value={base} onChange={(event) => setBase(event.target.value)} aria-label="The branch to merge it into">
+            <span className="request-into">{t("createPullRequestDialog.into")}</span>
+            <select className="text-input mono request-base" value={base} onChange={(event) => setBase(event.target.value)} aria-label={t("createPullRequestDialog.theBranchToMergeItInto")}>
               {info.bases
                 .filter((name) => name !== branch)
                 .map((name) => (
@@ -171,27 +171,27 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
                   </option>
                 ))}
             </select>
-            {info.commits.length > 0 && <span className="request-commits">{plural(info.commits.length, "commit")}</span>}
+            {info.commits.length > 0 && <span className="request-commits">{t("count.commit", { count: info.commits.length })}</span>}
           </div>
-          <Field label="Title">
+          <Field label={t("createPullRequestDialog.title")}>
             <input className="text-input" value={title} onChange={(event) => setTitle(event.target.value)} autoFocus spellCheck />
           </Field>
-          <Field label="Description">
+          <Field label={t("common.description")}>
             <MarkdownField
               className="request-body"
               rows={8}
               value={body}
               onChange={(event) => setBody(event.target.value)}
-              placeholder="What it changes and why, how to try it…"
+              placeholder={t("createPullRequestDialog.whatItChangesAndWhyHow")}
             />
           </Field>
           <label className="checkbox">
             <input type="checkbox" checked={draft} onChange={(event) => setDraft(event.target.checked)} />
-            Draft: not ready for review yet
+            {t("createPullRequestDialog.draftNotReadyForReviewYet")}
           </label>
           {info.owners.length > 0 && (
-            <div className="request-owners" role="group" aria-label="Ask for reviews">
-              <span className="request-owners-label">Ask the owners of the files it changes to review (CODEOWNERS):</span>
+            <div className="request-owners" role="group" aria-label={t("createPullRequestDialog.askForReviews")}>
+              <span className="request-owners-label">{t("createPullRequestDialog.askTheOwnersOfTheFiles")}</span>
               <div className="request-owner-list">
                 {info.owners.slice(0, 12).map((owner) => {
                   const askable = canAsk(owner, info.forge);
@@ -203,8 +203,8 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
                         askable
                           ? undefined
                           : owner.includes("/") && (info.forge === "gitlab" || info.forge === "bitbucket")
-                            ? `${info.forge === "gitlab" ? "GitLab" : "Bitbucket"} can't ask a group`
-                            : "Only people with an account can be asked"
+                            ? t("createPullRequestDialog.valueCantAskAGroup", { value: info.forge === "gitlab" ? "GitLab" : "Bitbucket" })
+                            : t("createPullRequestDialog.onlyPeopleWithAnAccountCan")
                       }
                     >
                       <input
@@ -223,27 +223,27 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
           {checkedOut && unpushed > 0 && (
             <label className="checkbox">
               <input type="checkbox" checked={pushFirst || mustPush} disabled={mustPush} onChange={(event) => setPushFirst(event.target.checked)} />
-              {mustPush ? `Push ${local} to ${info.remote} first (it isn't there yet)` : `Push ${local}'s ${plural(unpushed, "new commit")} first`}
+              {mustPush ? t("createPullRequestDialog.pushLocalToRemoteFirstIt", { local, remote: info.remote }) : t("createPullRequestDialog.pushLocalSNewcommitsFirst", { local, newCommits: t("count.newCommit", { count: unpushed }) })}
             </label>
           )}
           {!checkedOut && local && unpushed > 0 && (
             <p className="dialog-note-line">
               {mustPush
-                ? `${local} isn't on ${info.remote} yet: check it out and push it first.`
-                : `${plural(unpushed, "commit")} of ${local} aren't pushed yet, so they won't be part of it until you push them.`}
+                ? t("createPullRequestDialog.localIsntOnRemoteYetCheck", { local, remote: info.remote })
+                : t("createPullRequestDialog.commitsOfLocalArentPushedYet", { commits: t("count.commit", { count: unpushed }), local })}
             </p>
           )}
           {!info.signedIn && (
             <p className="dialog-note-line request-sign-in">
               {info.forge !== "gitlab" ? (
                 <>
-                  To open it from here, sign in to {site}.{" "}
+                  {t("createPullRequestDialog.toOpenItFromHereSign", { site })}{" "}
                   <Button type="button" kind="link" onClick={() => signIn(info.forge)}>
-                    Sign in…
+                    {t("createPullRequestDialog.signIn")}
                   </Button>
                 </>
               ) : (
-                "Git has no token for this GitLab server yet (pushing or fetching once signs in): open it on GitLab instead."
+                t("createPullRequestDialog.gitHasNoTokenForThis")
               )}
             </p>
           )}

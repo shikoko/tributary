@@ -19,6 +19,7 @@ import { commandsIn, shortcutLabel } from "./appCommand";
 import type { AppMenuDefinition } from "./appMenus";
 import type { Focus } from "./constants";
 import type { Preferences } from "./usePreferences";
+import { t } from "../i18n";
 
 /** What the command palette needs from the app. */
 export interface PaletteContext {
@@ -56,59 +57,59 @@ export function paletteCommands(ctx: PaletteContext): Command[] {
   for (const m of menus) {
     for (const entry of commandsIn(m.entries)) {
       if (entry.enabled === false) continue;
-      const label = entry.checked === undefined ? entry.label : `${entry.checked ? "Turn off" : "Turn on"}: ${entry.label}`;
-      add({ id: entry.id, label, icon: entry.icon, keywords: entry.keywords, group: m.label === "Repository" ? "Repository" : m.label === "View" ? "View" : undefined, shortcut: entry.keys && shortcutLabel(entry.keys), run: entry.run });
+      const label = entry.checked === undefined ? entry.label : `${entry.checked ? t("paletteCommands.turnOff") : t("paletteCommands.turnOn")}: ${entry.label}`;
+      add({ id: entry.id, label, icon: entry.icon, keywords: entry.keywords, group: m.label === t("common.repository") || m.label === t("common.view") ? m.label : undefined, shortcut: entry.keys && shortcutLabel(entry.keys), run: entry.run });
     }
   }
   for (const tab of tabs) {
-    if (tab.path !== snapshot.path) add({ id: `tab:${tab.path}`, label: `Switch to ${tab.name}`, group: "Tab", run: () => ctx.switchTab(tab.path) });
+    if (tab.path !== snapshot.path) add({ id: `tab:${tab.path}`, label: t("paletteCommands.switchToTabname", { tabName: tab.name }), group: "Tab", run: () => ctx.switchTab(tab.path) });
   }
   if (snapshot.worktree && canChange) {
-    add({ id: "stage-all", label: "Stage all changes", group: "Changes", run: () => run({ kind: "stageAll" }, { quiet: true }) });
-    add({ id: "unstage-all", label: "Unstage all changes", group: "Changes", run: () => run({ kind: "unstageAll" }, { quiet: true }) });
+    add({ id: "stage-all", label: t("paletteCommands.stageAllChanges"), group: t("paletteCommands.changes"), run: () => run({ kind: "stageAll" }, { quiet: true }) });
+    add({ id: "unstage-all", label: t("paletteCommands.unstageAllChanges"), group: t("paletteCommands.changes"), run: () => run({ kind: "unstageAll" }, { quiet: true }) });
   }
   if (snapshot.operation && snapshot.operation.kind !== "other" && canChange) {
-    add({ id: "continue", label: `Continue the ${snapshot.operation.kind}`, group: "In progress", run: () => run({ kind: "continueOperation" }) });
-    add({ id: "abort", label: `Abort the ${snapshot.operation.kind}`, group: "In progress", run: () => run({ kind: "abortOperation" }) });
+    add({ id: "continue", label: t("paletteCommands.continueTheKind", { kind: snapshot.operation.kind }), group: t("paletteCommands.inProgress"), run: () => run({ kind: "continueOperation" }) });
+    add({ id: "abort", label: t("paletteCommands.abortTheKind", { kind: snapshot.operation.kind }), group: t("paletteCommands.inProgress"), run: () => run({ kind: "abortOperation" }) });
   }
   for (const commit of labelledRows(snapshot)) {
     for (const ref of commit.refs) {
       if (ref.kind === "branch" && !ref.current && canChange) {
-        add({ id: `checkout:${ref.name}`, label: `Check out ${ref.name}`, icon: <BranchIcon />, group: "Branch", run: () => run({ kind: "checkoutBranch", name: ref.name }) });
+        add({ id: `checkout:${ref.name}`, label: t("paletteCommands.checkOutRefname", { refName: ref.name }), icon: <BranchIcon />, group: t("common.branch"), run: () => run({ kind: "checkoutBranch", name: ref.name }) });
       }
       if (ref.kind === "remote" && canChange) {
         const { branch } = splitRemoteBranch(ref.name, snapshot.remotes);
         if (!localBranches.has(branch)) {
-          add({ id: `track:${ref.name}`, label: `Check out ${branch} (tracking ${ref.name})`, icon: <CloudIcon />, group: "Branch", run: () => run({ kind: "checkoutRemoteBranch", name: ref.name }) });
+          add({ id: `track:${ref.name}`, label: t("paletteCommands.checkOutBranchTrackingRefname", { branch, refName: ref.name }), icon: <CloudIcon />, group: t("common.branch"), run: () => run({ kind: "checkoutRemoteBranch", name: ref.name }) });
         }
       }
       if ((ref.kind === "branch" || ref.kind === "remote" || ref.kind === "tag") && !ref.current) {
         if (canChange && snapshot.headBranch && !snapshot.operation) {
-          add({ id: `merge:${ref.name}`, label: `Merge ${ref.name} into ${branchLabel}`, icon: <MergeIcon />, group: "Branch", run: () => run({ kind: "merge", target: ref.name }) });
-          add({ id: `rebase:${ref.name}`, label: `Rebase ${branchLabel} onto ${ref.name}`, icon: <RebaseIcon />, group: "Branch", run: () => run({ kind: "rebase", onto: ref.name }) });
+          add({ id: `merge:${ref.name}`, label: t("paletteCommands.mergeRefnameIntoBranchlabel", { refName: ref.name, branchLabel }), icon: <MergeIcon />, group: t("common.branch"), run: () => run({ kind: "merge", target: ref.name }) });
+          add({ id: `rebase:${ref.name}`, label: t("paletteCommands.rebaseBranchlabelOntoRefname", { branchLabel, refName: ref.name }), icon: <RebaseIcon />, group: t("common.branch"), run: () => run({ kind: "rebase", onto: ref.name }) });
         }
-        add({ id: `focus:${ref.name}`, label: `Highlight ${ref.name}'s history`, icon: <EyeIcon />, group: "View", run: () => ctx.setFocus({ kind: "history", name: ref.name, commitId: commit.id }) });
+        add({ id: `focus:${ref.name}`, label: t("paletteCommands.highlightRefnameSHistory", { refName: ref.name }), icon: <EyeIcon />, group: t("common.view"), run: () => ctx.setFocus({ kind: "history", name: ref.name, commitId: commit.id }) });
         const name = fullRefName(ref);
-        if (name) add({ id: `hide:${name}`, label: `Hide ${ref.name}`, icon: <EyeOffIcon />, group: "View", run: () => ctx.setHidden([name], true) });
+        if (name) add({ id: `hide:${name}`, label: t("paletteCommands.hideRefname", { refName: ref.name }), icon: <EyeOffIcon />, group: t("common.view"), run: () => ctx.setHidden([name], true) });
       }
     }
   }
   for (const ref of snapshot.hiddenRefs) {
     const name = fullRefName(ref);
-    if (name) add({ id: `show:${name}`, label: `Show ${ref.name}`, icon: <EyeIcon />, group: "View", run: () => ctx.setHidden([name], false) });
+    if (name) add({ id: `show:${name}`, label: t("paletteCommands.showRefname", { refName: ref.name }), icon: <EyeIcon />, group: t("common.view"), run: () => ctx.setHidden([name], false) });
   }
-  add({ id: "settings", label: "Settings…", icon: <GearIcon />, shortcut: shortcutLabel("CmdOrCtrl+,"), run: ctx.openSettings });
-  if (ctx.focused) add({ id: "unfocus", label: "Stop highlighting", icon: <EyeIcon />, group: "View", run: () => ctx.setFocus(null) });
-  add({ id: "activity", label: activityOpen ? "Hide activity" : "Show activity", icon: <ActivityIcon />, group: "View", run: () => setActivityOpen(!activityOpen) });
-  add({ id: "mine", label: "Highlight my commits", icon: <UserIcon />, group: "View", run: ctx.highlightMine }, Boolean(snapshot.user));
-  add({ id: "sidebar", label: sidebarOpen ? "Hide branches sidebar" : "Show branches sidebar", icon: <SidebarIcon />, group: "View", run: () => setSidebarOpen(!sidebarOpen) });
-  add({ id: "dense", label: dense ? "Normal rows" : "Compact rows", icon: <ViewIcon />, group: "View", run: () => setDense(!dense) });
+  add({ id: "settings", label: t("paletteCommands.settings"), icon: <GearIcon />, shortcut: shortcutLabel("CmdOrCtrl+,"), run: ctx.openSettings });
+  if (ctx.focused) add({ id: "unfocus", label: t("paletteCommands.stopHighlighting"), icon: <EyeIcon />, group: t("common.view"), run: () => ctx.setFocus(null) });
+  add({ id: "activity", label: activityOpen ? t("paletteCommands.hideActivity") : t("paletteCommands.showActivity"), icon: <ActivityIcon />, group: t("common.view"), run: () => setActivityOpen(!activityOpen) });
+  add({ id: "mine", label: t("paletteCommands.highlightMyCommits"), icon: <UserIcon />, group: t("common.view"), run: ctx.highlightMine }, Boolean(snapshot.user));
+  add({ id: "sidebar", label: sidebarOpen ? t("paletteCommands.hideBranchesSidebar") : t("paletteCommands.showBranchesSidebar"), icon: <SidebarIcon />, group: t("common.view"), run: () => setSidebarOpen(!sidebarOpen) });
+  add({ id: "dense", label: dense ? t("paletteCommands.normalRows") : t("paletteCommands.compactRows"), icon: <ViewIcon />, group: t("common.view"), run: () => setDense(!dense) });
   const besideMessage = columnOptions.labels === "message";
   add({
     id: "labels",
-    label: besideMessage ? "Branch labels in a column" : "Branch labels beside the message",
+    label: besideMessage ? t("paletteCommands.branchLabelsInAColumn") : t("paletteCommands.branchLabelsBesideTheMessage"),
     icon: <ViewIcon />,
-    group: "View",
+    group: t("common.view"),
     run: () => setColumnOptions({ ...columnOptions, labels: besideMessage ? "column" : "message" }),
   });
   return list;

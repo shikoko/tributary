@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 /** What kind of file a path is, by its extension or its name, for the icon next to it. */
 export type FileKind =
   | "image"
@@ -61,17 +62,17 @@ export function fileKind(path: string): FileKind {
 
 /** What people call each kind, for the icon's tooltip. */
 export const KIND_LABELS: Record<FileKind, string> = {
-  image: "Picture",
-  audio: "Sound",
-  video: "Video",
-  model: "3D model",
-  engine: "Game engine asset",
-  code: "Code",
-  data: "Data or settings",
-  text: "Text",
-  archive: "Archive",
-  font: "Font",
-  program: "Program or library",
-  folder: "Folder",
-  file: "File",
+  image: t("fileKinds.picture"),
+  audio: t("fileKinds.sound"),
+  video: t("fileKinds.video"),
+  model: t("fileKinds.model3d"),
+  engine: t("fileKinds.gameEngineAsset"),
+  code: t("fileKinds.code"),
+  data: t("fileKinds.dataOrSettings"),
+  text: t("fileKinds.text"),
+  archive: t("fileKinds.archive"),
+  font: t("fileKinds.font"),
+  program: t("fileKinds.programOrLibrary"),
+  folder: t("fileKinds.folder"),
+  file: t("fileKinds.file"),
 };

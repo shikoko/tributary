@@ -1,19 +1,25 @@
 // Unity's .meta files: saying what's wrong, and which of the staged files are being
 // committed without their .meta.
 import type { FileChange, MetaProblem } from "../api";
+import { t, type MessageKey } from "../i18n";
 
-/** What's wrong, in a few words. */
-export function describeMeta(problem: MetaWarning): string {
-  switch (problem.problem) {
+/** The phrase for what's wrong, with the file's name as {name}. */
+export function metaPhrase(problem: MetaWarning["problem"]): MessageKey {
+  switch (problem) {
     case "missing":
-      return "has no .meta yet: open the project in Unity so it makes one";
+      return "unityMeta.nameHasNoMetaYet";
     case "orphan":
-      return "is a .meta whose file is gone: delete it too";
+      return "unityMeta.nameIsAMetaWhoseFileIsGone";
     case "leftBehind":
-      return "is deleted, but its .meta isn't: delete that too";
+      return "unityMeta.nameIsDeletedButItsMetaIsnt";
     case "notStaged":
-      return "is staged without its .meta: stage that too";
+      return "unityMeta.nameIsStagedWithoutItsMeta";
   }
+}
+
+/** What's wrong, in a few words, like "Gone.png is deleted, but its .meta isn't: delete that too". */
+export function describeMeta(problem: MetaWarning): string {
+  return t(metaPhrase(problem.problem), { name: problem.path.slice(problem.path.lastIndexOf("/") + 1) });
 }
 
 /** A problem, or a staged asset whose .meta is changed but not staged ("notStaged"). */

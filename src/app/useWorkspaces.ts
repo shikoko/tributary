@@ -18,6 +18,7 @@ import {
   tabsOf,
   workspaceOf,
 } from "../lib/workspaces";
+import { t } from "../i18n";
 
 interface Options {
   /** The open workspace's tabs: the tab bar's. */
@@ -40,8 +41,8 @@ export type RunAll = "fetch" | "pull";
 /** Why a repository wasn't brought up to date, in a sentence. */
 function whyNot(error: unknown): string {
   const kind = errorKind(error)?.kind;
-  if (kind === "changesInTheWay") return "its uncommitted changes were in the way";
-  if (kind === "notEnoughSpace") return "there isn't enough space on the disk";
+  if (kind === "changesInTheWay") return t("useWorkspaces.itsUncommittedChangesWereInThe");
+  if (kind === "notEnoughSpace") return t("useWorkspaces.thereIsntEnoughSpaceOnThe");
   return String(error).split("\n")[0];
 }
 
@@ -158,16 +159,16 @@ export function useWorkspaces({ tabs, setTabs, openPath, load, close, rememberPl
         try {
           if (tab.path === openPath) {
             if (await act(what === "fetch" ? { kind: "fetch" } : { kind: "fetchLatest" })) done++;
-            else failed.push(`${tab.name} (its tab says why)`);
+            else failed.push(t("useWorkspaces.tabnameItsTabSaysWhy", { tabName: tab.name }));
             continue;
           }
           const remote = await remoteState(tab.path);
           if (remote.remotes.length === 0) {
-            failed.push(`${tab.name} (it has no remote)`);
+            failed.push(t("useWorkspaces.tabnameItHasNoRemote", { tabName: tab.name }));
             continue;
           }
           if (what === "pull" && !remote.upstream) {
-            failed.push(`${tab.name} (its branch isn't on a remote)`);
+            failed.push(t("useWorkspaces.tabnameItsBranchIsntOnA", { tabName: tab.name }));
             continue;
           }
           await runAction(tab.path, what === "fetch" ? { kind: "fetch", background: true } : { kind: "fetchLatest" });
@@ -182,13 +183,13 @@ export function useWorkspaces({ tabs, setTabs, openPath, load, close, rememberPl
         return next;
       });
       setRan((count) => count + 1);
-      const verb = what === "fetch" ? "Fetched" : "Pulled";
+      const verb = what === "fetch" ? t("useWorkspaces.fetched") : t("useWorkspaces.pulled");
       const text =
         list.length === 0
-          ? `${workspace.name} has no repositories yet`
+          ? t("useWorkspaces.workspacenameHasNoRepositoriesYet", { workspaceName: workspace.name })
           : failed.length === 0
-            ? `${workspace.name}: ${verb.toLowerCase()} ${list.length === 1 ? list[0].name : `all ${list.length} repositories`}`
-            : `${workspace.name}: ${verb.toLowerCase()} ${done} of ${list.length}; not ${failed.join(", ")}`;
+            ? `${workspace.name}: ${verb.toLowerCase()} ${list.length === 1 ? list[0].name : t("useWorkspaces.allListcountRepositories", { listCount: list.length })}`
+            : t("useWorkspaces.workspacenameVerbDoneOfListcountNot", { workspaceName: workspace.name, verb: verb.toLowerCase(), done, listCount: list.length, failed: failed.join(", ") });
       notify({ text });
     },
     [act, notify],

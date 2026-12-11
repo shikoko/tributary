@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CommitDetails, CommitRow } from "../api";
 import { useCommitColour } from "../app/useGraphColours";
-import { fullDate, plural, shortId } from "../lib/format";
+import { fullDate, shortId } from "../lib/format";
 import { Avatar } from "./Avatar";
 import { RefPills } from "./RefPills";
 import { Loader } from "./Loader";
+import { t } from "../i18n";
 
 interface Props {
   commit: CommitRow;
@@ -74,16 +75,16 @@ export function CommitPreview({ commit, x, y, hint, loadDetails }: Props) {
         <code>{shortId(commit.id)}</code>
       </div>
       <div className="preview-dates">
-        {commit.commitTime !== commit.time ? `Authored ${fullDate(commit.time)} · committed ${fullDate(commit.commitTime)}` : fullDate(commit.time)}
+        {commit.commitTime !== commit.time ? t("commitPreview.authoredTimeCommittedTime2", { time: fullDate(commit.time), time2: fullDate(commit.commitTime) }) : fullDate(commit.time)}
       </div>
       <div className="preview-files">
         {!details ? (
-          <Loader inline size={22} title="Loading…" />
+          <Loader inline size={22} title={t("commitPreview.loading")} />
         ) : details.files.length === 0 ? (
-          <span className="muted">No file changes</span>
+          <span className="muted">{t("commitPreview.noFileChanges")}</span>
         ) : (
           <>
-            <span>{plural(details.files.length, "file")}</span>
+            <span>{t("count.file", { count: details.files.length })}</span>
             {counts!.added > 0 && <span className="change-count added"><span className="chip-text">+{counts!.added}</span></span>}
             {counts!.modified > 0 && <span className="change-count modified"><span className="chip-text">~{counts!.modified}</span></span>}
             {counts!.deleted > 0 && <span className="change-count deleted"><span className="chip-text">−{counts!.deleted}</span></span>}

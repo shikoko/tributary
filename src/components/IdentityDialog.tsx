@@ -5,6 +5,7 @@ import { identityProblem, keyName, type Identity, type IdentityAccount } from ".
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n";
 
 interface Props {
   /** The identity to change, or a new one (filled in from a repository, perhaps). */
@@ -96,7 +97,7 @@ export function IdentityDialog({ identity: start, isNew, others, signedIn, repoN
   const signingListed =
     signing === "usual" || signing === "off" || signing === "gpg:" || [...gpgKeys, ...sshSigning].some((key) => `${key.format}:${key.id}` === signing);
   const pushKeyListed = !identity.sshKey || keys?.ssh.some((key) => key.path === identity.sshKey);
-  const title = isNew ? "New identity" : "Edit identity";
+  const title = isNew ? t("identityDialog.newIdentity") : t("identityDialog.editIdentity");
 
   return (
     <Dialog
@@ -109,16 +110,16 @@ export function IdentityDialog({ identity: start, isNew, others, signedIn, repoN
           {onRemove && (
             <>
               <Button kind="danger" onClick={onRemove}>
-                Remove
+                {t("common.remove")}
               </Button>
               <span className="spacer" />
             </>
           )}
           <Button kind="secondary" onClick={onCancel}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="primary" onClick={save}>
-            {isNew && repoName ? `Save and use in ${repoName}` : "Save"}
+            {isNew && repoName ? t("identityDialog.saveAndUseInReponame", { repoName }) : t("common.save")}
           </Button>
         </>
       }
@@ -130,77 +131,76 @@ export function IdentityDialog({ identity: start, isNew, others, signedIn, repoN
           save();
         }}
       >
-        <Field label="Identity name">
+        <Field label={t("identityDialog.identityName")}>
           <input
             className="text-input identity-input"
             value={identity.label}
-            placeholder="Like Work or Personal"
+            placeholder={t("identityDialog.likeWorkOrPersonal")}
             onChange={(event) => change({ label: event.target.value })}
             autoFocus={isNew}
             spellCheck={false}
           />
         </Field>
         <div className="identity-pair">
-          <Field label="Name on commits">
-            <input className="text-input identity-input" value={identity.name} placeholder="Your name" onChange={(event) => change({ name: event.target.value })} spellCheck={false} />
+          <Field label={t("identityDialog.nameOnCommits")}>
+            <input className="text-input identity-input" value={identity.name} placeholder={t("identityDialog.yourName")} onChange={(event) => change({ name: event.target.value })} spellCheck={false} />
           </Field>
-          <Field label="Email on commits">
+          <Field label={t("identityDialog.emailOnCommits")}>
             <input
               className="text-input identity-input"
               value={identity.email}
-              placeholder="you@example.com"
+              placeholder={t("common.youExampleCom")}
               onChange={(event) => change({ email: event.target.value })}
               spellCheck={false}
               autoCapitalize="off"
             />
           </Field>
         </div>
-        <Field label="Sign commits">
+        <Field label={t("identityDialog.signCommits")}>
           <select className="settings-select identity-select" value={signing} onChange={(event) => change(fromSigningValue(event.target.value))} disabled={keys === null}>
-            <option value="usual">As git is set up everywhere</option>
-            <option value="off">Don't sign them</option>
-            <option value="gpg:">With GPG, using the key for this email</option>
+            <option value="usual">{t("identityDialog.asGitIsSetUpEverywhere")}</option>
+            <option value="off">{t("identityDialog.dontSignThem")}</option>
+            <option value="gpg:">{t("identityDialog.withGpgUsingTheKeyFor")}</option>
             {gpgKeys.map((key) => (
               <option key={key.id} value={`gpg:${key.id}`}>
-                With the GPG key {key.id} ({key.label})
+                {t("identityDialog.withTheGpgKeyIdKeylabel", { id: key.id, keyLabel: key.label })}
               </option>
             ))}
             {sshSigning.map((key) => (
               <option key={key.id} value={`ssh:${key.id}`}>
-                With the SSH key {keyName(key.id)}
+                {t("identityDialog.withTheSshKeyKeyname", { keyName: keyName(key.id) })}
               </option>
             ))}
             {!signingListed && (
               <option value={signing}>
-                With the {identity.signing === "gpg" ? "GPG" : "SSH"} key {identity.signing === "ssh" ? keyName(identity.signingKey ?? "") : identity.signingKey} (not found on this
-                computer)
+                {t("identityDialog.withTheValueKeyValue2Not", { value: identity.signing === "gpg" ? "GPG" : "SSH", value2: identity.signing === "ssh" ? keyName(identity.signingKey ?? "") : identity.signingKey })}
               </option>
             )}
           </select>
         </Field>
-        <Field label="SSH key for pushing">
+        <Field label={t("identityDialog.sshKeyForPushing")}>
           <select className="settings-select identity-select" value={identity.sshKey ?? ""} onChange={(event) => change({ sshKey: event.target.value || null })} disabled={keys === null}>
-            <option value="">As SSH is set up on this computer</option>
+            <option value="">{t("identityDialog.asSshIsSetUpOn")}</option>
             {keys?.ssh.map((key) => (
               <option key={key.path} value={key.path}>
                 {key.name}
                 {key.comment ? ` (${key.comment})` : ""}
               </option>
             ))}
-            {!pushKeyListed && identity.sshKey && <option value={identity.sshKey}>{keyName(identity.sshKey)} (not found on this computer)</option>}
+            {!pushKeyListed && identity.sshKey && <option value={identity.sshKey}>{t("identityDialog.keynameNotFoundOnThisComputer", { keyName: keyName(identity.sshKey) })}</option>}
           </select>
-          <span className="hint">Used when a repository's address starts with git@, like git@github.com:owner/repository.git.</span>
+          <span className="hint">{t("identityDialog.usedWhenARepositorysAddressStarts")}</span>
         </Field>
         {sites.length === 0 ? (
-          <p className="hint">To choose which account pushes, sign in to GitHub, GitLab, Bitbucket or Codeberg in Settings first.</p>
+          <p className="hint">{t("identityDialog.toChooseWhichAccountPushesSign")}</p>
         ) : (
           <>
-            <p className="hint identity-accounts-hint">Which account to use on each site. Only accounts you're signed in to are listed.</p>
+            <p className="hint identity-accounts-hint">{t("identityDialog.whichAccountToUseOnEach")}</p>
             <div className="identity-pair">
               {sites.map((site) => {
                 const chosen = identity.accounts.find((account) => `${account.forge} ${account.host.toLowerCase()}` === site.key);
                 return (
-                  <Field key={site.key} label={`${site.name} account`}>
+                  <Field key={site.key} label={t("identityDialog.sitenameAccount", { siteName: site.name })}>
                     <select
                       className="settings-select identity-select"
                       value={chosen?.user ?? ""}
@@ -210,7 +210,7 @@ export function IdentityDialog({ identity: start, isNew, others, signedIn, repoN
                         change({ accounts: picked ? [...others, picked] : others });
                       }}
                     >
-                      <option value="">Not set</option>
+                      <option value="">{t("identityDialog.notSet")}</option>
                       {site.accounts.map((account) => (
                         <option key={account.user} value={account.user}>
                           {account.login}

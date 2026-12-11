@@ -2,14 +2,16 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent,
 import { repoSize, type Action, type RepoSize } from "../api";
 import { useThemeColors } from "../app/useAppearance";
 import { textOn } from "../lib/appearance";
-import { formatBytes, plural } from "../lib/format";
+import { formatBytes } from "../lib/format";
 import { kindOf, squarify } from "../lib/repoSize";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 /** Which lane colours the five kinds of file that take the most get, in order (apart for colour-blind eyes too). */
 const KIND_LANES = [0, 1, 2, 4, 3];
-const OTHER = "Other";
+const OTHER = t("repoSizeDialog.other");
 /** How tall the map is, and its folders' headings. */
 const MAP_HEIGHT = 300;
 const HEADING = 20;
@@ -94,7 +96,7 @@ export function RepoSizeDialog({
         byPath.set(file.path, {
           path: file.path,
           name: file.path.slice(file.path.lastIndexOf("/") + 1),
-          top: slash > 0 ? file.path.slice(0, slash) : "(top folder)",
+          top: slash > 0 ? file.path.slice(0, slash) : t("repoSizeDialog.topFolder"),
           kind: kindOf(file.path),
           diskBytes: file.diskBytes,
           versions: 1,
@@ -134,7 +136,7 @@ export function RepoSizeDialog({
 
   return (
     <Dialog
-      title="What makes this repository big"
+      title={t("repoSizeDialog.whatMakesThisRepositoryBig")}
       className="big-window"
       closable
       error={error}
@@ -142,7 +144,7 @@ export function RepoSizeDialog({
       buttons={
         <>
           <Button kind="secondary" onClick={onClose}>
-            Close
+            {t("common.close")}
           </Button>
           <span className="spacer" />
           {offered.length > 0 && (
@@ -150,13 +152,13 @@ export function RepoSizeDialog({
               <Button
                 kind="outline"
                 disabled={!canChange || patterns.length === 0}
-                title="New versions go into Git LFS; what's in the history stays"
+                title={t("repoSizeDialog.newVersionsGoIntoGitLfs")}
                 onClick={() => {
                   onClose();
                   run({ kind: "trackWithLfs", patterns, paths: [] });
                 }}
               >
-                <span className="button-label">Into Git LFS from now on</span>
+                <span className="button-label">{t("repoSizeDialog.intoGitLfsFromNowOn")}</span>
               </Button>
               <button
                 className={everything ? "danger-outline-button" : "primary-small-button"}
@@ -166,7 +168,7 @@ export function RepoSizeDialog({
                   run({ kind: "migrateToLfs", patterns, everything });
                 }}
               >
-                {everything ? "Rewrite every branch" : `Rewrite ${branch ?? "the branch"}'s new commits`}
+                {everything ? t("repoSizeDialog.rewriteEveryBranch") : t("repoSizeDialog.rewriteValueSNewCommits", { value: branch ?? t("repoSizeDialog.theBranch") })}
               </button>
             </>
           )}
@@ -174,15 +176,14 @@ export function RepoSizeDialog({
       }
     >
       {!size ? (
-        !error && <p className="muted">Looking through the whole history… (a big repository takes a while)</p>
+        !error && <p className="muted">{t("repoSizeDialog.lookingThroughTheWholeHistoryA")}</p>
       ) : (
         <div className="big" onMouseLeave={tip.hide}>
           <p className="big-intro">
-            The history takes <strong>{formatBytes(size.historyBytes)}</strong> on disk, in {plural(size.versions, "file version")}. Everyone who
-            clones the repository downloads all of it, deleted files included (Git LFS files aside).
+            {tx("repoSizeDialog.theHistoryTakesSizeOnDisk", { size: <strong>{formatBytes(size.historyBytes)}</strong>, fileVersions: t("count.fileVersion", { count: size.versions }) })}
           </p>
           <SizeMap size={size} files={files} paintOf={paintOf} tip={tip} />
-          <ul className="big-legend" aria-label="Kinds of file">
+          <ul className="big-legend" aria-label={t("repoSizeDialog.kindsOfFile")}>
             {legend.map((kind) => (
               <li key={kind}>
                 <span className="big-swatch" style={{ background: paintOf(kind).fill }} />
@@ -192,13 +193,13 @@ export function RepoSizeDialog({
             {hasRest && (
               <li>
                 <span className="big-swatch rest" />
-                <span>Smaller files</span>
+                <span>{t("repoSizeDialog.smallerFiles")}</span>
               </li>
             )}
           </ul>
-          <ul className="big-folders" aria-label="Folders">
+          <ul className="big-folders" aria-label={t("repoSizeDialog.folders")}>
             {size.folders.map((folder) => (
-              <li key={folder.name} title={plural(folder.versions, "version")}>
+              <li key={folder.name} title={t("count.version", { count: folder.versions })}>
                 <span className="mono">{folder.name}</span>
                 <span>{formatBytes(folder.diskBytes)}</span>
               </li>
@@ -207,8 +208,8 @@ export function RepoSizeDialog({
           {offered.length > 0 && (
             <section className="big-card big-lfs">
               <header>
-                <h3>Move into Git LFS</h3>
-                <span className="muted">Kinds of big file that aren't in Git LFS yet</span>
+                <h3>{t("repoSizeDialog.moveIntoGitLfs")}</h3>
+                <span className="muted">{t("repoSizeDialog.kindsOfBigFileThatArent")}</span>
               </header>
               <div className="big-chips">
                 {offered.map(([kind, bytes]) => (
@@ -220,13 +221,11 @@ export function RepoSizeDialog({
                 ))}
               </div>
               <p className="dialog-note-line">
-                <strong>From now on</strong> keeps the history as it is. <strong>Rewriting</strong> takes them out of the history too: the commits
-                get new ids (backed up first, for Restore Branch).
+                {tx("repoSizeDialog.boldKeepsTheHistoryAsIt", { bold: <strong>{t("repoSizeDialog.fromNowOn")}</strong>, bold2: <strong>{t("repoSizeDialog.rewriting")}</strong> })}
               </p>
               <label className="checkbox">
                 <input type="checkbox" checked={everything} onChange={(event) => setEverything(event.target.checked)} />
-                Every branch's whole history, not only {branch ?? "this branch"}'s commits that aren't pushed yet. Every branch then needs
-                force-pushing, and everyone else has to clone again.
+                {t("repoSizeDialog.everyBranchsWholeHistoryNotOnly", { value: branch ?? t("repoSizeDialog.thisBranch") })}
               </label>
             </section>
           )}
@@ -251,7 +250,7 @@ function SizeMap({ size, files, paintOf, tip }: { size: RepoSize; files: FileEnt
   const folders = squarify(size.folders, (group) => group.diskBytes, { x: 0, y: 0, w: width, h: MAP_HEIGHT });
   const described = size.folders.map((folder) => `${folder.name} ${formatBytes(folder.diskBytes)}`).join(", ");
   return (
-    <div ref={frame} className="big-map" style={{ height: MAP_HEIGHT }} role="img" aria-label={`What each folder takes: ${described}`}>
+    <div ref={frame} className="big-map" style={{ height: MAP_HEIGHT }} role="img" aria-label={t("repoSizeDialog.whatEachFolderTakesDescribed", { described })}>
       {width > 0 &&
         folders.map(({ item: folder, x, y, w, h }) => {
           // A folder too small to see isn't drawn, and one too small for its files is a plain
@@ -298,11 +297,11 @@ function SizeMap({ size, files, paintOf, tip }: { size: RepoSize; files: FileEnt
                       key={item.file?.path ?? "rest"}
                       className={`big-map-tile${item.file ? "" : " rest"}${label ? " labelled" : ""}`}
                       style={{ left: x + 1, top: y + 1, width: Math.max(0, w - 2), height: Math.max(0, h - 2), background: paint?.fill, color: paint?.ink }}
-                      {...tip.on(item.file ? describe(item.file) : `${folder.name}: its smaller files, ${formatBytes(item.bytes)}`)}
+                      {...tip.on(item.file ? describe(item.file) : t("repoSizeDialog.foldernameItsSmallerFilesSize", { folderName: folder.name, size: formatBytes(item.bytes) }))}
                     >
                       {label && (
                         <>
-                          <span className="big-map-name">{item.file ? item.file.name : "Smaller files"}</span>
+                          <span className="big-map-name">{item.file ? item.file.name : t("repoSizeDialog.smallerFiles")}</span>
                           <span className="big-map-amount">{formatBytes(item.bytes)}</span>
                         </>
                       )}
@@ -320,10 +319,10 @@ function SizeMap({ size, files, paintOf, tip }: { size: RepoSize; files: FileEnt
 /** "Content/Hero.psd: 2.1 MB on disk, 3 versions, deleted", for a tile's tip. */
 function describe(file: FileEntry): string {
   const notes = [
-    `${formatBytes(file.diskBytes)} on disk`,
-    file.versions > 1 ? plural(file.versions, "version") : null,
+    t("repoSizeDialog.sizeOnDisk", { size: formatBytes(file.diskBytes) }),
+    file.versions > 1 ? t("count.version", { count: file.versions }) : null,
     file.current ? null : "deleted",
-    file.inLfs ? "in Git LFS now" : null,
+    file.inLfs ? t("repoSizeDialog.inGitLfsNow") : null,
   ];
   return `${file.path}: ${notes.filter(Boolean).join(", ")}`;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FileDiff, Media } from "../../api";
 import { useThemeColors } from "../../app/useAppearance";
 import { dataUrlBytes, formatDuration, missingSide } from "../../lib/media";
+import { t } from "../../i18n";
 
 interface Decoded {
   peaks: Float32Array;
@@ -58,10 +59,10 @@ export function DiffAudio({ diff, media }: { diff: FileDiff; media: Media }) {
         return (
           <figure key={side} className="diff-media-side">
             <figcaption>
-              {side === "before" ? "Before" : "After"}
+              {side === "before" ? t("common.before") : t("common.after")}
               {info && (
                 <span className="diff-media-facts">
-                  {formatDuration(info.duration)} · {info.channels === 1 ? "mono" : info.channels === 2 ? "stereo" : `${info.channels} channels`}
+                  {formatDuration(info.duration)} · {info.channels === 1 ? t("diffAudio.mono") : info.channels === 2 ? t("diffAudio.stereo") : t("diffAudio.channelsChannels", { channels: info.channels })}
                 </span>
               )}
             </figcaption>

@@ -444,3 +444,16 @@
   justify-content: space-between;
   gap: var(--space-12);
 }
+
+/* The language in use, under the start screen's buttons: quiet until it's pointed at, for
+   someone who can't read the language it's in to find the choice without going to Settings. */
+.outline-button.language-button {
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.outline-button.language-button:hover,
+.outline-button.language-button[aria-expanded="true"] {
+  border-color: var(--border-strong);
+  color: var(--text);
+}

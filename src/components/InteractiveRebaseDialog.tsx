@@ -6,6 +6,8 @@ import { Avatar } from "./Avatar";
 import { Dialog } from "./Dialog";
 import { GripIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   branch: string;
@@ -27,11 +29,11 @@ interface Row {
 }
 
 const ACTIONS: { value: StepAction; label: string; title: string }[] = [
-  { value: "pick", label: "Pick", title: "Keep the commit as it is" },
-  { value: "reword", label: "Reword", title: "Keep the commit, with a new message" },
-  { value: "squash", label: "Squash", title: "Combine with the commit below, keeping both messages" },
-  { value: "fixup", label: "Fixup", title: "Combine with the commit below, keeping only its message" },
-  { value: "drop", label: "Drop", title: "Leave the commit out" },
+  { value: "pick", label: t("interactiveRebaseDialog.pick"), title: t("interactiveRebaseDialog.keepTheCommitAsItIs") },
+  { value: "reword", label: t("interactiveRebaseDialog.reword"), title: t("interactiveRebaseDialog.keepTheCommitWithANew") },
+  { value: "squash", label: t("interactiveRebaseDialog.squash"), title: t("interactiveRebaseDialog.combineWithTheCommitBelowKeeping") },
+  { value: "fixup", label: t("interactiveRebaseDialog.fixup"), title: t("interactiveRebaseDialog.combineWithTheCommitBelowKeeping2") },
+  { value: "drop", label: t("interactiveRebaseDialog.drop"), title: t("interactiveRebaseDialog.leaveTheCommitOut") },
 ];
 
 
@@ -97,27 +99,27 @@ export function InteractiveRebaseDialog({ branch, onto, commits, loadDetails, on
   const lastKept = rows.map((row) => row.action !== "drop").lastIndexOf(true);
   const problem =
     lastKept < 0
-      ? "Every commit is dropped. To do that, hard reset to the commit instead."
+      ? t("interactiveRebaseDialog.everyCommitIsDroppedToDo")
       : rows[lastKept].action === "squash" || rows[lastKept].action === "fixup"
-        ? `${shortId(rows[lastKept].commit.id)} has no commit below it to combine with. Pick it instead.`
+        ? t("interactiveRebaseDialog.shaHasNoCommitBelowIt", { sha: shortId(rows[lastKept].commit.id) })
         : rows.some((row) => row.action === "reword" && !row.message.trim())
-          ? "Write a message for each commit you reword."
+          ? t("interactiveRebaseDialog.writeAMessageForEachCommit")
           : null;
   const changed = rows.some((row, i) => row.action !== "pick" || row.commit.id !== commits[i].id);
   const result = rows.filter((row) => row.action === "pick" || row.action === "reword").length;
 
   return (
     <Dialog
-      title={`Interactive rebase of ${branch}`}
+      title={t("interactiveRebaseDialog.interactiveRebaseOfBranch", { branch })}
       wide
       onCancel={onCancel}
       buttons={
         <>
           <span className="dialog-note">
-            {commits.length} {commits.length === 1 ? "commit" : "commits"} → {result} after the rebase
+            {t("interactiveRebaseDialog.countCommitsResultAfterTheRebase", { count: commits.length, result })}
           </span>
           <Button kind="secondary" onClick={onCancel}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button
             kind="primary"
@@ -130,14 +132,13 @@ export function InteractiveRebaseDialog({ branch, onto, commits, loadDetails, on
               )
             }
           >
-            Start rebase
+            {t("interactiveRebaseDialog.startRebase")}
           </Button>
         </>
       }
     >
       <p className="hint">
-        Rewrites the commits after <span className="mono">{shortId(onto.id)}</span> {onto.summary}. Drag to reorder (or
-        Alt+↑/↓), and choose what happens to each one. Newest is at the top.
+        {tx("interactiveRebaseDialog.rewritesTheCommitsAfterShaSummary", { sha: <span className="mono">{shortId(onto.id)}</span>, summary: onto.summary })}
       </p>
       <ol className={`rebase-list${dragging !== null ? " dragging" : ""}`} ref={list}>
         {rows.map((row, index) => (
@@ -156,7 +157,7 @@ export function InteractiveRebaseDialog({ branch, onto, commits, loadDetails, on
             }}
           >
             <div className="rebase-main">
-              <span className="rebase-grip" onPointerDown={(event) => startDrag(index, event)} title="Drag to reorder">
+              <span className="rebase-grip" onPointerDown={(event) => startDrag(index, event)} title={t("interactiveRebaseDialog.dragToReorder")}>
                 <GripIcon size={14} />
               </span>
               <select
@@ -164,7 +165,7 @@ export function InteractiveRebaseDialog({ branch, onto, commits, loadDetails, on
                 value={row.action}
                 onChange={(event) => setAction(index, event.target.value as StepAction)}
                 title={ACTIONS.find((action) => action.value === row.action)?.title}
-                aria-label={`What to do with ${shortId(row.commit.id)}`}
+                aria-label={t("interactiveRebaseDialog.whatToDoWithSha", { sha: shortId(row.commit.id) })}
               >
                 {ACTIONS.map((action) => (
                   <option key={action.value} value={action.value} title={action.title}>
@@ -185,7 +186,7 @@ export function InteractiveRebaseDialog({ branch, onto, commits, loadDetails, on
                 rows={3}
                 value={row.message}
                 onChange={(event) => update(index, { message: event.target.value })}
-                aria-label={`New message for ${shortId(row.commit.id)}`}
+                aria-label={t("interactiveRebaseDialog.newMessageForSha", { sha: shortId(row.commit.id) })}
                 autoFocus
               />
             )}

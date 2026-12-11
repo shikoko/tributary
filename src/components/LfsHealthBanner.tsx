@@ -1,8 +1,8 @@
 import type { LfsHealth } from "../api";
 import { baseName } from "../lib/paths";
-import { plural } from "../lib/format";
 import { CloseIcon, WarningIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { locale, t } from "../i18n";
 
 interface Props {
   health: LfsHealth;
@@ -18,16 +18,16 @@ interface Props {
 export function describeLfsHealth(health: LfsHealth): { text: string; fix: "install" | "setUp" | "download" } {
   if (health.notInstalled)
     return {
-      text: "This repository stores files with Git LFS, which isn't installed. Until it is, those files are small pointer files, and files can't be locked.",
+      text: t("lfsHealthBanner.thisRepositoryStoresFilesWithGit"),
       fix: "install",
     };
   if (health.notSetUp)
-    return { text: "Git LFS is installed but git isn't set up to use it, so files stored with it are small pointer files.", fix: "setUp" };
+    return { text: t("lfsHealthBanner.gitLfsIsInstalledButGit"), fix: "setUp" };
   const names = health.examples.map(baseName);
   const more = health.pointers - names.length;
-  const list = more > 0 ? `${names.join(", ")} and ${more.toLocaleString()} more` : names.join(", ");
+  const list = more > 0 ? t("lfsHealthBanner.namesAndMoreMore", { names: names.join(", "), more: more.toLocaleString(locale()) }) : names.join(", ");
   return {
-    text: `${plural(health.pointers, "file")} stored with Git LFS ${health.pointers === 1 ? "hasn't" : "haven't"} been downloaded${list ? ` (${list})` : ""}.`,
+    text: t("lfsHealthBanner.countFilesStoredWithGitLfs", { count: health.pointers, value: list ? ` (${list})` : "" }),
     fix: "download",
   };
 }
@@ -41,20 +41,20 @@ export function LfsHealthBanner({ health, busy, onDownload, onSetUp, onGetLfs, o
       <span>{text}</span>
       {fix === "install" && (
         <button className="notice-action" onClick={onGetLfs}>
-          <span className="button-label">Get Git LFS</span>
+          <span className="button-label">{t("common.getGitLfs")}</span>
         </button>
       )}
       {fix === "setUp" && (
-        <button className="notice-action" onClick={onSetUp} disabled={busy} title="Runs git lfs install (once for this computer), then downloads the files">
-          <span className="button-label">Set up Git LFS</span>
+        <button className="notice-action" onClick={onSetUp} disabled={busy} title={t("lfsHealthBanner.runsGitLfsInstallOnceFor")}>
+          <span className="button-label">{t("lfsHealthBanner.setUpGitLfs")}</span>
         </button>
       )}
       {fix === "download" && (
-        <button className="notice-action" onClick={onDownload} disabled={busy} title="git lfs pull">
-          <span className="button-label">Download them</span>
+        <button className="notice-action" onClick={onDownload} disabled={busy} title={t("lfsHealthBanner.gitLfsPull")}>
+          <span className="button-label">{t("lfsHealthBanner.downloadThem")}</span>
         </button>
       )}
-      <Button kind="icon" onClick={onDismiss} aria-label="Dismiss" title="Dismiss">
+      <Button kind="icon" onClick={onDismiss} aria-label={t("common.dismiss")} title={t("common.dismiss")}>
         <CloseIcon size={14} />
       </Button>
     </div>

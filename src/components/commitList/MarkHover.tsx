@@ -3,9 +3,10 @@ import type { CommitRow } from "../../api";
 import { useThemeColors } from "../../app/useAppearance";
 import { GraphColoursContext } from "../../app/useGraphColours";
 import { laneColor } from "../../lib/colors";
-import { compactTime, plural } from "../../lib/format";
+import { compactTime } from "../../lib/format";
 import { Avatar } from "../Avatar";
 import { markRect, type ScrollMark } from "./canvases";
+import { t } from "../../i18n";
 
 /** How long the pointer rests on a mark before the card shows, in milliseconds. */
 const DELAY = 80;
@@ -93,12 +94,12 @@ export function MarkHover({ near, strip, commits, headBranch }: Props) {
       branches.length > 0
         ? branches
         : kinds.has("head")
-          ? [headBranch ?? "Checked out"]
+          ? [headBranch ?? t("markHover.checkedOut")]
           : kinds.has("selected")
             ? ["Selected"]
             : kinds.has("leftOff")
-              ? ["Where you left off"]
-              : ["Matches the search"];
+              ? [t("markHover.whereYouLeftOff")]
+              : [t("markHover.matchesTheSearch")];
     const color = kinds.has("branch")
       ? (graphColours.byId.get(commit.id)?.node ?? laneColor(commit.graph.column, colors.lanes))
       : kinds.has("head")
@@ -109,10 +110,10 @@ export function MarkHover({ near, strip, commits, headBranch }: Props) {
             ? colors.accent
             : colors.match;
     const states = [
-      kinds.has("head") && branches.length > 0 && "Checked out",
+      kinds.has("head") && branches.length > 0 && t("markHover.checkedOut"),
       kinds.has("selected") && branches.length > 0 && "Selected",
-      kinds.has("leftOff") && branches.length > 0 && "Where you left off",
-      kinds.has("match") && branches.length > 0 && "Matches the search",
+      kinds.has("leftOff") && branches.length > 0 && t("markHover.whereYouLeftOff"),
+      kinds.has("match") && branches.length > 0 && t("markHover.matchesTheSearch"),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -160,7 +161,7 @@ export function MarkHover({ near, strip, commits, headBranch }: Props) {
             </div>
           </div>
         ))}
-        {more > 0 && <div className="mark-entry-more">and {plural(more, "more commit")} here</div>}
+        {more > 0 && <div className="mark-entry-more">{t("markHover.andMorecommitsHere", { moreCommits: t("count.moreCommit", { count: more }) })}</div>}
       </div>
     </>
   );

@@ -2,6 +2,7 @@
 // by themselves and when, and what to say about how syncing went. The Forks screen (components/ForksView) and the automatic sync
 // (app/useForkSync) share these.
 import type { Fork, ForkStatus, ForkSync, SyncOutcome } from "../api";
+import { list, t } from "../i18n";
 
 /** How often the forks with Auto on are synced, while Tributary is open. */
 export type ForkSyncEvery = "hour" | "day" | "off";
@@ -19,7 +20,7 @@ export const forkKey = (fork: Pick<Fork, "server" | "owner" | "name">) => `${for
 export const fullForkKey = (key: string) => (/[.:]/.test(key.split("/")[0]) ? key : `github.com/${key}`);
 
 /** A fork's name for a sentence: "notebook-sync", or "notebook-sync on GitLab" when your forks are on more than one site. */
-export const forkName = (fork: Pick<Fork, "name" | "site">, sites: number) => (sites > 1 ? `${fork.name} on ${fork.site}` : fork.name);
+export const forkName = (fork: Pick<Fork, "name" | "site">, sites: number) => (sites > 1 ? t("forks.forknameOnSite", { forkName: fork.name, site: fork.site }) : fork.name);
 
 /** The sites a list of forks is on, each once, in the list's order. */
 export const forkSites = (forks: Pick<Fork, "site">[]) => [...new Set(forks.map((fork) => fork.site))];
@@ -47,15 +48,15 @@ export const synced = (outcome: SyncOutcome) => outcome === "fastForward" || out
 export function outcomeText(sync: ForkSync): string {
   switch (sync.outcome) {
     case "fastForward":
-      return "Synced: it moved straight on to the original's commits";
+      return t("forks.syncedItMovedStraightOnTo");
     case "merged":
-      return "Synced: the original's commits were merged into it, with a merge commit";
+      return t("forks.syncedTheOriginalsCommitsWereMerged");
     case "upToDate":
-      return "It already had all of the original's commits";
+      return t("forks.itAlreadyHadAllOfThe");
     case "conflict":
-      return "Its own changes clash with the original's";
+      return t("forks.itsOwnChangesClashWithThe");
     case "refused":
-      return sync.message || "It didn't sync";
+      return sync.message || t("forks.itDidntSync");
   }
 }
 
@@ -75,8 +76,7 @@ export interface ForkRun {
 
 /** "a", "a and b", "a, b and c". */
 export function listNames(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return list(names);
 }
 
 /** What an automatic sync did, in a sentence or two; null when it had nothing to say (all up to date). */
@@ -85,12 +85,12 @@ export function describeForkRun(run: ForkRun): string | null {
   const clashed = run.results.filter((result) => result.outcome === "conflict").map((result) => result.name);
   const failed = run.results.filter((result) => result.outcome === "refused" || result.outcome === "failed");
   const parts: string[] = [];
-  if (done.length > 0) parts.push(`Synced ${listNames(done)} with ${done.length === 1 ? "its original" : "their originals"}.`);
+  if (done.length > 0) parts.push(t("forks.syncedListnamesWithTheirOriginals", { count: done.length, listNames: listNames(done) }));
   if (clashed.length > 0)
     parts.push(
-      `${listNames(clashed)} couldn't sync by ${clashed.length === 1 ? "itself: its" : "themselves: their"} own changes clash with the original's.`,
+      t("forks.listnamesCouldntSyncByThemselvesTheir", { count: clashed.length, listNames: listNames(clashed) }),
     );
-  for (const result of failed) parts.push(`${result.name} couldn't sync: ${result.message.replace(/\.$/, "")}.`);
+  for (const result of failed) parts.push(t("forks.resultnameCouldntSyncReplace", { resultName: result.name, replace: result.message.replace(/\.$/, "") }));
   return parts.length > 0 ? parts.join(" ") : null;
 }
 

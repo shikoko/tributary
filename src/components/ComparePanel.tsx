@@ -3,12 +3,14 @@ import type { Comparison, FileChange } from "../api";
 import type { Comparing } from "../app/useComparison";
 import { ActorNames, useActorNames } from "../lib/actorNames";
 import { FILTER_FROM, filterFiles } from "../lib/fileFilter";
-import { plural, shortId } from "../lib/format";
+import { shortId } from "../lib/format";
 import { FileLine } from "./FileLine";
 import { FileFilter, FileList } from "./FileList";
 import { CloseIcon, CompareIcon } from "./Icons";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   comparing: Comparing;
@@ -50,11 +52,11 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
   const files = comparison ? (comparison.files.length > FILTER_FROM && query.trim() ? filterFiles(comparison.files, query, actors) : comparison.files) : [];
   return (
     <ActorNames.Provider value={actors}>
-      <aside className="details compare-panel" aria-label={`${to.label} compared with ${from.label}`}>
+      <aside className="details compare-panel" aria-label={t("comparePanel.tolabelComparedWithFromlabel", { toLabel: to.label, fromLabel: from.label })}>
         <header className="details-header">
-          <span className="details-label">Compare</span>
+          <span className="details-label">{t("comparePanel.compare")}</span>
           <span className="spacer" />
-          <Button kind="icon" onClick={comparing.close} title="Close (Esc)" aria-label="Close the comparison">
+          <Button kind="icon" onClick={comparing.close} title={t("common.closeEsc")} aria-label={t("comparePanel.closeTheComparison")}>
             <CloseIcon />
           </Button>
         </header>
@@ -63,30 +65,30 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
             <span className="compare-side mono" title={from.id}>
               {from.label}
             </span>
-            <Button kind="icon" className="compare-swap" onClick={comparing.swap} title="Swap them" aria-label="Swap the two sides">
+            <Button kind="icon" className="compare-swap" onClick={comparing.swap} title={t("comparePanel.swapThem")} aria-label={t("comparePanel.swapTheTwoSides")}>
               <CompareIcon size={14} />
             </Button>
             <span className="compare-side mono to" title={to.id}>
               {to.label}
             </span>
           </div>
-          <div className="diff-switch compare-how" role="group" aria-label="Compare">
-            <button className={split ? "selected" : undefined} aria-pressed={split} onClick={() => comparing.setSplit(true)} title={`What ${to.label} changed since the two split, like a pull request`}>
-              <span className="button-label">Since they split</span>
+          <div className="diff-switch compare-how" role="group" aria-label={t("comparePanel.compare")}>
+            <button className={split ? "selected" : undefined} aria-pressed={split} onClick={() => comparing.setSplit(true)} title={t("comparePanel.whatTolabelChangedSinceTheTwo", { toLabel: to.label })}>
+              <span className="button-label">{t("comparePanel.sinceTheySplit")}</span>
             </button>
-            <button className={!split ? "selected" : undefined} aria-pressed={!split} onClick={() => comparing.setSplit(false)} title={`Everything that's different between ${from.label} and ${to.label}`}>
-              <span className="button-label">Directly</span>
+            <button className={!split ? "selected" : undefined} aria-pressed={!split} onClick={() => comparing.setSplit(false)} title={t("comparePanel.everythingThatsDifferentBetweenFromlabel", { fromLabel: from.label, toLabel: to.label })}>
+              <span className="button-label">{t("comparePanel.directly")}</span>
             </button>
           </div>
           {comparison && <Facts comparison={comparison} from={from.label} to={to.label} split={split} onSelect={onSelect} hasCommit={hasCommit} />}
           <section className="files">
-            <h3>{comparison ? plural(comparison.files.length, "different file") : "Different files"}</h3>
+            <h3>{comparison ? t("count.differentFile", { count: comparison.files.length }) : t("comparePanel.differentFiles")}</h3>
             {error ? (
               <div className="details-error">{error}</div>
             ) : !comparison ? (
-              <Loader size={48} title="Comparing them" />
+              <Loader size={48} title={t("comparePanel.comparingThem")} />
             ) : comparison.files.length === 0 ? (
-              <div className="muted">{split ? `${to.label} hasn't changed any files since they split.` : "The files are the same in both."}</div>
+              <div className="muted">{split ? t("comparePanel.tolabelHasntChangedAnyFilesSince", { toLabel: to.label }) : t("comparePanel.theFilesAreTheSameIn")}</div>
             ) : (
               <>
                 {comparison.files.length > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={files.length} total={comparison.files.length} />}
@@ -95,7 +97,7 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
                   keyOf={(file) => `${file.status}:${file.oldPath ?? ""}:${file.path}`}
                   render={(file) => <FileLine file={file} onOpen={onOpenFile} shown={isShown(file.path)} />}
                 />
-                {files.length === 0 && <div className="muted">No files match “{query.trim()}”.</div>}
+                {files.length === 0 && <div className="muted">{t("common.noFilesMatchQuery", { query: query.trim() })}</div>}
               </>
             )}
           </section>
@@ -110,25 +112,27 @@ function Facts({ comparison, from, to, split, onSelect, hasCommit }: { compariso
   return (
     <div className="compare-facts">
       <p>
-        <strong>{to}</strong> has {plural(onlyTo, "commit")} that <strong>{from}</strong> doesn't
-        {onlyFrom > 0 ? (
+        {tx("comparePanel.toHasCommitsThatFromDoesnt", { to: <strong>{to}</strong>, commits: t("count.commit", { count: onlyTo }), from: <strong>{from}</strong>, value: onlyFrom > 0 ? (
           <>
-            , and <strong>{from}</strong> has {plural(onlyFrom, "commit")} that <strong>{to}</strong> doesn't.
+            {tx("comparePanel.andFromHasCommitsThatTo", { from: <strong>{from}</strong>, commits: t("count.commit", { count: onlyFrom }), to: <strong>{to}</strong> })}
           </>
         ) : (
           "."
-        )}
+        ) })}
       </p>
       {splitAt ? (
         <p className="muted">
-          They split at{" "}
-          <button className="sha-link" onClick={() => onSelect(splitAt)} disabled={!hasCommit(splitAt)} title={hasCommit(splitAt) ? "Go to that commit" : "Not loaded"}>
-            <span className="button-label">{shortId(splitAt)}</span>
-          </button>
-          {split ? `: the files below are ${to}'s changes since then.` : "."}
+          {tx(split ? "comparePanel.theySplitAtCommitTheFiles" : "comparePanel.theySplitAtCommit", {
+            commit: (
+              <button className="sha-link" onClick={() => onSelect(splitAt)} disabled={!hasCommit(splitAt)} title={hasCommit(splitAt) ? t("comparePanel.goToThatCommit") : t("comparePanel.notLoaded")}>
+                <span className="button-label">{shortId(splitAt)}</span>
+              </button>
+            ),
+            to,
+          })}
         </p>
       ) : (
-        <p className="muted">They don't share any history.</p>
+        <p className="muted">{t("comparePanel.theyDontShareAnyHistory")}</p>
       )}
     </div>
   );

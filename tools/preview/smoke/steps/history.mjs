@@ -223,6 +223,9 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     const open = async () => {
       await row("Fix the note counter in the sidebar").click({ button: "right" });
       await page.locator(".menu-item", { hasText: "Edit this commit's message…" }).click();
+      // Off the list: resting on a row opens its preview, which can cover the details panel.
+      await page.mouse.move(10, 10);
+      await page.locator(".commit-preview").waitFor({ state: "detached", timeout: 5000 });
       return page.getByLabel("Commit summary");
     };
     // Esc puts the message back as it was.

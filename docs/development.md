@@ -142,6 +142,10 @@ That builds the app first; `npm run e2e -- --no-build` tests the one already bui
 
 The checks run them on Windows, and keep a screenshot of each step that failed as the run's `desktop-test-failures` artifact.
 
+## Translations
+
+The interface's words are in `src/i18n/locales/en.json`, by key, and each other language's in a file of its own beside it; the code asks for them with `t("area.name")` (or `tx()` for a phrase with something drawn in it, like a link), never writes them itself. `src/i18n/locales/README.md` says how to add a language. `npm run i18n:check` runs the translation tests, which `npm test` runs too: each language has every phrase English has and no others, with the same placeholders; English has every phrase the code uses and none it doesn't; and no words are written straight into the interface's code (`src/i18n/hardcoded.test.ts`). Git runs in English whatever the language (`LANGUAGE=en`), as the app reads what it says. The backend's own messages are in English for now.
+
 ## Branches
 
 - **`develop`** is where work comes together. Make a branch from it for each change, and open pull requests into it.
@@ -277,6 +281,7 @@ The Website workflow (`.github/workflows/website.yml`) publishes it on GitHub Pa
 | `src/components/ui/` | The parts the interface is built from: `Button`, `Switch`, `Field` and `Chip` |
 | `src/catalogue/` | The catalogue page (`?catalogue`): the building blocks together, dark and light |
 | `src/lib/` | Logic without an interface (search, selection, undo, paths, diagnostics, …), with its tests |
+| `src/i18n/` | The interface's words: `t()` and `tx()`, the language in use and the pickers' choices, and each language's phrases in `locales/` (see [Translations](#translations)) |
 | `site/` | The website, published on GitHub Pages (see [Website](#website)) |
 | `src/styles/` | The styles, an area per file, applied in the order `src/styles.css` lists them. `theme.css` holds the colours and themes, and the scales for text (`--type-xs` to `--type-4xl`), corners (`--radius-xs` to `--radius-pill`) and space (`--space-2` to `--space-96`): sizes, corners, padding, margins and gaps use those steps, never their own pixels, which a test checks (`src/lib/styles.test.ts`). An offset that lines something up with something else can stay in pixels, with its reason in a comment beside it. Colours come from `theme.css` too; one that's the same in every theme on purpose has its reason beside it, which the same test checks. Keyboard focus shows the same ring everywhere (`--focus-ring`), which `src/lib/focus.test.ts` checks. Words on controls are trimmed to their capitals (`.button-label`, which `Button` and `labelled()` in `ui/Button.tsx` add), so they sit in the middle; the smoke test checks every control on its screens, at 100% to 200% (`tools/preview/aligned.mjs`). Browsers draw letters on whole screen pixels, so the words' box is their capitals' height in whole pixels (`--cap-pixels`), and a control with words at `--type-sm` or `--type-base` is an odd number of pixels tall, at `--type-xs` an even number; the smoke test and the desktop tests on Windows check that in a screenshot at 100% (`tools/e2e/centred.mjs`) |
 | `tools/preview/` | The browser preview, demo repositories and the smoke test |

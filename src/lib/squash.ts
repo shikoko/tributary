@@ -2,6 +2,7 @@
 import type { CommitRow } from "../api";
 import { NEEDS_ALL_COMMITS, rewritable } from "./graph";
 import { coAuthors } from "./weblinks";
+import { t } from "../i18n";
 
 /** Commits that can be squashed into one. */
 export interface SquashPlan {
@@ -23,14 +24,14 @@ export function squashable(
   byId: Map<string, CommitRow>,
 ): SquashPlan | string {
   const branch = snapshot.headBranch;
-  if (!branch) return "check out a branch first";
+  if (!branch) return t("squash.checkOutABranchFirst");
   if (snapshot.paths?.length) return NEEDS_ALL_COMMITS;
-  if (commits.some((commit) => commit.kind !== "commit")) return "they include a stash or the uncommitted changes";
-  if (commits.length < 2) return "select two or more commits";
+  if (commits.some((commit) => commit.kind !== "commit")) return t("squash.theyIncludeAStashOrThe");
+  if (commits.length < 2) return t("squash.selectTwoOrMoreCommits");
   const elsewhere = commits.filter((commit) => !headHistory.has(commit.id));
-  if (elsewhere.length === 1) return `“${elsewhere[0].summary}” isn't on ${branch}`;
-  if (elsewhere.length > 1) return `“${elsewhere[0].summary}” and ${elsewhere.length - 1} more aren't on ${branch}`;
-  if (commits.some((commit) => commit.parents.length > 1)) return "one of them is a merge commit";
+  if (elsewhere.length === 1) return t("squash.summaryIsntOnBranch", { summary: elsewhere[0].summary, branch });
+  if (elsewhere.length > 1) return t("squash.summaryAndCountMoreArentOn", { summary: elsewhere[0].summary, count: elsewhere.length - 1, branch });
+  if (commits.some((commit) => commit.parents.length > 1)) return t("squash.oneOfThemIsAMerge");
   // Along the first parents from the newest: the selected ones, and nothing between them.
   const selected = new Set(commits.map((commit) => commit.id));
   const newest = commits.find((commit) => !commits.some((other) => other !== commit && other.parents[0] === commit.id && selected.has(other.id))) ?? commits[0];
@@ -40,11 +41,11 @@ export function squashable(
     if (selected.has(commit.id)) chain.push(commit);
     else between.push(commit);
   }
-  if (chain.length < commits.length) return "they aren't one after another";
-  if (between.length === 1) return `“${between[0].summary}” is between them`;
-  if (between.length > 1) return `“${between[0].summary}” and ${between.length - 1} more are between them`;
+  if (chain.length < commits.length) return t("squash.theyArentOneAfterAnother");
+  if (between.length === 1) return t("squash.summaryIsBetweenThem", { summary: between[0].summary });
+  if (between.length > 1) return t("squash.summaryAndCountMoreAreBetween", { summary: between[0].summary, count: between.length - 1 });
   const after = newest.id === snapshot.headCommit ? [] : rewritable(newest, snapshot, headHistory, byId);
-  if (typeof after === "string") return after.startsWith("the commits after it") ? "the commits after them include merges" : after;
+  if (typeof after === "string") return after.startsWith("the commits after it") ? t("squash.theCommitsAfterThemIncludeMerges") : after;
   return { oldestFirst: chain.reverse(), later: after.length };
 }
 
@@ -69,7 +70,7 @@ export function squashMessage(
     const email = commit.authorEmail.toLowerCase();
     if (!email || credited.has(email)) continue;
     credited.add(email);
-    credits.push(`Co-authored-by: ${commit.authorName} <${commit.authorEmail}>`);
+    credits.push(t("squash.coAuthoredByAuthornameAuthoremail", { authorName: commit.authorName, authorEmail: commit.authorEmail }));
   }
   const body = [oldest.body.trim(), list, credits.join("\n")].filter(Boolean).join("\n\n");
   return { summary: oldest.summary, body };

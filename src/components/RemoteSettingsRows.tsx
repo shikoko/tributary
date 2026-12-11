@@ -4,6 +4,7 @@ import { moveCheck, remotes as listRemotes, type Action, type MoveCheck, type Re
 import { MoveRemoteDialog } from "./MoveRemoteDialog";
 import type { SettingRow } from "./SettingsDialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /** A remote being changed: its name and addresses as typed. */
 interface Editing {
@@ -45,7 +46,7 @@ export function useRemoteRows(path: string, run: (action: Action) => Promise<boo
     return ok;
   };
 
-  if (!remotes) return [{ kind: "loading", label: "Reading the remotes" }];
+  if (!remotes) return [{ kind: "loading", label: t("remoteSettingsRows.readingTheRemotes") }];
 
   const saveEdit = async (remote: RemoteInfo, draft: Editing["draft"]) => {
     const name = draft.name.trim();
@@ -82,7 +83,7 @@ export function useRemoteRows(path: string, run: (action: Action) => Promise<boo
 
   const rows: SettingRow[] = [];
   if (remotes.length === 0) {
-    rows.push({ kind: "custom", label: "No remotes yet", hint: "Add one to fetch from it and push to it, like the repository on GitHub.", content: null });
+    rows.push({ kind: "custom", label: t("remoteSettingsRows.noRemotesYet"), hint: t("remoteSettingsRows.addOneToFetchFromIt"), content: null });
   }
   for (const remote of remotes) {
     if (editing?.name === remote.name) {
@@ -92,8 +93,8 @@ export function useRemoteRows(path: string, run: (action: Action) => Promise<boo
       const set = (change: Partial<Editing["draft"]>) => setEditing((current) => current && { ...current, draft: { ...current.draft, ...change } });
       rows.push({
         kind: "custom",
-        label: `Edit ${remote.name}`,
-        hint: remote.hasCredentials ? "Its address has a password or token in it, which isn't shown. Change the address to replace it." : undefined,
+        label: t("remoteSettingsRows.editRemotename", { remoteName: remote.name }),
+        hint: remote.hasCredentials ? t("remoteSettingsRows.itsAddressHasAPasswordOr") : undefined,
         content: (
           <form
             className="remote-form"
@@ -102,22 +103,22 @@ export function useRemoteRows(path: string, run: (action: Action) => Promise<boo
               void saveEdit(remote, draft);
             }}
           >
-            <input className="text-input settings-input" value={draft.name} onChange={(event) => set({ name: event.target.value })} spellCheck={false} aria-label="Name" placeholder="Name" />
-            <input className="text-input settings-input" value={draft.url} onChange={(event) => set({ url: event.target.value })} spellCheck={false} aria-label="Address" placeholder="https://github.com/team/app.git" autoFocus />
+            <input className="text-input settings-input" value={draft.name} onChange={(event) => set({ name: event.target.value })} spellCheck={false} aria-label={t("common.name")} placeholder={t("common.name")} />
+            <input className="text-input settings-input" value={draft.url} onChange={(event) => set({ url: event.target.value })} spellCheck={false} aria-label={t("remoteSettingsRows.address")} placeholder="https://github.com/team/app.git" autoFocus />
             <input
               className="text-input settings-input"
               value={draft.pushUrl}
               onChange={(event) => set({ pushUrl: event.target.value })}
               spellCheck={false}
-              aria-label="Push address"
-              placeholder="Push address (optional: the same one)"
+              aria-label={t("remoteSettingsRows.pushAddress")}
+              placeholder={t("remoteSettingsRows.pushAddressOptionalTheSameOne")}
             />
             <div className="remote-form-buttons">
               <Button type="button" kind="outline" onClick={() => setEditing(null)} disabled={busy}>
-                <span className="button-label">Cancel</span>
+                <span className="button-label">{t("common.cancel")}</span>
               </Button>
               <Button type="submit" kind="primary" disabled={busy || !draft.name.trim() || !draft.url.trim()}>
-                {busy && draft.url.trim() !== remote.url && !moving ? "Checking the address…" : "Save"}
+                {busy && draft.url.trim() !== remote.url && !moving ? t("remoteSettingsRows.checkingTheAddress") : t("common.save")}
               </Button>
             </div>
             {moving &&
@@ -133,13 +134,13 @@ export function useRemoteRows(path: string, run: (action: Action) => Promise<boo
     rows.push({
       kind: "custom",
       label: remote.name,
-      hint: [remote.url, remote.pushUrl && `Pushes to ${remote.pushUrl}`, remote.hasCredentials && "(with a saved password or token)"].filter(Boolean).join(" · "),
+      hint: [remote.url, remote.pushUrl && t("remoteSettingsRows.pushesToPushurl", { pushUrl: remote.pushUrl }), remote.hasCredentials && t("remoteSettingsRows.withASavedPasswordOrToken")].filter(Boolean).join(" · "),
       content:
         removing === remote.name ? (
           <div className="remote-buttons">
-            <span className="remote-confirm">Its remote branches go too.</span>
+            <span className="remote-confirm">{t("remoteSettingsRows.itsRemoteBranchesGoToo")}</span>
             <Button kind="outline" onClick={() => setRemoving(null)} disabled={busy}>
-              <span className="button-label">Keep</span>
+              <span className="button-label">{t("remoteSettingsRows.keep")}</span>
             </Button>
             <Button
               kind="danger"
@@ -149,7 +150,7 @@ export function useRemoteRows(path: string, run: (action: Action) => Promise<boo
                 void apply([{ kind: "removeRemote", name: remote.name }]);
               }}
             >
-              Remove
+              {t("common.remove")}
             </Button>
           </div>
         ) : (
@@ -158,12 +159,12 @@ export function useRemoteRows(path: string, run: (action: Action) => Promise<boo
               kind="outline"
               disabled={busy}
               onClick={() => setEditing({ name: remote.name, draft: { name: remote.name, url: remote.url, pushUrl: remote.pushUrl ?? "" } })}
-              aria-label={`Edit ${remote.name}`}
+              aria-label={t("remoteSettingsRows.editRemotename", { remoteName: remote.name })}
             >
-              <span className="button-label">Edit…</span>
+              <span className="button-label">{t("common.edit")}</span>
             </Button>
-            <Button kind="outline" disabled={busy} onClick={() => setRemoving(remote.name)} aria-label={`Remove ${remote.name}`}>
-              <span className="button-label">Remove…</span>
+            <Button kind="outline" disabled={busy} onClick={() => setRemoving(remote.name)} aria-label={t("remoteSettingsRows.removeRemotename", { remoteName: remote.name })}>
+              <span className="button-label">{t("remoteSettingsRows.remove")}</span>
             </Button>
           </div>
         ),
@@ -174,8 +175,8 @@ export function useRemoteRows(path: string, run: (action: Action) => Promise<boo
   };
   rows.push({
     kind: "custom",
-    label: "Add a remote",
-    hint: "Its branches show up after the next fetch.",
+    label: t("remoteSettingsRows.addARemote"),
+    hint: t("remoteSettingsRows.itsBranchesShowUpAfterThe"),
     content: (
       <form
         className="remote-form"
@@ -191,9 +192,9 @@ export function useRemoteRows(path: string, run: (action: Action) => Promise<boo
             const name = event.target.value;
             setAdding((current) => ({ ...current, name }));
           }}
-          placeholder={remotes.some((remote) => remote.name === "origin") ? "upstream" : "origin"}
+          placeholder={remotes.some((remote) => remote.name === "origin") ? t("remoteSettingsRows.upstream") : t("remoteSettingsRows.origin")}
           spellCheck={false}
-          aria-label="New remote's name"
+          aria-label={t("remoteSettingsRows.newRemotesName")}
         />
         <input
           className="text-input settings-input"
@@ -204,11 +205,11 @@ export function useRemoteRows(path: string, run: (action: Action) => Promise<boo
           }}
           placeholder="https://github.com/team/app.git"
           spellCheck={false}
-          aria-label="New remote's address"
+          aria-label={t("remoteSettingsRows.newRemotesAddress")}
         />
         <div className="remote-form-buttons">
           <Button type="submit" kind="primary" disabled={busy || !adding.name.trim() || !adding.url.trim()}>
-            Add remote
+            {t("remoteSettingsRows.addRemote")}
           </Button>
         </div>
       </form>

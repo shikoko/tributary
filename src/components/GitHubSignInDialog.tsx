@@ -4,6 +4,8 @@ import { openInBrowser } from "../lib/weblinks";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 /** GitHub's page for making a classic token that can read and push private repositories. */
 export const NEW_TOKEN_URL = "https://github.com/settings/tokens/new?description=Tributary&scopes=repo";
@@ -41,38 +43,36 @@ export function GitHubSignInDialog({ status, another = false, onCancel, onDone }
 
   return (
     <Dialog
-      title={another ? "Sign in to another GitHub account" : "Sign in to GitHub"}
+      title={another ? t("gitHubSignInDialog.signInToAnotherGithubAccount") : t("gitHubSignInDialog.signInToGithub")}
       error={error}
       busy={running !== null}
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel} disabled={running !== null}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="primary" onClick={() => signIn("token")} disabled={running !== null || !token.trim()}>
-            {running === "token" ? "Checking…" : "Sign in"}
+            {running === "token" ? t("common.checking") : t("common.signIn")}
           </Button>
         </>
       }
     >
       {another ? (
         <p>
-          Your other GitHub account stays signed in. Each repository uses the account that can push to it, and the status bar shows
-          which, to switch. Git's credential helper keeps the token, not Tributary.
+          {t("gitHubSignInDialog.yourOtherGithubAccountStaysSigned")}
         </p>
       ) : (
         <p>
-          With your GitHub sign-in, Tributary shows pull requests and their checks for private repositories too, and git uses it to
-          push. Git's credential helper keeps it, not Tributary.
+          {t("gitHubSignInDialog.withYourGithubSignInTributary")}
         </p>
       )}
       {browser && (
         <div className="sign-in-browser">
           <Button kind="outline" onClick={() => signIn("browser")} disabled={running !== null}>
-            <span className="button-label">{running === "browser" ? "Waiting for the browser…" : "Sign in with browser"}</span>
+            <span className="button-label">{running === "browser" ? t("gitHubSignInDialog.waitingForTheBrowser") : t("gitHubSignInDialog.signInWithBrowser")}</span>
           </Button>
-          <span className="hint">With Git Credential Manager.</span>
+          <span className="hint">{t("gitHubSignInDialog.withGitCredentialManager")}</span>
         </div>
       )}
       <form
@@ -82,7 +82,7 @@ export function GitHubSignInDialog({ status, another = false, onCancel, onDone }
           signIn("token");
         }}
       >
-        <Field label={browser ? "Or a personal access token" : "Personal access token"}>
+        <Field label={browser ? t("gitHubSignInDialog.orAPersonalAccessToken") : t("gitHubSignInDialog.personalAccessToken")}>
           <input
             className="text-input"
             type="password"
@@ -91,7 +91,7 @@ export function GitHubSignInDialog({ status, another = false, onCancel, onDone }
               setToken(event.target.value);
               setError(null);
             }}
-            placeholder="ghp_… or github_pat_…"
+            placeholder={t("gitHubSignInDialog.ghpOrGithubPat")}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -101,19 +101,23 @@ export function GitHubSignInDialog({ status, another = false, onCancel, onDone }
           />
         </Field>
         <p className="hint">
-          <Button type="button" kind="link" onClick={() => openInBrowser(NEW_TOKEN_URL)} data-url={NEW_TOKEN_URL}>
-            Make a token on GitHub
-          </Button>{" "}
-          with the “repo” scope. A fine-grained token works too, with read and write access to contents and read access to pull
-          requests and commit statuses.
+          {tx("gitHubSignInDialog.linkWithTheRepoScope", {
+            link: (
+              <Button type="button" kind="link" onClick={() => openInBrowser(NEW_TOKEN_URL)} data-url={NEW_TOKEN_URL}>
+                {t("gitHubSignInDialog.makeATokenOnGithub")}
+              </Button>
+            ),
+          })}
         </p>
         {status && !status.canKeepToken && (
           <p className="hint warning">
-            Git has no credential helper, so there's nowhere safe to keep a token.{" "}
-            <Button type="button" kind="link" onClick={() => openInBrowser(CREDENTIAL_MANAGER_URL)} data-url={CREDENTIAL_MANAGER_URL}>
-              Install Git Credential Manager
-            </Button>{" "}
-            first.
+            {tx("common.gitHasNoCredentialHelperInstall", {
+              install: (
+                <Button type="button" kind="link" onClick={() => openInBrowser(CREDENTIAL_MANAGER_URL)} data-url={CREDENTIAL_MANAGER_URL}>
+                  {t("common.installGitCredentialManager")}
+                </Button>
+              ),
+            })}
           </p>
         )}
         <button type="submit" hidden />

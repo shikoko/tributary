@@ -6,6 +6,7 @@ import { baseName } from "../lib/paths";
 import { stepThrough } from "../lib/search";
 import { useStoredState } from "../lib/settings";
 import type { Focus } from "./constants";
+import { t } from "../i18n";
 
 const sameAuthor = (commit: CommitRow, name: string, email: string) =>
   email ? commit.authorEmail.toLowerCase() === email.toLowerCase() : commit.authorName === name;
@@ -71,9 +72,9 @@ export function useHighlight({ repoPath, commits, filtered, byId, indexById, sel
       setFocus({ kind: "path", ...history });
       const newest = history.ids.find((id) => indexById.has(id));
       if (newest) select(newest);
-      else if (!history.ids.length) notify(`No commits changed ${baseName(history.path)}`);
+      else if (!history.ids.length) notify(t("useHighlight.noCommitsChangedBasename", { baseName: baseName(history.path) }));
       // On their own, they're loaded next.
-      else if (!onlyCommits) notify(`None of the commits that changed ${baseName(history.path)} are loaded`);
+      else if (!onlyCommits) notify(t("useHighlight.noneOfTheCommitsThatChanged", { baseName: baseName(history.path) }));
     },
     [repoPath, indexById, select, notify, onlyCommits],
   );
@@ -86,7 +87,7 @@ export function useHighlight({ repoPath, commits, filtered, byId, indexById, sel
         directory,
         multiple: false,
         defaultPath: repoPath,
-        title: directory ? "Show the history of a folder" : "Show the history of a file",
+        title: directory ? t("useHighlight.showTheHistoryOfAFolder") : t("useHighlight.showTheHistoryOfAFile"),
       });
       if (typeof picked === "string") await showHistory(directory ? `${picked}/` : picked);
     });

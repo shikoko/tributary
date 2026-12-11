@@ -28,6 +28,8 @@ import { MessageEditor } from "./MessageEditor";
 import { CommitChanges } from "./CommitChanges";
 import { DetailsSection } from "./DetailsSection";
 import { detailsSummary, peopleSummary } from "../lib/detailsParts";
+import { locale, t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 
 interface Props {
@@ -168,9 +170,9 @@ export function CommitDetailsPanel(props: Props) {
 
   const coAuthorsOf = details ? coAuthors(details.body) : [];
   const people = [
-    <PersonLine key="author" role="authored" person={author} exact={Boolean(details)} />,
-    ...(showCommitter ? [<PersonLine key="committer" role="committed" person={committer} exact />] : []),
-    ...coAuthorsOf.map((person) => <PersonLine key={person.email} role="co-authored" person={{ ...person, time: 0, offset: 0 }} exact={false} />),
+    <PersonLine key="author" role={t("commitDetails.authored")} person={author} exact={Boolean(details)} />,
+    ...(showCommitter ? [<PersonLine key="committer" role={t("commitDetails.committed")} person={committer} exact />] : []),
+    ...coAuthorsOf.map((person) => <PersonLine key={person.email} role={t("commitDetails.coAuthored")} person={{ ...person, time: 0, offset: 0 }} exact={false} />),
   ];
 
   // In parts, each with a small heading: the message, its checks, who made it, the
@@ -178,24 +180,24 @@ export function CommitDetailsPanel(props: Props) {
   // fold to a line by their heading, for every commit (DetailsSection).
   return (
     <ActorNames.Provider value={actors}>
-      <aside className="details" aria-label="Commit details">
+      <aside className="details" aria-label={t("commitDetails.commitDetails")}>
         <header className="details-header">
           {props.onTab && !props.editing ? (
-            <div className="diff-switch details-tabs" role="group" aria-label="Show">
-              <button className={changes ? undefined : "selected"} aria-pressed={!changes} onClick={() => props.onTab?.("details")} title={`The ${commit.kind === "stash" ? "stash" : "commit"}'s message, who made it, and its files`}>
-                <span className="button-label">Details</span>
+            <div className="diff-switch details-tabs" role="group" aria-label={t("common.show")}>
+              <button className={changes ? undefined : "selected"} aria-pressed={!changes} onClick={() => props.onTab?.("details")} title={t(commit.kind === "stash" ? "commitDetails.theStashsMessageWhoMade" : "commitDetails.theCommitsMessageWhoMade")}>
+                <span className="button-label">{t("commitDetails.details")}</span>
               </button>
-              <button className={changes ? "selected" : undefined} aria-pressed={changes} onClick={() => props.onTab?.("changes")} title="Every file's changes, one after another ([ and ] go from file to file)">
+              <button className={changes ? "selected" : undefined} aria-pressed={changes} onClick={() => props.onTab?.("changes")} title={t("commitDetails.everyFilesChangesOneAfterAnother")}>
                 <span className="button-label">
-                  Changes{details && <> <span className="details-tab-count">{details.files.length.toLocaleString()}</span></>}
+                  {tx("commitDetails.changesValue", { value: details && <> <span className="details-tab-count">{details.files.length.toLocaleString(locale())}</span></> })}
                 </span>
               </button>
             </div>
           ) : (
-            <span className="details-label">{commit.kind === "stash" ? "Stash" : "Commit"}</span>
+            <span className="details-label">{commit.kind === "stash" ? t("commitDetails.stash") : t("common.commit")}</span>
           )}
           <span className="spacer" />
-          <Button kind="icon" onClick={onClose} title="Close (Esc)" aria-label="Close details">
+          <Button kind="icon" onClick={onClose} title={t("common.closeEsc")} aria-label={t("commitDetails.closeDetails")}>
             <CloseIcon />
           </Button>
         </header>
@@ -222,11 +224,11 @@ export function CommitDetailsPanel(props: Props) {
               {props.editing && details ? (
                 <MessageEditor
                   key={commit.id}
-                  label="Edit the commit's message"
+                  label={t("commitDetails.editTheCommitsMessage")}
                   summary={details.summary}
                   body={details.body}
-                  note={`${laterNote(props.editing.later)}Tributary keeps a backup of where ${props.editing.branch} was.`}
-                  saveLabel="Save message"
+                  note={t("commitDetails.laternoteTributaryKeepsABackupOf", { laterNote: laterNote(props.editing.later), branch: props.editing.branch })}
+                  saveLabel={t("commitDetails.saveMessage")}
                   busy={props.busy ?? false}
                   onSave={(message) => props.onSaveMessage?.(message)}
                   onCancel={() => props.onStopEditing?.()}
@@ -260,11 +262,11 @@ export function CommitDetailsPanel(props: Props) {
             <CommitRequests repoPath={repoPath} requests={mentions.filter((mention) => mention.request)} />
             <CommitChecks shown={checks} onShow={props.onShowChecks} />
 
-            <DetailsSection part="people" title={people.length > 1 ? "People" : "Author"} summary={<span className="details-fold-text">{peopleSummary(author, showCommitter ? committer : undefined, coAuthorsOf)}</span>}>
+            <DetailsSection part="people" title={people.length > 1 ? t("commitDetails.people") : t("common.author")} summary={<span className="details-fold-text">{peopleSummary(author, showCommitter ? committer : undefined, coAuthorsOf)}</span>}>
               <div className="people">{people}</div>
             </DetailsSection>
 
-            <DetailsSection part="details" title="Details" summary={<span className="details-fold-text mono">{detailsSummary(commit.id, commit.parents, Boolean(details?.signature))}</span>}>
+            <DetailsSection part="details" title={t("commitDetails.details")} summary={<span className="details-fold-text mono">{detailsSummary(commit.id, commit.parents, Boolean(details?.signature))}</span>}>
               <dl className="meta">
                 <dt>SHA</dt>
                 <dd>
@@ -272,22 +274,22 @@ export function CommitDetailsPanel(props: Props) {
                 </dd>
                 {details?.signature && (
                   <>
-                    <dt>Signed</dt>
+                    <dt>{t("commitDetails.signed")}</dt>
                     <dd>
                       <SignatureMark signature={details.signature} />
                     </dd>
                   </>
                 )}
-                <dt>{commit.parents.length === 1 ? "Parent" : "Parents"}</dt>
+                <dt>{t("commitDetails.parents", { count: commit.parents.length })}</dt>
                 <dd className="parents">
-                  {commit.parents.length === 0 && <span className="muted">None (first commit)</span>}
+                  {commit.parents.length === 0 && <span className="muted">{t("commitDetails.noneFirstCommit")}</span>}
                   {commit.parents.map((parent) => (
                     <button
                       key={parent}
                       className="sha-link"
                       onClick={() => onSelect(parent)}
                       disabled={!hasCommit(parent)}
-                      title={hasCommit(parent) ? "Go to parent" : "Not loaded"}
+                      title={hasCommit(parent) ? t("commitDetails.goToParent") : t("commitDetails.notLoaded")}
                     >
                       <span className="button-label">{shortId(parent)}</span>
                     </button>
@@ -313,9 +315,9 @@ export function CommitDetailsPanel(props: Props) {
 
             <section className="details-section files">
               <div className="details-section-head">
-                <h3>Changed files</h3>
-                {details && <span className="details-section-note">{details.files.length.toLocaleString()}</span>}
-                {commit.parents.length > 1 && <span className="details-section-note">· compared to the first parent</span>}
+                <h3>{t("commitDetails.changedFiles")}</h3>
+                {details && <span className="details-section-note">{details.files.length.toLocaleString(locale())}</span>}
+                {commit.parents.length > 1 && <span className="details-section-note">{t("commitDetails.comparedToTheFirstParent")}</span>}
                 {details && details.files.length > 1 && (
                   <FilesLayoutSwitch />
                 )}
@@ -323,9 +325,9 @@ export function CommitDetailsPanel(props: Props) {
               {current.error ? (
                 <div className="details-error">{current.error}</div>
               ) : !details ? (
-                <Loader size={48} title="Reading the commit" />
+                <Loader size={48} title={t("common.readingTheCommit")} />
               ) : details.files.length === 0 ? (
-                <div className="muted">No file changes.</div>
+                <div className="muted">{t("commitDetails.noFileChanges")}</div>
               ) : (
                 <>
                   {details.files.length > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={files.length} total={details.files.length} />}
@@ -338,7 +340,7 @@ export function CommitDetailsPanel(props: Props) {
                   ) : (
                     <FileList items={files} keyOf={(file) => `${file.status}:${file.oldPath ?? ""}:${file.path}`} render={(file) => fileLine(file)} />
                   )}
-                  {files.length === 0 && <div className="muted">No files match “{query.trim()}”.</div>}
+                  {files.length === 0 && <div className="muted">{t("common.noFilesMatchQuery", { query: query.trim() })}</div>}
                 </>
               )}
             </section>
@@ -358,7 +360,7 @@ function PersonLine({ role, person, exact }: { role: string; person: Person; exa
       <div className="person-text">
         <div className="person-name">
           <span className="person-full-name" title={person.name}>
-            {person.name || "Unknown"}
+            {person.name || t("commitDetails.unknown")}
           </span>
           <span className="person-email" title={person.email}>
             {person.email}
@@ -390,7 +392,7 @@ function useCopy(text: string): [boolean, () => void] {
 function ShaButton({ sha }: { sha: string }) {
   const [copied, copy] = useCopy(sha);
   return (
-    <button className={`full-sha mono${copied ? " copied" : ""}`} onClick={copy} title={copied ? "Copied" : "Copy the full SHA"}>
+    <button className={`full-sha mono${copied ? " copied" : ""}`} onClick={copy} title={copied ? t("common.copied") : t("commitDetails.copyTheFullSha")}>
       <span>{sha}</span>
       {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
     </button>
@@ -416,5 +418,5 @@ function SignatureMark({ signature }: { signature: CommitSignature }) {
 /** What editing a commit's message does to the commits after it, if there are any. */
 function laterNote(later: number): string {
   if (later === 0) return "";
-  return `${later === 1 ? "The commit after it is" : `The ${later} commits after it are`} made again on top of it. `;
+  return t("commitDetails.theCountCommitsAfterItAre", { count: later });
 }

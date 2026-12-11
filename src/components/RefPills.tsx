@@ -9,6 +9,7 @@ import { pressLabel } from "../lib/drag";
 import { describePill, refPills, type RefPill } from "../lib/refs";
 import { CheckIcon, CloseIcon, CloudIcon, CommitIcon, LaptopIcon, RebaseIcon, SpinnerIcon, StashIcon, TagIcon } from "./Icons";
 import { useHint } from "./hints";
+import { t } from "../i18n";
 
 interface Props {
   refs: RefLabel[];
@@ -63,7 +64,7 @@ export function RefPills({ refs, color, limit, onActivate, onContextMenu, onFocu
           // (A commit's row is a single control: a button in it couldn't be reached.)
           <span
             className="ref-pill more openable"
-            {...hint(`${hidden.map(describePill).join("\n")}\nClick for their menus`)}
+            {...hint(t("refPills.mapClickForTheirMenus", { map: hidden.map(describePill).join("\n") }))}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.stopPropagation();
@@ -133,7 +134,7 @@ function Pill({ pill, color, onActivate, onContextMenu, onFocusPill, onHoverPill
       {...hint(
         describePill(pill) +
           (rebasedText ? `\n${rebasedText}` : syncText ? `\n${syncText}` : "") +
-          (onActivate && pill.kind === "branch" && !pill.current ? "\nDouble-click to check out" : ""),
+          (onActivate && pill.kind === "branch" && !pill.current ? t("refPills.doubleClickToCheckOut") : ""),
       )}
       onMouseEnter={() => onHoverPill?.(pill)}
       onMouseLeave={() => onHoverPill?.(null)}
@@ -204,7 +205,7 @@ export function PullRequestBadge({ pr, onOpen }: { pr: PullRequest; onOpen: (pr:
   return (
     <span
       className={`pr-badge${pr.checks ? ` ${pr.checks}` : ""}${pr.draft ? " draft" : ""}${icon ? " with-icon" : ""}`}
-      {...hint(`${describeChecks(pr)}\nClick to see its reviews and checks`)}
+      {...hint(t("refPills.checksClickToSeeItsReviews", { checks: describeChecks(pr) }))}
       // Its name for screen readers, number and checks, whether the number shows or not.
       aria-label={describeChecks(pr)}
       role="link"

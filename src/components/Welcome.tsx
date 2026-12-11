@@ -4,14 +4,17 @@ import type { Accounts, Forge } from "../app/useAccounts";
 import type { GitInstallState } from "../app/useGitInstall";
 import type { RecentRepo } from "../lib/recent";
 import { avatarColor } from "../lib/colors";
-import { plural, relativeTime } from "../lib/format";
+import { relativeTime } from "../lib/format";
 import { modKey } from "../lib/platform";
 import { AccountChips } from "./AccountChips";
 import { GitNeededCard, GitOldNote } from "./GitNeeded";
 import { BranchIcon, CloneIcon, CloseIcon, FolderIcon, Logo, NewRepoIcon, PinIcon, SearchIcon } from "./Icons";
+import { LanguageButton } from "./LanguageButton";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
+import { availableLanguages, t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   recent: RecentRepo[];
@@ -56,7 +59,7 @@ export function Welcome({ recent, summaries, opening, error, errorChoice, onPick
         className="recent-item"
         onClick={() => onOpen(repo.path)}
         disabled={opening !== null}
-        title={missing ? "The folder isn't there any more (or isn't a repository)" : repo.path}
+        title={missing ? t("welcome.theFolderIsntThereAnyMore") : repo.path}
       >
         <span className="recent-dot" style={{ background: avatarColor(repo.path) }} />
         <span className="recent-text">
@@ -68,20 +71,20 @@ export function Welcome({ recent, summaries, opening, error, errorChoice, onPick
                 {branch}
               </span>
             )}
-            {summary?.found && summary.branch === null && <span className="recent-branch">detached</span>}
+            {summary?.found && summary.branch === null && <span className="recent-branch">{t("welcome.detached")}</span>}
           </span>
           <span className="recent-path">{repo.path}</span>
         </span>
         <span className="recent-state">
-          {missing && <Chip className="recent-chip missing">Folder not found</Chip>}
-          {summary?.found && summary.conflicts > 0 && <Chip className="recent-chip conflicts">{plural(summary.conflicts, "conflict")}</Chip>}
+          {missing && <Chip className="recent-chip missing">{t("welcome.folderNotFound")}</Chip>}
+          {summary?.found && summary.conflicts > 0 && <Chip className="recent-chip conflicts">{t("count.conflict", { count: summary.conflicts })}</Chip>}
           {summary?.found && summary.changes > summary.conflicts && (
-            <Chip className="recent-chip changes" title={`${plural(summary.changes, "file")} with uncommitted changes`}>
-              {plural(summary.changes - summary.conflicts, "change")}
+            <Chip className="recent-chip changes" title={t("welcome.filesWithUncommittedChanges", { files: t("count.file", { count: summary.changes }) })}>
+              {t("count.change", { count: summary.changes - summary.conflicts })}
             </Chip>
           )}
           {summary?.found && (summary.ahead > 0 || summary.behind > 0) && (
-            <Chip className="recent-chip sync" title={`${summary.ahead} to push, ${summary.behind} to pull (as of the last fetch) on ${summary.upstream}`}>
+            <Chip className="recent-chip sync" title={t("welcome.aheadToPushBehindToPull", { ahead: summary.ahead, behind: summary.behind, upstream: summary.upstream })}>
               {summary.ahead > 0 && <span>↑{summary.ahead}</span>}
               {summary.behind > 0 && <span>↓{summary.behind}</span>}
             </Chip>
@@ -92,16 +95,16 @@ export function Welcome({ recent, summaries, opening, error, errorChoice, onPick
       <Button
         kind="icon" className={`recent-pin${repo.pinned ? " pinned" : ""}`}
         onClick={() => onPin(repo.path, !repo.pinned)}
-        title={repo.pinned ? "Unpin" : "Pin to the top"}
-        aria-label={repo.pinned ? `Unpin ${repo.name}` : `Pin ${repo.name}`}
+        title={repo.pinned ? t("welcome.unpin") : t("welcome.pinToTheTop")}
+        aria-label={repo.pinned ? t("welcome.unpinReponame", { repoName: repo.name }) : t("welcome.pinReponame", { repoName: repo.name })}
       >
         <PinIcon size={14} />
       </Button>
       <Button
         kind="icon"
         onClick={() => onForget(repo.path)}
-        title="Remove from recent"
-        aria-label={`Remove ${repo.name} from recent`}
+        title={t("welcome.removeFromRecent")}
+        aria-label={t("welcome.removeReponameFromRecent", { repoName: repo.name })}
       >
         <CloseIcon size={14} />
       </Button>
@@ -113,7 +116,7 @@ export function Welcome({ recent, summaries, opening, error, errorChoice, onPick
     const name = recent.find((repo) => repo.path === opening)?.name ?? opening.split(/[\\/]/).filter(Boolean).pop() ?? opening;
     return (
       <div className="welcome">
-        <Loader title={`Opening ${name}`} detail={opening} />
+        <Loader title={t("welcome.openingName", { name })} detail={opening} />
       </div>
     );
   }
@@ -123,27 +126,27 @@ export function Welcome({ recent, summaries, opening, error, errorChoice, onPick
       <div className="welcome-card">
         <Logo size={92} tile />
         <h1>Tributary</h1>
-        <p className="tagline">See the history of a git repository as a graph.</p>
+        <p className="tagline">{t("welcome.seeTheHistoryOfAGit")}</p>
 
         {git.missing && <GitNeededCard install={git} />}
         <div className="welcome-actions">
           <Button kind="primary" size="large" onClick={onPick} disabled={opening !== null}>
             <FolderIcon />
-            Open repository…
-            <kbd><span className="chip-text">{modKey}O</span></kbd>
+            {tx("welcome.openRepositoryKey", { key: <kbd><span className="chip-text">{`${modKey}O`}</span></kbd> })}
           </Button>
           <Button kind="secondary" size="large" onClick={onClone} disabled={opening !== null}>
             <CloneIcon />
-            Clone…
+            {t("welcome.clone")}
           </Button>
           <Button kind="secondary" size="large" onClick={onCreate} disabled={opening !== null}>
             <NewRepoIcon />
-            New…
+            {t("welcome.new")}
           </Button>
         </div>
         <AccountChips accounts={accounts} onSignIn={onSignIn} />
         {git.install?.old && <GitOldNote install={git} />}
-        <p className="welcome-hint">You can also drop a folder onto this window.</p>
+        <p className="welcome-hint">{t("welcome.youCanAlsoDropAFolder")}</p>
+        {availableLanguages().length > 1 && <LanguageButton />}
 
         {error && (
           <div className="error-banner welcome-error" role="alert">
@@ -159,21 +162,21 @@ export function Welcome({ recent, summaries, opening, error, errorChoice, onPick
         {recent.length > 0 && (
           <section className="recent">
             <div className="recent-heading">
-              <h2>Recent</h2>
+              <h2>{t("welcome.recent")}</h2>
               {recent.length > 5 && (
                 <label className="recent-filter">
                   <SearchIcon size={12} />
                   <input
                     value={filter}
                     onChange={(event) => setFilter(event.target.value)}
-                    placeholder="Find a repository"
+                    placeholder={t("welcome.findARepository")}
                     spellCheck={false}
-                    aria-label="Find a recent repository"
+                    aria-label={t("welcome.findARecentRepository")}
                   />
                 </label>
               )}
             </div>
-            {shown.length === 0 && <div className="muted recent-none">No recent repository matches “{filter}”.</div>}
+            {shown.length === 0 && <div className="muted recent-none">{t("welcome.noRecentRepositoryMatchesFilter", { filter })}</div>}
             <ul>
               {pinned.map(row)}
               {pinned.length > 0 && others.length > 0 && <li className="recent-divider" role="separator" />}

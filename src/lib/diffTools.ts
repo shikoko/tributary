@@ -1,37 +1,38 @@
 import { useEffect, useRef, useState } from "react";
 import { diffToolSettings, type DiffToolSettings } from "../api";
+import { t } from "../i18n";
 
 /** Names people know the tools by, for buttons like "Open in Meld". */
 const LABELS: Record<string, string> = {
   vscode: "Visual Studio Code",
-  meld: "Meld",
+  meld: t("diffTools.meld"),
   kdiff3: "KDiff3",
   p4merge: "P4Merge",
-  bc: "Beyond Compare",
-  bc3: "Beyond Compare",
-  bc4: "Beyond Compare",
+  bc: t("diffTools.beyondCompare"),
+  bc3: t("diffTools.beyondCompare"),
+  bc4: t("diffTools.beyondCompare"),
   winmerge: "WinMerge",
   opendiff: "FileMerge",
-  smerge: "Sublime Merge",
+  smerge: t("diffTools.sublimeMerge"),
   tortoisemerge: "TortoiseMerge",
-  araxis: "Araxis Merge",
+  araxis: t("diffTools.araxisMerge"),
   deltawalker: "DeltaWalker",
   diffmerge: "DiffMerge",
-  codecompare: "Code Compare",
+  codecompare: t("diffTools.codeCompare"),
   examdiff: "ExamDiff",
-  guiffy: "Guiffy",
-  kompare: "Kompare",
+  guiffy: t("diffTools.guiffy"),
+  kompare: t("diffTools.kompare"),
   tkdiff: "TkDiff",
   xxdiff: "xxdiff",
   gvimdiff: "gVim",
-  diffuse: "Diffuse",
-  ecmerge: "ECMerge",
+  diffuse: t("diffTools.diffuse"),
+  ecmerge: t("diffTools.ecmerge"),
 };
 
 /** "Meld" for "meld"; "your diff tool" for a command of your own. */
 export function toolLabel(name: string | null, kind: "diff" | "merge" = "diff"): string {
-  if (!name) return `your ${kind} tool`;
-  if (name === "custom") return `your ${kind} tool`;
+  if (!name) return t("diffTools.yourKindTool", { kind });
+  if (name === "custom") return t("diffTools.yourKindTool", { kind });
   return LABELS[name] ?? name;
 }
 

@@ -6,14 +6,16 @@ import { useStoredState } from "../lib/settings";
 import { Dialog } from "./Dialog";
 import { CheckIcon, FolderIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 /** Skip the introduction and go straight to choosing a file (Settings → General turns it back on). */
 export const SKIP_INTRO_KEY = "ignoreReason.skipIntro";
 
 const STEPS = [
-  { title: "Choose the file", text: "One that doesn't show in your changes, or one you aren't sure about." },
-  { title: "See the rule", text: "The exact line that leaves it out, and the file it's in: a .gitignore, .git/info/exclude or your own ignore file." },
-  { title: "Stage it anyway", text: "If it should be committed after all, without changing the rule for anything else." },
+  { title: t("ignoreReasonDialog.chooseTheFile"), text: t("ignoreReasonDialog.oneThatDoesntShowInYour") },
+  { title: t("ignoreReasonDialog.seeTheRule"), text: t("ignoreReasonDialog.theExactLineThatLeavesIt") },
+  { title: t("ignoreReasonDialog.stageItAnyway"), text: t("ignoreReasonDialog.ifItShouldBeCommittedAfter") },
 ];
 
 /**
@@ -45,7 +47,7 @@ export function IgnoreReasonDialog({
 
   const choose = async () => {
     setChoosing(true);
-    const picked = await openFile({ multiple: false, directory: false, title: "Which file is left out?", defaultPath: repoPath }).catch(() => null);
+    const picked = await openFile({ multiple: false, directory: false, title: t("ignoreReasonDialog.whichFileIsLeftOut"), defaultPath: repoPath }).catch(() => null);
     setChoosing(false);
     if (typeof picked === "string") {
       setReason(null);
@@ -82,7 +84,7 @@ export function IgnoreReasonDialog({
     if (!intro) return null;
     return (
       <Dialog
-        title="Why is a file ignored?"
+        title={t("ignoreReasonDialog.whyIsAFileIgnored")}
         className="ignore-window"
         closable
         onCancel={onClose}
@@ -90,21 +92,20 @@ export function IgnoreReasonDialog({
           <>
             <label className="checkbox ignore-skip">
               <input type="checkbox" checked={skipIntro} onChange={(event) => setSkipIntro(event.target.checked)} />
-              Don't show this again
+              {t("ignoreReasonDialog.dontShowThisAgain")}
             </label>
             <span className="spacer" />
             <Button kind="secondary" onClick={onClose}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button kind="primary" onClick={() => void choose()} disabled={choosing} autoFocus>
-              {choosing ? "Choosing…" : "Choose a file…"}
+              {choosing ? t("ignoreReasonDialog.choosing") : t("ignoreReasonDialog.chooseAFile")}
             </Button>
           </>
         }
       >
         <p className="ignore-lead">
-          Git leaves out files that match an <strong>ignore rule</strong>, so they never show in your changes and can't be committed by
-          accident. Pick one, and Tributary finds the rule that's responsible.
+          {tx("ignoreReasonDialog.gitLeavesOutFilesThatMatch", { bold: <strong>{t("ignoreReasonDialog.ignoreRule")}</strong> })}
         </p>
         <ol className="ignore-steps">
           {STEPS.map((step, index) => (
@@ -123,7 +124,7 @@ export function IgnoreReasonDialog({
   const rule = reason?.rule;
   return (
     <Dialog
-      title={!reason ? "Why is a file ignored?" : rule ? `Why ${name} is left out` : `${name} isn't ignored`}
+      title={!reason ? t("ignoreReasonDialog.whyIsAFileIgnored") : rule ? t("ignoreReasonDialog.whyNameIsLeftOut", { name }) : t("ignoreReasonDialog.nameIsntIgnored", { name })}
       className="ignore-window"
       closable
       error={error}
@@ -131,11 +132,11 @@ export function IgnoreReasonDialog({
       buttons={
         <>
           <Button kind="secondary" onClick={() => void choose()} disabled={choosing}>
-            Choose another file…
+            {t("ignoreReasonDialog.chooseAnotherFile")}
           </Button>
           <span className="spacer" />
           <Button kind="secondary" onClick={onClose}>
-            Close
+            {t("common.close")}
           </Button>
           {rule && !reason?.tracked && (
             <Button
@@ -146,14 +147,14 @@ export function IgnoreReasonDialog({
                 run({ kind: "stageIgnored", paths: [reason.path] });
               }}
             >
-              Stage it anyway
+              {t("ignoreReasonDialog.stageItAnyway")}
             </Button>
           )}
         </>
       }
     >
       {!reason ? (
-        !error && <p className="muted">Looking…</p>
+        !error && <p className="muted">{t("common.looking")}</p>
       ) : (
         <div className="ignore-answer">
           <p className="ignore-file">
@@ -165,7 +166,7 @@ export function IgnoreReasonDialog({
               <figure className="ignore-rule-card">
                 <figcaption>
                   <span className="mono">{rule.source}</span>
-                  <span className="ignore-rule-line">line {rule.line}</span>
+                  <span className="ignore-rule-line">{t("ignoreReasonDialog.lineLine", { line: rule.line })}</span>
                 </figcaption>
                 <pre className="mono">
                   <span className="ignore-gutter">{rule.line}</span>
@@ -174,16 +175,15 @@ export function IgnoreReasonDialog({
               </figure>
               <p className="ignore-note">
                 {reason.tracked
-                  ? "It's committed already, so the rule doesn't apply to it: its changes still show."
-                  : "This rule leaves it out. Staging it anyway commits it despite the rule, and from then on its changes show; the rule stays for everything else."}
+                  ? t("ignoreReasonDialog.itsCommittedAlreadySoTheRule")
+                  : t("ignoreReasonDialog.thisRuleLeavesItOutStaging")}
               </p>
             </>
           ) : (
             <div className="ignore-clear">
               <CheckIcon size={16} />
               <span>
-                No rule leaves it out.{" "}
-                {reason.tracked ? "It's committed, and its changes show like any other file's." : "When it changes, it shows in your uncommitted changes."}
+                {t("ignoreReasonDialog.noRuleLeavesItOutValue", { value: reason.tracked ? t("ignoreReasonDialog.itsCommittedAndItsChangesShow") : t("ignoreReasonDialog.whenItChangesItShowsIn") })}
               </span>
             </div>
           )}

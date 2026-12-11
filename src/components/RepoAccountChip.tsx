@@ -4,6 +4,7 @@ import { describeAccess, type RepoAccountControl } from "../app/useRepoAccount";
 import { Avatar } from "./Avatar";
 import { ContextMenu } from "./ContextMenu";
 import { CheckIcon, UserIcon } from "./Icons";
+import { t } from "../i18n";
 
 interface Props {
   control: RepoAccountControl;
@@ -29,7 +30,7 @@ export function RepoAccountChip({ control, signedIn, onSignInAnother }: Props) {
     const known = find(name);
     return known?.picture ? <img className="status-account-picture" src={known.picture} alt="" width={size} height={size} /> : <Avatar name={avatarName(shownAs)} email="" size={size} />;
   };
-  const chosenBy = account.chosenBy === "address" ? "its remote's address names it" : account.chosenBy === "repository" ? "its settings choose it" : "it's the one git uses unless a repository chooses another";
+  const chosenBy = account.chosenBy === "address" ? t("repoAccountChip.itsRemotesAddressNamesIt") : account.chosenBy === "repository" ? t("repoAccountChip.itsSettingsChooseIt") : t("repoAccountChip.itsTheOneGitUsesUnless");
   return (
     <>
       <button
@@ -40,7 +41,7 @@ export function RepoAccountChip({ control, signedIn, onSignInAnother }: Props) {
           setMenu({ x: box.left, y: box.bottom + 2, above: box.top - 2 });
           control.askAccess();
         }}
-        title={`Pushes and ${account.forge === "gitlab" ? "merge" : "pull"} requests here use your ${account.site} account ${login} (${chosenBy}): click to switch`}
+        title={t(account.forge === "gitlab" ? "repoAccountChip.pushesAndMergeRequestsHereUse" : "repoAccountChip.pushesAndPullRequestsHereUse", { site: account.site, login, chosenBy })}
         aria-haspopup="menu"
       >
         {picture(account.user, login, 14)}
@@ -58,15 +59,15 @@ export function RepoAccountChip({ control, signedIn, onSignInAnother }: Props) {
               return {
                 label: choice.login,
                 icon: on ? <CheckIcon /> : picture(choice.user, choice.login, 16),
-                detail: access ? describeAccess(access[choice.user.toLowerCase()], account.name, account.site) : "Checking…",
+                detail: access ? describeAccess(access[choice.user.toLowerCase()], account.name, account.site) : t("common.checking"),
                 onSelect: () => {
                   if (!on) control.switchTo(choice);
                 },
               };
             }),
             // Set in the repository to an account you aren't signed in to here.
-            ...(current ? [] : [{ label: account.user, icon: <CheckIcon />, detail: `Not signed in here: ${chosenBy}`, onSelect: () => {}, disabled: true }]),
-            { label: `Sign in to another ${account.site} account…`, icon: <UserIcon />, separated: true, onSelect: onSignInAnother },
+            ...(current ? [] : [{ label: account.user, icon: <CheckIcon />, detail: t("repoAccountChip.notSignedInHereChosenby", { chosenBy }), onSelect: () => {}, disabled: true }]),
+            { label: t("repoAccountChip.signInToAnotherSiteAccount", { site: account.site }), icon: <UserIcon />, separated: true, onSelect: onSignInAnother },
           ]}
         />
       )}

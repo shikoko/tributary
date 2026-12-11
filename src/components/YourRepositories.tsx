@@ -4,6 +4,7 @@ import { accountsOn, avatarName, type Accounts, type SignedInAccount } from "../
 import { relativeTime } from "../lib/format";
 import { Avatar } from "./Avatar";
 import { ChevronDownIcon, LockIcon, SearchIcon } from "./Icons";
+import { t } from "../i18n";
 
 /** One of your repositories, and the account it's listed for. */
 export interface ListedRepo extends AccountRepo {
@@ -75,7 +76,7 @@ function AccountBadge({ repo }: { repo: ListedRepo }) {
   if (!repo.severalOnSite) return null;
   const { account } = repo;
   return (
-    <span className="your-repo-forge your-repo-account" title={`Listed for your ${repo.forge} account ${account.login}: the clone signs in as it`}>
+    <span className="your-repo-forge your-repo-account" title={t("yourRepositories.listedForYourForgeAccountLogin", { forge: repo.forge, login: account.login })}>
       {account.picture ? <img src={account.picture} alt="" /> : <Avatar name={avatarName(account.login)} email="" size={12} />}@{account.login}
     </span>
   );
@@ -123,7 +124,7 @@ export function YourRepositories({ accounts, picked, onPick }: { accounts: Accou
           aria-expanded={open}
           aria-controls="your-repos-list"
           aria-activedescendant={open && shown[active] ? `your-repo-${active}` : undefined}
-          aria-label="Find one of your repositories"
+          aria-label={t("yourRepositories.findOneOfYourRepositories")}
           value={open || !chosen ? query : `${chosen.owner}/${chosen.name}`}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -146,7 +147,7 @@ export function YourRepositories({ accounts, picked, onPick }: { accounts: Accou
               setOpen(false);
             }
           }}
-          placeholder={repos === null ? "Getting your repositories…" : "Find one of your repositories"}
+          placeholder={repos === null ? t("yourRepositories.gettingYourRepositories") : t("yourRepositories.findOneOfYourRepositories")}
           spellCheck={false}
           autoComplete="off"
           autoFocus
@@ -157,7 +158,7 @@ export function YourRepositories({ accounts, picked, onPick }: { accounts: Accou
           type="button"
           className="your-repos-toggle"
           tabIndex={-1}
-          aria-label={open ? "Hide your repositories" : "Show your repositories"}
+          aria-label={open ? t("yourRepositories.hideYourRepositories") : t("yourRepositories.showYourRepositories")}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setOpen(!open)}
         >
@@ -165,10 +166,10 @@ export function YourRepositories({ accounts, picked, onPick }: { accounts: Accou
         </button>
       </div>
       {open && (
-        <ul ref={list} id="your-repos-list" className="your-repos-menu" role="listbox" aria-label="Your repositories">
-          {repos === null && <li className="your-repos-note">Getting your repositories…</li>}
+        <ul ref={list} id="your-repos-list" className="your-repos-menu" role="listbox" aria-label={t("common.yourRepositories")}>
+          {repos === null && <li className="your-repos-note">{t("yourRepositories.gettingYourRepositories")}</li>}
           {repos !== null && shown.length === 0 && (
-            <li className="your-repos-note">{needle ? `None of your repositories matches “${query.trim()}”.` : "You don't have any repositories yet."}</li>
+            <li className="your-repos-note">{needle ? t("yourRepositories.noneOfYourRepositoriesMatchesQuery", { query: query.trim() }) : t("yourRepositories.youDontHaveAnyRepositoriesYet")}</li>
           )}
           {shown.map((repo, index) => (
             <li

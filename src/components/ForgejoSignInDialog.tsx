@@ -5,6 +5,8 @@ import { openInBrowser } from "../lib/weblinks";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 const CREDENTIAL_MANAGER_URL = "https://gh.io/gcm";
 
@@ -53,30 +55,28 @@ export function ForgejoSignInDialog({ host: startHost, status, another = false, 
 
   return (
     <Dialog
-      title={fixed ? (another ? `Sign in to another ${forgejoName(startHost)} account` : `Sign in to ${forgejoName(startHost)}`) : "Sign in to a Forgejo server"}
+      title={fixed ? (another ? t("forgejoSignInDialog.signInToAnotherForgejonameAccount", { forgejoName: forgejoName(startHost) }) : t("forgejoSignInDialog.signInToForgejoname", { forgejoName: forgejoName(startHost) })) : t("forgejoSignInDialog.signInToAForgejoServer")}
       error={error}
       busy={running}
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel} disabled={running}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="primary" onClick={signIn} disabled={running || !server || !token.trim()}>
-            {running ? "Checking…" : "Sign in"}
+            {running ? t("common.checking") : t("common.signIn")}
           </Button>
         </>
       }
     >
       {another && fixed ? (
         <p>
-          Your other {forgejoName(startHost)} account stays signed in. Each repository uses the account that can push to it, and the status
-          bar shows which, to switch. Git's credential helper keeps the token, not Tributary.
+          {t("forgejoSignInDialog.yourOtherForgejonameAccountStaysSigned", { forgejoName: forgejoName(startHost) })}
         </p>
       ) : (
         <p>
-          With your sign-in, Tributary lists your repositories to clone and shows pull requests and their checks for private repositories
-          too, and git uses it to push. Git's credential helper keeps it, not Tributary.
+          {t("forgejoSignInDialog.withYourSignInTributaryLists")}
         </p>
       )}
       <form
@@ -87,7 +87,7 @@ export function ForgejoSignInDialog({ host: startHost, status, another = false, 
         }}
       >
         {!fixed && (
-          <Field label="Server">
+          <Field label={t("forgejoSignInDialog.server")}>
             <input
               className="text-input"
               value={host}
@@ -95,7 +95,7 @@ export function ForgejoSignInDialog({ host: startHost, status, another = false, 
                 setHost(event.target.value);
                 setError(null);
               }}
-              placeholder="Like git.example.org"
+              placeholder={t("forgejoSignInDialog.likeGitExampleOrg")}
               spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"
@@ -104,7 +104,7 @@ export function ForgejoSignInDialog({ host: startHost, status, another = false, 
             />
           </Field>
         )}
-        <Field label="Access token">
+        <Field label={t("forgejoSignInDialog.accessToken")}>
           <input
             className="text-input"
             type="password"
@@ -122,18 +122,23 @@ export function ForgejoSignInDialog({ host: startHost, status, another = false, 
           />
         </Field>
         <p className="hint">
-          <Button type="button" kind="link" onClick={() => server && openInBrowser(newForgejoTokenUrl(server))} disabled={!server} data-url={server ? newForgejoTokenUrl(server) : undefined}>
-            Make a token on {server ? forgejoName(server) : "the server"}
-          </Button>{" "}
-          with Read and write for “issue” and “repository”, and Read for “organization” and “user”.
+          {tx("forgejoSignInDialog.linkWithReadAndWrite", {
+            link: (
+              <Button type="button" kind="link" onClick={() => server && openInBrowser(newForgejoTokenUrl(server))} disabled={!server} data-url={server ? newForgejoTokenUrl(server) : undefined}>
+                {t("forgejoSignInDialog.makeATokenOnValue", { value: server ? forgejoName(server) : t("forgejoSignInDialog.theServer") })}
+              </Button>
+            ),
+          })}
         </p>
         {status && !status.canKeepToken && (
           <p className="hint warning">
-            Git has no credential helper, so there's nowhere safe to keep a token.{" "}
-            <Button type="button" kind="link" onClick={() => openInBrowser(CREDENTIAL_MANAGER_URL)} data-url={CREDENTIAL_MANAGER_URL}>
-              Install Git Credential Manager
-            </Button>{" "}
-            first.
+            {tx("common.gitHasNoCredentialHelperInstall", {
+              install: (
+                <Button type="button" kind="link" onClick={() => openInBrowser(CREDENTIAL_MANAGER_URL)} data-url={CREDENTIAL_MANAGER_URL}>
+                  {t("common.installGitCredentialManager")}
+                </Button>
+              ),
+            })}
           </p>
         )}
         <button type="submit" hidden />

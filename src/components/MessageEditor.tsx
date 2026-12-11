@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 interface Props {
   /** What the fields are for, for screen readers: "Edit the commit's message". */
@@ -51,14 +52,14 @@ export function MessageEditor(props: Props) {
           className="text-input"
           value={summary}
           onChange={(event) => setSummary(event.target.value)}
-          placeholder="Commit summary"
-          aria-label="Commit summary"
+          placeholder={t("common.commitSummary")}
+          aria-label={t("common.commitSummary")}
           spellCheck
         />
         {summary.length > 0 && (
           <span
             className={`summary-count${summary.length > 72 ? " over" : summary.length > 50 ? " long" : ""}`}
-            title="Summaries up to 50 characters (72 at most) show in full in most places"
+            title={t("messageEditor.summariesUpTo50Characters72")}
           >
             {summary.length}
           </span>
@@ -68,15 +69,15 @@ export function MessageEditor(props: Props) {
         className="text-input"
         value={description}
         onChange={(event) => setDescription(event.target.value)}
-        placeholder="Description (optional)"
-        aria-label="Commit description"
+        placeholder={t("messageEditor.descriptionOptional")}
+        aria-label={t("messageEditor.commitDescription")}
         rows={rows}
         spellCheck
       />
       <p className="message-edit-note">{props.note}</p>
       <div className="message-edit-buttons">
         <Button kind="secondary" onClick={props.onCancel}>
-          Cancel
+          {t("common.cancel")}
         </Button>
         <Button kind="primary" onClick={save} disabled={!ready}>
           {props.saveLabel}
