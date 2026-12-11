@@ -15,11 +15,14 @@ use crate::git::{Git, Progress};
 use crate::github::Forge;
 use crate::links;
 
-/// Fetch from every remote. `background` fetches never show sign-in prompts.
+/// Fetch from every remote. `background` fetches never show sign-in prompts. With
+/// `update_others`, the local branches it left only behind their remote branches are brought
+/// up to them (see [`super::update::update_others`]).
 pub(super) fn fetch(
     repo: &gix::Repository,
     git: &Git,
     background: bool,
+    update_others: bool,
     on_progress: &dyn Fn(Progress),
 ) -> Result<String> {
     // Its remotes, by name: "origin", or "origin and upstream" (this repository's only).
@@ -31,6 +34,7 @@ pub(super) fn fetch(
     if remotes.is_empty() {
         return Err("This repository has no remotes to fetch from.".into());
     }
+    let before = update_others.then(|| super::update::remote_tips(git));
     // Not --prune: a remote branch the remote no longer has is forgotten afterwards, unless
     // its work is nowhere else here (see remembered::tidy_gone).
     let set_aside = if background {
@@ -45,8 +49,11 @@ pub(super) fn fetch(
         git.run_progress(&["fetch", "--all", "--no-prune", "--progress"], on_progress)?;
         super::remembered::tidy_gone(git, &remotes)
     };
+    let updated = before
+        .map(|before| super::update::update_others(git, &before))
+        .unwrap_or_default();
     Ok(format!(
-        "Fetched from {}{}",
+        "Fetched from {}{}{updated}",
         in_words(&remotes),
         set_aside_words(set_aside)
     ))
@@ -257,9 +264,13 @@ fn pull_with(
 /// fast-forward. It never merges, so it can't conflict: a branch with commits of its own is
 /// left as it is, and git refuses (changing nothing) when uncommitted changes are in the
 /// way. The Git LFS files it brings are downloaded together first, as for a pull.
+///
+/// With `update_others`, the other local branches it left only behind their remote branches
+/// are brought up to them too (see [`super::update::update_others`]).
 pub(super) fn fetch_latest(
     repo: &gix::Repository,
     git: &Git,
+    update_others: bool,
     on_progress: &dyn Fn(Progress),
 ) -> Result<String> {
     let branch = current_branch(repo)?;
@@ -268,9 +279,25 @@ pub(super) fn fetch_latest(
         .iter()
         .map(|name| name.to_string())
         .collect();
+    let before = update_others.then(|| super::update::remote_tips(git));
     // As a fetch does: see fetch.
     git.run_progress(&["fetch", "--all", "--no-prune", "--progress"], on_progress)?;
     super::remembered::tidy_gone(git, &remotes);
+    // The checked-out branch is left to what follows: update_others skips it.
+    let updated = before
+        .map(|before| super::update::update_others(git, &before))
+        .unwrap_or_default();
+    bring_up_to_date(repo, git, &branch, on_progress).map(|message| message + &updated)
+}
+
+/// The rest of [`fetch_latest`]: bring the checked-out `branch` up to date after fetching,
+/// when that's a fast-forward.
+fn bring_up_to_date(
+    repo: &gix::Repository,
+    git: &Git,
+    branch: &str,
+    on_progress: &dyn Fn(Progress),
+) -> Result<String> {
     if git
         .run(&["rev-parse", "--verify", "--quiet", "@{upstream}"])
         .is_err()

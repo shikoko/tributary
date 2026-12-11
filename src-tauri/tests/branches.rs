@@ -282,7 +282,14 @@ fn deletes_remote_branches_and_fetches_in_the_background() {
     alice.git(&["remote", "add", "origin", remote.url()]);
     alice.commit("a.txt", "First");
     alice.git(&["push", "--quiet", "origin", "main", "main:feature"]);
-    run(&alice, Action::Fetch { background: true }).unwrap();
+    run(
+        &alice,
+        Action::Fetch {
+            background: true,
+            update_others: false,
+        },
+    )
+    .unwrap();
     assert!(
         !alice
             .git(&["branch", "--remotes", "--list", "origin/feature"])

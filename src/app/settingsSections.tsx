@@ -64,7 +64,7 @@ interface Options {
 
 /** Everything in the Settings window: the app's own settings (each repository has its own window). */
 export function settingsSections({ preferences, onFetchLatestNow, accounts, identities, diffTools, ai, apps, transfer, theme }: Options): SettingsSection[] {
-  const { reopenTabs, setReopenTabs, autoFetch, setAutoFetch, fetchMinutes, setFetchMinutes } = preferences;
+  const { reopenTabs, setReopenTabs, autoFetch, setAutoFetch, fetchMinutes, setFetchMinutes, updateOthers, setUpdateOthers } = preferences;
   const { newCommitNotices, setNewCommitNotices, requestNotices, setRequestNotices, largeFileMB, setLargeFileMB, autoLock, setAutoLock, dense, setDense } = preferences;
   const { releaseLocks, setReleaseLocks, submoduleUpdates, setSubmoduleUpdates } = preferences;
   const { daySeparators, setDaySeparators, previews, setPreviews, profilePictures, setProfilePictures, prNumbers, setPrNumbers } = preferences;
@@ -439,6 +439,13 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, iden
           options: FETCH_MINUTES.map((minutes) => ({ value: String(minutes), label: minutes === 1 ? "Every minute" : `Every ${minutes} minutes` })),
           set: (value) => setFetchMinutes(Number(value)),
           disabled: !autoFetch,
+        },
+        {
+          kind: "toggle",
+          label: "Update other branches automatically",
+          hint: "After a fetch, your other branches catch up with the remote, unless they have commits of their own.",
+          value: updateOthers,
+          set: setUpdateOthers,
         },
         {
           kind: "select",

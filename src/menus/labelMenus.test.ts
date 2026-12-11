@@ -34,6 +34,7 @@ function context(options: { canChange?: boolean } = {}) {
     snapshot,
     canChange: options.canChange ?? true,
     localBranches: new Set(["main", "feature/offline-mode"]),
+    branchSyncs: new Map(),
     run: () => {},
     open: (dialog: OpenDialog) => opened.push(dialog),
     requests: null,

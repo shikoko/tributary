@@ -507,7 +507,14 @@ fn reports_commit_times_identity_links_and_fetch_time() {
     assert_eq!(user.email.as_deref(), Some("committer@example.com"));
     assert_eq!(before.commits[0].commit_time, before.commits[0].time);
 
-    run(&repo, Action::Fetch { background: false }).unwrap();
+    run(
+        &repo,
+        Action::Fetch {
+            background: false,
+            update_others: false,
+        },
+    )
+    .unwrap();
     repo.git(&[
         "remote",
         "set-url",
