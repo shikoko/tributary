@@ -38,6 +38,7 @@ import {
   SplitCommitIcon,
   SquashIcon } from "../components/Icons";
 import { worktreeOf, canResetTo, splitRemoteBranch, commitLabel, headSide, type MenuContext } from "./context";
+import { t } from "../i18n";
 
 /** Right-click while several commits are selected. */
 export function selectionMenu(ctx: MenuContext, commits: CommitRow[]): MenuItem[] {
@@ -48,7 +49,7 @@ export function selectionMenu(ctx: MenuContext, commits: CommitRow[]): MenuItem[
     commits.length === 2 && commits.every((commit) => commit.kind === "commit")
       ? [
           {
-            label: "Compare these two commits",
+            label: t("commitMenus.compareTheseTwoCommits"),
             icon: <CompareIcon />,
             // The older one first: what changed from it to the newer one.
             onSelect: () =>
@@ -61,40 +62,40 @@ export function selectionMenu(ctx: MenuContext, commits: CommitRow[]): MenuItem[
   return [
     ...compare,
     {
-      label: typeof squash === "string" ? `Squash into one: ${squash}` : `Squash ${commits.length} commits into one…`,
+      label: typeof squash === "string" ? t("commitMenus.squashIntoOneSquash", { squash }) : t("commitMenus.squashCommitcountCommitsIntoOne", { commitCount: commits.length }),
       separated: compare.length > 0,
       icon: <SquashIcon />,
       disabled: !ctx.canChange || ctx.snapshot.operation !== null || typeof squash === "string",
       onSelect: ctx.squash,
     },
     {
-      label: `Cherry-pick ${commits.length} commits onto ${branch ?? "HEAD"}`,
+      label: t("commitMenus.cherryPickCommitcountCommitsOntoValue", { commitCount: commits.length, value: branch ?? "HEAD" }),
       separated: true,
       icon: <CherryIcon />,
       disabled: blocked,
       onSelect: () => ctx.run({ kind: "cherryPickMany", ids: oldestFirst }),
     },
     {
-      label: `Revert ${commits.length} commits`,
+      label: t("commitMenus.revertCommitcountCommits", { commitCount: commits.length }),
       icon: <RevertIcon />,
       disabled: blocked,
       onSelect: () => ctx.run({ kind: "revertMany", ids: commits.map((commit) => commit.id) }),
     },
     {
-      label: `Save ${commits.length} commits as a patch…`,
+      label: t("commitMenus.saveCommitcountCommitsAsAPatch", { commitCount: commits.length }),
       icon: <DownloadIcon />,
       separated: true,
       disabled: commits.some((commit) => commit.kind !== "commit"),
       onSelect: () => void savePatch(oldestFirst, commits[0].summary, ctx.run),
     },
     {
-      label: "Copy as a patch",
+      label: t("commitMenus.copyAsAPatch"),
       icon: <CopyIcon />,
       disabled: commits.some((commit) => commit.kind !== "commit"),
       onSelect: () => void copyPatch(ctx.snapshot.path, oldestFirst, ctx.notify),
     },
     {
-      label: "Copy SHAs",
+      label: t("commitMenus.copyShas"),
       icon: <CopyIcon />,
       separated: true,
       onSelect: () => copyText(commits.map((commit) => commit.id).join("\n")),
@@ -107,13 +108,13 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
   if (commit.kind === "worktree") return uncommittedMenu(ctx);
   if (commit.kind === "stash") return stashMenu(ctx, commit);
   const { snapshot, canChange } = ctx;
-  const items: MenuItem[] = [{ label: "Copy SHA", icon: <CopyIcon />, onSelect: () => copyText(commit.id) }];
+  const items: MenuItem[] = [{ label: t("commitMenus.copySha"), icon: <CopyIcon />, onSelect: () => copyText(commit.id) }];
   const remote = webRemote(snapshot);
   const page = remote && commitUrl(remote, commit.id);
   if (page && remote) {
-    items.push({ label: `Open on ${siteName(remote)}`, icon: <ExternalLinkIcon />, url: page, onSelect: () => ctx.openUrl(page) });
+    items.push({ label: t("common.openOnSite", { site: siteName(remote) }), icon: <ExternalLinkIcon />, url: page, onSelect: () => ctx.openUrl(page) });
   }
-  if (ctx.hasChecks(commit.id)) items.push({ label: "Show checks", icon: <WorkflowIcon />, onSelect: () => ctx.showChecks(commit) });
+  if (ctx.hasChecks(commit.id)) items.push({ label: t("commitMenus.showChecks"), icon: <WorkflowIcon />, onSelect: () => ctx.showChecks(commit) });
 
   const checkouts: MenuItem[] = [];
   for (const ref of commit.refs) {
@@ -121,9 +122,9 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
       const elsewhere = worktreeOf(ctx, ref.name);
       checkouts.push(
         elsewhere
-          ? { label: `Open ${ref.name}'s worktree`, icon: <FolderIcon />, onSelect: () => ctx.openWorktree(elsewhere.path) }
+          ? { label: t("commitMenus.openRefnameSWorktree", { refName: ref.name }), icon: <FolderIcon />, onSelect: () => ctx.openWorktree(elsewhere.path) }
           : {
-              label: `Check out ${ref.name}`,
+              label: t("commitMenus.checkOutRefname", { refName: ref.name }),
               icon: <BranchIcon />,
               disabled: !canChange,
               onSelect: () => ctx.run({ kind: "checkoutBranch", name: ref.name }),
@@ -133,7 +134,7 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
       const { branch } = splitRemoteBranch(ref.name, snapshot.remotes);
       if (ctx.localBranches.has(branch)) continue;
       checkouts.push({
-        label: `Check out ${branch} (tracking ${ref.name})`,
+        label: t("commitMenus.checkOutBranchTrackingRefname", { branch, refName: ref.name }),
         icon: <CloudIcon />,
         disabled: !canChange,
         onSelect: () => ctx.run({ kind: "checkoutRemoteBranch", name: ref.name }),
@@ -142,7 +143,7 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
   }
   if (!commit.refs.some((ref) => ref.kind === "branch") && commit.id !== snapshot.headCommit) {
     checkouts.push({
-      label: "Check out this commit (detached)",
+      label: t("commitMenus.checkOutThisCommitDetached"),
       icon: <CommitIcon />,
       disabled: !canChange,
       onSelect: () => ctx.run({ kind: "checkoutCommit", id: commit.id }),
@@ -150,7 +151,7 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
   }
   items.push(...checkouts.slice(0, 6).map((item, i) => ({ ...item, separated: i === 0 })));
   items.push({
-    label: "New worktree here…",
+    label: t("commitMenus.newWorktreeHere"),
     icon: <FolderIcon />,
     separated: checkouts.length === 0,
     disabled: !canChange || snapshot.bare,
@@ -160,20 +161,20 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
   const isHead = commit.id === snapshot.headCommit;
   items.push(
     {
-      label: `Cherry-pick onto ${snapshot.headBranch ?? "HEAD"}`,
+      label: t("commitMenus.cherryPickOntoValue", { value: snapshot.headBranch ?? "HEAD" }),
       icon: <CherryIcon />,
       separated: true,
       disabled: busy || isHead,
       onSelect: () => ctx.run({ kind: "cherryPick", id: commit.id }),
     },
     {
-      label: "Revert this commit",
+      label: t("commitMenus.revertThisCommit"),
       icon: <RevertIcon />,
       disabled: busy,
       onSelect: () => ctx.run({ kind: "revert", id: commit.id }),
     },
     {
-      label: "Highlight history up to here",
+      label: t("commitMenus.highlightHistoryUpToHere"),
       icon: <EyeIcon />,
       onSelect: () => ctx.focus(commit.summary || commit.id.slice(0, 7), commit.id),
     },
@@ -182,7 +183,7 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
       return head && !isHead
         ? [
             {
-              label: `Compare with ${head.label}`,
+              label: t("commitMenus.compareWithHeadlabel", { headLabel: head.label }),
               icon: <CompareIcon />,
               onSelect: () => ctx.compare({ from: head, to: { id: commit.id, label: commitLabel(commit) }, split: false }),
             },
@@ -190,7 +191,7 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
         : [];
     })(),
     {
-      label: `Highlight ${commit.authorName || commit.authorEmail}'s commits`,
+      label: t("commitMenus.highlightValueSCommits", { value: commit.authorName || commit.authorEmail }),
       icon: <UserIcon />,
       onSelect: () => ctx.focusAuthor(commit.authorName, commit.authorEmail),
     },
@@ -198,16 +199,16 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
   const rewritable = ctx.rewritable(commit);
   // A new message: the newest commit is amended; after an older one, the commits are made again.
   const editBlocked = !snapshot.headBranch
-    ? "check out a branch first"
+    ? t("commitMenus.checkOutABranchFirst")
     : isHead
       ? null
       : commit.parents.length > 1
-        ? "a merge commit's only while it's the newest"
+        ? t("commitMenus.aMergeCommitsOnlyWhileIts")
         : typeof rewritable === "string"
           ? rewritable
           : null;
   items.push({
-    label: editBlocked ? `Edit this commit's message: ${editBlocked}` : "Edit this commit's message…",
+    label: editBlocked ? t("commitMenus.editThisCommitsMessageEditblocked", { editBlocked }) : t("commitMenus.editThisCommitsMessage"),
     icon: <PencilIcon />,
     separated: true,
     disabled: busy || editBlocked !== null,
@@ -215,16 +216,16 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
   });
   // Its changes, staged again to change; the commits after it are made again when it's saved.
   const contentsBlocked = !snapshot.headBranch
-    ? "check out a branch first"
+    ? t("commitMenus.checkOutABranchFirst")
     : commit.parents.length > 1
-      ? "not for a merge commit"
+      ? t("commitMenus.notForAMergeCommit")
       : commit.parents.length === 0
-        ? "not for the first commit"
+        ? t("commitMenus.notForTheFirstCommit")
         : !isHead && typeof rewritable === "string"
           ? rewritable
           : null;
   items.push({
-    label: contentsBlocked ? `Edit this commit's contents: ${contentsBlocked}` : "Edit this commit's contents…",
+    label: contentsBlocked ? t("commitMenus.editThisCommitsContentsContentsblocked", { contentsBlocked }) : t("commitMenus.editThisCommitsContents"),
     icon: <DiffIcon />,
     disabled: busy || contentsBlocked !== null,
     onSelect: () => ctx.run({ kind: "editContents", id: commit.id }),
@@ -232,8 +233,8 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
   items.push({
     label:
       typeof rewritable === "string"
-        ? `Interactive rebase: ${rewritable}`
-        : `Interactive rebase of the ${rewritable.length === 1 ? "commit" : `${rewritable.length} commits`} after this…`,
+        ? t("commitMenus.interactiveRebaseRewritable", { rewritable })
+        : t("commitMenus.interactiveRebaseOfTheCountCommits", { count: rewritable.length }),
     icon: <RewriteIcon />,
     disabled: busy || typeof rewritable === "string",
     onSelect: () => typeof rewritable !== "string" && ctx.open({ kind: "interactiveRebase", onto: commit, commits: rewritable }),
@@ -241,14 +242,14 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
   if (snapshot.bisect) {
     const mark = (verdict: "good" | "bad" | "skip") => () => ctx.run({ kind: "bisectMark", verdict, id: commit.id });
     items.push(
-      { label: "Bisect: this one is good", icon: <CheckIcon />, separated: true, disabled: !ctx.canChange, onSelect: mark("good") },
-      { label: "Bisect: this one is bad", icon: <CloseIcon />, disabled: !ctx.canChange, onSelect: mark("bad") },
-      { label: "Bisect: skip this one", icon: <SkipIcon />, disabled: !ctx.canChange, onSelect: mark("skip") },
+      { label: t("commitMenus.bisectThisOneIsGood"), icon: <CheckIcon />, separated: true, disabled: !ctx.canChange, onSelect: mark("good") },
+      { label: t("commitMenus.bisectThisOneIsBad"), icon: <CloseIcon />, disabled: !ctx.canChange, onSelect: mark("bad") },
+      { label: t("commitMenus.bisectSkipThisOne"), icon: <SkipIcon />, disabled: !ctx.canChange, onSelect: mark("skip") },
     );
   } else {
-    const bisectBlocked = snapshot.paths.length ? NEEDS_ALL_COMMITS : ctx.beforeHead(commit) ? null : "only for commits before the checked-out one";
+    const bisectBlocked = snapshot.paths.length ? NEEDS_ALL_COMMITS : ctx.beforeHead(commit) ? null : t("commitMenus.onlyForCommitsBeforeTheChecked");
     items.push({
-      label: bisectBlocked ? `Bisect: ${bisectBlocked}` : "Find what broke since this commit (bisect)…",
+      label: bisectBlocked ? t("commitMenus.bisectBisectblocked", { bisectBlocked }) : t("commitMenus.findWhatBrokeSinceThisCommit"),
       icon: <TargetIcon />,
       separated: true,
       disabled: busy || !snapshot.headCommit || bisectBlocked !== null,
@@ -258,74 +259,74 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
   // Folding the staged changes into this commit rewrites it and the commits after it.
   const staged = snapshot.worktree?.staged.length ?? 0;
   const fixupBlocked = !snapshot.headBranch
-    ? "check out a branch first"
+    ? t("commitMenus.checkOutABranchFirst")
     : commit.parents.length > 1
-      ? "a merge commit can't be fixed up"
+      ? t("commitMenus.aMergeCommitCantBeFixed")
       : !isHead && typeof rewritable === "string"
         ? rewritable
         : staged === 0
-          ? "stage the changes to fold in first"
+          ? t("commitMenus.stageTheChangesToFoldIn")
           : null;
   items.push({
-    label: fixupBlocked ? `Fix up this commit: ${fixupBlocked}` : `Fix up this commit with the staged changes (${staged === 1 ? "1 file" : `${staged} files`})`,
+    label: fixupBlocked ? t("commitMenus.fixUpThisCommitFixupblocked", { fixupBlocked }) : t("commitMenus.fixUpThisCommitWithThe", { count: staged }),
     icon: <FixupIcon />,
     disabled: busy || fixupBlocked !== null,
     onSelect: () => ctx.run({ kind: "fixupInto", id: commit.id }),
   });
   // Moving some of its files into a commit of their own rewrites it and the commits after it.
   const splitBlocked = !snapshot.headBranch
-    ? "check out a branch first"
+    ? t("commitMenus.checkOutABranchFirst")
     : commit.parents.length > 1
-      ? "a merge commit can't be split"
+      ? t("commitMenus.aMergeCommitCantBeSplit")
       : commit.parents.length === 0
-        ? "the very first commit can't be"
+        ? t("commitMenus.theVeryFirstCommitCantBe")
         : !isHead && typeof rewritable === "string"
           ? rewritable
           : null;
   items.push({
-    label: splitBlocked ? `Split this commit: ${splitBlocked}` : "Split this commit in two…",
+    label: splitBlocked ? t("commitMenus.splitThisCommitSplitblocked", { splitBlocked }) : t("commitMenus.splitThisCommitInTwo"),
     icon: <SplitCommitIcon />,
     disabled: busy || splitBlocked !== null,
     onSelect: () => ctx.open({ kind: "splitCommit", commit, later: typeof rewritable === "string" ? 0 : rewritable.length }),
   });
   items.push(
     {
-      label: "New branch here…",
+      label: t("commitMenus.newBranchHere"),
       icon: <BranchPlusIcon />,
       separated: true,
       disabled: !canChange,
       onSelect: () => ctx.open({ kind: "newBranch", target: commit }),
     },
     {
-      label: "New tag here…",
+      label: t("commitMenus.newTagHere"),
       icon: <TagIcon />,
       disabled: !canChange,
       onSelect: () => ctx.open({ kind: "tag", target: commit }),
     },
     {
-      label: commit.parents.length > 1 ? "Save as a patch: merge commits can't be" : "Save as a patch…",
+      label: commit.parents.length > 1 ? t("commitMenus.saveAsAPatchMergeCommits") : t("commitMenus.saveAsAPatch"),
       icon: <DownloadIcon />,
       separated: true,
       disabled: commit.parents.length > 1,
       onSelect: () => void savePatch([commit.id], commit.summary, ctx.run),
     },
     {
-      label: "Copy as a patch",
+      label: t("commitMenus.copyAsAPatch"),
       icon: <CopyIcon />,
       disabled: commit.parents.length > 1,
       onSelect: () => void copyPatch(snapshot.path, [commit.id], ctx.notify),
     },
     {
       // The commits after it come off the branch, their changes kept, staged.
-      label: `Soft reset ${snapshot.headBranch ?? "HEAD"} to this commit`,
+      label: t("commitMenus.softResetValueToThisCommit", { value: snapshot.headBranch ?? "HEAD" }),
       icon: <ResetIcon />,
       separated: true,
-      detail: "Keeps the changes of the commits after it",
+      detail: t("commitMenus.keepsTheChangesOfTheCommits"),
       disabled: !canChange || !canResetTo(snapshot, commit) || commit.id === snapshot.headCommit,
       onSelect: () => ctx.run({ kind: "resetSoft", id: commit.id }),
     },
     {
-      label: `Hard reset ${snapshot.headBranch ?? "HEAD"} to this commit…`,
+      label: t("commitMenus.hardResetValueToThisCommit", { value: snapshot.headBranch ?? "HEAD" }),
       icon: <ResetIcon />,
       danger: true,
       disabled: !canChange || !canResetTo(snapshot, commit),
@@ -340,22 +341,22 @@ export function uncommittedMenu(ctx: MenuContext): MenuItem[] {
   const { snapshot, canChange } = ctx;
   const head = labelledRows(snapshot).find((commit) => commit.id === snapshot.headCommit);
   return [
-    { label: "Stage all changes", icon: <PlusIcon />, disabled: !canChange, onSelect: () => ctx.run({ kind: "stageAll" }) },
+    { label: t("commitMenus.stageAllChanges"), icon: <PlusIcon />, disabled: !canChange, onSelect: () => ctx.run({ kind: "stageAll" }) },
     {
-      label: "Unstage all changes",
+      label: t("commitMenus.unstageAllChanges"),
       icon: <MinusIcon />,
       disabled: !canChange || !snapshot.worktree?.staged.length,
       onSelect: () => ctx.run({ kind: "unstageAll" }),
     },
     {
-      label: "Stash changes…",
+      label: t("commitMenus.stashChanges"),
       icon: <StashIcon />,
       separated: true,
       disabled: !canChange,
       onSelect: () => ctx.open({ kind: "stash" }),
     },
     {
-      label: "Discard all changes…",
+      label: t("commitMenus.discardAllChanges"),
       icon: <TrashIcon />,
       danger: true,
       separated: true,
@@ -373,19 +374,19 @@ export function stashMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
     const disabled = !ctx.canChange;
     items.push(
       {
-        label: "Apply stash",
+        label: t("commitMenus.applyStash"),
         icon: <StashIcon />,
         disabled,
         onSelect: () => ctx.run({ kind: "stashApply", index, id: commit.id }),
       },
       {
-        label: "Pop stash",
+        label: t("commitMenus.popStash"),
         icon: <StashIcon />,
         disabled,
         onSelect: () => ctx.run({ kind: "stashPop", index, id: commit.id }),
       },
       {
-        label: "Drop stash…",
+        label: t("commitMenus.dropStash"),
         icon: <TrashIcon />,
         danger: true,
         disabled,
@@ -394,7 +395,7 @@ export function stashMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
     );
   }
   items.push({
-    label: "Copy SHA",
+    label: t("commitMenus.copySha"),
     icon: <CopyIcon />,
     separated: items.length > 0,
     onSelect: () => copyText(commit.id),

@@ -7,6 +7,7 @@ import { Avatar } from "./Avatar";
 import { CherryIcon, CloseIcon, CompareIcon, CopyIcon, RevertIcon, SquashIcon } from "./Icons";
 import { MessageEditor } from "./MessageEditor";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 interface Props {
   /** The selected commits, in list order (newest first). */
@@ -37,15 +38,15 @@ export function MultiSelectPanel(props: Props) {
   const { commits, branch, canChange, onCherryPick, onRevert, onClose, onCompare, squash } = props;
   const merges = commits.filter((commit) => commit.parents.length > 1).length;
   const stashes = commits.some((commit) => commit.kind !== "commit");
-  const blocked = merges > 0 ? "Merge commits can only be cherry-picked or reverted one at a time." : stashes ? "Stashes can't be cherry-picked this way." : null;
+  const blocked = merges > 0 ? t("multiSelectPanel.mergeCommitsCanOnlyBeCherry") : stashes ? t("multiSelectPanel.stashesCantBeCherryPickedThis") : null;
   const disabled = !canChange || !branch || blocked !== null;
   if (props.squashing && typeof squash !== "string") return <SquashPanel {...props} plan={squash} branch={branch ?? "HEAD"} />;
   return (
-    <aside className="details" aria-label="Selected commits">
+    <aside className="details" aria-label={t("multiSelectPanel.selectedCommits")}>
       <header className="details-header">
-        <span className="details-label">{commits.length} commits selected</span>
+        <span className="details-label">{t("multiSelectPanel.commitcountCommitsSelected", { commitCount: commits.length })}</span>
         <span className="spacer" />
-        <Button kind="icon" onClick={onClose} title="Clear the selection (Esc)" aria-label="Clear the selection">
+        <Button kind="icon" onClick={onClose} title={t("multiSelectPanel.clearTheSelectionEsc")} aria-label={t("multiSelectPanel.clearTheSelection")}>
           <CloseIcon />
         </Button>
       </header>
@@ -53,37 +54,36 @@ export function MultiSelectPanel(props: Props) {
         <div className="details-actions">
           <Button kind="outline" onClick={props.onSquash} disabled={!canChange || typeof squash === "string"}>
             <SquashIcon size={14} />
-            <span className="button-label">Squash {commits.length} into one…</span>
+            <span className="button-label">{t("multiSelectPanel.squashCommitcountIntoOne", { commitCount: commits.length })}</span>
           </Button>
           {onCompare && (
             <Button kind="outline" onClick={onCompare}>
               <CompareIcon size={14} />
-              <span className="button-label">Compare these two</span>
+              <span className="button-label">{t("multiSelectPanel.compareTheseTwo")}</span>
             </Button>
           )}
           <Button kind="outline" onClick={onCherryPick} disabled={disabled}>
             <CherryIcon size={14} />
             <span className="button-label">
-              Cherry-pick {commits.length} onto {branch ?? "HEAD"}
+              {t("multiSelectPanel.cherryPickCommitcountOntoValue", { commitCount: commits.length, value: branch ?? "HEAD" })}
             </span>
           </Button>
           <Button kind="outline" onClick={onRevert} disabled={disabled}>
             <RevertIcon size={14} />
-            <span className="button-label">Revert {commits.length}</span>
+            <span className="button-label">{t("multiSelectPanel.revertCommitcount", { commitCount: commits.length })}</span>
           </Button>
           <Button
             kind="outline"
             onClick={() => copyText(commits.map((commit) => commit.id).join("\n"))}
           >
             <CopyIcon size={14} />
-            <span className="button-label">Copy SHAs</span>
+            <span className="button-label">{t("multiSelectPanel.copyShas")}</span>
           </Button>
         </div>
         {blocked && <p className="hint">{blocked}</p>}
-        {!blocked && typeof squash === "string" && <p className="hint">Can't squash them: {squash}.</p>}
+        {!blocked && typeof squash === "string" && <p className="hint">{t("multiSelectPanel.cantSquashThemSquash", { squash })}</p>}
         <p className="hint">
-          Cherry-picking applies them oldest first; reverting undoes them newest first. Shift-click to select a range,{" "}
-          {navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl"}-click to add or remove one.
+          {t("multiSelectPanel.cherryPickingAppliesThemOldestFirst", { value: navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl" })}
         </p>
         <ul className="selected-commits">
           {commits.map((commit) => (
@@ -122,25 +122,25 @@ function SquashPanel(props: Props & { plan: SquashPlan; branch: string }) {
     // The same commits, the same start: only asked for once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oldest.id, oldestFirst.length]);
-  const after = later === 0 ? "" : `${later === 1 ? "The commit after them is" : `The ${later} commits after them are`} made again on top of it. `;
-  const pushed = props.pushedTo ? `They're on ${props.pushedTo} already, so push with force afterwards. ` : "";
+  const after = later === 0 ? "" : t("multiSelectPanel.theCountCommitsAfterThemAre", { count: later });
+  const pushed = props.pushedTo ? t("multiSelectPanel.theyreOnPushedtoAlreadySoPush", { pushedTo: props.pushedTo }) : "";
   return (
-    <aside className="details" aria-label="Squash commits">
+    <aside className="details" aria-label={t("multiSelectPanel.squashCommits")}>
       <header className="details-header">
-        <span className="details-label">Squash {oldestFirst.length} commits into one</span>
+        <span className="details-label">{t("multiSelectPanel.squashOldestfirstcountCommitsIntoOne", { oldestFirstCount: oldestFirst.length })}</span>
         <span className="spacer" />
-        <Button kind="icon" onClick={props.onStopSquashing} title="Cancel (Esc)" aria-label="Cancel squashing">
+        <Button kind="icon" onClick={props.onStopSquashing} title={t("multiSelectPanel.cancelEsc")} aria-label={t("multiSelectPanel.cancelSquashing")}>
           <CloseIcon />
         </Button>
       </header>
       <div className="details-scroll">
         {start ? (
           <MessageEditor
-            label="The squashed commit's message"
+            label={t("multiSelectPanel.theSquashedCommitsMessage")}
             summary={start.summary}
             body={start.body}
-            note={`One commit by ${oldest.authorName || oldest.authorEmail} takes their place, with the same files in the end. ${after}${pushed}Tributary keeps a backup of where ${branch} was.`}
-            saveLabel={`Squash ${oldestFirst.length} commits`}
+            note={t("multiSelectPanel.oneCommitByValueTakesTheir", { value: oldest.authorName || oldest.authorEmail, after, pushed, branch })}
+            saveLabel={t("multiSelectPanel.squashOldestfirstcountCommits", { oldestFirstCount: oldestFirst.length })}
             savedAsIs
             busy={props.busy}
             onSave={(message) =>
@@ -154,7 +154,7 @@ function SquashPanel(props: Props & { plan: SquashPlan; branch: string }) {
         ) : null}
         <section className="details-section">
           <div className="details-section-head">
-            <h3>What goes into it</h3>
+            <h3>{t("multiSelectPanel.whatGoesIntoIt")}</h3>
           </div>
           <ul className="selected-commits squash-commits">
             {[...oldestFirst].reverse().map((commit) => (

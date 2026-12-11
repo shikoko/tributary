@@ -4,6 +4,8 @@ import { withAlpha } from "../lib/colors";
 import { shownStops, type Tour, type TourId } from "../lib/tours";
 import { DownloadIcon, RevertIcon, SparkleIcon, TeamIcon, ViewIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 /** Each tour's picture, and its graph colour (by place in the palette). */
 export const TOUR_LOOKS: Record<TourId, { icon: (size: number) => ReactNode; lane: number }> = {
@@ -202,27 +204,26 @@ export function TourOverlay({ tour, onClose, onNever }: Props) {
           <span style={{ width: `${((at + 1) / stops.length) * 100}%` }} />
         </div>
         <span className="tour-eyebrow">
-          {TOUR_LOOKS[tour.id].icon(12)}
-          {tour.title} · {at + 1} of {stops.length}
+          {tx("tourOverlay.iconTourtitleCountOfStopcount", { icon: TOUR_LOOKS[tour.id].icon(12), tourTitle: tour.title, count: at + 1, stopCount: stops.length })}
         </span>
         <h3>{stop.title}</h3>
         <p>{stop.text}</p>
         <div className="tour-buttons">
           <Button kind="link" className="tour-skip" onClick={onClose}>
-            {last ? "Close" : "Skip tour"}
+            {last ? t("common.close") : t("tourOverlay.skipTour")}
           </Button>
           <span className="spacer" />
           {at > 0 && (
             <Button kind="secondary" onClick={() => setAt(at - 1)}>
-              Back
+              {t("common.back")}
             </Button>
           )}
           <Button kind="primary" onClick={() => (last ? onClose() : setAt(at + 1))} autoFocus>
-            {last ? "Done" : "Next"}
+            {last ? t("common.done") : t("tourOverlay.next")}
           </Button>
         </div>
         <Button kind="link" className="tour-never" onClick={onNever}>
-          Don't show tours again
+          {t("tourOverlay.dontShowToursAgain")}
         </Button>
       </div>
     </div>
@@ -243,19 +244,19 @@ export function TourOffer({ tour, onStart, onLater, onNever }: { tour: Tour; onS
     <div className="tour-offer" role="status" style={{ "--tour-color": color, "--tour-soft": withAlpha(color, 0.18) } as CSSProperties}>
       <span className="tour-offer-tile">{TOUR_LOOKS[tour.id].icon(16)}</span>
       <div className="tour-offer-text">
-        <strong>{tour.id === "start" ? "New here? A quick tour" : `${tour.title}: a quick tour`}</strong>
+        <strong>{tour.id === "start" ? t("tourOverlay.newHereAQuickTour") : t("tourOverlay.tourtitleAQuickTour", { tourTitle: tour.title })}</strong>
         <span>
-          {tour.summary}, in {tour.stops.length} stops (about {minutes} minute{minutes === 1 ? "" : "s"}).
+          {t("tourOverlay.summaryInStopcountStopsAboutCount", { count: minutes, summary: tour.summary, stopCount: tour.stops.length })}
         </span>
         <div className="tour-offer-buttons">
           <Button kind="primary" onClick={onStart}>
-            Show me
+            {t("tourOverlay.showMe")}
           </Button>
           <Button kind="secondary" onClick={onLater}>
-            Not now
+            {t("common.notNow")}
           </Button>
           <Button kind="link" onClick={onNever}>
-            Don't show tours again
+            {t("tourOverlay.dontShowToursAgain")}
           </Button>
         </div>
       </div>

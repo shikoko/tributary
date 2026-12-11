@@ -4,10 +4,10 @@ import { EditingMarksContext } from "../../lib/editingMarks";
 import { CiStatesContext, describeCiState } from "../../lib/ciStates";
 
 const BISECT_TITLES: Record<BisectMark, string> = {
-  good: "Marked good while bisecting: it works",
-  bad: "Marked bad while bisecting: it's broken",
-  skipped: "Skipped while bisecting",
-  found: "The first bad commit, found by bisecting",
+  good: t("listRow.markedGoodWhileBisectingItWorks"),
+  bad: t("listRow.markedBadWhileBisectingItsBroken"),
+  skipped: t("listRow.skippedWhileBisecting"),
+  found: t("listRow.theFirstBadCommitFoundBy"),
 };
 import type { CommitRow } from "../../api";
 import type { ChangeCounts as Counts } from "../../lib/changes";
@@ -26,6 +26,7 @@ import { ChangeCounts } from "../ChangeCounts";
 import { laneX, type GraphMetrics } from "../graphPainter";
 import { RefPills } from "../RefPills";
 import { ciOffset, labelsBesideMessage, nodeAvatarSize, REFS_PADDING, type ColumnOptions, type VisibleColumns } from "./layout";
+import { t } from "../../i18n";
 
 /** What a row does when it's clicked, hovered, … (the list's latest, read at the time). */
 export interface RowHandlers {
@@ -127,7 +128,7 @@ export const ListRow = memo(function ListRow(props: RowProps) {
   );
   const dateTitle =
     commit.commitTime !== commit.time
-      ? `Authored ${fullDate(commit.time)}\nCommitted ${fullDate(commit.commitTime)}`
+      ? t("listRow.authoredTimeCommittedTime2", { time: fullDate(commit.time), time2: fullDate(commit.commitTime) })
       : fullDate(commit.time);
   return (
     <div
@@ -137,7 +138,7 @@ export const ListRow = memo(function ListRow(props: RowProps) {
       style={{
         top,
         height,
-        boxShadow: primary ? `inset 3px 0 0 ${color}` : undefined,
+        boxShadow: primary ? t("listRow.inset3px00Color", { color }) : undefined,
       }}
       data-drop-commit={commit.kind === "commit" ? commit.id : undefined}
       onMouseDown={(event) => {
@@ -208,7 +209,7 @@ export const ListRow = memo(function ListRow(props: RowProps) {
               ["--lane" as string]: color,
               ["--ci-offset" as string]: onDot ? "0px" : `${ciOffset({ avatar: authorNode, dense, head, merge: commit.parents.length > 1 })}px`,
             }}
-            {...hint(`${describeCiState(ci)}: click to see them`)}
+            {...hint(t("listRow.cistateClickToSeeThem", { ciState: describeCiState(ci) }))}
             aria-label={describeCiState(ci)}
             // The row's own press has selected the commit; this opens its checks too.
             onClick={() => on().onShowChecks(commit)}
@@ -221,15 +222,15 @@ export const ListRow = memo(function ListRow(props: RowProps) {
             {editing ? (
               <>
                 <span className="summary wip" title={inCard ? undefined : editing.message.split("\n")[0]}>
-                  {editing.message.split("\n")[0] || "(no message)"}
+                  {editing.message.split("\n")[0] || t("listRow.noMessage")}
                 </span>
-                <span className="edit-tag editing" {...hint("The commit being edited: its changes are these, staged")}>
+                <span className="edit-tag editing" {...hint(t("listRow.theCommitBeingEditedItsChanges"))}>
                   <PencilIcon size={11} />
-                  <span className="chip-text">editing</span>
+                  <span className="chip-text">{t("listRow.editing")}</span>
                 </span>
               </>
             ) : (
-              <span className="summary wip">Uncommitted changes</span>
+              <span className="summary wip">{t("listRow.uncommittedChanges")}</span>
             )}
             {changes && <ChangeCounts counts={changes} />}
           </div>
@@ -243,25 +244,25 @@ export const ListRow = memo(function ListRow(props: RowProps) {
             {besideMessage && labels}
             {bisectMark && (
               <span className={`bisect-tag ${bisectMark}`} {...hint(BISECT_TITLES[bisectMark])}>
-                {bisectMark === "found" ? "first bad" : bisectMark}
+                {bisectMark === "found" ? t("listRow.firstBad") : bisectMark}
               </span>
             )}
             <span
               className={`summary${commit.kind === "stash" ? " stash" : commit.parents.length > 1 ? " merge" : ""}`}
               title={inCard ? undefined : commit.summary}
             >
-              {commit.summary || "(no message)"}
+              {commit.summary || t("listRow.noMessage")}
             </span>
             {editMark && (
               <span
                 className="edit-tag"
                 {...hint(
                   editMark === "asItWas"
-                    ? "The commit being edited, as it was: saving it puts the edited one in its place"
-                    : "Made again on top of the edited commit when it's saved",
+                    ? t("listRow.theCommitBeingEditedAsIt")
+                    : t("listRow.madeAgainOnTopOfThe"),
                 )}
               >
-                <span className="chip-text">{editMark === "asItWas" ? "as it was" : "made again"}</span>
+                <span className="chip-text">{editMark === "asItWas" ? t("listRow.asItWas") : t("listRow.madeAgain")}</span>
               </span>
             )}
           </div>

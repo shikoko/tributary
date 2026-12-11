@@ -7,6 +7,7 @@ import { PullRequestsContext } from "../../lib/pullRequests";
 import type { RefEntry } from "../../lib/refs";
 import { CheckIcon, EyeIcon, EyeOffIcon, LaptopIcon, LockIcon, RebaseIcon } from "../Icons";
 import { PullRequestBadge } from "../RefPills";
+import { t } from "../../i18n";
 
 /**
  * How far in a row starts, at this depth in folders. Every row starts with a chevron's
@@ -89,7 +90,7 @@ export function RefItem({ entry, label, icon, depth = 0, selected, visibility, c
           handlers.onSelect(entry.commitId);
           handlers.onContextMenu(entry, event.clientX, event.clientY);
         }}
-        title={entry.kind === "stash" ? `${entry.name}: ${entry.summary}` : entry.hidden ? `${entry.name} (hidden)` : entry.name}
+        title={entry.kind === "stash" ? `${entry.name}: ${entry.summary}` : entry.hidden ? t("refItem.entrynameHidden", { entryName: entry.name }) : entry.name}
       >
         <span className="sidebar-chevron" />
         <span className="sidebar-icon">{entry.current ? <CheckIcon size={13} /> : icon}</span>
@@ -99,20 +100,20 @@ export function RefItem({ entry, label, icon, depth = 0, selected, visibility, c
             className={`sidebar-stack${stack.moved ? " moved" : ""}`}
             title={
               stack.moved
-                ? `Built on an earlier version of ${stack.on}, which was rewritten since: check ${entry.name} out, then move it onto the new one from its menu`
-                : `Built on ${stack.on}: rebasing ${entry.name} moves ${stack.on} along`
+                ? t("refItem.builtOnAnEarlierVersionOf", { on: stack.on, entryName: entry.name })
+                : t("refItem.builtOnOnRebasingEntrynameMoves", { on: stack.on, entryName: entry.name, on2: stack.on })
             }
           >
-            {stack.moved ? `${below} moved` : `on ${below}`}
+            {stack.moved ? t("refItem.belowMoved", { below }) : t("refItem.onBelow", { below })}
           </span>
         )}
         {isProtected && (
-          <span className="sidebar-lock" title={`${entry.name} is protected: it can't be deleted, and rewriting it needs its name typed`}>
+          <span className="sidebar-lock" title={t("refItem.entrynameIsProtectedItCantBe", { entryName: entry.name })}>
             <LockIcon size={11} />
           </span>
         )}
         {localOnly && (
-          <span className="sidebar-local" title={`${entry.name} is only on this computer: it hasn't been pushed`}>
+          <span className="sidebar-local" title={t("refItem.entrynameIsOnlyOnThisComputer", { entryName: entry.name })}>
             <LaptopIcon size={12} />
           </span>
         )}
@@ -121,7 +122,7 @@ export function RefItem({ entry, label, icon, depth = 0, selected, visibility, c
           // Its upstream was rebased elsewhere with its commits: said in place of how far apart they are.
           <span className="sidebar-counts rebased" title={describeRebased({ ...counts, upstream: entry.upstream ?? counts.upstream }) ?? undefined}>
             <RebaseIcon size={11} />
-            <span>rebased</span>
+            <span>{t("refItem.rebased")}</span>
           </span>
         ) : (
           counts &&
@@ -144,13 +145,13 @@ export function RefItem({ entry, label, icon, depth = 0, selected, visibility, c
             title={
               soloing
                 ? soloed
-                  ? `Stop showing only ${entry.name}`
-                  : `Also show ${entry.name}`
+                  ? t("refItem.stopShowingOnlyEntryname", { entryName: entry.name })
+                  : t("refItem.alsoShowEntryname", { entryName: entry.name })
                 : entry.hidden
-                  ? `Show ${entry.name} in the graph`
-                  : `Hide ${entry.name} from the graph`
+                  ? t("refItem.showEntrynameInTheGraph", { entryName: entry.name })
+                  : t("refItem.hideEntrynameFromTheGraph", { entryName: entry.name })
             }
-            aria-label={entry.hidden ? `Show ${entry.name}` : `Hide ${entry.name}`}
+            aria-label={entry.hidden ? t("refItem.showEntryname", { entryName: entry.name }) : t("refItem.hideEntryname", { entryName: entry.name })}
           >
             {entry.hidden ? <EyeOffIcon size={13} /> : <EyeIcon size={13} />}
           </button>

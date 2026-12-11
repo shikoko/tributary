@@ -5,6 +5,7 @@ import { Dialog } from "./Dialog";
 import { TagIcon } from "./Icons";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
+import { list, t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -37,7 +38,7 @@ export function PushTagsDialog({ repoPath, onCancel, onPush }: Props) {
   }, [repoPath]);
 
   const tags = found?.tags ?? [];
-  const remote = found?.remote ?? "the remote";
+  const remote = found?.remote ?? t("common.theRemote");
   const toggle = (name: string) =>
     setChosen((current) => {
       const next = new Set(current);
@@ -51,7 +52,7 @@ export function PushTagsDialog({ repoPath, onCancel, onPush }: Props) {
 
   return (
     <Dialog
-      title={found ? `Push tags to ${remote}` : "Push tags"}
+      title={found ? t("pushTagsDialog.pushTagsToRemote", { remote }) : t("pushTagsDialog.pushTags")}
       wide
       error={error}
       onCancel={onCancel}
@@ -59,29 +60,28 @@ export function PushTagsDialog({ repoPath, onCancel, onPush }: Props) {
         <>
           {tags.length > 1 && (
             <Button kind="link" className="dialog-note" onClick={() => setChosen(new Set(allChosen ? [] : tags.map((tag) => tag.name)))}>
-              {allChosen ? "Select none" : "Select all"}
+              {allChosen ? t("common.selectNone") : t("common.selectAll")}
             </Button>
           )}
           <Button kind="secondary" onClick={onCancel}>
-            {tags.length === 0 ? "Close" : "Cancel"}
+            {tags.length === 0 ? t("common.close") : t("common.cancel")}
           </Button>
           {tags.length > 0 && (
             <Button kind="primary" disabled={chosen.size === 0} onClick={push}>
-              {chosen.size === 1 ? "Push 1 tag" : `Push ${chosen.size} tags`}
+              {t("pushTagsDialog.pushCountTags", { count: chosen.size })}
             </Button>
           )}
         </>
       }
     >
       {!found ? (
-        !error && <p className="hint">Asking the remote which tags it has…</p>
+        !error && <p className="hint">{t("pushTagsDialog.askingTheRemoteWhichTagsIt")}</p>
       ) : tags.length === 0 ? (
-        <p className="hint">Every tag here is on {remote} already.</p>
+        <p className="hint">{t("pushTagsDialog.everyTagHereIsOnRemote", { remote })}</p>
       ) : (
         <>
           <p className="hint">
-            Tags here that {remote} doesn't have yet. Those on commits {remote} already has, usually releases, are ticked. Once pushed, a
-            tag is hard to take back: everyone who fetches gets it.
+            {t("pushTagsDialog.tagsHereThatRemoteDoesntHave", { remote, remote2: remote })}
           </p>
           <ul className="prune-list push-tags-list">
             {tags.map((tag) => (
@@ -95,9 +95,9 @@ export function PushTagsDialog({ repoPath, onCancel, onPush }: Props) {
                         <span className="ref-name">{tag.name}</span>
                       </span>
                       {tag.onRemote ? (
-                        <Chip className="prune-tag merged">{`on ${tag.onRemote}`}</Chip>
+                        <Chip className="prune-tag merged">{t("pushTagsDialog.onOnremote", { onRemote: tag.onRemote })}</Chip>
                       ) : (
-                        <Chip className="prune-tag idle">{`commit not on ${remote} yet`}</Chip>
+                        <Chip className="prune-tag idle">{t("pushTagsDialog.commitNotOnRemoteYet", { remote })}</Chip>
                       )}
                     </span>
                     <span className="prune-summary">{tag.summary}</span>
@@ -111,8 +111,7 @@ export function PushTagsDialog({ repoPath, onCancel, onPush }: Props) {
       )}
       {found && found.different.length > 0 && (
         <p className="dialog-note-line">
-          {found.different.length === 1 ? `${found.different[0]} is` : `${found.different.join(", ")} are`} on {remote} too, but on another
-          commit there, so {found.different.length === 1 ? "it isn't" : "they aren't"} offered: pushing would be refused.
+          {t("pushTagsDialog.tagsAreOnRemoteTooButOn", { count: found.different.length, tags: list(found.different), remote })}
         </p>
       )}
     </Dialog>

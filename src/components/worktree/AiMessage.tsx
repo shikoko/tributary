@@ -5,6 +5,7 @@ import { ContextMenu } from "../ContextMenu";
 import { AiIcon, ChevronDownIcon, SpinnerIcon } from "../Icons";
 import { Button } from "../ui/Button";
 import type { CommitDraft } from "./CommitBox";
+import { t } from "../../i18n";
 
 interface Options {
   path: string;
@@ -70,11 +71,11 @@ export function useAiMessage({ path, draft, onDraft, stagedCount, openSettings }
       <span className="ai-note-text">{failed.message}</span>
       {failed.setup && (
         <Button kind="link" onClick={() => openSettings(AI_SECTION)}>
-          AI settings…
+          {t("aiMessage.aiSettings")}
         </Button>
       )}
       <Button kind="link" onClick={() => setFailed(null)}>
-        Dismiss
+        {t("common.dismiss")}
       </Button>
     </div>
   ) : shown ? (
@@ -82,13 +83,13 @@ export function useAiMessage({ path, draft, onDraft, stagedCount, openSettings }
       <AiIcon size={12} className="ai-mark" />
       <span className="ai-note-text">{writtenNote(shown.message)}</span>
       <Button kind="link" onClick={() => void write()} disabled={writing}>
-        Try again
+        {t("common.tryAgain")}
       </Button>
       <span className="ai-note-dot" aria-hidden="true">
         ·
       </span>
       <Button kind="link" onClick={undo} disabled={writing}>
-        Undo
+        {t("common.undo")}
       </Button>
     </div>
   ) : null;
@@ -99,9 +100,9 @@ export function useAiMessage({ path, draft, onDraft, stagedCount, openSettings }
       <div className="ai-offer">
         <span className="ai-offer-title">
           <AiIcon size={13} className="ai-mark" />
-          Write commit messages with AI
+          {t("aiMessage.writeCommitMessagesWithAi")}
         </span>
-        <p className="ai-offer-text">Your staged changes go to the AI you choose, with your own key, only when you ask. Nothing goes through Tributary.</p>
+        <p className="ai-offer-text">{t("aiMessage.yourStagedChangesGoToThe")}</p>
         <div className="ai-offer-buttons">
           <Button
             kind="primary"
@@ -111,10 +112,10 @@ export function useAiMessage({ path, draft, onDraft, stagedCount, openSettings }
               openSettings(AI_SECTION);
             }}
           >
-            Set up…
+            {t("aiMessage.setUp")}
           </Button>
           <Button kind="secondary" onClick={() => settings.setOffered(true)}>
-            Not now
+            {t("common.notNow")}
           </Button>
         </div>
       </div>
@@ -150,8 +151,8 @@ function AiButton({
           onClick={onWrite}
           disabled={disabled || writing}
           aria-busy={writing}
-          title={disabled ? "Stage the changes the message is for first" : writing ? "Writing the message…" : "Write the message with AI, from the staged changes"}
-          aria-label="Write the message with AI"
+          title={disabled ? t("aiMessage.stageTheChangesTheMessageIs") : writing ? t("aiMessage.writingTheMessage") : t("aiMessage.writeTheMessageWithAiFrom")}
+          aria-label={t("aiMessage.writeTheMessageWithAi")}
         >
           {writing ? <SpinnerIcon size={13} className="spinning" /> : <AiIcon size={13} />}
         </button>
@@ -164,8 +165,8 @@ function AiButton({
             if (box) setMenu({ x: box.right - 240, y: box.bottom + 2, above: box.top - 2 });
           }}
           disabled={writing}
-          title="How the message is written"
-          aria-label="How the message is written"
+          title={t("aiMessage.howTheMessageIsWritten")}
+          aria-label={t("aiMessage.howTheMessageIsWritten")}
           aria-haspopup="menu"
         >
           <ChevronDownIcon size={10} />
@@ -185,7 +186,7 @@ function AiButton({
               disabled,
               onSelect: () => onStyle(choice.value),
             })),
-            { label: "AI settings…", separated: true, onSelect: onSettings },
+            { label: t("aiMessage.aiSettings"), separated: true, onSelect: onSettings },
           ]}
         />
       )}

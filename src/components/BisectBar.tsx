@@ -1,7 +1,9 @@
 import type { Bisect, CommitRow } from "../api";
-import { plural, shortId } from "../lib/format";
+import { shortId } from "../lib/format";
 import { SearchIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   bisect: Bisect;
@@ -19,8 +21,8 @@ interface Props {
 export function BisectBar({ bisect, testing, found, busy, onMark, onStop, onShow }: Props) {
   const back = bisect.start ? (/^[0-9a-f]{40}$/.test(bisect.start) ? shortId(bisect.start) : bisect.start) : null;
   const stop = (
-    <Button kind="secondary" onClick={onStop} disabled={busy} title={back ? `Stop, and go back to ${back}` : "Stop bisecting"}>
-      {bisect.found ? "Done" : "Stop"}
+    <Button kind="secondary" onClick={onStop} disabled={busy} title={back ? t("bisectBar.stopAndGoBackToBack", { back }) : t("bisectBar.stopBisecting")}>
+      {bisect.found ? t("common.done") : t("bisectBar.stop")}
     </Button>
   );
   if (bisect.found) {
@@ -28,15 +30,19 @@ export function BisectBar({ bisect, testing, found, busy, onMark, onStop, onShow
       <div className="operation-bar bisect-bar found" role="status">
         <SearchIcon size={14} />
         <span className="operation-text">
-          <span className="operation-title">Found it:</span>{" "}
-          <Button kind="link" className="mono" onClick={() => onShow(bisect.found!)}>
-            {shortId(bisect.found)}
-          </Button>{" "}
-          {found ? <>“{found.summary}”</> : null} is the first bad commit.
+          <span className="operation-title">{t("bisectBar.foundIt")}</span>{" "}
+          {tx(found ? "bisectBar.commitSummaryIsTheFirstBad" : "bisectBar.commitIsTheFirstBad", {
+            commit: (
+              <Button kind="link" className="mono" onClick={() => onShow(bisect.found!)}>
+                {shortId(bisect.found)}
+              </Button>
+            ),
+            summary: found?.summary ?? "",
+          })}
         </span>
         <span className="operation-buttons">
           <Button kind="primary" onClick={() => onShow(bisect.found!)}>
-            Show it
+            {t("bisectBar.showIt")}
           </Button>
           {stop}
         </span>
@@ -50,35 +56,39 @@ export function BisectBar({ bisect, testing, found, busy, onMark, onStop, onShow
       <span className="operation-text">
         {ready && testing ? (
           <>
-            <span className="operation-title">Bisecting:</span> test{" "}
-            <Button kind="link" className="mono" onClick={() => onShow(testing.id)}>
-              {shortId(testing.id)}
-            </Button>
-            {testing.commit && <> “{testing.commit.summary}”</>}, then say whether it's good or bad.
+            {tx(testing.commit ? "bisectBar.testCommitSummaryThenSay" : "bisectBar.testCommitThenSay", {
+              title: <span className="operation-title">{t("bisectBar.bisecting")}</span>,
+              commit: (
+                <Button kind="link" className="mono" onClick={() => onShow(testing.id)}>
+                  {shortId(testing.id)}
+                </Button>
+              ),
+              summary: testing.commit?.summary ?? "",
+            })}
             {bisect.left !== null && (
               <span className="bisect-left">
                 {" "}
-                {plural(bisect.left, "commit")} could be the one{bisect.steps !== null ? `, about ${plural(bisect.steps + 1, "test")} to go` : ""}.
+                {t("bisectBar.commitsCouldBeTheOneValue", { commits: t("count.commit", { count: bisect.left }), value: bisect.steps !== null ? t("bisectBar.aboutTestsToGo", { tests: t("count.test", { count: bisect.steps + 1 }) }) : "" })}
               </span>
             )}
           </>
         ) : (
           <>
-            <span className="operation-title">Bisecting:</span> mark a commit that works and one that doesn't (from their menus) to start.
+            {tx("bisectBar.partMarkACommitThatWorks", { part: <span className="operation-title">{t("bisectBar.bisecting")}</span> })}
           </>
         )}
       </span>
       <span className="operation-buttons">
         {ready && (
           <>
-            <button className="bisect-button good" onClick={() => onMark("good")} disabled={busy} title="It works: the problem came later">
-              Good
+            <button className="bisect-button good" onClick={() => onMark("good")} disabled={busy} title={t("bisectBar.itWorksTheProblemCameLater")}>
+              {t("bisectBar.good")}
             </button>
-            <button className="bisect-button bad" onClick={() => onMark("bad")} disabled={busy} title="It's broken: the problem is here or earlier">
-              Bad
+            <button className="bisect-button bad" onClick={() => onMark("bad")} disabled={busy} title={t("bisectBar.itsBrokenTheProblemIsHere")}>
+              {t("bisectBar.bad")}
             </button>
-            <Button kind="secondary" onClick={() => onMark("skip")} disabled={busy} title="Can't tell (it doesn't build, say): try another one">
-              Skip
+            <Button kind="secondary" onClick={() => onMark("skip")} disabled={busy} title={t("bisectBar.cantTellItDoesntBuildSay")}>
+              {t("bisectBar.skip")}
             </Button>
           </>
         )}

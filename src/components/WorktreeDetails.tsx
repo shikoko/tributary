@@ -14,6 +14,7 @@ import { EditingCard } from "./worktree/EditingCard";
 import { ElsewhereWarning } from "./worktree/ElsewhereWarning";
 import { FileSection } from "./worktree/FileSection";
 import { Button } from "./ui/Button";
+import { locale, t } from "../i18n";
 
 export { EMPTY_DRAFT, type CommitDraft } from "./worktree/CommitBox";
 export { lfsPattern } from "./worktree/ChangeWarnings";
@@ -54,8 +55,8 @@ interface Props {
 export function conflictSides(snapshot: RepoSnapshot): { mine: string; theirs: string } {
   const operation = snapshot.operation;
   return {
-    mine: operation?.mine ?? snapshot.headBranch ?? "your branch",
-    theirs: operation?.theirs ?? "the other side",
+    mine: operation?.mine ?? snapshot.headBranch ?? t("worktreeDetails.yourBranch"),
+    theirs: operation?.theirs ?? t("worktreeDetails.theOtherSide"),
   };
 }
 
@@ -88,21 +89,21 @@ export function WorktreeDetailsPanel(props: Props) {
 
   return (
     <ActorNames.Provider value={actors}>
-      <aside className="details" aria-label={editing ? "Editing a commit" : "Uncommitted changes"}>
+      <aside className="details" aria-label={editing ? t("worktreeDetails.editingACommit") : t("worktreeDetails.uncommittedChanges")}>
         <header className="details-header">
-          <span className="details-label">{editing ? "Editing a commit" : "Working tree"}</span>
+          <span className="details-label">{editing ? t("worktreeDetails.editingACommit") : t("worktreeDetails.workingTree")}</span>
           <span className="spacer" />
           {total > 1 && <FilesLayoutSwitch />}
-          <Button kind="icon" onClick={props.onShelve} disabled={busy || editing !== null} title="Shelve changes for the team…" aria-label="Shelve changes">
+          <Button kind="icon" onClick={props.onShelve} disabled={busy || editing !== null} title={t("worktreeDetails.shelveChangesForTheTeam")} aria-label={t("worktreeDetails.shelveChanges")}>
             <ShelfIcon />
           </Button>
-          <Button kind="icon" onClick={props.onStash} disabled={busy || editing !== null} title="Stash changes…" aria-label="Stash changes">
+          <Button kind="icon" onClick={props.onStash} disabled={busy || editing !== null} title={t("worktreeDetails.stashChanges")} aria-label={t("worktreeDetails.stashChanges2")}>
             <StashIcon />
           </Button>
-          <Button kind="icon" onClick={props.onDiscard} disabled={busy || !snapshot.headCommit || editing !== null} title="Discard all changes…" aria-label="Discard all changes">
+          <Button kind="icon" onClick={props.onDiscard} disabled={busy || !snapshot.headCommit || editing !== null} title={t("worktreeDetails.discardAllChanges")} aria-label={t("worktreeDetails.discardAllChanges2")}>
             <TrashIcon />
           </Button>
-          <Button kind="icon" onClick={props.onClose} title="Close (Esc)" aria-label="Close details">
+          <Button kind="icon" onClick={props.onClose} title={t("common.closeEsc")} aria-label={t("worktreeDetails.closeDetails")}>
             <CloseIcon />
           </Button>
         </header>
@@ -125,39 +126,39 @@ export function WorktreeDetailsPanel(props: Props) {
             />
           )}
           <FileSection
-            title="Staged"
+            title={t("worktreeDetails.staged")}
             files={staged}
             source={{ kind: "staged" }}
             {...opening}
-            empty={filtering ? "No staged files match." : "Nothing staged yet. Stage the files you want to commit."}
+            empty={filtering ? t("worktreeDetails.noStagedFilesMatch") : t("worktreeDetails.nothingStagedYetStageTheFiles")}
             bulk={
               filtering
-                ? { label: `Unstage these ${staged.length.toLocaleString()}`, onClick: () => quietly({ kind: "unstage", paths: staged.flatMap(paths) }) }
-                : { label: "Unstage all", onClick: () => quietly({ kind: "unstageAll" }) }
+                ? { label: t("worktreeDetails.unstageTheseStagedcount", { stagedCount: staged.length.toLocaleString(locale()) }), onClick: () => quietly({ kind: "unstage", paths: staged.flatMap(paths) }) }
+                : { label: t("worktreeDetails.unstageAll"), onClick: () => quietly({ kind: "unstageAll" }) }
             }
             lockOf={lockOf}
             onFileMenu={onFileMenu}
             elsewhereOf={elsewhereOf}
-            fileAction={(file) => ({ label: "Unstage", icon: <MinusIcon size={13} />, onClick: () => quietly({ kind: "unstage", paths: paths(file) }) })}
-            folderAction={(files) => ({ label: "Unstage folder", icon: <MinusIcon size={13} />, onClick: () => quietly({ kind: "unstage", paths: files.flatMap(paths) }) })}
+            fileAction={(file) => ({ label: t("worktreeDetails.unstage"), icon: <MinusIcon size={13} />, onClick: () => quietly({ kind: "unstage", paths: paths(file) }) })}
+            folderAction={(files) => ({ label: t("worktreeDetails.unstageFolder"), icon: <MinusIcon size={13} />, onClick: () => quietly({ kind: "unstage", paths: files.flatMap(paths) }) })}
             busy={busy}
           />
           <FileSection
-            title="Unstaged"
+            title={t("worktreeDetails.unstaged")}
             files={unstaged}
             source={{ kind: "unstaged" }}
             {...opening}
-            empty={filtering ? "No other changes match." : "No other changes."}
+            empty={filtering ? t("worktreeDetails.noOtherChangesMatch") : t("worktreeDetails.noOtherChanges")}
             bulk={
               filtering
-                ? { label: `Stage these ${unstaged.length.toLocaleString()}`, onClick: () => quietly({ kind: "stage", paths: unstaged.flatMap(paths) }) }
-                : { label: "Stage all", onClick: () => quietly({ kind: "stageAll" }) }
+                ? { label: t("worktreeDetails.stageTheseUnstagedcount", { unstagedCount: unstaged.length.toLocaleString(locale()) }), onClick: () => quietly({ kind: "stage", paths: unstaged.flatMap(paths) }) }
+                : { label: t("worktreeDetails.stageAll"), onClick: () => quietly({ kind: "stageAll" }) }
             }
             lockOf={lockOf}
             onFileMenu={onFileMenu}
             elsewhereOf={elsewhereOf}
-            fileAction={(file) => ({ label: "Stage", icon: <PlusIcon size={13} />, onClick: () => quietly({ kind: "stage", paths: paths(file) }) })}
-            folderAction={(files) => ({ label: "Stage folder", icon: <PlusIcon size={13} />, onClick: () => quietly({ kind: "stage", paths: files.flatMap(paths) }) })}
+            fileAction={(file) => ({ label: t("worktreeDetails.stage"), icon: <PlusIcon size={13} />, onClick: () => quietly({ kind: "stage", paths: paths(file) }) })}
+            folderAction={(files) => ({ label: t("worktreeDetails.stageFolder"), icon: <PlusIcon size={13} />, onClick: () => quietly({ kind: "stage", paths: files.flatMap(paths) }) })}
             busy={busy}
           />
         </div>

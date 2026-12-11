@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chooseRepoAccount, repoAccount, repoAccountAccess, setRepoAccount, type Access, type RepoAccount } from "../api";
 import type { ToastMessage } from "../components/Toast";
 import { accountsOn, type KnownSignIn } from "./useAccounts";
+import { t } from "../i18n";
 
 /** The account a repository signs in as on its site, and switching it. */
 export interface RepoAccountControl {
@@ -81,10 +82,10 @@ export function useRepoAccount(path: string | null, known: KnownSignIn[], notify
       setRepoAccount(path, { host: to.host, user: to.user, login: to.login })
         .then((now) => {
           setAccount(now);
-          notify({ text: `${now.name} now uses your ${now.site} account ${to.login}` });
+          notify({ text: t("useRepoAccount.nownameNowUsesYourSiteAccount", { nowName: now.name, site: now.site, login: to.login }) });
           changed.current();
         })
-        .catch((e) => notify({ text: `Couldn't switch accounts: ${e}` }));
+        .catch((e) => notify({ text: t("useRepoAccount.couldntSwitchAccountsE", { e: String(e) }) }));
     },
     [path, notify],
   );
@@ -96,14 +97,14 @@ export function useRepoAccount(path: string | null, known: KnownSignIn[], notify
 export function describeAccess(access: Access | undefined, name: string, site: string): string {
   switch (access) {
     case undefined:
-      return "Checking…";
+      return t("common.checking");
     case "push":
-      return `Can push to ${name}`;
+      return t("useRepoAccount.canPushToName", { name });
     case "read":
-      return `Can see ${name}, but not push`;
+      return t("useRepoAccount.canSeeNameButNotPush", { name });
     case "none":
-      return "Can't see this repository";
+      return t("useRepoAccount.cantSeeThisRepository");
     case "unknown":
-      return `${site} didn't say`;
+      return t("useRepoAccount.siteDidntSay", { site });
   }
 }

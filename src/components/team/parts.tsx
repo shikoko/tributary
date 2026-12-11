@@ -2,9 +2,9 @@
 // how far a branch is from the main one, and a tooltip.
 import { useRef, useState, type CSSProperties, type FocusEvent, type MouseEvent, type ReactNode } from "react";
 import type { BranchActivity, Lock, RecentRequest, TeamActivity, TeamPerson, TeamWork } from "../../api";
-import { plural } from "../../lib/format";
 import { baseName } from "../../lib/paths";
 import { Avatar } from "../Avatar";
+import { locale, t } from "../../i18n";
 
 export interface TeamData {
   team: TeamActivity;
@@ -45,7 +45,7 @@ export function Swatch({ color }: { color: string }) {
 export function YouTag() {
   return (
     <span className="team-you">
-      <span className="chip-text">you</span>
+      <span className="chip-text">{t("parts.you")}</span>
     </span>
   );
 }
@@ -60,10 +60,10 @@ export function Divergence({ branch, main, scale, labels = false }: { branch: Br
     <span
       className={`team-diverge${labels ? " labelled" : ""}`}
       role="img"
-      aria-label={`${plural(branch.behind, "commit")} behind ${main}, ${plural(branch.ahead, "commit")} ahead`}
-      title={`${plural(branch.ahead, "commit")} that ${main} doesn't have; ${plural(branch.behind, "commit")} on ${main} that it doesn't have`}
+      aria-label={t("parts.commitsBehindMainCommits2Ahead", { commits: t("count.commit", { count: branch.behind }), main, commits2: t("count.commit", { count: branch.ahead }) })}
+      title={t("parts.commitsThatMainDoesntHaveCommits2", { commits: t("count.commit", { count: branch.ahead }), main, commits2: t("count.commit", { count: branch.behind }), main2: main })}
     >
-      {labels && <span className="team-diverge-label">{branch.behind > 0 ? `${branch.behind.toLocaleString()} behind` : "up to date"}</span>}
+      {labels && <span className="team-diverge-label">{branch.behind > 0 ? t("parts.behindBehind", { behind: branch.behind.toLocaleString(locale()) }) : t("parts.upToDate")}</span>}
       <span className="team-diverge-side behind">
         <span style={{ width: width(branch.behind) }} />
       </span>
@@ -71,7 +71,7 @@ export function Divergence({ branch, main, scale, labels = false }: { branch: Br
       <span className="team-diverge-side ahead">
         <span style={{ width: width(branch.ahead) }} />
       </span>
-      {labels && <span className="team-diverge-label">{branch.ahead.toLocaleString()} ahead</span>}
+      {labels && <span className="team-diverge-label">{t("parts.aheadAhead", { ahead: branch.ahead.toLocaleString(locale()) })}</span>}
     </span>
   );
 }
@@ -80,8 +80,8 @@ export function Divergence({ branch, main, scale, labels = false }: { branch: Br
 export function Overlap({ files }: { files: string[] }) {
   if (files.length === 0) return null;
   return (
-    <span className="team-overlap" title={`Also changes ${files.map(baseName).join(", ")}, which you're changing`}>
-      {files.length === 1 ? "1 of your files" : `${files.length} of your files`}
+    <span className="team-overlap" title={t("parts.alsoChangesMapWhichYoureChanging", { map: files.map(baseName).join(", ") })}>
+      {t("parts.countOfYourFiles", { count: files.length })}
     </span>
   );
 }
@@ -128,7 +128,7 @@ export function DayTip({ label, entries }: { label: string; entries: { person: T
   return (
     <>
       <strong>
-        {label} · {plural(total, "commit")}
+        {label} · {t("count.commit", { count: total })}
       </strong>
       {entries
         .filter((entry) => entry.count > 0)

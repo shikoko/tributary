@@ -1,6 +1,6 @@
 // Team activity as cards: the period's commits up top with a graph of each day, a card for
 // each person with their own graph in their colour, and a card for each branch.
-import { plural, relativeTime } from "../../lib/format";
+import { relativeTime } from "../../lib/format";
 import { baseName } from "../../lib/paths";
 import { change, dayLabel, labelledDays, perDay, previousPerDay, rhythm, withoutRemote } from "../../lib/team";
 import { Avatar } from "../Avatar";
@@ -9,6 +9,8 @@ import { AreaTrend } from "./AreaTrend";
 import { DayTip, Divergence, Overlap, RingedAvatar, YouTag, type TeamData } from "./parts";
 import { HotspotsCard, KindBar, KindsCard, LinesCard, PunchCard, RequestsCard } from "./TeamStats";
 import { Chip } from "../ui/Chip";
+import { locale, t } from "../../i18n";
+import { tx } from "../../i18n/rich";
 
 export function TeamCards({ team, work, requests, days, now, colorOf, isYou, yoursOn, lockOwners, tip, onShowBranch, onShowPerson }: TeamData) {
   const today = days[days.length - 1];
@@ -33,20 +35,17 @@ export function TeamCards({ team, work, requests, days, now, colorOf, isYou, you
       <section className="team-hero">
         <div className="team-hero-summary">
           <div className="team-hero-figure">
-            <span className="team-hero-number">{total.toLocaleString()}</span>
+            <span className="team-hero-number">{total.toLocaleString(locale())}</span>
             <span className="team-hero-text">
               <span>
-                commits in the last {team.days} days
-                {changed !== null && (
-                  <span className={`team-change ${changed > 0 ? "up" : changed < 0 ? "down" : ""}`} title={`${plural(team.previous.length, "commit")} in the ${team.days} days before`}>
-                    {changed > 0 ? "+" : changed < 0 ? "−" : ""}
-                    {Math.abs(changed)}% vs the {team.days} days before
+                {tx("teamCards.commitsInTheLastDaysDays", { days: team.days, value: changed !== null && (
+                  <span className={`team-change ${changed > 0 ? "up" : changed < 0 ? "down" : ""}`} title={t("teamCards.commitsInTheDaysDaysBefore", { commits: t("count.commit", { count: team.previous.length }), days: team.days })}>
+                    {t("teamCards.valueAbsVsTheDaysDays", { value: changed > 0 ? "+" : changed < 0 ? "−" : "", abs: Math.abs(changed), days: team.days })}
                   </span>
-                )}
+                ) })}
               </span>
               <span className="muted">
-                {team.mainCommits.toLocaleString()} on <span className="mono">{team.main}</span>
-                {team.branches.length > 0 && `, ${(total - team.mainCommits).toLocaleString()} on ${plural(team.branches.length, "branch", "branches")}`}
+                {tx("teamCards.maincommitsOnMainValue", { mainCommits: team.mainCommits.toLocaleString(locale()), main: <span className="mono">{team.main}</span>, value: team.branches.length > 0 && t("teamCards.countOnBranches", { count: (total - team.mainCommits).toLocaleString(locale()), branches: t("count.branch", { count: team.branches.length }) }) })}
               </span>
             </span>
           </div>
@@ -59,10 +58,10 @@ export function TeamCards({ team, work, requests, days, now, colorOf, isYou, you
         </div>
         <div className="team-hero-chart">
           <div className="team-hero-chart-head">
-            <span>Commits per day</span>
+            <span>{t("teamCards.commitsPerDay")}</span>
             {totals[busiestDay] > 0 && (
               <span className="muted">
-                Busiest: {dayLabel(days[busiestDay], today)}, {plural(totals[busiestDay], "commit")}
+                {t("teamCards.busiestDaylabelCommits", { dayLabel: dayLabel(days[busiestDay], today), commits: t("count.commit", { count: totals[busiestDay] }) })}
               </span>
             )}
           </div>
@@ -72,14 +71,14 @@ export function TeamCards({ team, work, requests, days, now, colorOf, isYou, you
             top={Math.max(1, ...totals, ...before)}
             color="var(--accent)"
             height={112}
-            label={`Commits per day over the last ${team.days} days`}
+            label={t("teamCards.commitsPerDayOverTheLast", { days: team.days })}
             tip={tip}
             describe={(index) => (
               <>
                 <DayTip label={dayLabel(days[index], today)} entries={people.map((entry) => ({ ...entry, count: entry.daily[index] }))} />
                 <span className="team-tip-row muted">
                   <span className="team-ghost-key" />
-                  the period before<span className="team-tip-value">{before[index]}</span>
+                  {tx("teamCards.thePeriodBeforeBefore", { before: <span className="team-tip-value">{before[index]}</span> })}
                 </span>
               </>
             )}
@@ -106,11 +105,11 @@ export function TeamCards({ team, work, requests, days, now, colorOf, isYou, you
         </div>
       )}
 
-      <h3 className="team-section-title">People</h3>
+      <h3 className="team-section-title">{t("teamCards.people")}</h3>
       <ul className="team-card-grid">
         {people.map(({ person, color, daily }) => (
           <li key={person.email}>
-            <button className="team-person-card" onClick={() => onShowPerson(person)} title={`Highlight ${person.name}'s commits`}>
+            <button className="team-person-card" onClick={() => onShowPerson(person)} title={t("teamCards.highlightPersonnameSCommits", { personName: person.name })}>
               <span className="team-person-card-head">
                 <RingedAvatar person={person} color={color} size={36} />
                 <span className="team-person-card-name">
@@ -118,11 +117,11 @@ export function TeamCards({ team, work, requests, days, now, colorOf, isYou, you
                     {person.name}
                     {isYou(person.email) && <YouTag />}
                   </span>
-                  <span className="muted">last {relativeTime(person.latest, now / 1000)}</span>
+                  <span className="muted">{t("teamCards.lastTime", { time: relativeTime(person.latest, now / 1000) })}</span>
                 </span>
                 <span className="team-person-card-count">
-                  {person.commits.toLocaleString()}
-                  <span className="muted">{person.commits === 1 ? "commit" : "commits"}</span>
+                  {person.commits.toLocaleString(locale())}
+                  <span className="muted">{t("teamCards.commits", { count: person.commits })}</span>
                 </span>
               </span>
               <AreaTrend
@@ -130,20 +129,20 @@ export function TeamCards({ team, work, requests, days, now, colorOf, isYou, you
                 top={busiestPerson}
                 color={color}
                 height={52}
-                label={`${person.name}'s commits per day`}
+                label={t("teamCards.personnameSCommitsPerDay", { personName: person.name })}
                 tip={tip}
-                describe={(index) => <strong>{`${dayLabel(days[index], today)} · ${plural(daily[index], "commit")}`}</strong>}
+                describe={(index) => <strong>{`${dayLabel(days[index], today)} · ${t("count.commit", { count: daily[index] })}`}</strong>}
               />
               <span className="team-rhythm">
                 <span>
-                  Active on <strong>{rhythm(daily).active}</strong> {rhythm(daily).active === 1 ? "day" : "days"}
+                  {tx("teamCards.activeOnActiveDays", { count: rhythm(daily).active, active: <strong>{rhythm(daily).active}</strong> })}
                 </span>
                 <span>
-                  <strong>{rhythm(daily).streak}</strong> in a row at most
+                  {tx("teamCards.streakInARowAtMost", { streak: <strong>{rhythm(daily).streak}</strong> })}
                 </span>
                 {workOf(person.email) && (workOf(person.email)?.added ?? 0) + (workOf(person.email)?.removed ?? 0) > 0 && (
                   <span>
-                    <span className="added">+{workOf(person.email)?.added.toLocaleString()}</span> <span className="removed">−{workOf(person.email)?.removed.toLocaleString()}</span>
+                    <span className="added">+{workOf(person.email)?.added.toLocaleString(locale())}</span> <span className="removed">−{workOf(person.email)?.removed.toLocaleString(locale())}</span>
                   </span>
                 )}
               </span>
@@ -163,11 +162,11 @@ export function TeamCards({ team, work, requests, days, now, colorOf, isYou, you
 
       {team.branches.length > 0 && (
         <>
-          <h3 className="team-section-title">Branches in progress</h3>
+          <h3 className="team-section-title">{t("teamCards.branchesInProgress")}</h3>
           <ul className="team-card-grid">
             {team.branches.map((branch) => (
               <li key={branch.name}>
-                <button className="team-branch-card" onClick={() => onShowBranch(branch)} title={`Highlight ${branch.name}'s history`}>
+                <button className="team-branch-card" onClick={() => onShowBranch(branch)} title={t("teamCards.highlightBranchnameSHistory", { branchName: branch.name })}>
                   <span className="team-branch-card-head">
                     <BranchIcon size={14} />
                     <span className="team-branch-card-name mono">{withoutRemote(branch.name)}</span>
@@ -181,7 +180,7 @@ export function TeamCards({ team, work, requests, days, now, colorOf, isYou, you
                       ))}
                     </span>
                     <span className="muted">
-                      {plural(branch.times.length, "commit")} · {plural(branch.files, "file")}
+                      {t("count.commit", { count: branch.times.length })} · {t("count.file", { count: branch.files })}
                     </span>
                     <Overlap files={yoursOn(branch)} />
                   </span>
@@ -194,21 +193,21 @@ export function TeamCards({ team, work, requests, days, now, colorOf, isYou, you
 
       {lockOwners && lockOwners.length > 0 && (
         <>
-          <h3 className="team-section-title">Locked files</h3>
+          <h3 className="team-section-title">{t("common.lockedFiles")}</h3>
           <ul className="team-card-grid">
             {lockOwners.map(([owner, held]) => (
               <li key={owner} className="team-lock-card">
                 <span className="team-lock-card-head">
                   <LockIcon size={14} />
-                  {held[0].mine ? `${owner} (you)` : owner}
-                  <span className="muted">{plural(held.length, "file")}</span>
+                  {held[0].mine ? t("teamCards.ownerYou", { owner }) : owner}
+                  <span className="muted">{t("count.file", { count: held.length })}</span>
                 </span>
                 <span className="team-lock-card-files mono" title={held.map((lock) => lock.path).join("\n")}>
                   {held
                     .slice(0, 5)
                     .map((lock) => baseName(lock.path))
                     .join("\n")}
-                  {held.length > 5 && `\nand ${held.length - 5} more`}
+                  {held.length > 5 && t("teamCards.andCountMore", { count: held.length - 5 })}
                 </span>
               </li>
             ))}

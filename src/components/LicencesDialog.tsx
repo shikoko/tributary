@@ -5,6 +5,8 @@ import { parseNotices, searchNotices, type NoticePackage } from "../lib/notices"
 import { Dialog } from "./Dialog";
 import { ExternalLinkIcon, SearchIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 /** Tributary's own entry, first in the list. */
 const OWN = "tributary";
@@ -40,33 +42,33 @@ export function LicencesDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog
-      title="Third-party licences"
+      title={t("licencesDialog.thirdPartyLicences")}
       className="settings-window licences-window"
       closable
       error={error}
       onCancel={onClose}
       buttons={
         <Button kind="secondary" onClick={onClose} autoFocus>
-          Done
+          {t("common.done")}
         </Button>
       }
     >
       <div className="settings">
-        <nav className="settings-nav licences-nav" aria-label="Packages">
+        <nav className="settings-nav licences-nav" aria-label={t("licencesDialog.packages")}>
           <label className="licences-search">
             <SearchIcon size={13} />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search packages or licences" aria-label="Search packages or licences" spellCheck={false} />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("licencesDialog.searchPackagesOrLicences")} aria-label={t("licencesDialog.searchPackagesOrLicences")} spellCheck={false} />
           </label>
           {!query && (
             <button className={`settings-tab${chosen === OWN ? " selected" : ""}`} onClick={() => setChosen(OWN)}>
               <span className="settings-tab-text">
                 <span>Tributary</span>
-                <span className="settings-tab-subtitle">MIT License</span>
+                <span className="settings-tab-subtitle">{t("licencesDialog.mitLicense")}</span>
               </span>
             </button>
           )}
-          {packages === null && !error && <p className="licences-empty">Reading the licences…</p>}
-          {packages !== null && shown.length === 0 && <p className="licences-empty">No package matches “{query}”.</p>}
+          {packages === null && !error && <p className="licences-empty">{t("licencesDialog.readingTheLicences")}</p>}
+          {packages !== null && shown.length === 0 && <p className="licences-empty">{t("licencesDialog.noPackageMatchesQuery", { query })}</p>}
           {shown.map((entry) => (
             <button key={key(entry)} className={`settings-tab${chosen === key(entry) ? " selected" : ""}`} onClick={() => setChosen(key(entry))} title={`${entry.name} ${entry.version}`}>
               <span className="settings-tab-text">
@@ -84,7 +86,7 @@ export function LicencesDialog({ onClose }: { onClose: () => void }) {
               <h3>
                 {selected.name}
                 <span className="settings-panel-subtitle">
-                  Version {selected.version} · {selected.license}
+                  {t("licencesDialog.versionVersionLicense", { version: selected.version, license: selected.license })}
                 </span>
               </h3>
               <Button kind="link" className="licences-home" onClick={() => openInBrowser(selected.home)} data-url={selected.home}>
@@ -92,7 +94,7 @@ export function LicencesDialog({ onClose }: { onClose: () => void }) {
                 <span>{selected.home.replace(/^https?:\/\//, "")}</span>
               </Button>
               {selected.texts.length === 0 ? (
-                <p className="licences-note">This package doesn't come with a licence file: its licence is the standard text of {selected.license}.</p>
+                <p className="licences-note">{t("licencesDialog.thisPackageDoesntComeWithA", { license: selected.license })}</p>
               ) : (
                 selected.texts.map((text, index) => (
                   <pre key={index} className="licences-text">
@@ -104,14 +106,12 @@ export function LicencesDialog({ onClose }: { onClose: () => void }) {
           ) : (
             <>
               <h3>
-                Tributary
-                <span className="settings-panel-subtitle">MIT License</span>
+                {tx("licencesDialog.tributaryPart", { part: <span className="settings-panel-subtitle">{t("licencesDialog.mitLicense")}</span> })}
               </h3>
               <p className="licences-note">
-                Tributary is free and open source, under the MIT License below.
-                {packages && ` It's made with ${packages.length} open-source packages, each under its own licence: they're listed on the left.`}
+                {t("licencesDialog.tributaryIsFreeAndOpenSource", { value: packages && t("licencesDialog.itsMadeWithPackagecountOpenSource", { packageCount: packages.length }) })}
               </p>
-              {own ? <pre className="licences-text">{own}</pre> : <p className="licences-note">The licence text wasn't installed with this copy: it's the LICENSE file in Tributary's source code.</p>}
+              {own ? <pre className="licences-text">{own}</pre> : <p className="licences-note">{t("licencesDialog.theLicenceTextWasntInstalledWith")}</p>}
             </>
           )}
         </section>

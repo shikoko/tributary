@@ -6,6 +6,8 @@ import { openInBrowser } from "../lib/weblinks";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 const CREDENTIAL_MANAGER_URL = "https://gh.io/gcm";
 
@@ -49,15 +51,15 @@ export function BitbucketSignInDialog({ status, another = false, onCancel, onDon
   if (signedIn) {
     return (
       <Dialog
-        title={`Signed in to Bitbucket as ${signedIn.username || signedIn.email}`}
+        title={t("bitbucketSignInDialog.signedInToBitbucketAsValue", { value: signedIn.username || signedIn.email })}
         onCancel={() => onDone(signedIn)}
         buttons={
           <Button kind="primary" onClick={() => onDone(signedIn)} autoFocus>
-            Done
+            {t("common.done")}
           </Button>
         }
       >
-        <p>Tributary shows your pull requests and lists your repositories. One thing about pushing:</p>
+        <p>{t("bitbucketSignInDialog.tributaryShowsYourPullRequestsAnd")}</p>
         <p className="hint warning">{signedIn.gitNote}</p>
       </Dialog>
     );
@@ -65,30 +67,28 @@ export function BitbucketSignInDialog({ status, another = false, onCancel, onDon
 
   return (
     <Dialog
-      title={another ? "Sign in to another Bitbucket account" : "Sign in to Bitbucket"}
+      title={another ? t("bitbucketSignInDialog.signInToAnotherBitbucketAccount") : t("bitbucketSignInDialog.signInToBitbucket")}
       error={error}
       busy={running}
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel} disabled={running}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="primary" onClick={signIn} disabled={running || !ready}>
-            {running ? "Checking…" : "Sign in"}
+            {running ? t("common.checking") : t("common.signIn")}
           </Button>
         </>
       }
     >
       {another ? (
         <p>
-          Your other Bitbucket account stays signed in. Each repository uses the account that can push to it, and the status bar shows
-          which, to switch. Git's credential helper keeps the token, not Tributary.
+          {t("bitbucketSignInDialog.yourOtherBitbucketAccountStaysSigned")}
         </p>
       ) : (
         <p>
-          With your sign-in, Tributary lists your repositories to clone and shows pull requests and their builds for private repositories
-          too, and git uses it to push. Git's credential helper keeps it, not Tributary.
+          {t("bitbucketSignInDialog.withYourSignInTributaryLists")}
         </p>
       )}
       <form
@@ -98,7 +98,7 @@ export function BitbucketSignInDialog({ status, another = false, onCancel, onDon
           void signIn();
         }}
       >
-        <Field label="Atlassian account email">
+        <Field label={t("bitbucketSignInDialog.atlassianAccountEmail")}>
           <input
             className="text-input"
             type="email"
@@ -107,7 +107,7 @@ export function BitbucketSignInDialog({ status, another = false, onCancel, onDon
               setEmail(event.target.value);
               setError(null);
             }}
-            placeholder="you@example.com"
+            placeholder={t("common.youExampleCom")}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -115,7 +115,7 @@ export function BitbucketSignInDialog({ status, another = false, onCancel, onDon
             disabled={running}
           />
         </Field>
-        <Field label="API token">
+        <Field label={t("bitbucketSignInDialog.apiToken")}>
           <input
             className="text-input"
             type="password"
@@ -133,10 +133,13 @@ export function BitbucketSignInDialog({ status, another = false, onCancel, onDon
           />
         </Field>
         <div className="hint">
-          <Button type="button" kind="link" onClick={() => openInBrowser(NEW_BITBUCKET_TOKEN_URL)} data-url={NEW_BITBUCKET_TOKEN_URL}>
-            Make an API token
-          </Button>{" "}
-          with “Create API token with scopes”, for Bitbucket, with these scopes:
+          {tx("bitbucketSignInDialog.linkWithCreateApiToken", {
+            link: (
+              <Button type="button" kind="link" onClick={() => openInBrowser(NEW_BITBUCKET_TOKEN_URL)} data-url={NEW_BITBUCKET_TOKEN_URL}>
+                {t("bitbucketSignInDialog.makeAnApiToken")}
+              </Button>
+            ),
+          })}
           <ul className="token-scopes">
             {BITBUCKET_SCOPES.map((scope) => (
               <li key={scope}>
@@ -151,16 +154,18 @@ export function BitbucketSignInDialog({ status, another = false, onCancel, onDon
               void copyText(BITBUCKET_SCOPES.join("\n")).then(() => setCopied(true));
             }}
           >
-            {copied ? "Copied" : "Copy the scopes"}
+            {copied ? t("common.copied") : t("bitbucketSignInDialog.copyTheScopes")}
           </Button>
         </div>
         {status && !status.canKeepToken && (
           <p className="hint warning">
-            Git has no credential helper, so there's nowhere safe to keep a token.{" "}
-            <Button type="button" kind="link" onClick={() => openInBrowser(CREDENTIAL_MANAGER_URL)} data-url={CREDENTIAL_MANAGER_URL}>
-              Install Git Credential Manager
-            </Button>{" "}
-            first.
+            {tx("common.gitHasNoCredentialHelperInstall", {
+              install: (
+                <Button type="button" kind="link" onClick={() => openInBrowser(CREDENTIAL_MANAGER_URL)} data-url={CREDENTIAL_MANAGER_URL}>
+                  {t("common.installGitCredentialManager")}
+                </Button>
+              ),
+            })}
           </p>
         )}
         <button type="submit" hidden />

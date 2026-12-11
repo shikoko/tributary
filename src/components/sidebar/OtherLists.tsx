@@ -5,6 +5,7 @@ import { submoduleName, submoduleNote, submoduleTitle } from "../../lib/submodul
 import { worktreeName, worktreeNote } from "../../lib/worktrees";
 import { lockTitle } from "../FileLine";
 import { CheckIcon, FolderIcon, LockIcon, SubmoduleIcon } from "../Icons";
+import { t } from "../../i18n";
 
 interface WorktreeProps {
   worktrees: Worktree[];
@@ -25,7 +26,7 @@ export function WorktreeList({ worktrees, onSelect, onOpen, onMenu }: WorktreePr
             className={`sidebar-item sidebar-worktree${worktree.current ? " current" : ""}${worktree.prunable ? " hidden-ref" : ""}`}
             role="button"
             tabIndex={0}
-            title={`${worktree.path}${worktree.prunable ? " (its folder is gone)" : worktree.current ? " (open)" : ""}`}
+            title={`${worktree.path}${worktree.prunable ? t("otherLists.itsFolderIsGone") : worktree.current ? t("otherLists.openAfter") : ""}`}
             onDoubleClick={() => onOpen(worktree)}
             onKeyDown={(event) => event.key === "Enter" && onOpen(worktree)}
             onClick={(event) => (worktree.prunable ? onMenu(worktree, event.clientX, event.clientY) : worktree.head && onSelect(worktree.head))}
@@ -117,13 +118,13 @@ export function LockedFileList({ repoPath, locks, error, onMenu }: LockProps) {
               <LockIcon size={12} />
             </span>
             <span className="sidebar-name">{actors.get(lock.path)?.label ?? actors.get(lock.path)?.class ?? lock.path.split("/").pop()}</span>
-            <span className="sidebar-lock-owner">{lock.mine ? "you" : lock.owner}</span>
+            <span className="sidebar-lock-owner">{lock.mine ? t("common.you") : lock.owner}</span>
           </div>
         </li>
       ))}
       {error && (
         <li className="sidebar-empty" title={error}>
-          Couldn't refresh the locks
+          {t("otherLists.couldntRefreshTheLocks")}
         </li>
       )}
     </ul>

@@ -30,13 +30,13 @@ import { useAiRows } from "../components/AiSettingsRows";
 import { settingsSections } from "./settingsSections";
 import { IdentityDialog } from "../components/IdentityDialog";
 import { blankIdentity, type Identity } from "../lib/identities";
-import { plural } from "../lib/format";
 import type { Identities } from "./useIdentities";
 import { accountsOn, BITBUCKET_ORG, forgejoName, GITHUB_COM, GITLAB_COM, openSignIn, type Accounts, type Forge } from "./useAccounts";
 import type { ContextMenuState } from "./useMenus";
 import type { Overlays } from "./useOverlays";
 import type { Preferences } from "./usePreferences";
 import { ThemeContext } from "./useAppearance";
+import { t } from "../i18n";
 
 interface Props {
   overlays: Overlays;
@@ -202,7 +202,7 @@ export function AppOverlays(props: Props) {
                   const { identity } = props.identityEdit!;
                   props.identities.remove(identity.id);
                   props.onEditIdentity(null);
-                  notify({ text: `Removed the identity ${identity.label}. Repositories that used it keep its settings.` });
+                  notify({ text: t("appOverlays.removedTheIdentityIdentitylabelRepositories", { identityLabel: identity.label }) });
                 }
           }
           onSave={(identity) => {
@@ -210,8 +210,8 @@ export function AppOverlays(props: Props) {
             props.onEditIdentity(null);
             void props.identities.save(identity).then((changed) => {
               if (isNew && repoName) props.onUseIdentity(identity);
-              else if (changed > 0) notify({ text: `Saved ${identity.label}. ${plural(changed, "repository", "repositories")} using it ${changed === 1 ? "was" : "were"} updated too.` });
-              else notify({ text: isNew ? `Added the identity ${identity.label}` : `Saved the identity ${identity.label}` });
+              else if (changed > 0) notify({ text: t("appOverlays.savedIdentitylabelCountRepositories", { count: changed, identityLabel: identity.label }) });
+              else notify({ text: isNew ? t("appOverlays.addedTheIdentityIdentitylabel", { identityLabel: identity.label }) : t("appOverlays.savedTheIdentityIdentitylabel", { identityLabel: identity.label }) });
             });
           }}
         />
@@ -223,7 +223,7 @@ export function AppOverlays(props: Props) {
           onCancel={() => hide("signIn")}
           onDone={(account) => {
             hide("signIn");
-            notify({ text: `Signed in to GitHub as ${account.login}` });
+            notify({ text: t("appOverlays.signedInToGithubAsLogin", { login: account.login }) });
             accounts.remember({ forge: "github", host: GITHUB_COM, user: account.login, login: account.login });
             accounts.recheck();
             void askAgainForMissingAvatars();
@@ -239,7 +239,7 @@ export function AppOverlays(props: Props) {
           onCancel={() => hide("gitlabSignIn")}
           onDone={(account, host) => {
             hide("gitlabSignIn");
-            notify({ text: `Signed in to ${host === GITLAB_COM ? "GitLab" : host} as ${account.username}` });
+            notify({ text: t("appOverlays.signedInToValueAsUsername", { value: host === GITLAB_COM ? "GitLab" : host, username: account.username }) });
             accounts.remember({ forge: "gitlab", host, user: account.username, login: account.username });
             gitlab.setHost(host);
             accounts.recheck();
@@ -256,7 +256,7 @@ export function AppOverlays(props: Props) {
           onCancel={() => hide("forgejoSignIn")}
           onDone={(account, host) => {
             hide("forgejoSignIn");
-            notify({ text: `Signed in to ${forgejoName(host)} as ${account.username}` });
+            notify({ text: t("appOverlays.signedInToForgejonameAsUsername", { forgejoName: forgejoName(host), username: account.username }) });
             accounts.remember({ forge: "forgejo", host, user: account.username, login: account.username });
             forgejo.add(host);
             accounts.recheck();
@@ -272,7 +272,7 @@ export function AppOverlays(props: Props) {
           onCancel={() => hide("bitbucketSignIn")}
           onDone={(account) => {
             hide("bitbucketSignIn");
-            notify({ text: `Signed in to Bitbucket as ${account.username || account.email}` });
+            notify({ text: t("appOverlays.signedInToBitbucketAsValue", { value: account.username || account.email }) });
             accounts.remember({ forge: "bitbucket", host: BITBUCKET_ORG, user: account.email, login: account.username || account.email });
             accounts.recheck();
             void askAgainForMissingAvatars();
@@ -286,7 +286,7 @@ export function AppOverlays(props: Props) {
           extra={{ Zoom: `${Math.round(preferences.zoom * 100)}%`, Webview: navigator.userAgent }}
           onCopied={() => {
             hide("diagnostics");
-            notify({ text: "Copied the diagnostics" });
+            notify({ text: t("appOverlays.copiedTheDiagnostics") });
           }}
           onClose={() => hide("diagnostics")}
         />
@@ -319,7 +319,7 @@ export function AppOverlays(props: Props) {
       {props.dropping && (
         <div className="drop-overlay">
           <FolderIcon size={28} />
-          <span>Drop a folder to open it</span>
+          <span>{t("appOverlays.dropAFolderToOpenIt")}</span>
         </div>
       )}
       {props.toast && <Toast toast={props.toast} onDone={props.hideToast} />}

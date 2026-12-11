@@ -1,5 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pullRequests, type CommitMessage, type Forge, type PullRequest, type RequestCheck, type RequestDetails, type RequestReview } from "../api";
+import { list as listed, t } from "../i18n";
 
 /** Asked for again this often while a repository is open: cheap, since the app asks with
  * each answer's ETag, and an unchanged one costs nothing against GitHub's hourly limit. */
@@ -51,12 +52,7 @@ export function requestNumber(pr: Pick<PullRequest, "forge" | "number">): string
 
 /** What a pull request is called where it is: "pull request", or "merge request" on GitLab. */
 export function requestNoun(forge: Forge | undefined): string {
-  return forge === "gitlab" ? "merge request" : "pull request";
-}
-
-/** Which of a commit's checks a re-run runs again, in words: "failed", "cancelled", or both. */
-function rerunWhich(failed: number, cancelled: number): string {
-  return failed > 0 && cancelled > 0 ? "failed and cancelled" : cancelled > 0 ? "cancelled" : "failed";
+  return forge === "gitlab" ? t("pullRequests.mergeRequest") : t("pullRequests.pullRequest");
 }
 
 /**
@@ -64,13 +60,20 @@ function rerunWhich(failed: number, cancelled: number): string {
  * "Re-run failed", "Re-run cancelled", or both. Null when nothing failed or was cancelled.
  */
 export function rerunLabel(failed: number, cancelled: number): string | null {
-  return failed > 0 || cancelled > 0 ? `Re-run ${rerunWhich(failed, cancelled)}` : null;
+  if (failed > 0 && cancelled > 0) return t("pullRequests.reRunFailedAndCancelled");
+  if (cancelled > 0) return t("pullRequests.reRunCancelled");
+  return failed > 0 ? t("pullRequests.reRunFailed") : null;
 }
 
 /** What that button does on `site`: Bitbucket runs each pipeline again whole, as it can't run one step again. */
 export function rerunHint(site: string, failed: number, cancelled: number): string {
-  const which = rerunWhich(failed, cancelled);
-  return site === "Bitbucket" ? `Run the ${which} pipelines again: Bitbucket can't run a single step again` : `Run the ${which} jobs again`;
+  const both = failed > 0 && cancelled > 0;
+  if (site === "Bitbucket") {
+    if (both) return t("pullRequests.runTheFailedAndCancelledPipelinesAgainBitbucket");
+    return cancelled > 0 ? t("pullRequests.runTheCancelledPipelinesAgainBitbucket") : t("pullRequests.runTheFailedPipelinesAgainBitbucket");
+  }
+  if (both) return t("pullRequests.runTheFailedAndCancelledJobsAgain");
+  return cancelled > 0 ? t("pullRequests.runTheCancelledJobsAgain") : t("pullRequests.runTheFailedJobsAgain");
 }
 
 /**
@@ -83,12 +86,12 @@ export function opensWhy(state: string | null | undefined): state is "failure" |
 
 /** That window's title: "Build failed", or "Build was cancelled". */
 export function whyTitle(name: string, state: string | null | undefined): string {
-  return state === "cancelled" ? `${name} was cancelled` : `${name} failed`;
+  return state === "cancelled" ? t("pullRequests.nameWasCancelled", { name }) : t("pullRequests.nameFailed", { name });
 }
 
 /** A check's tooltip when it opens that window: "Build: why it failed", or "…why it was cancelled". */
 export function whyHint(name: string, state: string | null | undefined): string {
-  return state === "cancelled" ? `${name}: why it was cancelled` : `${name}: why it failed`;
+  return state === "cancelled" ? t("pullRequests.nameWhyItWasCancelled", { name }) : t("pullRequests.nameWhyItFailed", { name });
 }
 
 /**
@@ -144,8 +147,8 @@ export function formatElapsed(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  if (minutes < 60) return t("pullRequests.minutesMValueS", { minutes, value: seconds % 60 });
+  return t("pullRequests.floorHValueM", { floor: Math.floor(minutes / 60), value: minutes % 60 });
 }
 
 /**
@@ -303,45 +306,47 @@ export const anyRunning = (checks: RequestCheck[]) => checks.some((check) => che
 
 /** A list of names in words: "maya", "maya and theo", "maya, theo and sam". */
 function names(list: string[]): string {
-  return list.length <= 2 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+  return listed(list);
 }
 
 /** Where a request's reviews stand, in words, like "Approved by maya · waiting for sam". */
 export function describeReviews(reviews: RequestReview[]): string | null {
   const who = (state: RequestReview["state"]) => reviews.filter((review) => review.state === state).map((review) => review.author);
-  const parts = [
-    who("changesRequested").length > 0 && `${names(who("changesRequested"))} asked for changes`,
-    who("approved").length > 0 && `approved by ${names(who("approved"))}`,
-    who("commented").length > 0 && `${names(who("commented"))} commented`,
-    who("requested").length > 0 && `waiting for ${names(who("requested"))}`,
-  ].filter((part): part is string => Boolean(part));
-  if (parts.length === 0) return null;
-  const text = parts.join(" · ");
-  // A capital for "Approved by" and "Waiting for", but a username stays as it's written.
-  return /^(approved|waiting) /.test(text) ? text[0].toUpperCase() + text.slice(1) : text;
+  const parts: string[] = [];
+  const [changes, approved, commented, requested] = [who("changesRequested"), who("approved"), who("commented"), who("requested")];
+  if (changes.length > 0) parts.push(t("pullRequests.namesAskedForChanges", { names: names(changes) }));
+  if (approved.length > 0) parts.push(t(parts.length === 0 ? "pullRequests.approvedByNamesFirst" : "pullRequests.approvedByNames", { names: names(approved) }));
+  if (commented.length > 0) parts.push(t("pullRequests.namesCommented", { names: names(commented) }));
+  if (requested.length > 0) parts.push(t(parts.length === 0 ? "pullRequests.waitingForNamesFirst" : "pullRequests.waitingForNames", { names: names(requested) }));
+  return parts.length === 0 ? null : parts.join(" · ");
 }
 
 /** How far a request's checks have got, like "3 of 5 checks passed, 2 still running". Skipped ones don't count. */
 export function describeCheckProgress(checks: RequestCheck[], gitlab = false): string | null {
   const counted = checks.filter((check) => check.state !== null);
   if (counted.length === 0) return null;
-  const what = gitlab ? "jobs" : "checks";
   const count = (state: RequestCheck["state"]) => counted.filter((check) => check.state === state).length;
   const [failed, running, passed, cancelled] = [count("failure"), count("pending"), count("success"), count("cancelled")];
-  if (counted.length === 1) return `The ${what.slice(0, -1)} ${failed ? "failed" : running ? "is still running" : cancelled ? "was cancelled" : "passed"}`;
-  const still = running > 0 ? `, ${running} still running` : "";
-  if (failed > 0) return `${failed} of ${counted.length} ${what} failed${still}`;
-  if (running > 0) return `${passed} of ${counted.length} ${what} passed${still}`;
-  if (cancelled > 0) return `${passed} of ${counted.length} ${what} passed, ${cancelled} cancelled`;
-  return counted.length === 1 ? `The ${what.slice(0, -1)} passed` : `All ${counted.length} ${what} passed`;
+  if (counted.length === 1) {
+    if (failed) return gitlab ? t("pullRequests.theJobFailed") : t("pullRequests.theCheckFailed");
+    if (running) return gitlab ? t("pullRequests.theJobIsStillRunning") : t("pullRequests.theCheckIsStillRunning");
+    if (cancelled) return gitlab ? t("pullRequests.theJobWasCancelled") : t("pullRequests.theCheckWasCancelled");
+    return gitlab ? t("pullRequests.theJobPassed") : t("pullRequests.theCheckPassed");
+  }
+  const all = t(gitlab ? "count.job" : "count.check", { count: counted.length });
+  const still = running > 0 ? t("pullRequests.runningStillRunning", { running }) : "";
+  if (failed > 0) return t("pullRequests.failedOfAllFailed", { failed, all, still });
+  if (running > 0) return t("pullRequests.passedOfAllPassed", { passed, all, still });
+  if (cancelled > 0) return t("pullRequests.passedOfAllPassedCancelled", { passed, all, cancelled });
+  return t("pullRequests.allPassed", { all });
 }
 
 /** How a request's checks went, in a word: failing if any failed, running if any still are, passing once all have passed. */
 export function checksVerdict(checks: RequestCheck[]): { tone: "success" | "failure" | "pending" | "cancelled"; word: string } {
-  if (checks.some((check) => check.state === "failure")) return { tone: "failure", word: "Failing" };
-  if (checks.some((check) => check.state === "pending")) return { tone: "pending", word: "Running" };
-  if (checks.some((check) => check.state === "cancelled")) return { tone: "cancelled", word: "Cancelled" };
-  return { tone: "success", word: "Passing" };
+  if (checks.some((check) => check.state === "failure")) return { tone: "failure", word: t("pullRequests.failing") };
+  if (checks.some((check) => check.state === "pending")) return { tone: "pending", word: t("common.running") };
+  if (checks.some((check) => check.state === "cancelled")) return { tone: "cancelled", word: t("common.cancelled") };
+  return { tone: "success", word: t("pullRequests.passing") };
 }
 
 /** Whether a request can be merged, in words, and how it looks: good, bad or waiting. */
@@ -349,19 +354,19 @@ export function describeMergeable(details: RequestDetails): { text: string; tone
   const base = details.base;
   switch (details.mergeable) {
     case "ready":
-      return { text: `Ready to merge into ${base}`, tone: "good" };
+      return { text: t("pullRequests.readyToMergeIntoBase", { base }), tone: "good" };
     case "conflicts":
-      return { text: `Conflicts with ${base}: merge ${base} into ${details.branch} (or rebase it) and resolve them`, tone: "bad" };
+      return { text: t("pullRequests.conflictsWithBaseMergeBase2Into", { base, base2: base, branch: details.branch }), tone: "bad" };
     case "behind":
-      return { text: `Behind ${base}: bring ${base}'s new commits into ${details.branch} first`, tone: "waiting" };
+      return { text: t("pullRequests.behindBaseBringBase2SNew", { base, base2: base, branch: details.branch }), tone: "waiting" };
     case "blocked": {
       const changes = details.reviews.some((review) => review.state === "changesRequested");
       const failed = details.checks.some((check) => check.state === "failure");
-      const reason = changes ? "changes were asked for" : failed ? "checks failed" : "it needs approvals or passing checks";
-      return { text: `Can't be merged yet: ${reason}`, tone: changes || failed ? "bad" : "waiting" };
+      const reason = changes ? t("pullRequests.changesWereAskedFor") : failed ? t("pullRequests.checksFailed") : t("pullRequests.itNeedsApprovalsOrPassingChecks");
+      return { text: t("pullRequests.cantBeMergedYetReason", { reason }), tone: changes || failed ? "bad" : "waiting" };
     }
     case "checking":
-      return { text: `Checking whether it can be merged into ${base}…`, tone: "waiting" };
+      return { text: t("pullRequests.checkingWhetherItCanBeMerged", { base }), tone: "waiting" };
     default:
       return null;
   }
@@ -380,9 +385,9 @@ export interface Standing {
  */
 export function requestStanding(details: RequestDetails): Standing | null {
   const merge = describeMergeable(details);
-  if (details.state === "merged") return { text: `Merged into ${details.base}`, tone: "merged" };
-  if (details.state === "closed") return { text: "Closed without merging", tone: "closed" };
-  if (details.state === "draft" && merge?.tone !== "bad") return { text: "A draft: not ready for review yet", tone: "neutral" };
+  if (details.state === "merged") return { text: t("pullRequests.mergedIntoBase", { base: details.base }), tone: "merged" };
+  if (details.state === "closed") return { text: t("pullRequests.closedWithoutMerging"), tone: "closed" };
+  if (details.state === "draft" && merge?.tone !== "bad") return { text: t("pullRequests.aDraftNotReadyForReview"), tone: "neutral" };
   return merge;
 }
 
@@ -392,15 +397,15 @@ export function describeChecks(pr: PullRequest): string {
   const what = gitlab ? "pipeline" : "checks";
   const checks =
     pr.checks === "success"
-      ? `${what} passed`
+      ? t("pullRequests.whatPassed", { what })
       : pr.checks === "failure"
-        ? `${what} failed`
+        ? t("pullRequests.whatFailed", { what })
         : pr.checks === "pending"
-          ? `${what} running`
+          ? t("pullRequests.whatRunning", { what })
           : pr.checks === "cancelled"
-            ? `${what} cancelled`
+            ? t("pullRequests.whatCancelled", { what })
             : null;
-  return `${gitlab ? "Merge request" : "Pull request"} ${requestNumber(pr)}${pr.draft ? " (draft)" : ""}: ${pr.title}${pr.author ? ` by ${pr.author}` : ""}${checks ? ` · ${checks}` : ""}`;
+  return `${gitlab ? t("pullRequests.mergeRequest2") : t("pullRequests.pullRequest2")} ${requestNumber(pr)}${pr.draft ? t("pullRequests.draftAfter") : ""}: ${pr.title}${pr.author ? t("pullRequests.byAuthor", { author: pr.author }) : ""}${checks ? ` · ${checks}` : ""}`;
 }
 
 /**

@@ -36,12 +36,14 @@ describe("submodules", () => {
       text: "Your copy of the submodule kit is older than the version this branch uses.",
       paths: ["vendor/kit"],
       action: "Update it",
+      update: true,
     });
   });
 
   it("offers to set them up when none are", () => {
     const notice = submoduleNotice([submodule("a", "notSetUp"), submodule("b", "notSetUp")]);
     expect(notice?.action).toBe("Set them up");
+    expect(notice?.update).toBe(false);
     // Some set up and some not: leaving one out may be on purpose.
     expect(submoduleNotice([submodule("a", "notSetUp"), submodule("b", "upToDate")])).toBeNull();
   });

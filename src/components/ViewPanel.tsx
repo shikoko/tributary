@@ -5,6 +5,7 @@ import { hang, hangsFrom, JOINT_GAP, snap, type Box } from "../lib/joint";
 import { CheckIcon, GearIcon } from "./Icons";
 import { cornerOf, Joint, jointCorners, useJoinedButton } from "./Joint";
 import { Switch } from "./ui/Switch";
+import { t } from "../i18n";
 
 interface Props {
   /**
@@ -28,15 +29,15 @@ interface Props {
 }
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
+  { value: "system", label: t("viewPanel.system") },
+  { value: "light", label: t("viewPanel.light") },
+  { value: "dark", label: t("viewPanel.dark") },
 ];
 
-const BENDS: Record<CurveStyle, string> = { mixed: "Mixed", round: "Round", smooth: "Smooth", tight: "Tight", sweep: "Sweep" };
+const BENDS: Record<CurveStyle, string> = { mixed: t("viewPanel.mixed"), round: t("viewPanel.round"), smooth: t("viewPanel.smooth"), tight: t("viewPanel.tight"), sweep: t("viewPanel.sweep") };
 
 /** How a dot on the graph shows its checks (Settings → Appearance shows each). */
-const CI_DOT_NAMES: Record<CiDots, string> = { beside: "Beside", ringed: "Ringed", halo: "Halo", filled: "Filled" };
+const CI_DOT_NAMES: Record<CiDots, string> = { beside: t("viewPanel.beside"), ringed: t("viewPanel.ringed"), halo: t("viewPanel.halo"), filled: t("viewPanel.filled") };
 
 /** One of a few choices, as a row of buttons. */
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
@@ -126,16 +127,16 @@ export function ViewPanel(props: Props) {
   const style: CSSProperties = place ? { left: place.left, top: place.top, maxHeight: place.maxHeight, ...jointCorners(button?.box ?? null, at) } : { visibility: "hidden" };
   return (
     <>
-      <div ref={panel} className="view-panel" style={style} role="dialog" aria-label="View">
+      <div ref={panel} className="view-panel" style={style} role="dialog" aria-label={t("common.view")}>
         <section>
-          <h3>Look</h3>
+          <h3>{t("viewPanel.look")}</h3>
           <div className="view-row">
-            <span>Theme</span>
-            <Segmented label="Theme" value={look.theme} options={THEMES} onChange={(theme) => change({ theme })} />
+            <span>{t("viewPanel.theme")}</span>
+            <Segmented label={t("viewPanel.theme")} value={look.theme} options={THEMES} onChange={(theme) => change({ theme })} />
           </div>
           <div className="view-row">
-            <span>Accent</span>
-            <div className="view-accents" role="group" aria-label="Accent colour">
+            <span>{t("viewPanel.accent")}</span>
+            <div className="view-accents" role="group" aria-label={t("viewPanel.accentColour")}>
               {ACCENTS.slice(0, 8).map((accent) => (
                 <button
                   key={accent.color}
@@ -143,7 +144,7 @@ export function ViewPanel(props: Props) {
                   aria-pressed={look.accent === accent.color}
                   aria-label={accent.name}
                   title={accent.name}
-                  style={{ background: `linear-gradient(135deg, ${accent.color}, ${accent.end})` }}
+                  style={{ background: t("viewPanel.linearGradient135degColorEnd", { color: accent.color, end: accent.end }) }}
                   onClick={() => change({ accent: accent.color })}
                 />
               ))}
@@ -151,43 +152,43 @@ export function ViewPanel(props: Props) {
           </div>
         </section>
         <section>
-          <h3>Graph</h3>
+          <h3>{t("common.graph")}</h3>
           <div className="view-row">
-            <span>Commits as</span>
+            <span>{t("viewPanel.commitsAs")}</span>
             <Segmented
-              label="Commits as"
+              label={t("viewPanel.commitsAs")}
               value={look.nodes}
               options={[
-                { value: "authors", label: "Pictures" },
-                { value: "dots", label: "Dots" },
+                { value: "authors", label: t("viewPanel.pictures") },
+                { value: "dots", label: t("viewPanel.dots") },
               ]}
               onChange={(nodes) => change({ nodes })}
             />
           </div>
           <div className="view-row">
-            <span>Checks</span>
-            <Segmented label="Checks on dots" value={look.ciDots} options={CI_DOTS.map((value) => ({ value, label: CI_DOT_NAMES[value] }))} onChange={(ciDots) => change({ ciDots })} />
+            <span>{t("common.checks")}</span>
+            <Segmented label={t("viewPanel.checksOnDots")} value={look.ciDots} options={CI_DOTS.map((value) => ({ value, label: CI_DOT_NAMES[value] }))} onChange={(ciDots) => change({ ciDots })} />
           </div>
           <div className="view-row">
-            <span>Lines bend</span>
-            <Segmented label="Lines bend" value={look.curves} options={CURVE_STYLES.slice(0, 3).map((value) => ({ value, label: BENDS[value] }))} onChange={(curves) => change({ curves })} />
+            <span>{t("viewPanel.linesBend")}</span>
+            <Segmented label={t("viewPanel.linesBend")} value={look.curves} options={CURVE_STYLES.slice(0, 3).map((value) => ({ value, label: BENDS[value] }))} onChange={(curves) => change({ curves })} />
           </div>
           <div className="view-row">
-            <span>Branches</span>
+            <span>{t("common.branches")}</span>
             <Segmented
-              label="Branch colours"
+              label={t("common.branchColours")}
               value={look.branchColours}
               options={[
-                { value: "own", label: "Own colours" },
-                { value: "kinds", label: "By kind" },
+                { value: "own", label: t("viewPanel.ownColours") },
+                { value: "kinds", label: t("viewPanel.byKind") },
               ]}
               onChange={(branchColours) => change({ branchColours })}
             />
           </div>
           {look.branchColours === "own" && (
             <div className="view-row">
-              <span>Colours</span>
-              <div className="view-palettes" role="group" aria-label="Lane colours">
+              <span>{t("viewPanel.colours")}</span>
+              <div className="view-palettes" role="group" aria-label={t("viewPanel.laneColours")}>
                 {palettes.map((name) => (
                   <button key={name} className={`view-palette${look.lanes === name ? " on" : ""}`} aria-pressed={look.lanes === name} title={name} onClick={() => change({ lanes: name })}>
                     {LANE_PALETTES[name][props.theme].slice(0, 5).map((color) => (
@@ -200,47 +201,47 @@ export function ViewPanel(props: Props) {
           )}
         </section>
         <section>
-          <h3>Commit list</h3>
+          <h3>{t("viewPanel.commitList")}</h3>
           <div className="view-row">
-            <span>Columns</span>
+            <span>{t("viewPanel.columns")}</span>
             <div className="view-chips">
-              {column("author", "Author")}
-              {column("date", "Date")}
+              {column("author", t("common.author"))}
+              {column("date", t("common.date"))}
               {column("sha", "SHA")}
               {column("checks", "CI")}
             </div>
           </div>
           <div className="view-row">
-            <span>Branch labels</span>
+            <span>{t("viewPanel.branchLabels")}</span>
             <Segmented
-              label="Branch labels"
+              label={t("viewPanel.branchLabels")}
               value={props.columns.labels ?? "column"}
               options={[
-                { value: "column", label: "In a column" },
-                { value: "message", label: "Beside the message" },
+                { value: "column", label: t("viewPanel.inAColumn") },
+                { value: "message", label: t("viewPanel.besideTheMessage") },
               ]}
               onChange={(labels) => props.setColumns({ ...props.columns, labels })}
             />
           </div>
           <div className="view-row">
-            <span>Rows</span>
+            <span>{t("viewPanel.rows")}</span>
             <Segmented
-              label="Rows"
+              label={t("viewPanel.rows")}
               value={props.dense ? "compact" : "roomy"}
               options={[
-                { value: "roomy", label: "Roomy" },
-                { value: "compact", label: "Compact" },
+                { value: "roomy", label: t("viewPanel.roomy") },
+                { value: "compact", label: t("viewPanel.compact") },
               ]}
               onChange={(rows) => props.setDense(rows === "compact")}
             />
           </div>
           <label className="view-row view-switch">
-            <span>Day separators</span>
-            <Switch label="Day separators" on={props.daySeparators} onChange={props.setDaySeparators} />
+            <span>{t("common.daySeparators")}</span>
+            <Switch label={t("common.daySeparators")} on={props.daySeparators} onChange={props.setDaySeparators} />
           </label>
           <label className="view-row view-switch">
-            <span>Branches sidebar</span>
-            <Switch label="Branches sidebar" on={props.sidebarOpen} onChange={props.setSidebarOpen} />
+            <span>{t("viewPanel.branchesSidebar")}</span>
+            <Switch label={t("viewPanel.branchesSidebar")} on={props.sidebarOpen} onChange={props.setSidebarOpen} />
           </label>
         </section>
         <button
@@ -251,7 +252,7 @@ export function ViewPanel(props: Props) {
           }}
         >
           <GearIcon size={13} />
-          <span className="button-label">More in Settings</span>
+          <span className="button-label">{t("viewPanel.moreInSettings")}</span>
         </button>
       </div>
       {button && place && <Joint button={button.box} radius={button.radius} panel={at} fill="panel" />}

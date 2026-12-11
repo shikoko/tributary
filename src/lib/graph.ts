@@ -1,4 +1,5 @@
 import type { CommitRow } from "../api";
+import { t } from "../i18n";
 
 /** Ids of the loaded commits reachable from `start` (including it), following parents. */
 export function ancestors(start: string | null | undefined, byId: Map<string, CommitRow>): Set<string> {
@@ -22,7 +23,7 @@ export function countMissing(a: Set<string>, b: Set<string>): number {
 }
 
 /** Why an action that needs every commit loaded isn't offered while a file's history is shown on its own. */
-export const NEEDS_ALL_COMMITS = 'turn off "Only these commits" first';
+export const NEEDS_ALL_COMMITS = t("graph.turnOffOnlyTheseCommitsFirst");
 
 /**
  * The commits after `commit` on the checked-out branch (newest first), which an
@@ -35,13 +36,13 @@ export function rewritable(
   byId: Map<string, CommitRow>,
 ): CommitRow[] | string {
   const branch = snapshot.headBranch;
-  if (!branch) return "check out a branch first";
-  if (commit.id === snapshot.headCommit) return `${branch} has nothing after this commit`;
+  if (!branch) return t("graph.checkOutABranchFirst");
+  if (commit.id === snapshot.headCommit) return t("graph.branchHasNothingAfterThisCommit", { branch });
   if (snapshot.paths?.length) return NEEDS_ALL_COMMITS;
-  if (!headHistory.has(commit.id)) return `not part of ${branch}`;
+  if (!headHistory.has(commit.id)) return t("graph.notPartOfBranch", { branch });
   const before = ancestors(commit.id, byId);
   const after = snapshot.commits.filter((c) => headHistory.has(c.id) && !before.has(c.id));
-  if (after.some((c) => c.parents.length > 1)) return "the commits after it include merges";
+  if (after.some((c) => c.parents.length > 1)) return t("graph.theCommitsAfterItIncludeMerges");
   return after;
 }
 

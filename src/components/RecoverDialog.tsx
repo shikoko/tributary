@@ -3,6 +3,7 @@ import { reflog, type ReflogEntry } from "../api";
 import { relativeTime, shortId } from "../lib/format";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -21,20 +22,20 @@ export function describeReflog(message: string): { action: string; detail: strin
   const kind = colon > 0 ? message.slice(0, colon) : message;
   const detail = colon > 0 ? message.slice(colon + 2) : "";
   const names: Record<string, string> = {
-    commit: "Commit",
-    "commit (amend)": "Amend",
-    "commit (initial)": "First commit",
-    "commit (merge)": "Merge commit",
-    checkout: "Checkout",
-    reset: "Reset",
-    merge: "Merge",
-    pull: "Pull",
-    "pull --rebase": "Pull (rebase)",
+    commit: t("common.commit"),
+    "commit (amend)": t("recoverDialog.amend"),
+    "commit (initial)": t("recoverDialog.firstCommit"),
+    "commit (merge)": t("recoverDialog.mergeCommit"),
+    checkout: t("recoverDialog.checkout"),
+    reset: t("common.reset"),
+    merge: t("common.merge"),
+    pull: t("common.pull"),
+    "pull --rebase": t("recoverDialog.pullRebase"),
     "cherry-pick": "Cherry-pick",
-    revert: "Revert",
-    clone: "Clone",
+    revert: t("recoverDialog.revert"),
+    clone: t("recoverDialog.clone"),
   };
-  const action = names[kind] ?? (kind.startsWith("rebase") ? "Rebase" : kind[0]?.toUpperCase() + kind.slice(1));
+  const action = names[kind] ?? (kind.startsWith("rebase") ? t("recoverDialog.rebase") : kind[0]?.toUpperCase() + kind.slice(1));
   return { action, detail };
 }
 
@@ -66,7 +67,7 @@ export function RecoverDialog({ repoPath, isLoaded, truncated, onCancel, onShow,
 
   return (
     <Dialog
-      title="Recover commits"
+      title={t("recoverDialog.recoverCommits")}
       wide
       error={error}
       onCancel={onCancel}
@@ -74,23 +75,21 @@ export function RecoverDialog({ repoPath, isLoaded, truncated, onCancel, onShow,
         <>
           <label className="checkbox small dialog-note">
             <input type="checkbox" checked={onlyLost} onChange={(event) => setOnlyLost(event.target.checked)} />
-            Only commits on no branch ({lostCount})
+            {t("recoverDialog.onlyCommitsOnNoBranchLostcount", { lostCount })}
           </label>
           <Button kind="secondary" onClick={onCancel}>
-            Close
+            {t("common.close")}
           </Button>
         </>
       }
     >
       <p className="hint">
-        Everything that moved HEAD here (commits, checkouts, resets, rebases…), newest first, from git's reflog. A commit
-        that's on no branch any more can get a branch again.
-        {truncated && " Only the loaded history is checked, so older commits may show as on no branch."}
+        {t("recoverDialog.everythingThatMovedHeadHereCommits", { value: truncated && t("recoverDialog.onlyTheLoadedHistoryIsChecked") })}
       </p>
       {entries === null ? (
-        !error && <p className="hint">Reading…</p>
+        !error && <p className="hint">{t("recoverDialog.reading")}</p>
       ) : shown.length === 0 ? (
-        <p className="hint">{onlyLost ? "Every commit here is on a branch." : "Nothing recorded yet."}</p>
+        <p className="hint">{onlyLost ? t("recoverDialog.everyCommitHereIsOnA") : t("recoverDialog.nothingRecordedYet")}</p>
       ) : (
         <ul className="recover-list">
           {shown.map((entry) => {
@@ -111,16 +110,16 @@ export function RecoverDialog({ repoPath, isLoaded, truncated, onCancel, onShow,
                   </div>
                   <div className="recover-commit">
                     <span className="mono">{shortId(entry.id)}</span> {entry.summary}
-                    {!loaded && <span className="recover-lost">on no branch</span>}
+                    {!loaded && <span className="recover-lost">{t("recoverDialog.onNoBranch")}</span>}
                   </div>
                 </div>
                 {loaded ? (
                   <Button kind="outline" onClick={() => onShow(entry.id)}>
-                    <span className="button-label">Show</span>
+                    <span className="button-label">{t("common.show")}</span>
                   </Button>
                 ) : (
                   <Button kind="outline" onClick={() => onCreateBranch(entry)}>
-                    <span className="button-label">Create branch…</span>
+                    <span className="button-label">{t("recoverDialog.createBranch")}</span>
                   </Button>
                 )}
               </li>

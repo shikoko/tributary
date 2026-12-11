@@ -2,6 +2,7 @@ import type { CommitRow, Identity } from "../api";
 import { coAuthorCandidates, recentMessages, type Person } from "../lib/commitMessage";
 import type { MenuItem } from "./ContextMenu";
 import { HistoryIcon, UserIcon } from "./Icons";
+import { t } from "../i18n";
 
 interface Props {
   commits: CommitRow[];
@@ -27,10 +28,10 @@ export function MessageTools({ commits, you, onUseMessage, onAddCoAuthor, openMe
             360,
           )
         }
-        title="Start from one of your recent commit messages"
+        title={t("messageTools.startFromOneOfYourRecent")}
       >
         <HistoryIcon size={12} />
-        <span className="button-label">Recent messages</span>
+        <span className="button-label">{t("messageTools.recentMessages")}</span>
       </button>
       <button
         className="message-tool"
@@ -42,10 +43,10 @@ export function MessageTools({ commits, you, onUseMessage, onAddCoAuthor, openMe
             360,
           )
         }
-        title="Credit someone who worked on this with you"
+        title={t("messageTools.creditSomeoneWhoWorkedOnThis")}
       >
         <UserIcon size={12} />
-        <span className="button-label">Add co-author</span>
+        <span className="button-label">{t("messageTools.addCoAuthor")}</span>
       </button>
     </div>
   );

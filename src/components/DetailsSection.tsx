@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { FOLDED_KEY, foldedParts, toggledPart, type DetailsPart } from "../lib/detailsParts";
 import { useStoredState } from "../lib/settings";
 import { ChevronRightIcon } from "./Icons";
+import { t } from "../i18n";
 
 /** Which parts of a commit's details are folded, the same for every commit, and folding or opening one. */
 export function useFoldedParts(): { isFolded: (part: DetailsPart) => boolean; toggle: (part: DetailsPart) => void } {
@@ -36,7 +37,7 @@ export function DetailsSection({ part, title, summary, head, className, children
     <section className={`details-section${className ? ` ${className}` : ""}${folded ? " folded" : ""}`} data-part={part}>
       <div className="details-section-head">
         <h3>
-          <button className="details-fold" aria-expanded={!folded} onClick={() => toggle(part)} title={folded ? "Show all of it" : "Fold it to one line, for every commit"}>
+          <button className="details-fold" aria-expanded={!folded} onClick={() => toggle(part)} title={folded ? t("detailsSection.showAllOfIt") : t("detailsSection.foldItToOneLineFor")}>
             <ChevronRightIcon size={11} />
             <span className="button-label">{title}</span>
           </button>

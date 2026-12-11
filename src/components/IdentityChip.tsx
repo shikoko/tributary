@@ -6,6 +6,7 @@ import { accountOn, type Identity } from "../lib/identities";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { IdentityBadge } from "./IdentityBadge";
 import { CheckIcon, PencilIcon, PlusIcon, UserIcon } from "./Icons";
+import { t } from "../i18n";
 
 interface Props {
   control: RepoIdentityControl;
@@ -24,11 +25,11 @@ function accessWords(access: Access | undefined): string {
     case undefined:
       return "";
     case "push":
-      return ", which can push here";
+      return t("identityChip.whichCanPushHere");
     case "read":
-      return ", which can see this repository but not push to it";
+      return t("identityChip.whichCanSeeThisRepositoryBut");
     case "none":
-      return ", which has no access to this repository";
+      return t("identityChip.whichHasNoAccessToThis");
     case "unknown":
       return "";
   }
@@ -40,7 +41,7 @@ export function identityDetail(identity: Identity, account: RepoAccountControl):
   const own = accountOn(identity, site?.host);
   if (!site || !own) return identity.email;
   const access = account.access ? (account.access[own.user.toLowerCase()] ?? "unknown") : undefined;
-  return `${identity.email} · ${site.site} account ${own.login}${accessWords(access)}`;
+  return t("identityChip.emailSiteAccountLoginAccesswords", { email: identity.email, site: site.site, login: own.login, accessWords: accessWords(access) });
 }
 
 /**
@@ -52,11 +53,11 @@ export function IdentityChip({ control, identities, account, onNew, onManage }: 
   if (identities.length === 0 || !control.repo) return null;
   const { current, repo } = control;
   const email = repo.email ?? repo.localEmail ?? repo.globalEmail;
-  const who = repo.name && email ? `${repo.name} <${email}>` : (email ?? "no name or email");
-  const requests = account.account?.forge === "gitlab" ? "merge requests" : "pull requests";
+  const who = repo.name && email ? `${repo.name} <${email}>` : (email ?? t("identityChip.noNameOrEmail"));
+  const requests = account.account?.forge === "gitlab" ? t("identityChip.mergeRequests") : t("identityChip.pullRequests");
   const title = current
-    ? `This repository uses your ${current.label} identity for commits${account.account ? `, pushes and ${requests}` : " and pushes"}. Click to change it.`
-    : `Commits here are made as ${who}, which isn't one of your identities. Click to choose one.`;
+    ? t("identityChip.thisRepositoryUsesYourCurrentlabelIdentity", { currentLabel: current.label, value: account.account ? t("identityChip.pushesAndRequests", { requests }) : t("identityChip.andPushes") })
+    : t("identityChip.commitsHereAreMadeAsWho", { who });
   const items: MenuItem[] = [
     ...identities.map((identity) => {
       const on = identity.id === current?.id;
@@ -69,8 +70,8 @@ export function IdentityChip({ control, identities, account, onNew, onManage }: 
         },
       };
     }),
-    { label: "New identity…", icon: <PlusIcon />, separated: true, onSelect: onNew },
-    { label: "Manage identities…", icon: <PencilIcon />, onSelect: onManage },
+    { label: t("identityChip.newIdentity"), icon: <PlusIcon />, separated: true, onSelect: onNew },
+    { label: t("identityChip.manageIdentities"), icon: <PencilIcon />, onSelect: onManage },
   ];
   return (
     <>
@@ -86,7 +87,7 @@ export function IdentityChip({ control, identities, account, onNew, onManage }: 
         aria-haspopup="menu"
       >
         {current ? <IdentityBadge identity={current} size={14} /> : <UserIcon size={13} />}
-        <span className="button-label">{current?.label ?? email ?? "No email"}</span>
+        <span className="button-label">{current?.label ?? email ?? t("identityChip.noEmail")}</span>
       </button>
       {menu && <ContextMenu x={menu.x} y={menu.y} above={menu.above} onClose={() => setMenu(null)} items={items} />}
     </>

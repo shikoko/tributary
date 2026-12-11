@@ -3,6 +3,8 @@ import type { RepoSnapshot } from "../api";
 import { Dialog } from "./Dialog";
 import { TypeToConfirm } from "./Safety";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   snapshot: RepoSnapshot;
@@ -26,19 +28,19 @@ export function ForcePushDialog({ snapshot, protectedName, reason, onCancel, onP
   const [overwrite, setOverwrite] = useState(Boolean(props.overwrite));
   const confirmed = !protectedName || typed.trim() === protectedName;
   const branch = snapshot.headBranch ?? "HEAD";
-  const target = snapshot.upstream?.name ?? `${snapshot.remotes.includes("origin") ? "origin" : (snapshot.remotes[0] ?? "the remote")}/${branch}`;
+  const target = snapshot.upstream?.name ?? `${snapshot.remotes.includes("origin") ? "origin" : (snapshot.remotes[0] ?? t("common.theRemote"))}/${branch}`;
 
   return (
     <Dialog
-      title={`Force push ${branch}?`}
+      title={t("forcePushDialog.forcePushBranch", { branch })}
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel} autoFocus={!protectedName}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="danger" onClick={() => onPush(overwrite)} disabled={!confirmed}>
-            {overwrite ? "Force push anyway" : "Force push"}
+            {overwrite ? t("forcePushDialog.forcePushAnyway") : t("forcePushDialog.forcePush")}
           </Button>
         </>
       }
@@ -46,19 +48,19 @@ export function ForcePushDialog({ snapshot, protectedName, reason, onCancel, onP
       {/* Why it's asked for (Sync stopped for it), above what it does. */}
       {reason && <div className="dialog-warning force-push-reason">{reason}</div>}
       <p>
-        <strong>{target}</strong> will be replaced with your local <strong>{branch}</strong>.
+        {tx("forcePushDialog.targetWillBeReplacedWithYour", { target: <strong>{target}</strong>, branch: <strong>{branch}</strong> })}
       </p>
       <ul className="dialog-consequences">
-        <li className="danger">Commits on {target} that aren't in your {branch} will be removed from it.</li>
+        <li className="danger">{t("forcePushDialog.commitsOnTargetThatArentIn", { target, branch })}</li>
       </ul>
       <label className={`force-push-anyway${overwrite ? " on" : ""}`}>
         <input type="checkbox" checked={overwrite} onChange={(event) => setOverwrite(event.target.checked)} />
         <span className="force-push-anyway-text">
-          <strong>Also remove commits others pushed since you last fetched</strong>
+          <strong>{t("forcePushDialog.alsoRemoveCommitsOthersPushedSince")}</strong>
           <span>
             {overwrite
-              ? "Their commits are removed too. A copy is kept in Repository\u00a0→\u00a0Restore."
-              : "If someone did, the force push stops instead, so their work isn't lost by mistake."}
+              ? t("forcePushDialog.theirCommitsAreRemovedTooA")
+              : t("forcePushDialog.ifSomeoneDidTheForcePush")}
           </span>
         </span>
       </label>

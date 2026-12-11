@@ -2,6 +2,7 @@
 // each after the groups it waits for, as GitHub draws a workflow run.
 import type { CheckState, CommitRuns, Job, JobGroup, Run } from "../api";
 import { formatElapsed } from "./pullRequests";
+import { t } from "../i18n";
 
 /** How a job, a group or a run is doing, as the graph shows it. */
 export type RunState = "success" | "failure" | "running" | "queued" | "waiting" | "cancelled" | "skipped";
@@ -116,11 +117,11 @@ export function anyGoing(runs: CommitRuns): boolean {
 
 /** In words, for a count: "3 running", "12 passed". */
 export const STATE_WORDS: Record<RunState, string> = {
-  success: "passed",
-  failure: "failed",
-  running: "running",
-  queued: "queued",
-  waiting: "waiting",
-  cancelled: "cancelled",
-  skipped: "skipped",
+  success: t("runGraph.passed"),
+  failure: t("runGraph.failed"),
+  running: t("runGraph.running"),
+  queued: t("runGraph.queued"),
+  waiting: t("runGraph.waiting"),
+  cancelled: t("runGraph.cancelled"),
+  skipped: t("runGraph.skipped"),
 };

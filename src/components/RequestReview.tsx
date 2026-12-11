@@ -19,15 +19,17 @@ import { MarkdownField } from "./MarkdownField";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { Chip } from "./ui/Chip";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 const METHODS: Record<MergeMethod, { label: string; hint: string }> = {
-  merge: { label: "Merge", hint: "Its commits as they are, joined by a merge commit." },
-  squash: { label: "Squash and merge", hint: "All its commits as one." },
-  rebase: { label: "Rebase and merge", hint: "Its commits replayed on top, one by one, without a merge commit." },
+  merge: { label: t("common.merge"), hint: t("requestReview.itsCommitsAsTheyAreJoined") },
+  squash: { label: t("requestReview.squashAndMerge"), hint: t("requestReview.allItsCommitsAsOne") },
+  rebase: { label: t("requestReview.rebaseAndMerge"), hint: t("requestReview.itsCommitsReplayedOnTopOne") },
   // Bitbucket's own.
-  fastForward: { label: "Fast-forward", hint: "Its commits as they are, without a merge commit: only when nothing new is in the branch it goes into." },
-  squashFastForward: { label: "Squash, fast-forward", hint: "All its commits as one, without a merge commit: only when nothing new is in the branch it goes into." },
-  rebaseMerge: { label: "Rebase, merge", hint: "Its commits replayed on top, then joined by a merge commit." },
+  fastForward: { label: t("requestReview.fastForward"), hint: t("requestReview.itsCommitsAsTheyAreWithout") },
+  squashFastForward: { label: t("requestReview.squashFastForward"), hint: t("requestReview.allItsCommitsAsOneWithout") },
+  rebaseMerge: { label: t("requestReview.rebaseMerge"), hint: t("requestReview.itsCommitsReplayedOnTopThen") },
 };
 
 /** The methods that make no commit of their own, so take no summary. */
@@ -35,10 +37,10 @@ const noCommit = (method: MergeMethod) => method === "rebase" || method === "fas
 
 /** A review's verdict, as a tag beside its author's name. */
 const VERDICTS: Record<NonNullable<RequestComment["review"]>, string> = {
-  approved: "Approved",
-  changesRequested: "Asked for changes",
-  commented: "Reviewed",
-  requested: "Asked to review",
+  approved: t("requestReview.approved"),
+  changesRequested: t("requestReview.askedForChanges"),
+  commented: t("requestReview.reviewed"),
+  requested: t("requestReview.askedToReview"),
 };
 
 /** Merge a request on its site: how, the commit's message, and whether to delete its branch. */
@@ -66,11 +68,11 @@ export function MergeRequestDialog({
   const [error, setError] = useState<string | null>(null);
   const warning =
     details.mergeable === "conflicts"
-      ? `It conflicts with ${details.base}: the site will refuse to merge it until that's resolved.`
+      ? t("requestReview.itConflictsWithBaseTheSite", { base: details.base })
       : details.mergeable === "blocked"
-        ? "Something the site requires is missing (approvals, passing checks…): it may refuse to merge it."
+        ? t("requestReview.somethingTheSiteRequiresIsMissing")
         : details.mergeable === "behind"
-          ? `It's behind ${details.base}: the site may want it brought up to date first.`
+          ? t("requestReview.itsBehindBaseTheSiteMay", { base: details.base })
           : null;
   const merge = async () => {
     setRunning(true);
@@ -87,27 +89,27 @@ export function MergeRequestDialog({
   };
   return (
     <Dialog
-      title={`Merge ${noun} ${number}?`}
+      title={t("requestReview.mergeNounNumber", { noun, number })}
       error={error}
       busy={running}
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel} disabled={running}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="primary" size="large" onClick={merge} disabled={running}>
-            {running ? "Merging…" : METHODS[method].label}
+            {running ? t("requestReview.merging") : METHODS[method].label}
           </Button>
         </>
       }
     >
       <p>
-        <strong>{details.branch}</strong> goes into <strong>{details.base}</strong> on {forgeSite(details.forge, details.url)}. Pull afterwards to get it here.
+        {tx("requestReview.branchGoesIntoBaseOnForgesite", { branch: <strong>{details.branch}</strong>, base: <strong>{details.base}</strong>, forgeSite: forgeSite(details.forge, details.url) })}
       </p>
       {warning && <p className="dialog-note-line warning">{warning}</p>}
       {methods.length > 1 && (
-        <div className="merge-methods" role="radiogroup" aria-label="How to merge it">
+        <div className="merge-methods" role="radiogroup" aria-label={t("requestReview.howToMergeIt")}>
           {methods.map((each) => (
             <label key={each} className={`merge-method${method === each ? " selected" : ""}`}>
               <input type="radio" name="merge-method" checked={method === each} onChange={() => setMethod(each)} />
@@ -119,17 +121,17 @@ export function MergeRequestDialog({
       )}
       {!noCommit(method) && (
         <>
-          <Field label={method === "squash" || method === "squashFastForward" ? "Commit summary" : "Merge commit summary"}>
-            <input className="text-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="The site's usual one" spellCheck />
+          <Field label={method === "squash" || method === "squashFastForward" ? t("common.commitSummary") : t("requestReview.mergeCommitSummary")}>
+            <input className="text-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t("requestReview.theSitesUsualOne")} spellCheck />
           </Field>
-          <Field label="Description">
-            <textarea className="text-input request-body short" rows={3} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Optional" />
+          <Field label={t("common.description")}>
+            <textarea className="text-input request-body short" rows={3} value={message} onChange={(event) => setMessage(event.target.value)} placeholder={t("requestReview.optional")} />
           </Field>
         </>
       )}
       <label className="checkbox">
         <input type="checkbox" checked={deleteBranch} onChange={(event) => setDeleteBranch(event.target.checked)} />
-        Delete {details.branch} on the site afterwards
+        {t("requestReview.deleteBranchOnTheSiteAfterwards", { branch: details.branch })}
       </label>
     </Dialog>
   );
@@ -170,27 +172,27 @@ export function ReviewBox({
         rows={4}
         value={body}
         onChange={(event) => setBody(event.target.value)}
-        placeholder={yours ? "A note on your own changes" : "What you think of it; optional to approve"}
+        placeholder={yours ? t("requestReview.aNoteOnYourOwnChanges") : t("requestReview.whatYouThinkOfItOptional")}
         autoFocus
-        aria-label="Your review"
+        aria-label={t("requestReview.yourReview")}
       />
       {error && <p className="review-error">{error}</p>}
       <div className="review-buttons">
         <Button kind="link" onClick={onCancel} disabled={running !== null}>
-          Cancel
+          {t("common.cancel")}
         </Button>
         <span className="spacer" />
         <Button kind="outline" onClick={() => send("comment")} disabled={running !== null || !body.trim()}>
-          <span className="button-label">{running === "comment" ? "Sending…" : "Comment"}</span>
+          <span className="button-label">{running === "comment" ? t("requestReview.sending") : t("requestReview.comment")}</span>
         </Button>
         {!yours && conversation.canRequestChanges && (
-          <Button kind="outline" className="review-changes" onClick={() => send("requestChanges")} disabled={running !== null || !body.trim()} title="Say what should change first">
-            <span className="button-label">{running === "requestChanges" ? "Sending…" : "Ask for changes"}</span>
+          <Button kind="outline" className="review-changes" onClick={() => send("requestChanges")} disabled={running !== null || !body.trim()} title={t("requestReview.sayWhatShouldChangeFirst")}>
+            <span className="button-label">{running === "requestChanges" ? t("requestReview.sending") : t("requestReview.askForChanges")}</span>
           </Button>
         )}
         {!yours && (
           <Button kind="primary" onClick={() => send("approve")} disabled={running !== null}>
-            {running === "approve" ? "Approving…" : "Approve"}
+            {running === "approve" ? t("requestReview.approving") : t("requestReview.approve")}
           </Button>
         )}
       </div>
@@ -216,7 +218,7 @@ export function ConversationList({
   return (
     <>
       {conversation.comments.length === 0 ? (
-        <p className="muted request-empty">No comments yet.</p>
+        <p className="muted request-empty">{t("requestReview.noCommentsYet")}</p>
       ) : (
         <ol className="request-conversation">
           {conversation.comments.map((comment, index) => {
@@ -224,7 +226,7 @@ export function ConversationList({
             // The reply box goes after a thread's last comment.
             const lastInThread = comment.thread !== null && (!next || next.thread !== comment.thread || !next.reply);
             return (
-              <li key={comment.id} className={`request-comment${comment.reply ? " reply" : ""}${comment.review ? ` review ${comment.review}` : ""}`}>
+              <li key={comment.id} className={`request-comment${comment.reply ? " reply" : ""}${comment.review ? t("requestReview.reviewReview", { review: comment.review }) : ""}`}>
                 <CommentBody comment={comment} openUrl={openUrl} />
                 {lastInThread &&
                   conversation.you &&
@@ -233,7 +235,7 @@ export function ConversationList({
                       repoPath={repoPath}
                       number={details.number}
                       thread={comment.thread}
-                      placeholder="Your reply"
+                      placeholder={t("requestReview.yourReply")}
                       onDone={(message) => {
                         setReplying(null);
                         onDone(message);
@@ -242,7 +244,7 @@ export function ConversationList({
                     />
                   ) : (
                     <Button kind="link" className="request-reply" onClick={() => setReplying(comment.thread)}>
-                      Reply
+                      {t("requestReview.reply")}
                     </Button>
                   ))}
               </li>
@@ -251,7 +253,7 @@ export function ConversationList({
         </ol>
       )}
       {conversation.you && (
-        <CommentBox repoPath={repoPath} number={details.number} thread={null} placeholder="Add a comment" onDone={onDone} />
+        <CommentBox repoPath={repoPath} number={details.number} thread={null} placeholder={t("requestReview.addAComment")} onDone={onDone} />
       )}
     </>
   );
@@ -345,18 +347,18 @@ export function CommentBox({
         }}
         placeholder={placeholder}
         autoFocus={thread !== null}
-        aria-label={thread ? "Your reply" : "Your comment"}
+        aria-label={thread ? t("requestReview.yourReply") : t("requestReview.yourComment")}
       />
       {error && <p className="review-error">{error}</p>}
       <div className="review-buttons">
         {onCancel && (
           <Button kind="link" onClick={onCancel} disabled={running}>
-            Cancel
+            {t("common.cancel")}
           </Button>
         )}
         <span className="spacer" />
         <Button kind="primary" onClick={send} disabled={running || !body.trim()}>
-          {running ? "Sending…" : thread ? "Reply" : "Comment"}
+          {running ? t("requestReview.sending") : thread ? t("requestReview.reply") : t("requestReview.comment")}
         </Button>
       </div>
     </div>

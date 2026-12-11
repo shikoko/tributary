@@ -9,6 +9,7 @@ import { splitRemoteBranch, type OpenDialog } from "../menus";
 import { isSubmenu, type AppCommand, type MenuEntry } from "./appCommand";
 import { REOPEN_TAB_KEYS } from "./tabMenu";
 import type { Preferences } from "./usePreferences";
+import { t } from "../i18n";
 
 /** One menu of the menu bar. */
 export interface AppMenuDefinition {
@@ -81,37 +82,37 @@ export interface MenuBarContext {
 
 /** The Settings… command: in the app menu on macOS, at the end of the File menu elsewhere. */
 export function settingsCommand(ctx: MenuBarContext): AppCommand {
-  return { id: "settings", label: "Settings…", icon: <GearIcon />, keys: "CmdOrCtrl+,", run: ctx.do.settings };
+  return { id: "settings", label: t("appMenus.settings"), icon: <GearIcon />, keys: "CmdOrCtrl+,", run: ctx.do.settings };
 }
 
 /** The tab closed last, back in its place: there with or without a repository open. */
 export function reopenTabCommand(ctx: MenuBarContext): AppCommand {
-  return { id: "reopen-tab", label: "Reopen Closed Tab", icon: <HistoryIcon />, keys: REOPEN_TAB_KEYS, enabled: ctx.canReopenTab, keywords: "restore undo close", run: ctx.do.reopenTab };
+  return { id: "reopen-tab", label: t("appMenus.reopenClosedTab"), icon: <HistoryIcon />, keys: REOPEN_TAB_KEYS, enabled: ctx.canReopenTab, keywords: t("appMenus.restoreUndoClose"), run: ctx.do.reopenTab };
 }
 
 /** Open, clone or create a repository: there with or without one open. */
 export function startCommands(ctx: MenuBarContext): AppCommand[] {
   return [
-    { id: "open", label: "Open Repository…", icon: <FolderIcon />, keys: "CmdOrCtrl+O", run: ctx.do.open },
-    { id: "clone", label: "Clone Repository…", icon: <CloneIcon />, run: ctx.do.clone },
-    { id: "init", label: "New Repository…", icon: <NewRepoIcon />, run: ctx.do.create },
+    { id: "open", label: t("appMenus.openRepository"), icon: <FolderIcon />, keys: "CmdOrCtrl+O", run: ctx.do.open },
+    { id: "clone", label: t("appMenus.cloneRepository"), icon: <CloneIcon />, run: ctx.do.clone },
+    { id: "init", label: t("appMenus.newRepository"), icon: <NewRepoIcon />, run: ctx.do.create },
   ];
 }
 
 /** The command palette, the list of keyboard shortcuts, diagnostics for bug reports, and the licences. */
 export function helpCommandsFor(ctx: MenuBarContext): AppCommand[] {
   return [
-    { id: "palette", label: "Command Palette", icon: <SearchIcon />, keys: "CmdOrCtrl+K", run: ctx.do.palette },
-    { id: "shortcuts", label: "Keyboard Shortcuts", icon: <KeyboardIcon />, run: ctx.do.shortcuts },
-    { id: "tours", label: "Tours…", icon: <InfoIcon />, run: ctx.do.tours },
-    { id: "diagnostics", label: "Copy Diagnostics…", icon: <CopyIcon />, run: ctx.do.diagnostics },
-    { id: "notices", label: "Third-Party Licences…", icon: <NotesIcon />, run: ctx.do.notices },
+    { id: "palette", label: t("appMenus.commandPalette"), icon: <SearchIcon />, keys: "CmdOrCtrl+K", run: ctx.do.palette },
+    { id: "shortcuts", label: t("appMenus.keyboardShortcuts"), icon: <KeyboardIcon />, run: ctx.do.shortcuts },
+    { id: "tours", label: t("appMenus.tours"), icon: <InfoIcon />, run: ctx.do.tours },
+    { id: "diagnostics", label: t("appMenus.copyDiagnostics"), icon: <CopyIcon />, run: ctx.do.diagnostics },
+    { id: "notices", label: t("appMenus.thirdPartyLicences"), icon: <NotesIcon />, run: ctx.do.notices },
   ];
 }
 
 /** About Tributary, which shows the version and checks for updates: at the end of Help, or in the app menu on macOS. */
 export function aboutCommandsFor(ctx: MenuBarContext): AppCommand[] {
-  return [{ id: "about", label: "About Tributary", icon: <InfoIcon />, keywords: "check for updates version", run: ctx.do.about }];
+  return [{ id: "about", label: t("appMenus.aboutTributary"), icon: <InfoIcon />, keywords: t("appMenus.checkForUpdatesVersion"), run: ctx.do.about }];
 }
 
 /** On macOS these are in the app menu instead. */
@@ -129,23 +130,23 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
   const helpCommands = helpCommandsFor(ctx);
   const aboutCommands = aboutCommandsFor(ctx);
   const zoomCommands: AppCommand[] = [
-    { id: "zoom-in", label: "Zoom In", keys: "CmdOrCtrl+=", run: () => run.zoom(1) },
-    { id: "zoom-out", label: "Zoom Out", keys: "CmdOrCtrl+-", run: () => run.zoom(-1) },
-    { id: "zoom-reset", label: `Actual Size (now ${Math.round(zoom * 100)}%)`, keys: "CmdOrCtrl+0", run: () => run.zoom(0) },
+    { id: "zoom-in", label: t("appMenus.zoomIn"), keys: "CmdOrCtrl+=", run: () => run.zoom(1) },
+    { id: "zoom-out", label: t("appMenus.zoomOut"), keys: "CmdOrCtrl+-", run: () => run.zoom(-1) },
+    { id: "zoom-reset", label: t("appMenus.actualSizeNowRound", { round: Math.round(zoom * 100) }), keys: "CmdOrCtrl+0", run: () => run.zoom(0) },
   ];
   const settingCommands: AppCommand[] = [
-    { id: "previews", label: "Previews on Hover", checked: previews, run: () => setPreviews(!previews) },
-    { id: "pictures", label: "Profile Pictures (GitHub, GitLab, Gravatar)", checked: profilePictures, run: () => setProfilePictures(!profilePictures) },
-    { id: "auto-fetch", label: `Fetch Every ${fetchMinutes === 1 ? "Minute" : `${fetchMinutes} Minutes`}`, checked: autoFetch, run: () => setAutoFetch(!autoFetch) },
+    { id: "previews", label: t("appMenus.previewsOnHover"), checked: previews, run: () => setPreviews(!previews) },
+    { id: "pictures", label: t("appMenus.profilePicturesGithubGitlabGravatar"), checked: profilePictures, run: () => setProfilePictures(!profilePictures) },
+    { id: "auto-fetch", label: t("appMenus.fetchEveryCountMinutes", { count: fetchMinutes }), checked: autoFetch, run: () => setAutoFetch(!autoFetch) },
   ];
 
   /** The menu bar: on macOS the system's own, elsewhere one in the tab bar. */
   const menus = (): AppMenuDefinition[] => {
     if (!snapshot) {
       return [
-        { label: "File", entries: [...fileCommands, reopenTabCommand(ctx), ...(isMac ? [] : ["-" as const, settings])] },
-        { label: "View", entries: [...settingCommands, "-", ...zoomCommands] },
-        { label: "Help", entries: [...helpCommands, "-", ...aboutCommands] },
+        { label: t("appMenus.file"), entries: [...fileCommands, reopenTabCommand(ctx), ...(isMac ? [] : ["-" as const, settings])] },
+        { label: t("common.view"), entries: [...settingCommands, "-", ...zoomCommands] },
+        { label: t("appMenus.help"), entries: [...helpCommands, "-", ...aboutCommands] },
       ];
     }
     const hasRemotes = snapshot.remotes.length > 0 && !snapshot.bare;
@@ -156,101 +157,101 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
     const head = ctx.head;
     return [
       {
-        label: "File",
+        label: t("appMenus.file"),
         entries: [
-          { id: "new-tab", label: "New Tab", keys: "CmdOrCtrl+T", icon: <PlusIcon />, run: run.newTab },
+          { id: "new-tab", label: t("appMenus.newTab"), keys: "CmdOrCtrl+T", icon: <PlusIcon />, run: run.newTab },
           reopenTabCommand(ctx),
           ...fileCommands,
           "-",
-          { id: "close-tab", label: "Close Tab", keys: "CmdOrCtrl+W", icon: <CloseIcon />, run: () => run.closeTab(snapshot.path) },
+          { id: "close-tab", label: t("appMenus.closeTab"), keys: "CmdOrCtrl+W", icon: <CloseIcon />, run: () => run.closeTab(snapshot.path) },
           ...(isMac ? [] : ["-" as const, settings]),
         ],
       },
       {
-        label: "View",
+        label: t("common.view"),
         entries: [
-          { id: "simple-mode", label: "Simple Mode", checked: simpleMode, run: () => setSimpleMode(!simpleMode) },
+          { id: "simple-mode", label: t("appMenus.simpleMode"), checked: simpleMode, run: () => setSimpleMode(!simpleMode) },
           "-",
-          { id: "search", label: "Search Commits", keys: "CmdOrCtrl+F", icon: <SearchIcon />, run: run.search },
-          { id: "go-to-commit", label: "Go to Commit…", keys: "CmdOrCtrl+G", icon: <CommitIcon />, keywords: "jump sha hash tag date day", run: () => run.dialog({ kind: "goToCommit" }) },
+          { id: "search", label: t("appMenus.searchCommits"), keys: "CmdOrCtrl+F", icon: <SearchIcon />, run: run.search },
+          { id: "go-to-commit", label: t("appMenus.goToCommit"), keys: "CmdOrCtrl+G", icon: <CommitIcon />, keywords: t("appMenus.jumpShaHashTagDateDay"), run: () => run.dialog({ kind: "goToCommit" }) },
           helpCommands[0],
           "-",
-          { id: "sidebar", label: "Branches Sidebar", keys: "CmdOrCtrl+B", checked: sidebarOpen, run: () => setSidebarOpen(!sidebarOpen) },
-          { id: "activity", label: "Activity", keys: "CmdOrCtrl+Shift+L", checked: activityOpen, run: () => setActivityOpen(!activityOpen) },
+          { id: "sidebar", label: t("appMenus.branchesSidebar"), keys: "CmdOrCtrl+B", checked: sidebarOpen, run: () => setSidebarOpen(!sidebarOpen) },
+          { id: "activity", label: t("common.activity"), keys: "CmdOrCtrl+Shift+L", checked: activityOpen, run: () => setActivityOpen(!activityOpen) },
           "-",
-          { id: "first-parent", label: `Only ${snapshot.headBranch ?? "HEAD"}'s Own History`, checked: firstParentOnly, run: () => setFirstParentOnly(!firstParentOnly) },
-          { id: "show-all", label: "Show All Branches", enabled: ctx.hiddenCount > 0, run: run.showAllBranches },
-          { id: "mine", label: "Highlight My Commits", checked: ctx.highlightingMine, enabled: Boolean(snapshot.user), run: run.highlightMine },
-          { id: "team", label: "Team Activity", keys: "CmdOrCtrl+Shift+T", checked: ctx.teamOpen, run: run.team },
-          ...(run.forks ? [{ id: "forks", label: "Your Forks", checked: ctx.forksOpen, keywords: "fork sync upstream original github", run: run.forks }] : []),
+          { id: "first-parent", label: t("appMenus.onlyValueSOwnHistory", { value: snapshot.headBranch ?? "HEAD" }), checked: firstParentOnly, run: () => setFirstParentOnly(!firstParentOnly) },
+          { id: "show-all", label: t("appMenus.showAllBranches"), enabled: ctx.hiddenCount > 0, run: run.showAllBranches },
+          { id: "mine", label: t("appMenus.highlightMyCommits"), checked: ctx.highlightingMine, enabled: Boolean(snapshot.user), run: run.highlightMine },
+          { id: "team", label: t("appMenus.teamActivity"), keys: "CmdOrCtrl+Shift+T", checked: ctx.teamOpen, run: run.team },
+          ...(run.forks ? [{ id: "forks", label: t("appMenus.yourForks"), checked: ctx.forksOpen, keywords: t("appMenus.forkSyncUpstreamOriginalGithub"), run: run.forks }] : []),
           "-",
-          { id: "view-options", label: "View Options…", keys: "CmdOrCtrl+Shift+O", icon: <ViewIcon />, keywords: "theme accent graph columns rows appearance look", run: run.viewOptions },
-          { id: "day-separators", label: "Day Separators", checked: daySeparators, run: () => setDaySeparators(!daySeparators) },
-          { id: "dense", label: "Compact Rows", checked: dense, run: () => setDense(!dense) },
+          { id: "view-options", label: t("appMenus.viewOptions"), keys: "CmdOrCtrl+Shift+O", icon: <ViewIcon />, keywords: t("appMenus.themeAccentGraphColumnsRowsAppearance"), run: run.viewOptions },
+          { id: "day-separators", label: t("appMenus.daySeparators"), checked: daySeparators, run: () => setDaySeparators(!daySeparators) },
+          { id: "dense", label: t("appMenus.compactRows"), checked: dense, run: () => setDense(!dense) },
           ...settingCommands.slice(0, 2),
           "-",
           ...zoomCommands,
           "-",
-          { id: "reset-layout", label: "Reset Column and Panel Sizes", run: run.resetLayout },
+          { id: "reset-layout", label: t("appMenus.resetColumnAndPanelSizes"), run: run.resetLayout },
         ],
       },
       {
-        label: "Repository",
+        label: t("common.repository"),
         entries: [
-          { id: "refresh", label: "Refresh", keys: "CmdOrCtrl+R", icon: <RefreshIcon />, run: run.refresh },
-          { id: "fetch", label: "Fetch", icon: <FetchIcon />, enabled: hasRemotes && canChange, run: () => run.act({ kind: "fetch" }) },
-          { id: "pull", label: "Pull", icon: <PullIcon />, enabled: hasRemotes && canChange && Boolean(snapshot.upstream), run: () => run.act({ kind: "pull" }) },
-          { id: "push", label: "Push", icon: <PushIcon />, enabled: hasRemotes && canChange && Boolean(snapshot.headBranch), run: () => run.act({ kind: "push", force: false }) },
-          { id: "sync", label: "Sync (Pull, Then Push)", icon: <SyncIcon />, keywords: "pull push both diverged", enabled: hasRemotes && canChange && Boolean(snapshot.upstream), run: () => run.act({ kind: "sync" }) },
-          { id: "push-tags", label: "Push Tags…", icon: <TagIcon />, keywords: "tags release", enabled: hasRemotes && canChange, run: () => run.dialog({ kind: "pushTags" }) },
-          { id: "push-branches", label: "Push Branches…", icon: <BranchIcon />, keywords: "all branches several publish", enabled: hasRemotes && canChange, run: () => run.dialog({ kind: "pushBranches" }) },
-          { id: "force-push", label: "Force Push…", icon: <PushIcon />, danger: true, enabled: hasRemotes && canChange && Boolean(snapshot.headBranch), run: () => run.dialog({ kind: "forcePush" }) },
+          { id: "refresh", label: t("common.refresh"), keys: "CmdOrCtrl+R", icon: <RefreshIcon />, run: run.refresh },
+          { id: "fetch", label: t("appMenus.fetch"), icon: <FetchIcon />, enabled: hasRemotes && canChange, run: () => run.act({ kind: "fetch" }) },
+          { id: "pull", label: t("common.pull"), icon: <PullIcon />, enabled: hasRemotes && canChange && Boolean(snapshot.upstream), run: () => run.act({ kind: "pull" }) },
+          { id: "push", label: t("common.push"), icon: <PushIcon />, enabled: hasRemotes && canChange && Boolean(snapshot.headBranch), run: () => run.act({ kind: "push", force: false }) },
+          { id: "sync", label: t("appMenus.syncPullThenPush"), icon: <SyncIcon />, keywords: t("appMenus.pullPushBothDiverged"), enabled: hasRemotes && canChange && Boolean(snapshot.upstream), run: () => run.act({ kind: "sync" }) },
+          { id: "push-tags", label: t("appMenus.pushTags"), icon: <TagIcon />, keywords: t("appMenus.tagsRelease"), enabled: hasRemotes && canChange, run: () => run.dialog({ kind: "pushTags" }) },
+          { id: "push-branches", label: t("appMenus.pushBranches"), icon: <BranchIcon />, keywords: t("appMenus.allBranchesSeveralPublish"), enabled: hasRemotes && canChange, run: () => run.dialog({ kind: "pushBranches" }) },
+          { id: "force-push", label: t("appMenus.forcePush"), icon: <PushIcon />, danger: true, enabled: hasRemotes && canChange && Boolean(snapshot.headBranch), run: () => run.dialog({ kind: "forcePush" }) },
           "-",
-          { id: "commit", label: "Commit…", icon: <PlusIcon />, enabled: Boolean(snapshot.worktree) && canChange, run: () => run.select(WORKTREE_ID) },
-          { id: "stash", label: "Stash Changes…", icon: <StashIcon />, enabled: Boolean(snapshot.worktree) && canChange, run: () => run.dialog({ kind: "stash" }) },
-          { id: "shelves", label: "Shelves…", icon: <ShelfIcon />, run: () => run.dialog({ kind: "shelves" }) },
-          { id: "local-history", label: "Local History…", icon: <HistoryIcon />, run: () => run.dialog({ kind: "localHistory" }) },
+          { id: "commit", label: t("appMenus.commit"), icon: <PlusIcon />, enabled: Boolean(snapshot.worktree) && canChange, run: () => run.select(WORKTREE_ID) },
+          { id: "stash", label: t("appMenus.stashChanges"), icon: <StashIcon />, enabled: Boolean(snapshot.worktree) && canChange, run: () => run.dialog({ kind: "stash" }) },
+          { id: "shelves", label: t("appMenus.shelves"), icon: <ShelfIcon />, run: () => run.dialog({ kind: "shelves" }) },
+          { id: "local-history", label: t("appMenus.localHistory"), icon: <HistoryIcon />, run: () => run.dialog({ kind: "localHistory" }) },
           "-",
           {
             id: "branches-menu",
-            label: "Branches",
+            label: t("common.branches"),
             icon: <BranchIcon />,
             entries: [
-              { id: "new-branch", label: "New Branch…", icon: <BranchIcon />, enabled: Boolean(head) && canChange, run: () => head && run.dialog({ kind: "newBranch", target: head }) },
-              { id: "new-tag", label: "New Tag…", icon: <TagIcon />, enabled: Boolean(head) && canChange, run: () => head && run.dialog({ kind: "tag", target: head }) },
-              { id: "new-worktree", label: "New Worktree…", icon: <FolderIcon />, enabled: Boolean(head) && canChange, run: () => head && run.dialog({ kind: "newWorktree", start: head }) },
+              { id: "new-branch", label: t("appMenus.newBranch"), icon: <BranchIcon />, enabled: Boolean(head) && canChange, run: () => head && run.dialog({ kind: "newBranch", target: head }) },
+              { id: "new-tag", label: t("appMenus.newTag"), icon: <TagIcon />, enabled: Boolean(head) && canChange, run: () => head && run.dialog({ kind: "tag", target: head }) },
+              { id: "new-worktree", label: t("appMenus.newWorktree"), icon: <FolderIcon />, enabled: Boolean(head) && canChange, run: () => head && run.dialog({ kind: "newWorktree", start: head }) },
               ...(prUrl
-                ? [{ id: "pull-request", label: remote?.host === "gitlab" ? "Create Merge Request…" : "Create Pull Request…", icon: <PullRequestIcon />, run: () => run.dialog({ kind: "createPullRequest", branch: prBranch!, local: snapshot.headBranch, url: prUrl }) }]
+                ? [{ id: "pull-request", label: remote?.host === "gitlab" ? t("appMenus.createMergeRequest") : t("appMenus.createPullRequest"), icon: <PullRequestIcon />, run: () => run.dialog({ kind: "createPullRequest", branch: prBranch!, local: snapshot.headBranch, url: prUrl }) }]
                 : []),
               "-",
-              { id: "prune", label: "Prune Branches…", icon: <BroomIcon />, enabled: canChange, run: () => run.dialog({ kind: "prune" }) },
-              { id: "restore", label: "Restore Branch…", icon: <HistoryIcon />, enabled: canChange, run: () => run.dialog({ kind: "restore" }) },
+              { id: "prune", label: t("appMenus.pruneBranches"), icon: <BroomIcon />, enabled: canChange, run: () => run.dialog({ kind: "prune" }) },
+              { id: "restore", label: t("appMenus.restoreBranch"), icon: <HistoryIcon />, enabled: canChange, run: () => run.dialog({ kind: "restore" }) },
             ],
           },
           {
             id: "history-menu",
-            label: "History",
+            label: t("appMenus.history"),
             icon: <FileHistoryIcon />,
             entries: [
-              { id: "file-history", label: "File History…", icon: <FileHistoryIcon />, run: () => run.history(false) },
-              { id: "folder-history", label: "Folder History…", icon: <FolderIcon />, run: () => run.history(true) },
+              { id: "file-history", label: t("appMenus.fileHistory"), icon: <FileHistoryIcon />, run: () => run.history(false) },
+              { id: "folder-history", label: t("appMenus.folderHistory"), icon: <FolderIcon />, run: () => run.history(true) },
               "-",
-              { id: "recover", label: "Recover Commits…", icon: <RecoverIcon />, run: () => run.dialog({ kind: "recover" }) },
+              { id: "recover", label: t("appMenus.recoverCommits"), icon: <RecoverIcon />, run: () => run.dialog({ kind: "recover" }) },
               {
                 id: "bisect",
-                label: "Find What Broke (Bisect)…",
+                label: t("appMenus.findWhatBrokeBisect"),
                 icon: <TargetIcon />,
-                keywords: "bisect bug regression good bad",
+                keywords: t("appMenus.bisectBugRegressionGoodBad"),
                 enabled: canChange && Boolean(snapshot.headCommit) && !snapshot.bisect && snapshot.paths.length === 0,
                 run: () => run.dialog({ kind: "bisect" }),
               },
               {
                 id: "apply-patch",
-                label: "Apply Patch…",
+                label: t("appMenus.applyPatch"),
                 icon: <DownloadIcon />,
                 enabled: canChange,
                 run: async () => {
-                  const file = await openFile({ multiple: false, directory: false, title: "Apply a patch", filters: [{ name: "Patch", extensions: ["patch", "diff", "mbox", "eml"] }] });
+                  const file = await openFile({ multiple: false, directory: false, title: t("appMenus.applyAPatch"), filters: [{ name: t("patches.patch"), extensions: ["patch", "diff", "mbox", "eml"] }] });
                   if (typeof file === "string") run.dialog({ kind: "applyPatch", file });
                 },
               },
@@ -261,25 +262,25 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
             label: "Git LFS",
             icon: <LockIcon />,
             entries: [
-              ...(ctx.usesLocks ? [{ id: "lock-files", label: "Lock Files…", icon: <LockIcon />, enabled: canChange, run: run.lockFiles }] : []),
+              ...(ctx.usesLocks ? [{ id: "lock-files", label: t("appMenus.lockFiles"), icon: <LockIcon />, enabled: canChange, run: run.lockFiles }] : []),
               ...(ctx.lfsPointers > 0
-                ? [{ id: "download-lfs", label: "Download Git LFS Files", icon: <DownloadIcon />, enabled: canChange, run: () => run.act({ kind: "downloadLfsFiles" }) }]
+                ? [{ id: "download-lfs", label: t("appMenus.downloadGitLfsFiles"), icon: <DownloadIcon />, enabled: canChange, run: () => run.act({ kind: "downloadLfsFiles" }) }]
                 : []),
               ...(ctx.usesLocks || ctx.usesLfs
-                ? [{ id: "prune-lfs", label: "Clean Up Git LFS Files…", icon: <BroomIcon />, enabled: canChange, run: () => run.dialog({ kind: "pruneLfs" }) }]
+                ? [{ id: "prune-lfs", label: t("appMenus.cleanUpGitLfsFiles"), icon: <BroomIcon />, enabled: canChange, run: () => run.dialog({ kind: "pruneLfs" }) }]
                 : []),
             ],
           },
           {
             id: "tools-menu",
-            label: "Tools",
+            label: t("appMenus.tools"),
             icon: <SearchIcon />,
             entries: [
-              { id: "project-setup", label: "Check Project Setup…", icon: <CheckIcon />, run: () => run.dialog({ kind: "projectSetup" }) },
-              { id: "repo-size", label: "What Makes It Big…", icon: <BroomIcon />, run: () => run.dialog({ kind: "repoSize" }) },
+              { id: "project-setup", label: t("appMenus.checkProjectSetup"), icon: <CheckIcon />, run: () => run.dialog({ kind: "projectSetup" }) },
+              { id: "repo-size", label: t("appMenus.whatMakesItBig"), icon: <BroomIcon />, run: () => run.dialog({ kind: "repoSize" }) },
               {
                 id: "ignore-reason",
-                label: "Why Is a File Ignored…",
+                label: t("appMenus.whyIsAFileIgnored"),
                 icon: <IgnoreIcon />,
                 run: () => run.dialog({ kind: "ignoreReason", file: null }),
               },
@@ -288,25 +289,25 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
           "-",
           {
             id: "open-menu",
-            label: "Open",
+            label: t("common.open"),
             icon: <ExternalLinkIcon />,
             entries: [
-              ...(remote ? [{ id: "open-web", label: `Open on ${siteName(remote)}`, icon: <ExternalLinkIcon />, run: () => openInBrowser(remote.url) }] : []),
-              { id: "reveal", label: isMac ? "Show in Finder" : "Show in Explorer", icon: <FolderIcon />, run: run.reveal },
+              ...(remote ? [{ id: "open-web", label: t("common.openOnSite", { site: siteName(remote) }), icon: <ExternalLinkIcon />, run: () => openInBrowser(remote.url) }] : []),
+              { id: "reveal", label: isMac ? t("common.showInFinder") : t("common.showInExplorer"), icon: <FolderIcon />, run: run.reveal },
               ...(ctx.openApps.editor
-                ? [{ id: "open-editor", label: `Open in ${ctx.openApps.editor.name}`, icon: <CodeIcon />, run: () => ctx.openApps.editor && run.openIn(ctx.openApps.editor) }]
+                ? [{ id: "open-editor", label: t("appMenus.openInName", { name: ctx.openApps.editor.name }), icon: <CodeIcon />, run: () => ctx.openApps.editor && run.openIn(ctx.openApps.editor) }]
                 : []),
               ...(ctx.openApps.terminal
-                ? [{ id: "open-terminal", label: `Open in ${ctx.openApps.terminal.name}`, icon: <TerminalIcon />, run: () => ctx.openApps.terminal && run.openIn(ctx.openApps.terminal) }]
+                ? [{ id: "open-terminal", label: t("appMenus.openInName", { name: ctx.openApps.terminal.name }), icon: <TerminalIcon />, run: () => ctx.openApps.terminal && run.openIn(ctx.openApps.terminal) }]
                 : []),
             ],
           },
-          { id: "repo-settings", label: "Repository Settings…", icon: <GearIcon />, run: () => run.dialog({ kind: "repoSettings" }) },
+          { id: "repo-settings", label: t("appMenus.repositorySettings"), icon: <GearIcon />, run: () => run.dialog({ kind: "repoSettings" }) },
           "-",
           settingCommands[2],
         ],
       },
-      { label: "Help", entries: [...helpCommands, "-", ...aboutCommands] },
+      { label: t("appMenus.help"), entries: [...helpCommands, "-", ...aboutCommands] },
     ];
   };
   return menus();
@@ -343,13 +344,13 @@ function nativeItems(entries: MenuEntry[]): NativeMenu["items"] {
 /** The menus as macOS shows them: the app menu first, Edit after File and Window before Help. */
 export function nativeMenusFor(menus: AppMenuDefinition[]): NativeMenu[] {
   return [
-    { label: "Tributary", items: [{ id: "about", label: "About Tributary" }, { system: "Separator" }, { id: "settings", label: "Settings…", accelerator: "CmdOrCtrl+," }, { system: "Separator" }, { system: "Services" }, { system: "Separator" }, { system: "Hide" }, { system: "HideOthers" }, { system: "ShowAll" }, { system: "Separator" }, { system: "Quit" }] },
+    { label: "Tributary", items: [{ id: "about", label: t("appMenus.aboutTributary") }, { system: "Separator" }, { id: "settings", label: t("appMenus.settings"), accelerator: "CmdOrCtrl+," }, { system: "Separator" }, { system: "Services" }, { system: "Separator" }, { system: "Hide" }, { system: "HideOthers" }, { system: "ShowAll" }, { system: "Separator" }, { system: "Quit" }] },
     ...menus.flatMap((m, index): NativeMenu[] => {
       const menu = { label: m.label, items: nativeItems(withoutAppMenuCommands(m.entries)) };
       if (index === 0) {
-        return [menu, { label: "Edit", items: [{ system: "Undo" }, { system: "Redo" }, { system: "Separator" }, { system: "Cut" }, { system: "Copy" }, { system: "Paste" }, { system: "SelectAll" }] }];
+        return [menu, { label: t("appMenus.edit"), items: [{ system: "Undo" }, { system: "Redo" }, { system: "Separator" }, { system: "Cut" }, { system: "Copy" }, { system: "Paste" }, { system: "SelectAll" }] }];
       }
-      if (m.label === "Help") return [{ label: "Window", items: [{ system: "Minimize" }, { system: "Maximize" }, { system: "Fullscreen" }] }, menu];
+      if (m.label === t("appMenus.help")) return [{ label: t("appMenus.window"), items: [{ system: "Minimize" }, { system: "Maximize" }, { system: "Fullscreen" }] }, menu];
       return [menu];
     }),
   ];

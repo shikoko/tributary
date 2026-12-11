@@ -19,6 +19,7 @@ import { CommitPreview } from "./CommitPreview";
 import { hintAt, HintsInCardContext } from "./hints";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
+import { locale, t } from "../i18n";
 
 export { DEFAULT_COLUMNS, labelsBesideMessage, type ColumnOptions, type ColumnWidths, type LabelPlace } from "./commitList/layout";
 
@@ -288,7 +289,7 @@ export function CommitList(props: Props) {
   return (
     <section
       className={`commit-list${dense ? " dense" : ""}${props.prNumbers ? " pr-numbers" : ""}${layout.graphGrowing ? " graph-growing" : ""}${litLanes.length > 0 ? " lane-lit" : ""}`}
-      aria-label="Commits"
+      aria-label={t("common.commits")}
       // The rows' columns: set here, so a new width restyles the rows without re-rendering them.
       style={{ ["--list-columns" as string]: columns, ["--refs-width" as string]: `${refsWidth}px`, ["--graph-width" as string]: `${graphWidth}px` }}
     >
@@ -332,14 +333,14 @@ export function CommitList(props: Props) {
           }}
           onKeyDown={onKeyDown}
           role="listbox"
-          aria-label="Commits"
+          aria-label={t("common.commits")}
           aria-multiselectable
           // Only while its row is drawn: the list draws the rows in view, and a name for one that
           // isn't there points at nothing.
           aria-activedescendant={selectedId && selectedIndex >= 0 && slotOf[selectedIndex] >= first && slotOf[selectedIndex] < last ? `commit-${selectedId}` : undefined}
         >
           {commits.length === 0 ? (
-            <div className="list-empty">This repository doesn't have any commits yet.</div>
+            <div className="list-empty">{t("commitList.thisRepositoryDoesntHaveAnyCommits")}</div>
           ) : (
             <div className="list-spacer" style={{ height: contentHeight }}>
               {/* With the hover card on, what's in a row says what it is in the card, not in a tooltip. */}
@@ -350,9 +351,9 @@ export function CommitList(props: Props) {
               </div>
               {snapshot.truncated && (
                 <div className="list-footer" style={{ top: slots.length * rowHeight, height: FOOTER_HEIGHT }}>
-                  <span>Showing the {commits.length.toLocaleString()} most recent commits.</span>
+                  <span>{t("commitList.showingTheCommitcountMostRecentCommits", { commitCount: commits.length.toLocaleString(locale()) })}</span>
                   <Button kind="tool" onClick={onLoadMore} disabled={loadingMore}>
-                    {loadingMore ? <Loader inline size={18} title="Loading…" /> : `Load ${PAGE_SIZE.toLocaleString()} more`}
+                    {loadingMore ? <Loader inline size={18} title={t("commitList.loading")} /> : t("commitList.loadPageSizeMore", { PAGE_SIZE: PAGE_SIZE.toLocaleString(locale()) })}
                   </Button>
                 </div>
               )}

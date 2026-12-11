@@ -2,7 +2,7 @@ import { useRef, type CSSProperties, type RefObject } from "react";
 import type { SearchMode } from "../app/useSearch";
 import type { RepoSnapshot } from "../api";
 import { describeCount } from "../lib/branchSync";
-import { plural, shortId } from "../lib/format";
+import { shortId } from "../lib/format";
 import { isMac, modKey } from "../lib/platform";
 import {
   BranchIcon,
@@ -24,6 +24,7 @@ import {
 } from "./Icons";
 import { relativeTime } from "../lib/format";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 export type RemoteAction = "fetch" | "pull" | "push" | "sync";
 
@@ -46,16 +47,16 @@ export interface SearchState {
 const MODES: { mode: SearchMode; label: string; placeholder: string; title: string }[] = [
   {
     mode: "everything",
-    label: "Everything",
-    placeholder: "Search, or type author:, tag:, file:…",
-    title: "Messages, authors, branches, tags, commit ids, files and code, in every branch: what's found is listed beside the history",
+    label: t("toolbar.everything"),
+    placeholder: t("toolbar.searchOrTypeAuthorTagFile"),
+    title: t("toolbar.messagesAuthorsBranchesTagsCommitIds"),
   },
-  { mode: "messages", label: "Messages", placeholder: "Commits whose message says…", title: "Commits in any branch whose message (any line of it) contains this (message:)" },
-  { mode: "authors", label: "Authors", placeholder: "A name or an email", title: "Commits in any branch by someone whose name or email contains this (author:)" },
-  { mode: "refs", label: "Branches & tags", placeholder: "A branch's or tag's name", title: "Commits with a branch or tag whose name contains this, among the loaded commits (branch:, tag:)" },
-  { mode: "hashes", label: "Commit ids", placeholder: "The start of a commit's id", title: "Commits whose id starts with this (hash:)" },
-  { mode: "files", label: "Files", placeholder: "Commits that changed a file, like store.ts or *.psd", title: "Commits in any branch that changed a file whose path contains this (or matches a pattern like *.psd) (file:)" },
-  { mode: "code", label: "Code", placeholder: "Commits that added or removed some code", title: "Commits in any branch that added or removed this exact text (code:)" },
+  { mode: "messages", label: t("toolbar.messages"), placeholder: t("toolbar.commitsWhoseMessageSays"), title: t("toolbar.commitsInAnyBranchWhoseMessage") },
+  { mode: "authors", label: t("toolbar.authors"), placeholder: t("toolbar.aNameOrAnEmail"), title: t("toolbar.commitsInAnyBranchBySomeone") },
+  { mode: "refs", label: t("toolbar.branchesTags"), placeholder: t("toolbar.aBranchsOrTagsName"), title: t("toolbar.commitsWithABranchOrTag") },
+  { mode: "hashes", label: t("toolbar.commitIds"), placeholder: t("toolbar.theStartOfACommitsId"), title: t("toolbar.commitsWhoseIdStartsWithThis") },
+  { mode: "files", label: t("common.files"), placeholder: t("toolbar.commitsThatChangedAFileLike"), title: t("toolbar.commitsInAnyBranchThatChanged") },
+  { mode: "code", label: t("toolbar.code"), placeholder: t("toolbar.commitsThatAddedOrRemovedSome"), title: t("toolbar.commitsInAnyBranchThatAdded") },
 ];
 
 interface Props {
@@ -105,21 +106,21 @@ export function Toolbar(props: Props) {
   const pullDisabled = running !== null || !onBranch || !snapshot.upstream;
   const pushDisabled = running !== null || !onBranch || !hasRemotes;
   const pullTitle = !onBranch
-    ? "Check out a branch to pull"
+    ? t("toolbar.checkOutABranchToPull")
     : !snapshot.upstream
-      ? `${snapshot.headBranch} has no upstream branch yet. Push it first.`
-      : `Pull ${snapshot.upstream.name} into ${snapshot.headBranch}${behind > 0 ? `: ${describeCount(behind, props.behindCommits)}` : ""}`;
+      ? t("toolbar.headbranchHasNoUpstreamBranchYet", { headBranch: snapshot.headBranch })
+      : t("toolbar.pullNameIntoHeadbranchValue", { name: snapshot.upstream.name, headBranch: snapshot.headBranch, value: behind > 0 ? `: ${describeCount(behind, props.behindCommits)}` : "" });
   // Commits on both sides: a push would be refused, so the button syncs (pulls, then pushes).
   const diverged = onBranch && hasRemotes && snapshot.upstream !== null && ahead > 0 && behind > 0;
   const pushTitle = diverged
-    ? `Sync ${snapshot.headBranch} with ${snapshot.upstream?.name}: pull ${describeCount(behind, props.behindCommits)}, then push ${describeCount(ahead, props.aheadCommits)}`
+    ? t("toolbar.syncHeadbranchWithNamePullCount", { headBranch: snapshot.headBranch, name: snapshot.upstream?.name, count: describeCount(behind, props.behindCommits), count2: describeCount(ahead, props.aheadCommits) })
     : !onBranch
-    ? "Check out a branch to push"
+    ? t("toolbar.checkOutABranchToPush")
     : !hasRemotes
-      ? "This repository has no remotes"
+      ? t("toolbar.thisRepositoryHasNoRemotes")
       : snapshot.upstream
-        ? `Push ${snapshot.headBranch} to ${snapshot.upstream.name}${ahead > 0 ? `: ${describeCount(ahead, props.aheadCommits)}` : ""}`
-        : `Push ${snapshot.headBranch} and set its upstream`;
+        ? t("toolbar.pushHeadbranchToNameValue", { headBranch: snapshot.headBranch, name: snapshot.upstream.name, value: ahead > 0 ? `: ${describeCount(ahead, props.aheadCommits)}` : "" })
+        : t("toolbar.pushHeadbranchAndSetItsUpstream", { headBranch: snapshot.headBranch });
 
   return (
     <header className="toolbar" data-tauri-drag-region style={props.historyLeft !== null ? ({ "--history-left": `${props.historyLeft}px` } as CSSProperties) : undefined}>
@@ -127,26 +128,26 @@ export function Toolbar(props: Props) {
         <Button
           kind="icon" className={props.sidebarOpen ? "active" : undefined}
           onClick={props.onToggleSidebar}
-          title={`${props.sidebarOpen ? "Hide" : "Show"} branches (${modKey}B)`}
-          aria-label="Toggle the branches sidebar"
+          title={t("toolbar.valueBranchesModkeyB", { value: props.sidebarOpen ? t("toolbar.hide") : t("common.show"), modKey })}
+          aria-label={t("toolbar.toggleTheBranchesSidebar")}
           aria-pressed={props.sidebarOpen}
         >
           <SidebarIcon />
         </Button>
         {snapshot.operation?.editing && snapshot.operation.branch ? (
-          <span className="head-chip detached editing" title="A commit's contents are being edited">
+          <span className="head-chip detached editing" title={t("toolbar.aCommitsContentsAreBeingEdited")}>
             <PencilIcon size={14} />
-            <span className="head-chip-name chip-text">editing a commit of {snapshot.operation.branch}</span>
+            <span className="head-chip-name chip-text">{t("toolbar.editingACommitOfBranch", { branch: snapshot.operation.branch })}</span>
           </span>
         ) : snapshot.headBranch ? (
-          <span className="head-chip" title="Checked out branch" data-tour="head">
+          <span className="head-chip" title={t("toolbar.checkedOutBranch")} data-tour="head">
             <BranchIcon size={14} />
             <span className="head-chip-name chip-text">{snapshot.headBranch}</span>
           </span>
         ) : snapshot.headCommit ? (
-          <span className="head-chip detached" title="HEAD is detached">
+          <span className="head-chip detached" title={t("toolbar.headIsDetached")}>
             <CommitIcon size={14} />
-            <span className="head-chip-name chip-text">detached at {shortId(snapshot.headCommit)}</span>
+            <span className="head-chip-name chip-text">{t("toolbar.detachedAtSha", { sha: shortId(snapshot.headCommit) })}</span>
           </span>
         ) : null}
       </div>
@@ -164,7 +165,7 @@ export function Toolbar(props: Props) {
             value={search.mode}
             onChange={(event) => props.onSearchMode(event.target.value as SearchMode)}
             title={MODES.find((entry) => entry.mode === search.mode)?.title}
-            aria-label="Search in"
+            aria-label={t("toolbar.searchIn")}
           >
             {MODES.map((entry) => (
               <option key={entry.mode} value={entry.mode}>
@@ -188,9 +189,9 @@ export function Toolbar(props: Props) {
             }
           }}
           placeholder={MODES.find((entry) => entry.mode === search.mode)?.placeholder ?? ""}
-          title={`${MODES.find((entry) => entry.mode === search.mode)?.title} (${modKey}F)`}
+          title={t("toolbar.titleModkeyF", { title: MODES.find((entry) => entry.mode === search.mode)?.title, modKey })}
           spellCheck={false}
-          aria-label="Search commits"
+          aria-label={t("toolbar.searchCommits")}
         />
         {search.query && (
           <>
@@ -199,30 +200,30 @@ export function Toolbar(props: Props) {
               title={
                 search.error ??
                 (search.notLoaded > 0
-                  ? `${plural(search.notLoaded, "more commit")} further back match${search.notLoaded === 1 ? "es" : ""}: scroll down to load ${search.notLoaded === 1 ? "it" : "them"}`
+                  ? t("toolbar.countMoreCommitsFurtherBackMatch", { count: search.notLoaded })
                   : search.mode === "refs" && snapshot.truncated
-                    ? "Only the loaded commits are searched"
+                    ? t("toolbar.onlyTheLoadedCommitsAreSearched")
                     : undefined)
               }
             >
               {search.searching
-                ? "Searching…"
+                ? t("toolbar.searching")
                 : search.error
-                  ? "Couldn't search"
+                  ? t("toolbar.couldntSearch")
                   : search.total === 0
                     ? search.notLoaded > 0
-                      ? `${search.notLoaded}${search.truncated ? "+" : ""} further back`
-                      : "No matches"
+                      ? t("toolbar.notloadedValueFurtherBack", { notLoaded: search.notLoaded, value: search.truncated ? "+" : "" })
+                      : t("toolbar.noMatches")
                     : search.current > 0
-                      ? `${search.current} of ${search.total}${search.notLoaded > 0 ? "+" : ""}`
-                      : plural(search.total, "match", "matches") + (search.notLoaded > 0 ? "+" : "")}
+                      ? t("toolbar.currentOfTotalValue", { current: search.current, total: search.total, value: search.notLoaded > 0 ? "+" : "" })
+                      : t("count.match", { count: search.total }) + (search.notLoaded > 0 ? "+" : "")}
             </span>
             <Button
               kind="icon" size="small"
               onClick={() => props.onSearchStep(-1)}
               disabled={search.total === 0}
-              title="Previous match (Shift+Enter)"
-              aria-label="Previous match"
+              title={t("toolbar.previousMatchShiftEnter")}
+              aria-label={t("toolbar.previousMatch")}
             >
               <ChevronUpIcon size={14} />
             </Button>
@@ -230,16 +231,16 @@ export function Toolbar(props: Props) {
               kind="icon" size="small"
               onClick={() => props.onSearchStep(1)}
               disabled={search.total === 0}
-              title="Next match (Enter)"
-              aria-label="Next match"
+              title={t("toolbar.nextMatchEnter")}
+              aria-label={t("toolbar.nextMatch")}
             >
               <ChevronDownIcon size={14} />
             </Button>
             <Button
               kind="icon" size="small"
               onClick={() => props.onSearch("")}
-              title="Clear search (Esc)"
-              aria-label="Clear search"
+              title={t("toolbar.clearSearchEsc")}
+              aria-label={t("toolbar.clearSearch")}
             >
               <CloseIcon size={13} />
             </Button>
@@ -255,16 +256,16 @@ export function Toolbar(props: Props) {
           disabled={fetchDisabled}
           title={
             !hasRemotes
-              ? "This repository has no remotes"
-              : `Fetch from all remotes${props.lastFetch ? ` (last fetched ${relativeTime(props.lastFetch / 1000)})` : ""}`
+              ? t("toolbar.thisRepositoryHasNoRemotes")
+              : t("toolbar.fetchFromAllRemotesValue", { value: props.lastFetch ? t("toolbar.lastFetchedTime", { time: relativeTime(props.lastFetch / 1000) }) : "" })
           }
         >
           <FetchIcon className={running === "fetch" ? "pulse" : undefined} />
-          <span className="label">Fetch</span>
+          <span className="label">{t("toolbar.fetch")}</span>
         </Button>
         <Button kind="tool" data-tour="remote" onClick={() => props.onRemote("pull")} disabled={pullDisabled} title={pullTitle}>
           <PullIcon className={running === "pull" ? "pulse" : undefined} />
-          <span className="label">Pull</span>
+          <span className="label">{t("common.pull")}</span>
           {behind > 0 && (
             <span className="count">
               <span>{behind}</span>
@@ -274,7 +275,7 @@ export function Toolbar(props: Props) {
         <div className="split-button" data-tour="remote">
           <Button kind="tool" onClick={() => props.onRemote(diverged ? "sync" : "push")} disabled={pushDisabled} title={pushTitle}>
             {diverged ? <SyncIcon className={running === "sync" ? "pulse" : undefined} /> : <PushIcon className={running === "push" ? "pulse" : undefined} />}
-            <span className="label">{diverged ? "Sync" : "Push"}</span>
+            <span className="label">{diverged ? t("common.sync") : t("common.push")}</span>
             {ahead > 0 && (
               <span className="count">
                 <span>{ahead}</span>
@@ -286,8 +287,8 @@ export function Toolbar(props: Props) {
             kind="tool" className="menu-toggle"
             onClick={() => pushMenuButton.current && props.onPushMenu(pushMenuButton.current)}
             disabled={pushDisabled}
-            title="More push options"
-            aria-label="More push options"
+            title={t("toolbar.morePushOptions")}
+            aria-label={t("toolbar.morePushOptions")}
           >
             <ChevronDownIcon size={14} />
           </Button>
@@ -298,8 +299,8 @@ export function Toolbar(props: Props) {
         <Button
           kind="icon" className={props.teamOpen ? "active" : undefined}
           onClick={props.onToggleTeam}
-          title={`Team activity: who's been working on what (${isMac ? "⇧⌘T" : "Ctrl+Shift+T"})`}
-          aria-label="Team activity"
+          title={t("toolbar.teamActivityWhosBeenWorkingOn", { value: isMac ? "⇧⌘T" : "Ctrl+Shift+T" })}
+          aria-label={t("common.teamActivity")}
           data-tour="team"
           aria-pressed={props.teamOpen}
         >
@@ -309,8 +310,8 @@ export function Toolbar(props: Props) {
           <Button
             kind="icon" className={props.forks.open ? "active" : undefined}
             onClick={props.forks.onToggle}
-            title="Your forks: how far behind each is, and syncing them"
-            aria-label="Your forks"
+            title={t("toolbar.yourForksHowFarBehindEach")}
+            aria-label={t("common.yourForks")}
             aria-pressed={props.forks.open}
           >
             <ForkIcon />
@@ -319,8 +320,8 @@ export function Toolbar(props: Props) {
         <Button
           kind="icon"
           onClick={props.onSettings}
-          title={`Settings for ${snapshot.name}: who you commit as, protected branches, Git LFS`}
-          aria-label="Repository settings"
+          title={t("toolbar.settingsForSnapshotnameWhoYouCommit", { snapshotName: snapshot.name })}
+          aria-label={t("toolbar.repositorySettings")}
         >
           <GearIcon />
         </Button>
@@ -328,12 +329,12 @@ export function Toolbar(props: Props) {
           ref={openButton}
           kind="icon"
           onClick={() => openButton.current && props.onOpenMenu(openButton.current)}
-          title={`Open ${snapshot.name}: on its website, in ${isMac ? "Finder" : "Explorer"}, in your editor or terminal`}
-          aria-label="Open the repository elsewhere"
+          title={t("toolbar.openSnapshotnameOnItsWebsiteIn", { snapshotName: snapshot.name, value: isMac ? t("toolbar.finder") : t("toolbar.explorer") })}
+          aria-label={t("toolbar.openTheRepositoryElsewhere")}
         >
           <ExternalLinkIcon />
         </Button>
-        <Button kind="icon" onClick={props.onClose} title="Close repository" aria-label="Close repository">
+        <Button kind="icon" onClick={props.onClose} title={t("toolbar.closeRepository")} aria-label={t("toolbar.closeRepository")}>
           <CloseIcon />
         </Button>
       </div>

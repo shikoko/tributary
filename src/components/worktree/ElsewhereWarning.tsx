@@ -5,6 +5,7 @@ import { relativeTime } from "../../lib/format";
 import { baseName } from "../../lib/paths";
 import { BranchIcon } from "../Icons";
 import { Button } from "../ui/Button";
+import { t } from "../../i18n";
 
 /** How many files are listed before "Show all". */
 const SHOWN = 4;
@@ -31,8 +32,8 @@ export function ElsewhereWarning({ overlaps, onShow }: Props) {
         <div>
           {overlapHeadline(overlaps)}{" "}
           {assets
-            ? "Files like these can't be merged, so one version will have to win: check with whoever changed them before you go further."
-            : "Git can usually merge both changes, though you may get conflicts."}
+            ? t("elsewhereWarning.filesLikeTheseCantBeMerged")
+            : t("elsewhereWarning.gitCanUsuallyMergeBothChanges")}
         </div>
         <ul className="elsewhere-list">
           {shown.map((overlap) => {
@@ -40,8 +41,8 @@ export function ElsewhereWarning({ overlaps, onShow }: Props) {
             return (
               <li key={overlap.path} title={overlap.path}>
                 <span className="elsewhere-file">{baseName(overlap.path)}</span>
-                {!overlap.uncommitted && <span className="elsewhere-note">in your commits</span>}
-                <Button kind="link" className="elsewhere-branch" onClick={() => onShow(latest.commit)} title={`Show "${latest.summary}"`}>
+                {!overlap.uncommitted && <span className="elsewhere-note">{t("elsewhereWarning.inYourCommits")}</span>}
+                <Button kind="link" className="elsewhere-branch" onClick={() => onShow(latest.commit)} title={t("elsewhereWarning.showSummary", { summary: latest.summary })}>
                   {latest.branch}
                 </Button>
                 <span className="elsewhere-who">
@@ -54,7 +55,7 @@ export function ElsewhereWarning({ overlaps, onShow }: Props) {
         </ul>
         {overlaps.length > SHOWN && (
           <Button kind="link" onClick={() => setAll(!all)}>
-            {all ? "Show fewer" : `Show all ${overlaps.length}`}
+            {all ? t("elsewhereWarning.showFewer") : t("elsewhereWarning.showAllOverlapcount", { overlapCount: overlaps.length })}
           </Button>
         )}
       </div>

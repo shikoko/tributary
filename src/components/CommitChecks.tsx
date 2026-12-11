@@ -5,6 +5,7 @@ import { anyRunning, checkName, checkTime, opensWhy, rerunHint, rerunLabel, whyH
 import { useNow } from "../lib/useNow";
 import { openInBrowser } from "../lib/weblinks";
 import { checksHeadline, checksVerdict } from "../lib/checkSummary";
+import { STATE_WORDS } from "../lib/runGraph";
 import { SectionButton, SiteChip } from "./DetailsSite";
 import { DetailsSection } from "./DetailsSection";
 import { useCheckWhy, WhyChip } from "./CheckWhy";
@@ -12,12 +13,13 @@ import { SlidingText } from "./SlidingText";
 import { ExternalLinkIcon, WorkflowIcon } from "./Icons";
 import { RunStateIcon } from "./RunStateIcon";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 export type State = "failure" | "pending" | "success" | "cancelled" | "skipped";
 export const stateOf = (check: RequestCheck): State => check.state ?? "skipped";
 /** Failed ones first, then running, then the rest. */
 const ORDER: Record<State, number> = { failure: 0, pending: 1, success: 2, cancelled: 3, skipped: 4 };
-export const WORDS: Record<State, string> = { failure: "failed", pending: "running", success: "passed", cancelled: "cancelled", skipped: "skipped" };
+export const WORDS: Record<State, string> = { failure: STATE_WORDS.failure, pending: STATE_WORDS.running, success: STATE_WORDS.success, cancelled: STATE_WORDS.cancelled, skipped: STATE_WORDS.skipped };
 /** How many failed or running ones are listed before "Show all". */
 export const FIRST = 4;
 
@@ -104,7 +106,7 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
   );
 
   return (
-    <DetailsSection part="checks" title={gitlab ? "Pipeline" : "Checks"} summary={summary} head={<SiteChip site={checks.site} />} className="commit-checks">
+    <DetailsSection part="checks" title={gitlab ? t("commitChecks.pipeline") : t("common.checks")} summary={summary} head={<SiteChip site={checks.site} />} className="commit-checks">
       <ChecksSummary checks={sorted} gitlab={checks.site === "GitLab"} onShow={onShow} />
       {shown.length > 0 && (
         <ul className="commit-checks-list">
@@ -117,12 +119,12 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
         <div className="commit-checks-links">
           {more && (
             <Button kind="link" onClick={() => setShowAll(!showAll)}>
-              {showAll ? "Show fewer" : `Show all ${sorted.length} ${jobs}`}
+              {showAll ? t("commitChecks.showFewer") : t("commitChecks.showAllSortedcountJobs", { sortedCount: sorted.length, jobs })}
             </Button>
           )}
           {again && (
             <Button kind="link" disabled={busy} onClick={rerun} title={rerunHint(checks.site, failed, cancelled)}>
-              {busy ? "Asking…" : again}
+              {busy ? t("common.asking") : again}
             </Button>
           )}
         </div>
@@ -148,7 +150,7 @@ function ChecksSummary({ checks, gitlab, onShow }: { checks: RequestCheck[]; git
           <RunStateIcon state={state} size={14} />
         </span>
         <span className="site-item-text commit-checks-headline">{checksHeadline(counts, gitlab)}</span>
-        {onShow && <SectionButton onClick={onShow} icon={<WorkflowIcon size={12} />} label="Open" title="Open the checks, each run as a graph of its jobs" />}
+        {onShow && <SectionButton onClick={onShow} icon={<WorkflowIcon size={12} />} label={t("common.open")} title={t("commitChecks.openTheChecksEachRunAs")} />}
         <span className="site-item-under commit-checks-counts">{[...counts].map(([what, n]) => `${n} ${WORDS[what]}`).join(", ")}</span>
       </div>
       <div className="check-pips" aria-hidden>
@@ -185,7 +187,7 @@ export function CheckLine({ check, time }: { check: RequestCheck; time: string |
           {content}
         </button>
       ) : check.url ? (
-        <button className="commit-check-row" onClick={() => openInBrowser(check.url!)} data-url={check.url} title={`${checkName(check.name)}: open its page`}>
+        <button className="commit-check-row" onClick={() => openInBrowser(check.url!)} data-url={check.url} title={t("commitChecks.checknameOpenItsPage", { checkName: checkName(check.name) })}>
           {content}
         </button>
       ) : (

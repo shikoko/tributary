@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { changeRequest, type Forge, type RequestChange, type RequestDetails } from "../api";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /**
  * Changing an open request besides reviewing and merging: ready for review or back to a
@@ -36,8 +37,8 @@ export function reviewerNames(forge: Forge, names: string): string[] {
 }
 
 const ASK_PLACEHOLDER: Partial<Record<Forge, string>> = {
-  gitlab: "Usernames, like maya, theo",
-  bitbucket: "Names or nicknames, like Maya Chen, theo",
+  gitlab: t("requestControls.usernamesLikeMayaTheo"),
+  bitbucket: t("requestControls.namesOrNicknamesLikeMayaChen"),
 };
 
 /** Who to ask for a review: usernames (or teams, on GitHub). */
@@ -72,17 +73,17 @@ export function AskForReview({
             onCancel();
           }
         }}
-        placeholder={ASK_PLACEHOLDER[forge] ?? "Usernames or teams, like maya, @studio/art"}
-        aria-label="Who to ask"
+        placeholder={ASK_PLACEHOLDER[forge] ?? t("requestControls.usernamesOrTeamsLikeMayaStudio")}
+        aria-label={t("requestControls.whoToAsk")}
         autoFocus
         spellCheck={false}
         autoCapitalize="off"
       />
       <Button type="button" kind="link" onClick={onCancel} disabled={busy}>
-        Cancel
+        {t("common.cancel")}
       </Button>
       <Button type="submit" kind="primary" disabled={busy || reviewers.length === 0}>
-        <span className="button-label">Ask</span>
+        <span className="button-label">{t("requestControls.ask")}</span>
       </Button>
     </form>
   );

@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import type { CommitRow, HiddenRef } from "../api";
 import type { FoundCommit } from "../api/generated";
 import type { Search, SearchMode } from "../app/useSearch";
-import { plural, relativeTime, shortId } from "../lib/format";
+import { relativeTime, shortId } from "../lib/format";
 import { BranchIcon, CloseIcon, CodeIcon, CommitIcon, FolderIcon, TagIcon, UserIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /** How many of each kind are listed before Show all. */
 const SHOWN = 3;
@@ -87,13 +88,13 @@ export function SearchResults({
   const groups: Group[] = [
     {
       kind: "messages",
-      title: "Messages",
+      title: t("searchResults.messages"),
       count: overview ? count(overview.messages.commits.length, overview.messages.truncated) : null,
       rows: overview ? commitRows(overview.messages.commits, <CommitIcon size={14} />) : [],
     },
     {
       kind: "refs",
-      title: "Branches and tags",
+      title: t("searchResults.branchesAndTags"),
       count: String(refs.length),
       rows: refs.map((ref) => (
         <button key={ref.name} className="search-result" onClick={() => onGo(ref.commit)}>
@@ -104,43 +105,43 @@ export function SearchResults({
     },
     {
       kind: "authors",
-      title: "Authors",
+      title: t("searchResults.authors"),
       count: overview ? String(overview.authors.length) : null,
       rows: (overview?.authors ?? []).map((author) => (
-        <button key={author.email + author.name} className="search-result" onClick={() => onKind("authors", author.email)} title={`Their commits: ${author.name} <${author.email}>`}>
+        <button key={author.email + author.name} className="search-result" onClick={() => onKind("authors", author.email)} title={t("searchResults.theirCommitsAuthornameEmail", { authorName: author.name, email: author.email })}>
           <span className="search-result-icon">
             <UserIcon size={14} />
           </span>
           <span className="search-result-text button-label">
             {marked(author.name, query)} <span className="search-result-meta">{marked(author.email, query)}</span>
           </span>
-          <span className="search-result-meta">{plural(author.commits, "commit")}</span>
+          <span className="search-result-meta">{t("count.commit", { count: author.commits })}</span>
         </button>
       )),
     },
     {
       kind: "hashes",
-      title: "Commit ids",
+      title: t("searchResults.commitIds"),
       count: overview ? String(overview.hashes.commits.length) : null,
       rows: overview ? commitRows(overview.hashes.commits, <CommitIcon size={14} />) : [],
     },
     {
       kind: "files",
-      title: "Files",
+      title: t("common.files"),
       count: overview ? String(overview.files.length) : null,
       rows: (overview?.files ?? []).map((file) => (
-        <button key={file.path} className="search-result" onClick={() => onKind("files", file.path)} title={`The commits that changed ${file.path}`}>
+        <button key={file.path} className="search-result" onClick={() => onKind("files", file.path)} title={t("searchResults.theCommitsThatChangedFilepath", { filePath: file.path })}>
           <span className="search-result-icon">
             <FolderIcon size={14} />
           </span>
           <span className="search-result-text button-label mono">{marked(file.path, query)}</span>
-          <span className="search-result-meta">{plural(file.commits, "commit")}</span>
+          <span className="search-result-meta">{t("count.commit", { count: file.commits })}</span>
         </button>
       )),
     },
     {
       kind: "code",
-      title: "Code",
+      title: t("searchResults.code"),
       count: code ? count(code.commits.length, code.truncated) : null,
       rows: code ? commitRows(code.commits, <CodeIcon size={14} />) : [],
     },
@@ -150,12 +151,12 @@ export function SearchResults({
   const total = groups.reduce((sum, group) => sum + group.rows.length, 0);
 
   return (
-    <aside className="search-results" aria-label={`What "${query}" matches`}>
+    <aside className="search-results" aria-label={t("searchResults.whatQueryMatches", { query })}>
       <header className="search-results-head">
         <span className="search-results-total">
-          {everything.searching && total === 0 ? "Searching…" : plural(total, "result")} for “{query}”
+          {t("searchResults.valueForQuery", { value: everything.searching && total === 0 ? t("searchResults.searching") : t("count.result", { count: total }), query })}
         </span>
-        <Button kind="icon" onClick={onClose} title="Close the results (Esc in the search box)" aria-label="Close the results">
+        <Button kind="icon" onClick={onClose} title={t("searchResults.closeTheResultsEscInThe")} aria-label={t("searchResults.closeTheResults")}>
           <CloseIcon size={13} />
         </Button>
       </header>
@@ -164,10 +165,10 @@ export function SearchResults({
           <section key={group.kind} className="search-results-group" aria-label={group.title}>
             <h3 className="search-results-title">
               <span>{group.title}</span>
-              <span className="search-results-count">{group.count ?? "searching…"}</span>
+              <span className="search-results-count">{group.count ?? t("searchResults.searching2")}</span>
               {group.rows.length > SHOWN && (
-                <button className="search-results-all" onClick={() => onKind(group.kind, query)} title={`Search ${group.title.toLowerCase()} alone, with the history showing just those`}>
-                  <span className="button-label">Show all {group.rows.length}</span>
+                <button className="search-results-all" onClick={() => onKind(group.kind, query)} title={t("searchResults.searchGrouptitleAloneWithTheHistory", { groupTitle: group.title.toLowerCase() })}>
+                  <span className="button-label">{t("searchResults.showAllRowcount", { rowCount: group.rows.length })}</span>
                 </button>
               )}
             </h3>
@@ -176,7 +177,7 @@ export function SearchResults({
         ))}
         {none.length > 0 && (
           <p className="search-results-none">
-            Nothing in {none.map((group) => group.title.toLowerCase()).join(", ")}
+            {t("searchResults.nothingInMap", { map: none.map((group) => group.title.toLowerCase()).join(", ") })}
           </p>
         )}
       </div>

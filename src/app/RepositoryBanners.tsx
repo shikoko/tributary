@@ -23,6 +23,7 @@ import type { Submodules } from "./useSubmodules";
 import type { OpenDialog } from "../menus";
 import { RepoErrorBanner } from "./RepoErrorBanner";
 import { Button } from "../components/ui/Button";
+import { t } from "../i18n";
 
 interface Props {
   snapshot: RepoSnapshot;
@@ -104,32 +105,32 @@ export function RepositoryBanners(props: Props) {
           busy={running !== null}
           onMark={(verdict) => act({ kind: "bisectMark", verdict, id: null })}
           onStop={() => act({ kind: "bisectReset" })}
-          onShow={(id) => (selection.byId.has(id) ? selection.select(id) : repo.setError({ message: "That commit isn't loaded: load more commits" }))}
+          onShow={(id) => (selection.byId.has(id) ? selection.select(id) : repo.setError({ message: t("repositoryBanners.thatCommitIsntLoadedLoadMore") }))}
         />
       )}
       {error && hook && (
         <div className="error-banner inline hook-failure" role="alert">
           <div className="hook-failure-text">
             <strong>
-              The {hook.hook} hook stopped the {hook.stopped}
+              {t("repositoryBanners.theHookHookStoppedTheStopped", { hook: hook.hook, stopped: hook.stopped })}
             </strong>
-            {hook.output ? <pre className="hook-output mono">{hook.output}</pre> : <span> without saying why.</span>}
+            {hook.output ? <pre className="hook-output mono">{hook.output}</pre> : <span> {t("repositoryBanners.withoutSayingWhy")}</span>}
           </div>
           {error.skipHooks && (
             <button
               className="error-action"
               disabled={running !== null}
-              title={`Run it again without the repository's ${hook.stopped === "commit" ? "pre-commit and commit-msg hooks" : "pre-push hook"}: their checks are skipped this once`}
+              title={hook.stopped === "commit" ? t("repositoryBanners.runItAgainWithoutCommitHooks") : t("repositoryBanners.runItAgainWithoutPushHook")}
               onClick={() =>
                 act(error.skipHooks!).then((done) => {
                   if (done && error.skipHooks?.kind === "commit") props.onCommitted();
                 })
               }
             >
-              {hook.stopped === "commit" ? "Commit anyway (skip hooks)" : "Push anyway (skip hooks)"}
+              {hook.stopped === "commit" ? t("repositoryBanners.commitAnywaySkipHooks") : t("repositoryBanners.pushAnywaySkipHooks")}
             </button>
           )}
-          <Button kind="icon" onClick={() => setError(null)} aria-label="Dismiss">
+          <Button kind="icon" onClick={() => setError(null)} aria-label={t("common.dismiss")}>
             <CloseIcon size={14} />
           </Button>
         </div>
@@ -170,7 +171,7 @@ export function RepositoryBanners(props: Props) {
           busy={running !== null}
           onUpdate={() => props.submodules.update(props.submodules.notice!.paths)}
           onDismiss={props.submodules.dismiss}
-          onAlways={props.submodules.notice.action.startsWith("Update") ? props.alwaysUpdateSubmodules : null}
+          onAlways={props.submodules.notice.update ? props.alwaysUpdateSubmodules : null}
         />
       )}
       {(focus || snapshot.firstParent || settings.soloing) && (

@@ -4,6 +4,7 @@ import { relativeTime, shortId } from "../lib/format";
 import { Dialog } from "./Dialog";
 import { CloseIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -12,23 +13,23 @@ interface Props {
 }
 
 const EVENTS: Record<BackupEvent, string> = {
-  deleted: "Deleted",
-  deletedFromRemote: "Deleted from the remote",
-  forcePushed: "Replaced by a force push",
-  reset: "Reset",
-  rebased: "Rebased",
+  deleted: t("common.deleted"),
+  deletedFromRemote: t("restoreDialog.deletedFromTheRemote"),
+  forcePushed: t("restoreDialog.replacedByAForcePush"),
+  reset: t("common.reset"),
+  rebased: t("restoreDialog.rebased"),
 };
 
 /** What restoring a backup will do, in a few words. */
 function outcome(backup: Backup): string {
   const leaf = backup.remote ? backup.name.slice(backup.name.indexOf("/") + 1) : backup.name;
-  if (backup.event === "forcePushed") return `Creates the local branch ${leaf}-before-force-push`;
+  if (backup.event === "forcePushed") return t("restoreDialog.createsTheLocalBranchLeafBefore", { leaf });
   if (backup.remote) {
-    return backup.current === null ? `Pushes it back to ${backup.name.split("/")[0]}` : `Creates the local branch ${leaf}-restored`;
+    return backup.current === null ? t("restoreDialog.pushesItBackToSplit", { split: backup.name.split("/")[0] }) : t("restoreDialog.createsTheLocalBranchLeafRestored", { leaf });
   }
-  if (backup.current === null) return `Recreates ${backup.name}`;
-  if (backup.current === backup.id) return `${backup.name} is already there, as it was`;
-  return `${backup.name} has moved on, so this creates ${backup.name}-restored`;
+  if (backup.current === null) return t("restoreDialog.recreatesBackupname", { backupName: backup.name });
+  if (backup.current === backup.id) return t("restoreDialog.backupnameIsAlreadyThereAsIt", { backupName: backup.name });
+  return t("restoreDialog.backupnameHasMovedOnSoThis", { backupName: backup.name, backupName2: backup.name });
 }
 
 /**
@@ -58,24 +59,23 @@ export function RestoreDialog({ repoPath, onCancel, onRestore }: Props) {
 
   return (
     <Dialog
-      title="Restore a branch"
+      title={t("restoreDialog.restoreABranch")}
       wide
       error={error}
       onCancel={onCancel}
       buttons={
         <Button kind="secondary" onClick={onCancel}>
-          Close
+          {t("common.close")}
         </Button>
       }
     >
       <p className="hint">
-        Whenever Tributary deletes, resets, rebases or force-pushes a branch, it keeps where the branch was for 30 days.
-        Restoring never overwrites anything: if a branch has moved on since, its earlier version comes back beside it.
+        {t("restoreDialog.wheneverTributaryDeletesResetsRebases")}
       </p>
       {backups === null ? (
-        !error && <p className="hint">Looking…</p>
+        !error && <p className="hint">{t("common.looking")}</p>
       ) : backups.length === 0 ? (
-        <p className="hint">Nothing to restore yet.</p>
+        <p className="hint">{t("restoreDialog.nothingToRestoreYet")}</p>
       ) : (
         <ul className="restore-list">
           {backups.map((backup) => (
@@ -96,9 +96,9 @@ export function RestoreDialog({ repoPath, onCancel, onRestore }: Props) {
                 onClick={() => onRestore(backup)}
                 disabled={!backup.remote && backup.current === backup.id}
               >
-                <span className="button-label">Restore</span>
+                <span className="button-label">{t("common.restore")}</span>
               </Button>
-              <Button kind="icon" className="restore-remove" onClick={() => remove(backup)} title="Forget this backup" aria-label="Forget this backup">
+              <Button kind="icon" className="restore-remove" onClick={() => remove(backup)} title={t("restoreDialog.forgetThisBackup")} aria-label={t("restoreDialog.forgetThisBackup")}>
                 <CloseIcon size={12} />
               </Button>
             </li>

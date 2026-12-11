@@ -37,6 +37,8 @@ import { labelledRows } from "../lib/refs";
 import { deleteAnyway, splitRemoteBranch, type OpenDialog } from "../menus";
 import type { CommitRow } from "../api";
 import { useOpenRepository } from "./OpenRepository";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 /** The dialogs shown elsewhere: cloning on the start screen, and a repository's settings in RepositoryView. */
 type Elsewhere = "clone" | "repoSettings";
@@ -361,8 +363,8 @@ function ProtectedAction({ dialog }: Shown<"protectedAction">) {
   return (
     <ProtectedActionDialog
       branch={dialog.branch}
-      title={`Rewrite ${dialog.branch}?`}
-      explanation={`${dialog.rewrite.what} rewrites ${dialog.branch}'s history: ${dialog.rewrite.how}, so anyone who already has them will have to reconcile. Tributary keeps a backup of where it was.`}
+      title={t("dialogs.rewriteBranch", { branch: dialog.branch })}
+      explanation={t("dialogs.whatRewritesBranchSHistoryHow", { what: dialog.rewrite.what, branch: dialog.branch, how: dialog.rewrite.how })}
       confirmLabel={dialog.rewrite.confirm}
       onCancel={() => closeDialog()}
       onConfirm={() => {
@@ -486,15 +488,15 @@ function DeleteTag({ dialog }: Shown<"deleteTag">) {
   return (
     <ConfirmDialog
       repoPath={snapshot.path}
-      title={`Delete tag ${dialog.name}?`}
-      confirmLabel="Delete tag"
-      busyLabel="Deleting…"
+      title={t("dialogs.deleteTagDialogname", { dialogName: dialog.name })}
+      confirmLabel={t("dialogs.deleteTag")}
+      busyLabel={t("dialogs.deleting")}
       danger
       action={{ kind: "deleteTag", name: dialog.name }}
       onCancel={() => closeDialog()}
       onDone={(message) => finished(message, { kind: "restoreTag", name: dialog.name, id: dialog.restoreId })}
     >
-      <p>The tag is removed from this repository. Copies of it on remotes are kept.</p>
+      <p>{t("dialogs.theTagIsRemovedFromThis")}</p>
     </ConfirmDialog>
   );
 }
@@ -504,17 +506,16 @@ function StopEditing({ dialog }: Shown<"stopEditing">) {
   return (
     <ConfirmDialog
       repoPath={snapshot.path}
-      title="Stop editing this commit?"
-      confirmLabel="Stop editing"
-      busyLabel="Stopping…"
+      title={t("dialogs.stopEditingThisCommit")}
+      confirmLabel={t("dialogs.stopEditing")}
+      busyLabel={t("dialogs.stopping")}
       danger
       action={{ kind: "abortOperation" }}
       onCancel={() => closeDialog()}
       onDone={(message) => finished(message)}
     >
       <p>
-        <strong>{dialog.summary}</strong> goes back to how it was, and so do the commits after it. Anything you changed while
-        editing it is lost.
+        {tx("dialogs.summaryGoesBackToHowIt", { summary: <strong>{dialog.summary}</strong> })}
       </p>
     </ConfirmDialog>
   );
@@ -525,17 +526,16 @@ function DeleteRemoteTag({ dialog }: Shown<"deleteRemoteTag">) {
   return (
     <ConfirmDialog
       repoPath={snapshot.path}
-      title={`Delete ${dialog.name} from ${dialog.remote}?`}
-      confirmLabel="Delete from remote"
-      busyLabel="Deleting…"
+      title={t("dialogs.deleteDialognameFromRemote", { dialogName: dialog.name, remote: dialog.remote })}
+      confirmLabel={t("dialogs.deleteFromRemote")}
+      busyLabel={t("dialogs.deleting")}
       danger
       action={{ kind: "deleteRemoteTag", name: dialog.name, remote: dialog.remote }}
       onCancel={() => closeDialog()}
       onDone={(message) => finished(message)}
     >
       <p>
-        The tag will be removed from <strong>{dialog.remote}</strong>, for everyone who uses it. The tag in this
-        repository is kept.
+        {tx("dialogs.theTagWillBeRemovedFrom", { remote: <strong>{dialog.remote}</strong> })}
       </p>
     </ConfirmDialog>
   );
@@ -546,9 +546,9 @@ function ForceUnlock({ dialog }: Shown<"forceUnlock">) {
   return (
     <ConfirmDialog
       repoPath={snapshot.path}
-      title={`Unlock ${baseName(dialog.lock.path)}?`}
-      confirmLabel="Force unlock"
-      busyLabel="Unlocking…"
+      title={t("dialogs.unlockBasename", { baseName: baseName(dialog.lock.path) })}
+      confirmLabel={t("dialogs.forceUnlock")}
+      busyLabel={t("dialogs.unlocking")}
       danger
       action={{ kind: "unlockFiles", locks: [{ id: dialog.lock.id, path: dialog.lock.path }], force: true }}
       onCancel={() => closeDialog()}
@@ -558,8 +558,7 @@ function ForceUnlock({ dialog }: Shown<"forceUnlock">) {
       }}
     >
       <p>
-        <strong>{dialog.lock.owner || "Someone else"}</strong> locked <strong>{dialog.lock.path}</strong>. If they're still
-        working on it, their changes and yours will clash, and one of you will lose work. Check with them first.
+        {tx("dialogs.boldLockedPathIfTheyreStill", { bold: <strong>{dialog.lock.owner || t("dialogs.someoneElse")}</strong>, path: <strong>{dialog.lock.path}</strong> })}
       </p>
     </ConfirmDialog>
   );
@@ -606,15 +605,15 @@ function DropStash({ dialog }: Shown<"dropStash">) {
   return (
     <ConfirmDialog
       repoPath={snapshot.path}
-      title={`Drop ${dialog.label}?`}
-      confirmLabel="Drop stash"
-      busyLabel="Dropping…"
+      title={t("dialogs.dropDialoglabel", { dialogLabel: dialog.label })}
+      confirmLabel={t("dialogs.dropStash")}
+      busyLabel={t("dialogs.dropping")}
       danger
       action={{ kind: "stashDrop", index: dialog.index, id: dialog.id }}
       onCancel={() => closeDialog()}
       onDone={(message) => finished(message)}
     >
-      <p>The changes saved in this stash will be gone.</p>
+      <p>{t("dialogs.theChangesSavedInThisStash")}</p>
     </ConfirmDialog>
   );
 }
@@ -643,22 +642,21 @@ function RemoveWorktree({ dialog }: Shown<"removeWorktree">) {
   return (
     <ConfirmDialog
       repoPath={snapshot.path}
-      title={`Remove the worktree of ${dialog.worktree.branch ?? "a detached HEAD"}?`}
-      confirmLabel="Remove worktree"
-      busyLabel="Removing…"
+      title={t("dialogs.removeTheWorktreeOfValue", { value: dialog.worktree.branch ?? t("dialogs.aDetachedHead") })}
+      confirmLabel={t("dialogs.removeWorktree")}
+      busyLabel={t("dialogs.removing")}
       danger
       action={{ kind: "removeWorktree", path: dialog.worktree.path }}
       retryFor={(error) =>
         error.kind?.kind === "worktreeChanged"
-          ? { label: "Remove anyway", action: { kind: "removeWorktree", path: dialog.worktree.path, force: true } }
+          ? { label: t("dialogs.removeAnyway"), action: { kind: "removeWorktree", path: dialog.worktree.path, force: true } }
           : null
       }
       onCancel={closeDialog}
       onDone={(message) => finished(message)}
     >
       <p>
-        This deletes the folder <strong>{dialog.worktree.path}</strong>.
-        {dialog.worktree.branch ? <> The branch {dialog.worktree.branch} and its commits stay.</> : null}
+        {tx("dialogs.thisDeletesTheFolderPathValue", { path: <strong>{dialog.worktree.path}</strong>, value: dialog.worktree.branch ? <> {t("dialogs.theBranchBranchAndItsCommits", { branch: dialog.worktree.branch })}</> : null })}
       </p>
     </ConfirmDialog>
   );

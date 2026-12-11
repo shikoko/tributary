@@ -2,6 +2,7 @@
 // what's in them: its pull requests, its checks, the people, and its details. Which are folded
 // is remembered, and the same for every commit.
 import { shortId } from "./format";
+import { t } from "../i18n";
 
 export type DetailsPart = "requests" | "checks" | "people" | "details";
 
@@ -34,10 +35,10 @@ export function peopleSummary(author: Named, committer: Named | undefined, coAut
   const same = (a: Named, b: Named) => a.email.toLowerCase() === b.email.toLowerCase() || a.name === b.name;
   const others = coAuthors.filter((person, index) => !same(person, author) && coAuthors.findIndex((each) => same(each, person)) === index);
   let line = author.name || author.email;
-  if (others.length === 1) line += `, with ${others[0].name}`;
-  else if (others.length === 2) line += `, with ${others[0].name} and ${others[1].name}`;
-  else if (others.length > 2) line += `, with ${others[0].name} and ${others.length - 1} more`;
-  if (committer && !same(committer, author)) line += `, committed by ${committer.name || committer.email}`;
+  if (others.length === 1) line += t("detailsParts.withName", { name: others[0].name });
+  else if (others.length === 2) line += t("detailsParts.withNameAndName2", { name: others[0].name, name2: others[1].name });
+  else if (others.length > 2) line += t("detailsParts.withNameAndCountMore", { name: others[0].name, count: others.length - 1 });
+  if (committer && !same(committer, author)) line += t("detailsParts.committedByValue", { value: committer.name || committer.email });
   return line;
 }
 
@@ -45,9 +46,9 @@ export function peopleSummary(author: Named, committer: Named | undefined, coAut
 export function detailsSummary(id: string, parents: readonly string[], signed: boolean): string {
   const from =
     parents.length === 0
-      ? "the first commit"
+      ? t("detailsParts.theFirstCommit")
       : parents.length === 1
-        ? `parent ${shortId(parents[0])}`
-        : `parents ${parents.slice(0, -1).map(shortId).join(", ")} and ${shortId(parents[parents.length - 1])}`;
+        ? t("detailsParts.parentSha", { sha: shortId(parents[0]) })
+        : t("detailsParts.parentsMapAndSha", { map: parents.slice(0, -1).map(shortId).join(", "), sha: shortId(parents[parents.length - 1]) });
   return [shortId(id), from, ...(signed ? ["signed"] : [])].join(" · ");
 }

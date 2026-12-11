@@ -30,11 +30,12 @@ import { turn } from "./graphPainter";
 import { CheckIcon, PlusIcon } from "./Icons";
 import { NameList, type SettingRow } from "./SettingsDialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
-  { value: "dark", label: "Dark" },
-  { value: "light", label: "Light" },
-  { value: "system", label: "Same as the system" },
+  { value: "dark", label: t("appearanceRows.dark") },
+  { value: "light", label: t("appearanceRows.light") },
+  { value: "system", label: t("appearanceRows.sameAsTheSystem") },
 ];
 
 /** Arrow keys move between a radio group's buttons, as in any radio group. */
@@ -53,7 +54,7 @@ function arrowKeys(event: KeyboardEvent<HTMLElement>) {
 /** Dark, light or the system's, each with a small picture of the window in it. */
 function ThemePicker({ value, onChange }: { value: ThemeChoice; onChange: (value: ThemeChoice) => void }) {
   return (
-    <div className="theme-picker" role="radiogroup" aria-label="Theme" onKeyDown={arrowKeys}>
+    <div className="theme-picker" role="radiogroup" aria-label={t("appearanceRows.theme")} onKeyDown={arrowKeys}>
       {THEMES.map((theme) => (
         <button
           key={theme.value}
@@ -71,7 +72,7 @@ function ThemePicker({ value, onChange }: { value: ThemeChoice; onChange: (value
               <span />
             </span>
           </span>
-          <span className="theme-choice-label">{theme.value === "system" ? "System" : theme.label}</span>
+          <span className="theme-choice-label">{theme.value === "system" ? t("appearanceRows.system") : theme.label}</span>
         </button>
       ))}
     </div>
@@ -116,7 +117,7 @@ function AccentPicker({ value, onChange }: { value: string; onChange: (value: st
   const custom = !ACCENTS.some((accent) => accent.color === value);
   return (
     <div className="accent-row">
-      <div className="accent-picker" role="radiogroup" aria-label="Accent colour" onKeyDown={arrowKeys}>
+      <div className="accent-picker" role="radiogroup" aria-label={t("appearanceRows.accentColour")} onKeyDown={arrowKeys}>
         {ACCENTS.map((accent) => {
           const chosen = accent.color === value;
           return (
@@ -128,24 +129,24 @@ function AccentPicker({ value, onChange }: { value: string; onChange: (value: st
               title={accent.name}
               tabIndex={chosen || (custom && accent === ACCENTS[0]) ? 0 : -1}
               className={`accent-swatch${chosen ? " chosen" : ""}`}
-              style={{ background: `linear-gradient(135deg, ${accent.color}, ${accent.end})` }}
+              style={{ background: t("appearanceRows.linearGradient135degColorEnd", { color: accent.color, end: accent.end }) }}
               onClick={() => onChange(accent.color)}
             >
               {chosen && <CheckIcon size={12} />}
             </button>
           );
         })}
-        <label className={`accent-swatch accent-custom${custom ? " chosen" : ""}`} title="Pick any colour" style={custom ? { background: value } : undefined}>
-          <input type="color" value={value} aria-label="Pick any accent colour" onChange={(event) => onChange(event.target.value)} />
+        <label className={`accent-swatch accent-custom${custom ? " chosen" : ""}`} title={t("appearanceRows.pickAnyColour")} style={custom ? { background: value } : undefined}>
+          <input type="color" value={value} aria-label={t("appearanceRows.pickAnyAccentColour")} onChange={(event) => onChange(event.target.value)} />
           {custom ? <CheckIcon size={12} /> : <PlusIcon size={12} />}
         </label>
       </div>
-      <HexField value={value} onChange={onChange} label="Accent colour, as a hex code" />
+      <HexField value={value} onChange={onChange} label={t("appearanceRows.accentColourAsAHexCode")} />
     </div>
   );
 }
 
-const CHECK_NAMES: Record<CheckState, string> = { pending: "Running", success: "Passed", failure: "Failed" };
+const CHECK_NAMES: Record<CheckState, string> = { pending: t("common.running"), success: t("common.passed"), failure: t("common.failed") };
 
 /**
  * The checks' colours, running, passed and failed: the theme's, or yours. Click one to pick
@@ -166,12 +167,12 @@ function CheckColorsPicker({
       {CHECK_STATES.map((state) => {
         const color = value[state] ?? CHECK_DEFAULTS[theme][state];
         return (
-          <label key={state} className="check-color" title={`${CHECK_NAMES[state]}: ${color}${value[state] ? "" : ", the theme's"}. Click to pick another.`}>
+          <label key={state} className="check-color" title={t("appearanceRows.checkNamesColorValueClickTo", { CHECK_NAMES: CHECK_NAMES[state], color, value: value[state] ? "" : t("appearanceRows.theThemes") })}>
             <span className="check-color-swatch" style={{ background: color }}>
               <input
                 type="color"
                 value={color}
-                aria-label={`${CHECK_NAMES[state]} checks' colour`}
+                aria-label={t("appearanceRows.checkNamesChecksColour", { CHECK_NAMES: CHECK_NAMES[state] })}
                 onChange={(event) => onChange({ ...value, [state]: event.target.value })}
               />
             </span>
@@ -180,7 +181,7 @@ function CheckColorsPicker({
         );
       })}
       <Button kind="outline" size="small" disabled={!own} onClick={() => onChange({})}>
-        The theme's
+        {t("appearanceRows.theThemes2")}
       </Button>
     </div>
   );
@@ -190,7 +191,7 @@ function CheckColorsPicker({
 function LanePicker({ value, custom, theme, onChange }: { value: LaneChoice; custom: string[]; theme: Theme; onChange: (value: LaneChoice) => void }) {
   const choices: LaneChoice[] = [...(Object.keys(LANE_PALETTES) as LanePaletteName[]), "custom"];
   return (
-    <div className="lane-picker" role="radiogroup" aria-label="Graph colours" onKeyDown={arrowKeys}>
+    <div className="lane-picker" role="radiogroup" aria-label={t("appearanceRows.graphColours")} onKeyDown={arrowKeys}>
       {choices.map((name) => {
         const colors = name === "custom" ? custom : LANE_PALETTES[name][theme];
         return (
@@ -207,7 +208,7 @@ function LanePicker({ value, custom, theme, onChange }: { value: LaneChoice; cus
                   <PlusIcon size={12} />
                 </span>}
             </span>
-            <span>{name === "custom" ? "Your own" : LANE_PALETTE_LABELS[name]}</span>
+            <span>{name === "custom" ? t("appearanceRows.yourOwn") : LANE_PALETTE_LABELS[name]}</span>
           </button>
         );
       })}
@@ -215,9 +216,9 @@ function LanePicker({ value, custom, theme, onChange }: { value: LaneChoice; cus
   );
 }
 
-const CI_DOT_LABELS: Record<CiDots, string> = { beside: "Beside", ringed: "Ringed", halo: "Halo", filled: "Filled" };
+const CI_DOT_LABELS: Record<CiDots, string> = { beside: t("appearanceRows.beside"), ringed: t("appearanceRows.ringed"), halo: t("appearanceRows.halo"), filled: t("appearanceRows.filled") };
 
-const BEND_LABELS: Record<CurveStyle, string> = { mixed: "Mixed", round: "Round", smooth: "Smooth", tight: "Tight", sweep: "Sweep" };
+const BEND_LABELS: Record<CurveStyle, string> = { mixed: t("appearanceRows.mixed"), round: t("appearanceRows.round"), smooth: t("appearanceRows.smooth"), tight: t("appearanceRows.tight"), sweep: t("appearanceRows.sweep") };
 
 /** A sample's size, in CSS pixels, as .bend-sample has it. */
 const BEND_SAMPLE = { width: 58, height: 36 };
@@ -266,7 +267,7 @@ function BendSample({ style, lanes }: { style: CurveStyle; lanes: string[] }) {
 /** How the graph's lines turn, each drawn as the graph draws it. */
 function BendPicker({ value, lanes, onChange }: { value: CurveStyle; lanes: string[]; onChange: (value: CurveStyle) => void }) {
   return (
-    <div className="lane-picker" role="radiogroup" aria-label="Graph line bends" onKeyDown={arrowKeys}>
+    <div className="lane-picker" role="radiogroup" aria-label={t("appearanceRows.graphLineBends")} onKeyDown={arrowKeys}>
       {CURVE_STYLES.map((style) => (
         <button
           key={style}
@@ -288,7 +289,7 @@ function BendPicker({ value, lanes, onChange }: { value: CurveStyle; lanes: stri
 function CiDotPicker({ value, lanes, onChange }: { value: CiDots; lanes: string[]; onChange: (value: CiDots) => void }) {
   const style = { ["--lane" as string]: lanes[0], ["--lane-2" as string]: lanes[1] ?? lanes[0] };
   return (
-    <div className="lane-picker" role="radiogroup" aria-label="Checks on dots" onKeyDown={arrowKeys}>
+    <div className="lane-picker" role="radiogroup" aria-label={t("appearanceRows.checksOnDots")} onKeyDown={arrowKeys}>
       {CI_DOTS.map((look) => (
         <button
           key={look}
@@ -398,11 +399,11 @@ function LaneEditor({ colors, onChange }: { colors: string[]; onChange: (colors:
             event.stopPropagation();
           }}
         >
-          <label style={{ background: color }} title={`Lane ${index + 1}: ${color}. Click to change it, drag to move it (or Alt+← →).`}>
+          <label style={{ background: color }} title={t("appearanceRows.laneCountColorClickToChange", { count: index + 1, color })}>
             <input
               type="color"
               value={color}
-              aria-label={`Lane ${index + 1} colour (Alt+arrow keys move it)`}
+              aria-label={t("appearanceRows.laneCountColourAltArrowKeys", { count: index + 1 })}
               onChange={(event) => set(index, event.target.value)}
               onKeyDown={(event) => moveWithKeys(index, event)}
             />
@@ -412,8 +413,8 @@ function LaneEditor({ colors, onChange }: { colors: string[]; onChange: (colors:
               className="lane-editor-remove"
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => onChange(colors.filter((_, i) => i !== index))}
-              aria-label={`Remove lane ${index + 1}'s colour`}
-              title="Take it out"
+              aria-label={t("appearanceRows.removeLaneCountSColour", { count: index + 1 })}
+              title={t("appearanceRows.takeItOut")}
             >
               ×
             </button>
@@ -421,11 +422,11 @@ function LaneEditor({ colors, onChange }: { colors: string[]; onChange: (colors:
         </span>
       ))}
       {colors.length < MAX_CUSTOM_LANES && (
-        <label className="lane-editor-add" title="Add a colour">
+        <label className="lane-editor-add" title={t("appearanceRows.addAColour")}>
           <input
             type="color"
             value="#888888"
-            aria-label="Add a lane colour"
+            aria-label={t("appearanceRows.addALaneColour")}
             onChange={(event) => onChange([...colors, event.target.value])}
           />
           <PlusIcon size={12} />
@@ -450,22 +451,22 @@ export function appearanceRows(stored: Partial<Appearance>, set: (value: Partial
   const rows: SettingRow[] = [
     {
       kind: "custom",
-      label: "Theme",
-      hint: appearance.theme === "system" ? `Light or dark with your system (${theme} now).` : undefined,
+      label: t("appearanceRows.theme"),
+      hint: appearance.theme === "system" ? t("appearanceRows.lightOrDarkWithYourSystem", { theme }) : undefined,
       content: <ThemePicker value={appearance.theme} onChange={(value) => change({ theme: value })} />,
     },
     {
       kind: "custom",
-      label: "Accent colour",
-      hint: "Buttons, selections, links, focus and the checked-out branch.",
+      label: t("appearanceRows.accentColour"),
+      hint: t("appearanceRows.buttonsSelectionsLinksFocusAndThe"),
       content: <AccentPicker value={appearance.accent} onChange={(value) => change({ accent: value })} />,
     },
     {
       kind: "block",
-      label: "Branch colours",
+      label: t("common.branchColours"),
       content: (
         <>
-          <BlockHeading label="Branch colours" hint="The pictures show your colours as you change them." />
+          <BlockHeading label={t("common.branchColours")} hint={t("appearanceRows.thePicturesShowYourColoursAs")} />
           <BranchWays appearance={appearance} theme={theme} onChange={(branchColours) => change({ branchColours })} />
         </>
       ),
@@ -474,19 +475,19 @@ export function appearanceRows(stored: Partial<Appearance>, set: (value: Partial
       ? [
           {
             kind: "custom" as const,
-            label: "Main branch",
-            hint: "Its colour, which no other branch takes, and its names.",
+            label: t("appearanceRows.mainBranch"),
+            hint: t("appearanceRows.itsColourWhichNoOtherBranch"),
             content: (
               <div className="branch-main">
-                <NameList names={appearance.mainNames} onChange={(mainNames) => change({ mainNames })} placeholder="Add a name" />
-                <ColourSwatch colour={mainColour(appearance, theme)} label="Main's colour" onChange={(mainColour) => change({ mainColour })} />
+                <NameList names={appearance.mainNames} onChange={(mainNames) => change({ mainNames })} placeholder={t("appearanceRows.addAName")} />
+                <ColourSwatch colour={mainColour(appearance, theme)} label={t("appearanceRows.mainsColour")} onChange={(mainColour) => change({ mainColour })} />
               </div>
             ),
           },
           {
             kind: "custom" as const,
-            label: "Other branches",
-            hint: "Each takes one of these, not the one of a branch beside it. A colour too close to main's is left to main.",
+            label: t("appearanceRows.otherBranches"),
+            hint: t("appearanceRows.eachTakesOneOfTheseNot"),
             content: (
               <LanePicker
                 value={appearance.lanes}
@@ -507,8 +508,8 @@ export function appearanceRows(stored: Partial<Appearance>, set: (value: Partial
             ? [
                 {
                   kind: "custom" as const,
-                  label: "Your graph colours",
-                  hint: "Click a colour to change it, or drag it to another place. The branches take them in turn, in light and dark themes alike.",
+                  label: t("appearanceRows.yourGraphColours"),
+                  hint: t("appearanceRows.clickAColourToChangeIt"),
                   content: <LaneEditor colors={appearance.customLanes} onChange={(colors) => change({ customLanes: colors })} />,
                 },
               ]
@@ -517,86 +518,86 @@ export function appearanceRows(stored: Partial<Appearance>, set: (value: Partial
       : [
           {
             kind: "block" as const,
-            label: "Kinds of branches",
+            label: t("appearanceRows.kindsOfBranches"),
             content: (
               <>
-                <BlockHeading label="Kinds of branches" hint="A branch takes the colour of the first kind its name fits. * stands for anything." />
+                <BlockHeading label={t("appearanceRows.kindsOfBranches")} hint={t("appearanceRows.aBranchTakesTheColourOf")} />
                 <KindsTable appearance={appearance} theme={theme} change={change} />
               </>
             ),
           },
           {
             kind: "toggle" as const,
-            label: "Shades",
-            hint: "Branches of one kind side by side in lighter and darker shades of its colour, to tell them apart.",
+            label: t("appearanceRows.shades"),
+            hint: t("appearanceRows.branchesOfOneKindSideBy"),
             value: appearance.shades,
             set: (shades: boolean) => change({ shades }),
           },
         ]),
     {
       kind: "select",
-      label: "Commits on the graph",
-      hint: "Merges are small dots either way.",
+      label: t("appearanceRows.commitsOnTheGraph"),
+      hint: t("appearanceRows.mergesAreSmallDotsEitherWay"),
       value: appearance.nodes,
       options: [
-        { value: "authors", label: "Their authors' pictures" },
-        { value: "dots", label: "Dots" },
+        { value: "authors", label: t("appearanceRows.theirAuthorsPictures") },
+        { value: "dots", label: t("appearanceRows.dots") },
       ],
       set: (value) => change({ nodes: value as Appearance["nodes"] }),
     },
     {
       kind: "custom",
-      label: "Checks on dots",
-      hint: "How a merge shows its checks, and every commit when the graph shows dots. An author's picture has them beside it.",
+      label: t("appearanceRows.checksOnDots"),
+      hint: t("appearanceRows.howAMergeShowsItsChecks"),
       content: <CiDotPicker value={appearance.ciDots} lanes={lanePalette(appearance, theme)} onChange={(value) => change({ ciDots: value })} />,
     },
     {
       kind: "custom",
-      label: "Graph line bends",
-      hint: "How the lines turn from one branch's lane to another's. Mixed turns smoothly to the lane next door and round further; Smooth eases in and out, like Apple's corners.",
+      label: t("appearanceRows.graphLineBends"),
+      hint: t("appearanceRows.howTheLinesTurnFromOne"),
       content: <BendPicker value={appearance.curves} lanes={lanePalette(appearance, theme)} onChange={(curves) => change({ curves })} />,
     },
     {
       kind: "select",
-      label: "Added and removed lines",
-      hint: "Blue and orange are easier to tell apart with red–green colour blindness.",
+      label: t("appearanceRows.addedAndRemovedLines"),
+      hint: t("appearanceRows.blueAndOrangeAreEasierTo"),
       value: appearance.diffColors,
       options: [
-        { value: "green-red", label: "Green and red" },
-        { value: "blue-orange", label: "Blue and orange" },
+        { value: "green-red", label: t("appearanceRows.greenAndRed") },
+        { value: "blue-orange", label: t("appearanceRows.blueAndOrange") },
       ],
       set: (value) => change({ diffColors: value as Appearance["diffColors"] }),
     },
     {
       kind: "custom",
-      label: "Checks' colours",
-      hint: "Pull requests' badges, the dots on commits, and a commit's or pull request's checks. Pick your own when one is too close to a branch's colour, or to tell them apart more easily.",
+      label: t("appearanceRows.checksColours"),
+      hint: t("appearanceRows.pullRequestsBadgesTheDotsOn"),
       content: <CheckColorsPicker value={appearance.checkColors} theme={theme} onChange={(checkColors) => change({ checkColors })} />,
     },
     {
       kind: "custom",
-      label: "Start over",
-      hint: "Dark, with the azure accent and vivid graph colours.",
+      label: t("appearanceRows.startOver"),
+      hint: t("appearanceRows.darkWithTheAzureAccentAnd"),
       content: (
         <Button kind="outline" onClick={() => set({})} disabled={!changed}>
-          <span className="button-label">Reset appearance</span>
+          <span className="button-label">{t("appearanceRows.resetAppearance")}</span>
         </Button>
       ),
     },
   ];
   const graph = new Set([
-    "Branch colours",
-    "Main branch",
-    "Other branches",
-    "Your graph colours",
-    "Kinds of branches",
-    "Shades",
-    "Commits on the graph",
-    "Checks on dots",
-    "Graph line bends",
+    t("common.branchColours"),
+    t("appearanceRows.mainBranch"),
+    t("appearanceRows.otherBranches"),
+    t("appearanceRows.yourGraphColours"),
+    t("appearanceRows.kindsOfBranches"),
+    t("appearanceRows.shades"),
+    t("appearanceRows.commitsOnTheGraph"),
+    t("appearanceRows.checksOnDots"),
+    t("appearanceRows.graphLineBends"),
   ]);
   return {
-    look: rows.filter((row) => !graph.has(row.label) && row.label !== "Start over"),
+    look: rows.filter((row) => !graph.has(row.label) && row.label !== t("appearanceRows.startOver")),
     graph: rows.filter((row) => graph.has(row.label)),
     reset: rows[rows.length - 1],
   };

@@ -1,21 +1,22 @@
 // Saying what's wrong with a new file's name, for the warnings before committing.
 import type { NameProblem } from "../api";
+import { t } from "../i18n";
 
 /** Why `problem.path` will cause trouble, in a few words, like "named like a Windows device (CON)". */
 export function describeNameProblem(problem: NameProblem): string {
   // The file's own name, or one of its folders'.
   const own = problem.path.slice(problem.path.lastIndexOf("/") + 1) === problem.detail;
-  const which = own ? "its name" : `its folder “${problem.detail}”`;
+  const which = own ? t("fileNames.itsName") : t("fileNames.itsFolderDetail", { detail: problem.detail });
   switch (problem.problem) {
     case "caseClash":
-      return `the same as ${problem.detail} but for capitals: on Windows and macOS they're one`;
+      return t("fileNames.theSameAsDetailButFor", { detail: problem.detail });
     case "reserved":
-      return `${own ? "a name" : `${which} is a name`} Windows keeps for devices`;
+      return own ? t("fileNames.aNameWindowsKeepsForDevices") : t("fileNames.valueWindowsKeepsForDevices", { value: t("fileNames.whichIsAName", { which }) });
     case "character":
-      return `Windows doesn't allow ${problem.detail === "\\" ? "a backslash" : `“${problem.detail}”`} in names`;
+      return problem.detail === "\\" ? t("fileNames.windowsDoesntAllowABackslash") : t("fileNames.windowsDoesntAllowValueInNames", { value: `“${problem.detail}”` });
     case "trailingDot":
-      return `${which} ends in ${problem.detail.endsWith(".") ? "a dot" : "a space"}, which Windows drops`;
+      return t(problem.detail.endsWith(".") ? "fileNames.whichEndsInADot" : "fileNames.whichEndsInASpace", { which });
     case "tooLong":
-      return `${problem.detail} characters long: inside a folder like C:\\Users\\you\\Projects, over Windows' 260`;
+      return t("fileNames.detailCharactersLong", { detail: problem.detail, folder: "C:\\Users\\you\\Projects" });
   }
 }

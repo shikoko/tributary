@@ -3,6 +3,7 @@ import { accountsOn, avatarName, BITBUCKET_ORG, CODEBERG, GITHUB_COM, siteName, 
 import { Avatar } from "./Avatar";
 import { ContextMenu } from "./ContextMenu";
 import { UserIcon, WarningIcon } from "./Icons";
+import { t } from "../i18n";
 
 interface Props {
   accounts: Accounts;
@@ -79,7 +80,7 @@ export function AccountChips({ accounts, onSignIn }: Props) {
           <button
             key={`${chip.forge}:${chip.host}:${chip.user}`}
             className="account-chip on"
-            title={`Signed in to ${chip.name} as ${chip.login}${chip.fullName ? ` (${chip.fullName})` : ""}`}
+            title={t("accountChips.signedInToChipnameAsLogin", { chipName: chip.name, login: chip.login, value: chip.fullName ? ` (${chip.fullName})` : "" })}
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
               setMenu({ chip, x: rect.left, y: rect.bottom + 4 });
@@ -93,12 +94,12 @@ export function AccountChips({ accounts, onSignIn }: Props) {
           <button
             key={`${chip.forge}:${chip.host}:${chip.user ?? ""}`}
             className={`account-chip${chip.rejected ? " rejected" : ""}`}
-            title={chip.rejected && chip.user ? `The token git keeps for ${chip.user} on ${chip.name} doesn't work any more` : undefined}
+            title={chip.rejected && chip.user ? t("accountChips.theTokenGitKeepsForUser", { user: chip.user, chipName: chip.name }) : undefined}
             onClick={() => onSignIn(chip.forge, chip.host)}
             disabled={chip.checking}
           >
             {chip.rejected ? <WarningIcon size={13} /> : <UserIcon size={13} />}
-            <span>{chip.checking ? `${chip.name}…` : chip.rejected ? `Sign in to ${chip.name} again` : `Sign in to ${chip.name}`}</span>
+            <span>{chip.checking ? `${chip.name}…` : chip.rejected ? t("accountChips.signInToChipnameAgain", { chipName: chip.name }) : t("accountChips.signInToChipname", { chipName: chip.name })}</span>
           </button>
         ),
       )}
@@ -108,15 +109,15 @@ export function AccountChips({ accounts, onSignIn }: Props) {
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            { label: `Sign in to another ${menu.chip.name} account…`, icon: <UserIcon />, onSelect: () => onSignIn(menu.chip.forge, menu.chip.host) },
+            { label: t("accountChips.signInToAnotherNameAccount", { name: menu.chip.name }), icon: <UserIcon />, onSelect: () => onSignIn(menu.chip.forge, menu.chip.host) },
             {
-              label: menu.chip.others > 0 ? `Sign out of ${menu.chip.login}` : `Sign out of ${menu.chip.name}`,
+              label: menu.chip.others > 0 ? t("accountChips.signOutOfLogin", { login: menu.chip.login }) : t("accountChips.signOutOfName", { name: menu.chip.name }),
               danger: true,
               separated: true,
               detail:
                 menu.chip.others > 0
-                  ? `Your other ${menu.chip.name} ${menu.chip.others === 1 ? "account stays" : "accounts stay"} signed in`
-                  : "Git forgets the token too, so it asks again when you push",
+                  ? t("accountChips.yourOtherNameAccountsStaySigned", { count: menu.chip.others, name: menu.chip.name })
+                  : t("accountChips.gitForgetsTheTokenTooSo"),
               onSelect: () => accounts.signOut(menu.chip.forge, menu.chip.host, menu.chip.user ?? undefined),
             },
           ]}

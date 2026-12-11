@@ -9,6 +9,8 @@ import { CheckIcon, ChevronRightIcon, CloseIcon, ForkIcon, RefreshIcon, WarningI
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { Switch } from "./ui/Switch";
+import { localeOr, t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 /** How many forks are compared with their originals at once. */
 const AT_ONCE = 4;
@@ -36,7 +38,7 @@ interface Props {
 
 const seconds = (iso: string | null | undefined) => (iso ? Date.parse(iso) / 1000 : NaN);
 /** A count in words, with its thousands apart: 2,195. */
-const many = (count: number) => count.toLocaleString("en-US");
+const many = (count: number) => count.toLocaleString(localeOr("en-US"));
 /** Whether a sync brought the original's commits in. */
 const synced_ = (sync: ForkSync) => synced(sync.outcome);
 
@@ -180,49 +182,49 @@ export function ForksView({ auto, setAuto, servers, every, onSignIn, openUrl, on
 
   let body;
   if (!list) {
-    body = <Loader size={88} title="Looking for your forks" />;
+    body = <Loader size={88} title={t("forksView.lookingForYourForks")} />;
   } else if (list.error) {
     body = (
       <div className="diff-message">
-        <strong>Couldn't list your forks</strong>
+        <strong>{t("forksView.couldntListYourForks")}</strong>
         <span>{list.error}</span>
       </div>
     );
   } else if (!signedIn) {
     body = (
       <div className="diff-message">
-        <strong>Sign in to see your forks</strong>
-        <span>Tributary asks GitHub, GitLab, Codeberg and Bitbucket which of your repositories are forks, and syncs them. Sign in to GitLab, Forgejo servers and Bitbucket in Settings → Accounts.</span>
+        <strong>{t("forksView.signInToSeeYourForks")}</strong>
+        <span>{t("forksView.tributaryAsksGithubGitlabCodebergAnd")}</span>
         <Button kind="primary" onClick={onSignIn}>
-          Sign in to GitHub
+          {t("forksView.signInToGithub")}
         </Button>
       </div>
     );
   } else if (all.length === 0 && problems.length === 0) {
-    body = <div className="diff-message muted">You have no forks on the sites you're signed in to. When you fork a repository there, it shows here.</div>;
+    body = <div className="diff-message muted">{t("forksView.youHaveNoForksOnThe")}</div>;
   } else {
-    const often = every === "off" ? "Auto is off in Settings → Forks" : `The ones with Auto on sync every ${every} while Tributary is open`;
+    const often = every === "off" ? t("forksView.autoIsOffInSettingsForks") : t("forksView.theOnesWithAutoOnSync", { every });
     const on = listNames(showing ? [showing] : sites);
     body = (
       <>
         <div className="forks-top">
           <p className="forks-summary">
-            {forks.length === 1 ? `1 fork of yours on ${on}` : `${forks.length} forks of yours on ${on}`}
-            {reading ? " · comparing them with their originals…" : ` · ${behind.length === 0 ? "all up to date" : `${behind.length} behind ${behind.length === 1 ? "its original" : "their originals"}`}`}
+            {forks.length === 1 ? t("forksView.n1ForkOfYoursOnOn", { on }) : t("forksView.forkcountForksOfYoursOnOn", { forkCount: forks.length, on })}
+            {reading ? t("forksView.comparingThemWithTheirOriginals") : ` · ${behind.length === 0 ? t("forksView.allUpToDate") : t("forksView.countBehindTheirOriginals", { count: behind.length })}`}
             {` · ${often}.`}
           </p>
           <Button kind="primary" disabled={toSync.length === 0 || syncingAny || syncingAll} aria-busy={syncingAll} onClick={() => void syncAll()}>
             <RefreshIcon size={14} className={syncingAll ? "spin" : undefined} />
-            <span className="button-label">{syncingAll ? "Syncing…" : toSync.length > 1 ? `Sync ${toSync.length} behind` : "Sync"}</span>
+            <span className="button-label">{syncingAll ? t("forksView.syncing") : toSync.length > 1 ? t("forksView.syncTosynccountBehind", { toSyncCount: toSync.length }) : t("common.sync")}</span>
           </Button>
         </div>
         {sites.length > 1 && (
           <div className="forks-sites-row">
-            <div className="forks-sites diff-switch" role="group" aria-label="Show the forks on">
+            <div className="forks-sites diff-switch" role="group" aria-label={t("forksView.showTheForksOn")}>
             {[null, ...sites].map((each) => (
               <button key={each ?? ""} className={showing === each ? "selected" : undefined} aria-pressed={showing === each} onClick={() => setSite(each)}>
                 <span className="button-label">
-                  {each ?? "All"} <span className="forks-site-count">{each ? all.filter((fork) => fork.site === each).length : all.length}</span>
+                  {each ?? t("forksView.all")} <span className="forks-site-count">{each ? all.filter((fork) => fork.site === each).length : all.length}</span>
                 </span>
               </button>
             ))}
@@ -231,18 +233,18 @@ export function ForksView({ auto, setAuto, servers, every, onSignIn, openUrl, on
         )}
         {problems.map((server) => (
           <p className="forks-problem forks-server-problem" key={server.server}>
-            <WarningIcon size={12} /> Couldn't list your forks on {server.site}: {server.error}
+            <WarningIcon size={12} /> {t("forksView.couldntListYourForksOnSite", { site: server.site, error: server.error })}
           </p>
         ))}
         <div className="forks-table">
           <div className="forks-row forks-head" aria-hidden="true">
-            <span>Fork</span>
-            <span className="forks-head-bars">Its own · New</span>
-            <span className="forks-updated">Updated</span>
-            <span>Auto</span>
+            <span>{t("forksView.fork")}</span>
+            <span className="forks-head-bars">{t("forksView.itsOwnNew")}</span>
+            <span className="forks-updated">{t("forksView.updated")}</span>
+            <span>{t("forksView.auto")}</span>
             <span />
           </div>
-          <div className="forks-list" role="list" aria-label="Your forks">
+          <div className="forks-list" role="list" aria-label={t("common.yourForks")}>
             {forks.map((fork) => (
               <ForkRow
                 key={forkKey(fork)}
@@ -266,16 +268,16 @@ export function ForksView({ auto, setAuto, servers, every, onSignIn, openUrl, on
   }
 
   return (
-    <section className="diff-view forks-view" aria-label="Your forks">
+    <section className="diff-view forks-view" aria-label={t("common.yourForks")}>
       <header className="diff-header">
         <div className="diff-title">
           <ForkIcon size={14} />
-          <span className="team-title">Your forks</span>
+          <span className="team-title">{t("common.yourForks")}</span>
         </div>
-        <Button kind="icon" onClick={() => setRound((n) => n + 1)} disabled={!list || syncingAny || syncingAll} title="Look again" aria-label="Look at your forks again">
+        <Button kind="icon" onClick={() => setRound((n) => n + 1)} disabled={!list || syncingAny || syncingAll} title={t("forksView.lookAgain")} aria-label={t("forksView.lookAtYourForksAgain")}>
           <RefreshIcon />
         </Button>
-        <Button kind="icon" onClick={onClose} title="Close (Esc)" aria-label="Close your forks">
+        <Button kind="icon" onClick={onClose} title={t("common.closeEsc")} aria-label={t("forksView.closeYourForks")}>
           <CloseIcon />
         </Button>
       </header>
@@ -303,7 +305,7 @@ interface RowProps {
 /** One fork: its name and original, its branch, its own and new commits, and Sync; opened, the new commits. */
 function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, onSync, openUrl, siteShown }: RowProps) {
   const status = compared?.status ?? null;
-  const name = `${fork.owner}/${fork.name}${siteShown ? ` on ${fork.site}` : ""}`;
+  const name = `${fork.owner}/${fork.name}${siteShown ? t("forksView.onSite", { site: fork.site }) : ""}`;
   const byGit = fork.syncBy === "git";
   const result = synced && !synced.running ? synced : null;
   const clashed = result?.sync?.outcome === "conflict";
@@ -313,7 +315,7 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
     action = (
       <span className="forks-note forks-state">
         <RefreshIcon size={12} className="spin" />
-        Syncing…
+        {t("forksView.syncing")}
       </span>
     );
   else if (result?.error || (result?.sync && !synced_(result.sync) && result.sync.outcome !== "upToDate"))
@@ -322,25 +324,25 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
         className="forks-state bad"
         onClick={onToggle}
         aria-expanded={open}
-        aria-label={`${clashed ? "Clashes" : "Couldn't sync"}: what to do about ${name}`}
-        title={open ? undefined : "See what to do"}
+        aria-label={t("forksView.valueWhatToDoAboutName", { value: clashed ? t("forksView.clashes") : t("forksView.couldntSync"), name })}
+        title={open ? undefined : t("forksView.seeWhatToDo")}
       >
         <WarningIcon size={12} />
-        <span className="button-label">{clashed ? "Clashes" : "Couldn't sync"}</span>
+        <span className="button-label">{clashed ? t("forksView.clashes") : t("forksView.couldntSync")}</span>
       </button>
     );
   else if (result?.sync && synced_(result.sync))
     action = (
       <span className="forks-note forks-state good">
         <CheckIcon size={12} />
-        Synced
+        {t("forksView.synced")}
       </span>
     );
   else if (status && status.new > 0 && !syncable(fork, status))
     // Behind, with commits of its own that its site can't merge by itself.
     action = (
-      <Button kind="secondary" onClick={onToggle} aria-expanded={open} aria-label={`Merge needed: what to do about ${name}`} title="It has commits of its own: see what to do">
-        Merge needed
+      <Button kind="secondary" onClick={onToggle} aria-expanded={open} aria-label={t("forksView.mergeNeededWhatToDoAbout", { name })} title={t("forksView.itHasCommitsOfItsOwn")}>
+        {t("forksView.mergeNeeded")}
       </Button>
     );
   else if (status && status.new > 0)
@@ -348,32 +350,32 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
       <Button
         kind="secondary"
         onClick={onSync}
-        aria-label={`Sync ${name}`}
-        title={byGit ? `Tributary fetches ${parentKey(fork)} and pushes its ${fork.parent.branch} to this fork's ${fork.branch}, with git` : `${fork.site} brings the new commits in, on its side`}
+        aria-label={t("forksView.syncName", { name })}
+        title={byGit ? t("forksView.tributaryFetchesParentkeyAndPushesIts", { parentKey: parentKey(fork), branch: fork.parent.branch, branch2: fork.branch }) : t("forksView.siteBringsTheNewCommitsIn", { site: fork.site })}
       >
-        Sync
+        {t("common.sync")}
       </Button>
     );
-  else if (status) action = <span className="forks-note">Up to date</span>;
+  else if (status) action = <span className="forks-note">{t("forksView.upToDate")}</span>;
   else action = <span className="forks-note">{compared?.error ? "" : "…"}</span>;
 
   return (
     <div className={`forks-item${open ? " open" : ""}`} role="listitem" aria-label={name}>
       <div className="forks-row">
-        <button className="forks-name" aria-expanded={open} onClick={onToggle} title={open ? "Hide the new commits" : "See the new commits"}>
+        <button className="forks-name" aria-expanded={open} onClick={onToggle} title={open ? t("forksView.hideTheNewCommits") : t("forksView.seeTheNewCommits")}>
           <ChevronRightIcon size={12} className="forks-chevron" />
           <span className="forks-names">
             <span className="forks-repo">
               <span className="forks-repo-name">{fork.name}</span>
               {siteShown && <SiteChip site={fork.site} />}
             </span>
-            <span className="forks-from" title={`${fork.branch} from ${parentKey(fork)}`}>
-              <code className="forks-branch">{fork.branch}</code> from <b>{parentKey(fork)}</b>
+            <span className="forks-from" title={t("forksView.branchFromParentkey", { branch: fork.branch, parentKey: parentKey(fork) })}>
+              {tx("forksView.branchFromParentkey", { branch: <code className="forks-branch">{fork.branch}</code>, parentKey: <b>{parentKey(fork)}</b> })}
             </span>
           </span>
         </button>
         {status ? (
-          <span className="forks-bars" role="img" aria-label={`${status.own} of its own, ${status.new} new`} title={`${status.own} of its own, ${status.new} new`}>
+          <span className="forks-bars" role="img" aria-label={t("forksView.ownOfItsOwnNewNew", { own: status.own, new: status.new })} title={t("forksView.ownOfItsOwnNewNew", { own: status.own, new: status.new })}>
             <span className="forks-half own">
               {status.own > 0 && (
                 <>
@@ -393,10 +395,10 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
             </span>
           </span>
         ) : (
-          <span className="forks-note">{compared?.error ? "Couldn't compare" : "Comparing…"}</span>
+          <span className="forks-note">{compared?.error ? t("forksView.couldntCompare") : t("common.comparing")}</span>
         )}
         <span className="forks-note forks-updated">{fork.pushed ? relativeTime(seconds(fork.pushed)) : ""}</span>
-        <Switch on={auto} onChange={onAuto} label={`Sync ${name} by itself`} />
+        <Switch on={auto} onChange={onAuto} label={t("forksView.syncNameByItself", { name })} />
         <span className="forks-action">{action}</span>
       </div>
       {open && (
@@ -407,10 +409,10 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
           {result?.sync && (result.sync.outcome === "conflict" || result.sync.outcome === "refused") && (
             <p className="forks-problem">
               {clashed
-                ? `${fork.site} couldn't sync it by itself: its own commits change the same lines as the original's. Sync it on ${fork.site}, where you can choose what to do, or merge the original into it in a clone.`
+                ? t("forksView.siteCouldntSyncItByItself", { site: fork.site, site2: fork.site })
                 : result.sync.message}{" "}
               <Button kind="link" onClick={() => openUrl(fork.url)}>
-                Open it on {fork.site}
+                {t("forksView.openItOnSite", { site: fork.site })}
               </Button>
             </p>
           )}
@@ -418,16 +420,14 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
             <>
               <h4 className="forks-detail-title">
                 {status.new === 0
-                  ? `It has all of ${parentKey(fork)}'s commits on ${fork.parent.branch}.`
-                  : `${status.new === 1 ? "1 new commit" : `${many(status.new)} new commits`} from ${parentKey(fork)}${
-                      status.own === 0
-                        ? ": it has none of its own, so it moves straight on to them."
+                  ? t("forksView.itHasAllOfParentkeyS", { parentKey: parentKey(fork), branch: fork.parent.branch })
+                  : t("forksView.valueFromParentkeyValue2", { value: status.new === 1 ? t("forksView.n1NewCommit") : t("forksView.manyNewCommits", { many: many(status.new) }), parentKey: parentKey(fork), value2: status.own === 0
+                        ? t("forksView.itHasNoneOfItsOwn")
                         : clashed
-                          ? `: it has ${many(status.own)} of its own, which clash with them.`
+                          ? t("forksView.itHasManyOfItsOwn", { many: many(status.own) })
                           : !syncable(fork, status)
-                            ? `: it has ${many(status.own)} of its own, and ${fork.site} can't merge them by itself. Merge ${parentKey(fork)} into it in a clone, then push it.`
-                            : `: it has ${many(status.own)} of its own, so syncing adds a merge commit, unless they clash.`
-                    }`}
+                            ? t("forksView.itHasManyOfItsOwn2", { many: many(status.own), site: fork.site, parentKey: parentKey(fork) })
+                            : t("forksView.itHasManyOfItsOwn3", { many: many(status.own) }) })}
               </h4>
               {status.commits.map((commit) => (
                 <div className="forks-commit" key={commit.id}>
@@ -438,9 +438,9 @@ function ForkRow({ fork, compared, synced, most, open, auto, onToggle, onAuto, o
               ))}
               {status.new > status.commits.length && (
                 <p className="forks-more">
-                  {status.commits.length > 0 && <>and {many(status.new - status.commits.length)} more · </>}
+                  {status.commits.length > 0 && <>{t("forksView.andManyMore", { many: many(status.new - status.commits.length) })} </>}
                   <Button kind="link" onClick={() => openUrl(fork.compareUrl)}>
-                    See them on {fork.site}
+                    {t("forksView.seeThemOnSite", { site: fork.site })}
                   </Button>
                 </p>
               )}

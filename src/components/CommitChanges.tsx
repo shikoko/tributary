@@ -15,6 +15,7 @@ import { FILE_STATUS } from "./FileLine";
 import { ChevronRightIcon, ExternalLinkIcon } from "./Icons";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
+import { locale, t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -80,7 +81,7 @@ export function CommitChanges({ repoPath, commit, files, total, error, filter, o
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const fileCount = total === 1 ? "1 file" : `${count.toLocaleString()} files`;
+  const fileCount = t("count.file", { count });
   return (
     <div className="commit-changes" ref={scroller}>
       <div className="changes-commit">
@@ -95,15 +96,15 @@ export function CommitChanges({ repoPath, commit, files, total, error, filter, o
         </div>
       </div>
       <div className="changes-toolbar">
-        <span className="changes-count">{total === undefined ? "Reading the files" : fileCount}</span>
+        <span className="changes-count">{total === undefined ? t("commitChanges.readingTheFiles") : fileCount}</span>
         <span className="spacer" />
         {targets.length > 0 && (
           <Button
             kind="outline"
             onClick={() => update({ folds: { all: !everyOpen, chosen: new Map() } })}
-            title={everyOpen ? "Fold every file to its name" : "Open every file's changes"}
+            title={everyOpen ? t("commitChanges.foldEveryFileToItsName") : t("commitChanges.openEveryFilesChanges")}
           >
-            <span className="button-label">{everyOpen ? "Collapse all" : "Expand all"}</span>
+            <span className="button-label">{everyOpen ? t("commitChanges.collapseAll") : t("commitChanges.expandAll")}</span>
           </Button>
         )}
       </div>
@@ -111,9 +112,9 @@ export function CommitChanges({ repoPath, commit, files, total, error, filter, o
       {error ? (
         <div className="changes-message">{error}</div>
       ) : total === undefined ? (
-        <Loader size={48} title="Reading the commit" />
+        <Loader size={48} title={t("common.readingTheCommit")} />
       ) : total === 0 ? (
-        <div className="changes-message muted">No file changes.</div>
+        <div className="changes-message muted">{t("commitChanges.noFileChanges")}</div>
       ) : (
         <>
           {shown.map((target) => (
@@ -133,7 +134,7 @@ export function CommitChanges({ repoPath, commit, files, total, error, filter, o
           {targets.length > shown.length && (
             <div className="changes-more">
               <Button kind="secondary" onClick={() => update({ drawn: current.drawn + FIRST_FILES })}>
-                Show {Math.min(FIRST_FILES, targets.length - shown.length).toLocaleString()} more of the {(targets.length - shown.length).toLocaleString()} files left
+                {t("commitChanges.showMinMoreOfTheCount", { min: Math.min(FIRST_FILES, targets.length - shown.length).toLocaleString(locale()), count: (targets.length - shown.length).toLocaleString(locale()) })}
               </Button>
             </div>
           )}
@@ -199,7 +200,7 @@ function FileChanges(props: {
   const lines = !diff || diff.binary || diff.tooLarge || diff.submodule || diff.media ? null : diff;
   const pictures = useMemo(() => (lines ? { changes: changedPictures(lines.hunks), path: file.path } : undefined), [lines, file.path]);
   return (
-    <section ref={section} className={`changes-file${open ? " open" : ""}`} aria-label={`Changes to ${file.path}`}>
+    <section ref={section} className={`changes-file${open ? " open" : ""}`} aria-label={t("commitChanges.changesToFilepath", { filePath: file.path })}>
       <div
         className="changes-file-head"
         onContextMenu={
@@ -210,7 +211,7 @@ function FileChanges(props: {
           })
         }
       >
-        <button className="changes-fold" aria-expanded={open} onClick={props.onToggle} title={`${title}\n${open ? "Click to fold it" : "Click to show its changes"}`}>
+        <button className="changes-fold" aria-expanded={open} onClick={props.onToggle} title={`${title}\n${open ? t("commitChanges.clickToFoldIt") : t("commitChanges.clickToShowItsChanges")}`}>
           <ChevronRightIcon size={13} />
           <span className="file-status" style={{ color: `var(--${status.role})`, background: `rgb(var(--${status.role}-rgb) / 0.14)` }}>
             <span className="chip-text">{status.letter}</span>
@@ -229,7 +230,7 @@ function FileChanges(props: {
           </span>
         )}
         {props.onOpen && (
-          <Button kind="icon" onClick={props.onOpen} title="Open over the commit list, with everything there is to do with it" aria-label={`Open ${name} over the commit list`}>
+          <Button kind="icon" onClick={props.onOpen} title={t("commitChanges.openOverTheCommitListWith")} aria-label={t("commitChanges.openNameOverTheCommitList", { name })}>
             <ExternalLinkIcon size={13} />
           </Button>
         )}
@@ -237,22 +238,22 @@ function FileChanges(props: {
       {open && (
         <div className="changes-body">
           {error ? (
-            <div className="changes-note">Couldn't read the changes: {error}</div>
+            <div className="changes-note">{t("commitChanges.couldntReadTheChangesError", { error })}</div>
           ) : !diff ? (
-            <div className="changes-note muted">Reading the changes…</div>
+            <div className="changes-note muted">{t("commitChanges.readingTheChanges")}</div>
           ) : diff.submodule ? (
-            <WholeFile onOpen={props.onOpen}>The submodule moved to another commit.</WholeFile>
+            <WholeFile onOpen={props.onOpen}>{t("commitChanges.theSubmoduleMovedToAnotherCommit")}</WholeFile>
           ) : diff.media ? (
             <WholeFile onOpen={props.onOpen}>{MEDIA[diff.media.kind]}</WholeFile>
           ) : diff.binary || diff.tooLarge ? (
             <WholeFile onOpen={props.onOpen}>{sizes(diff)}</WholeFile>
           ) : diff.hunks.length === 0 ? (
-            <div className="changes-note muted">{ignoreWhitespace ? "Only whitespace changed." : "No changes to show (only the file's name or mode changed)."}</div>
+            <div className="changes-note muted">{ignoreWhitespace ? t("commitChanges.onlyWhitespaceChanged") : t("commitChanges.noChangesToShowOnlyThe")}</div>
           ) : lineCount(diff) > LONG_LINES && !props.showLong ? (
             <div className="changes-note">
-              <span>{lineCount(diff).toLocaleString()} lines of changes.</span>
+              <span>{t("commitChanges.linecountLinesOfChanges", { lineCount: lineCount(diff).toLocaleString(locale()) })}</span>
               <Button kind="link" onClick={props.onShowLong}>
-                Show them
+                {t("commitChanges.showThem")}
               </Button>
             </div>
           ) : (
@@ -265,18 +266,18 @@ function FileChanges(props: {
 }
 
 const MEDIA: Record<NonNullable<FileDiff["media"]>["kind"], string> = {
-  image: "A picture, shown before and after when it's opened.",
-  audio: "A sound, played before and after when it's opened.",
-  video: "A video, played before and after when it's opened.",
-  model: "A 3D model, shown before and after when it's opened.",
+  image: t("commitChanges.aPictureShownBeforeAndAfter"),
+  audio: t("commitChanges.aSoundPlayedBeforeAndAfter"),
+  video: t("commitChanges.aVideoPlayedBeforeAndAfter"),
+  model: t("commitChanges.a3dModelShownBeforeAnd"),
 };
 
 /** A file that isn't shown line by line: its sizes before and after. */
 function sizes(diff: FileDiff): string {
-  const what = diff.tooLarge ? "Too long to show line by line" : "Not text";
+  const what = diff.tooLarge ? t("commitChanges.tooLongToShowLineBy") : t("commitChanges.notText");
   if (diff.sizeBefore === null && diff.sizeAfter === null) return `${what}.`;
   if (diff.sizeBefore === null) return `${what}: ${formatBytes(diff.sizeAfter ?? 0)}.`;
-  if (diff.sizeAfter === null) return `${what}: it was ${formatBytes(diff.sizeBefore)}.`;
+  if (diff.sizeAfter === null) return t("commitChanges.whatItWasSize", { what, size: formatBytes(diff.sizeBefore) });
   return `${what}: ${formatBytes(diff.sizeBefore)} → ${formatBytes(diff.sizeAfter)}.`;
 }
 
@@ -287,7 +288,7 @@ function WholeFile({ children, onOpen }: { children: ReactNode; onOpen?: () => v
       <span>{children}</span>
       {onOpen && (
         <Button kind="link" onClick={onOpen}>
-          Open it
+          {t("commitChanges.openIt")}
         </Button>
       )}
     </div>

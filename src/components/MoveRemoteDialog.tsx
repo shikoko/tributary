@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { MoveCheck, RememberedChoice } from "../api";
-import { plural } from "../lib/format";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
+import { list, t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   remote: string;
@@ -15,14 +16,14 @@ interface Props {
 }
 
 /** "a", "a and b", or "a, b and c". */
-const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+const listed = (names: string[]) => list(names);
 
 /** The names, or, many, the first few and how many more. */
-const some = (names: string[]) => (names.length <= 4 ? listed(names) : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`);
+const some = (names: string[]) => (names.length <= 4 ? listed(names) : t("moveRemoteDialog.namesAndCountMore", { names: names.slice(0, 3).join(", "), count: names.length - 3 }));
 
 /** The branches here that go too, and the tags: "main, feature/export and the tags". */
 const withTags = (names: string[]) =>
-  listed([...(names.length <= 4 ? names : [...names.slice(0, 3), `${names.length - 3} more branches`]), "the tags"]);
+  listed([...(names.length <= 4 ? names : [...names.slice(0, 3), t("moveRemoteDialog.countMoreBranches", { count: names.length - 3 })]), t("moveRemoteDialog.theTags")]);
 
 /**
  * A remote's address is changing, and the new address doesn't have some of the branches
@@ -36,13 +37,13 @@ export function MoveRemoteDialog({ remote, from, check, busy, onCancel, onMove }
   const one = names.length === 1;
   // Those with work found nowhere else here: letting them go loses it.
   const own = check.missing.filter((branch) => branch.commits > 0).map((branch) => branch.name);
-  const lost = own.length === 0 ? null : own.length === names.length ? (one ? "Its work isn't anywhere else." : "Their work isn't anywhere else.") : `The work on ${some(own)} isn't anywhere else.`;
+  const lost = own.length === 0 ? null : own.length === names.length ? (one ? t("moveRemoteDialog.itsWorkIsntAnywhereElse") : t("moveRemoteDialog.theirWorkIsntAnywhereElse")) : t("moveRemoteDialog.theWorkOnSomeIsntAnywhere", { some: some(own) });
   const [then, setThen] = useState<RememberedChoice>(check.reached ? "copy" : "keep");
   const copied = names.length + check.local.length;
   const go: Record<RememberedChoice, string> = {
-    copy: `Move and copy ${plural(copied, "branch", "branches")}`,
-    keep: `Move and keep ${plural(names.length, "branch", "branches")}`,
-    forget: one ? "Move and let it go" : "Move and let them go",
+    copy: t("moveRemoteDialog.moveAndCopyBranches", { branches: t("count.branch", { count: copied }) }),
+    keep: t("moveRemoteDialog.moveAndKeepBranches", { branches: t("count.branch", { count: names.length }) }),
+    forget: one ? t("moveRemoteDialog.moveAndLetItGo") : t("moveRemoteDialog.moveAndLetThemGo"),
   };
   const choice = (value: RememberedChoice, label: string, hint: string) => (
     <label className={`merge-method${then === value ? " selected" : ""}`}>
@@ -53,14 +54,14 @@ export function MoveRemoteDialog({ remote, from, check, busy, onCancel, onMove }
   );
   return (
     <Dialog
-      title={`Move ${remote} to a new address?`}
+      title={t("moveRemoteDialog.moveRemoteToANewAddress", { remote })}
       wide
       busy={busy}
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel} disabled={busy}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind={then === "forget" && lost ? "danger" : "primary"} onClick={() => onMove(then)} disabled={busy}>
             {go[then]}
@@ -69,40 +70,41 @@ export function MoveRemoteDialog({ remote, from, check, busy, onCancel, onMove }
       }
     >
       <div className="move-from">
-        <span>From</span>
+        <span>{t("moveRemoteDialog.from")}</span>
         <span className="mono move-old">{from}</span>
-        <span>To</span>
+        <span>{t("moveRemoteDialog.to")}</span>
         <span className="mono">{check.address}</span>
       </div>
       {!check.reached && (
         <p className="hint warning">
-          {`The new address couldn't be reached (${(check.problem ?? "").split("\n")[0]}), so what it has isn't known: these are the branches it would lose if it has none of them.`}
+          {t("moveRemoteDialog.theNewAddressCouldntBeReached", { split: (check.problem ?? "").split("\n")[0] })}
         </p>
       )}
       <p>
-        {check.reached ? "The new address doesn't have " : "That's "}
-        <strong>{some(names)}</strong>
-        {`. ${one ? "It's" : "They're"} only remembered from the old one, with no branch here, so the next fetch would forget ${one ? "it" : "them"}`}
+        {tx(check.reached ? "moveRemoteDialog.theNewAddressDoesntHaveNames" : "moveRemoteDialog.thatsNames", { names: <strong>{some(names)}</strong> })}{" "}
         {own.length === 0
-          ? `: ${one ? "its" : "their"} commits are on other branches here too, but not ${one ? "the branch itself" : "the branches themselves"}.`
-          : own.length < names.length
-            ? `. ${some(own)} ${own.length === 1 ? "has" : "have"} work found nowhere else here.`
-            : "."}
+          ? one
+            ? t("moveRemoteDialog.itsOnlyRememberedItsCommits")
+            : t("moveRemoteDialog.theyreOnlyRememberedTheirCommits")
+          : one
+            ? t("moveRemoteDialog.itsOnlyRemembered")
+            : t("moveRemoteDialog.theyreOnlyRemembered")}
+        {own.length > 0 && own.length < names.length && <> {t("moveRemoteDialog.namesHaveWorkFoundNowhereElse", { count: own.length, names: some(own) })}</>}
       </p>
-      <div className="merge-methods" role="radiogroup" aria-label={`What to do with the branches ${remote} remembers`}>
+      <div className="merge-methods" role="radiogroup" aria-label={t("moveRemoteDialog.whatToDoWithTheBranches", { remote })}>
         {choice(
           "copy",
-          one ? "Copy it to the new address" : "Copy them to the new address",
-          `Pushes ${one ? "it" : "them"}, with ${withTags(check.local)}, to ${check.address}: the repository moves over whole.`,
+          one ? t("moveRemoteDialog.copyItToTheNewAddress") : t("moveRemoteDialog.copyThemToTheNewAddress"),
+          t(one ? "moveRemoteDialog.pushesItWithTagsTo" : "moveRemoteDialog.pushesThemWithTagsTo", { withTags: withTags(check.local), address: check.address }),
         )}
-        {choice("keep", one ? "Keep it here as a branch" : "Keep them here as branches", `Makes ${some(names)} ${one ? "a branch" : "branches"} here, to push when you choose.`)}
+        {choice("keep", one ? t("moveRemoteDialog.keepItHereAsABranch") : t("moveRemoteDialog.keepThemHereAsBranches"), t(one ? "moveRemoteDialog.makesNamesABranchHere" : "moveRemoteDialog.makesNamesBranchesHere", { names: some(names) }))}
         {choice(
           "forget",
-          one ? "Let it go" : "Let them go",
-          `Nothing is copied: ${one ? "it's" : "they're"} forgotten now, kept in Restore for 30 days. ${lost ?? (one ? "Its commits stay on your other branches." : "Their commits stay on your other branches.")}`,
+          one ? t("moveRemoteDialog.letItGo") : t("moveRemoteDialog.letThemGo"),
+          t(one ? "moveRemoteDialog.nothingIsCopiedItsForgotten" : "moveRemoteDialog.nothingIsCopiedTheyreForgotten", { after: lost ?? (one ? t("moveRemoteDialog.itsCommitsStayOnYourOther") : t("moveRemoteDialog.theirCommitsStayOnYourOther")) }),
         )}
       </div>
-      <p className="hint">When the new address has them already (the same repository, at a new link), this isn't asked.</p>
+      <p className="hint">{t("moveRemoteDialog.whenTheNewAddressHasThem")}</p>
     </Dialog>
   );
 }

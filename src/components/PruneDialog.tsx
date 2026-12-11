@@ -5,6 +5,7 @@ import { useStoredState } from "../lib/settings";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
+import { t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -20,7 +21,7 @@ interface Props {
 
 /** The remote a branch tracked, from its upstream, like "origin". */
 function remoteOf(candidate: PruneCandidate): string {
-  return candidate.remote ?? candidate.upstream?.split("/")[0] ?? "its remote";
+  return candidate.remote ?? candidate.upstream?.split("/")[0] ?? t("pruneDialog.itsRemote");
 }
 
 /** How long without a commit makes a branch old, to choose from: off, or months. */
@@ -93,11 +94,11 @@ export function PruneDialog({ repoPath, fetchFirst, pinned, protectedNames, onCa
   };
   const idleChoice = (
     <label className="prune-idle">
-      Also old branches, with no commits in
+      {t("pruneDialog.alsoOldBranchesWithNoCommits")}
       <select className="settings-select" value={idleMonths} onChange={(event) => chooseIdle(Number(event.target.value))}>
         {IDLE_MONTHS.map((months) => (
           <option key={months} value={months}>
-            {months === 0 ? "(not offered)" : months === 12 ? "a year" : `${months} months`}
+            {months === 0 ? t("pruneDialog.notOffered") : months === 12 ? t("pruneDialog.aYear") : t("pruneDialog.monthsMonths", { months })}
           </option>
         ))}
       </select>
@@ -105,7 +106,7 @@ export function PruneDialog({ repoPath, fetchFirst, pinned, protectedNames, onCa
   );
 
   const candidates = info?.candidates ?? [];
-  const base = info?.base ?? "the main branch";
+  const base = info?.base ?? t("pruneDialog.theMainBranch");
   const toggle = (name: string) =>
     setChosen((current) => {
       const next = new Set(current);
@@ -126,7 +127,7 @@ export function PruneDialog({ repoPath, fetchFirst, pinned, protectedNames, onCa
 
   return (
     <Dialog
-      title="Prune branches"
+      title={t("pruneDialog.pruneBranches")}
       wide
       error={error}
       onCancel={onCancel}
@@ -134,27 +135,25 @@ export function PruneDialog({ repoPath, fetchFirst, pinned, protectedNames, onCa
         <>
           {candidates.length > 0 && (
             <Button kind="link" className="dialog-note" onClick={() => setChosen(new Set(allChosen ? [] : candidates.map((c) => c.name)))}>
-              {allChosen ? "Select none" : "Select all"}
+              {allChosen ? t("common.selectNone") : t("common.selectAll")}
             </Button>
           )}
           <Button kind="secondary" onClick={onCancel}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="danger" disabled={chosen.size === 0} onClick={remove}>
-            {chosen.size === 1 ? "Delete 1 branch" : `Delete ${chosen.size} branches`}
+            {t("pruneDialog.deleteCountBranches", { count: chosen.size })}
           </Button>
         </>
       }
     >
       {stage !== "ready" ? (
-        <p className="hint">{stage === "fetching" ? "Fetching, to see which branches are gone from the remote…" : "Looking at your branches…"}</p>
+        <p className="hint">{stage === "fetching" ? t("pruneDialog.fetchingToSeeWhichBranchesAre") : t("pruneDialog.lookingAtYourBranches")}</p>
       ) : candidates.length === 0 ? (
         !error && (
           <>
             <p className="hint">
-              Nothing to prune: no local branches are merged into {base}, gone from their remote
-              {idleMonths > 0 ? " or without commits for that long" : ""}. The checked-out branch, long-lived ones like main, and
-              protected or pinned branches are never offered.
+              {t("pruneDialog.nothingToPruneNoLocalBranches", { base, value: idleMonths > 0 ? t("pruneDialog.orWithoutCommitsForThatLong") : "" })}
             </p>
             {idleChoice}
           </>
@@ -162,12 +161,10 @@ export function PruneDialog({ repoPath, fetchFirst, pinned, protectedNames, onCa
       ) : (
         <>
           <p className="hint">
-            Local branches whose remote branch was deleted, or whose commits are all in {base}
-            {idleMonths > 0 ? ", and old ones nobody has committed to lately" : ""}. Those all in {base} are ticked; the remote
-            branches aren't touched. You can undo this.
+            {t("pruneDialog.localBranchesWhoseRemoteBranchWas", { base, value: idleMonths > 0 ? t("pruneDialog.andOldOnesNobodyHasCommitted") : "", base2: base })}
           </p>
           {idleChoice}
-          {offline && <p className="dialog-note-line">Couldn't reach the remote, so this is as of the last fetch.</p>}
+          {offline && <p className="dialog-note-line">{t("pruneDialog.couldntReachTheRemoteSoThis")}</p>}
           <ul className="prune-list">
             {candidates.map((candidate) => (
               <li key={candidate.name} className={`prune-row${chosen.has(candidate.name) ? " chosen" : ""}`}>
@@ -176,12 +173,12 @@ export function PruneDialog({ repoPath, fetchFirst, pinned, protectedNames, onCa
                   <span className="prune-main">
                     <span className="prune-top">
                       <span className="prune-name">{candidate.name}</span>
-                      {candidate.gone && <Chip className="prune-tag gone">{`gone from ${remoteOf(candidate)}`}</Chip>}
-                      {candidate.idle && <Chip className="prune-tag idle">{`no commits for ${idleFor(candidate.time)}`}</Chip>}
+                      {candidate.gone && <Chip className="prune-tag gone">{t("pruneDialog.goneFromRemoteof", { remoteOf: remoteOf(candidate) })}</Chip>}
+                      {candidate.idle && <Chip className="prune-tag idle">{t("pruneDialog.noCommitsForIdlefor", { idleFor: idleFor(candidate.time) })}</Chip>}
                       {candidate.merged ? (
-                        <Chip className="prune-tag merged">merged</Chip>
+                        <Chip className="prune-tag merged">{t("pruneDialog.merged")}</Chip>
                       ) : (
-                        <Chip className="prune-tag unmerged">{`${candidate.unmerged} ${candidate.unmerged === 1 ? "commit" : "commits"} not in ${base}`}</Chip>
+                        <Chip className="prune-tag unmerged">{t("pruneDialog.countCommitsNotInBase", { count: candidate.unmerged, base })}</Chip>
                       )}
                     </span>
                     <span className="prune-summary">{candidate.summary}</span>
@@ -194,10 +191,10 @@ export function PruneDialog({ repoPath, fetchFirst, pinned, protectedNames, onCa
           {risky.length > 0 && (
             <div className="dialog-warning">
               {riskyChosen.length > 0
-                ? `${riskyChosen.map((c) => c.name).join(", ")} ${riskyChosen.length === 1 ? "has" : "have"} commits that aren't in ${base}. If ${riskyChosen.length === 1 ? "it was" : "they were"} squash-merged, that's expected; otherwise that work is only in this repository.`
+                ? t("pruneDialog.mapHaveCommitsThatArentIn", { count: riskyChosen.length, map: riskyChosen.map((c) => c.name).join(", "), base })
                 : risky.some((candidate) => candidate.idle)
-                  ? `Branches with commits that aren't in ${base} are left unticked. Some are squash-merged pull requests, but an old one may hold work that's nowhere else: check before deleting them.`
-                  : `Branches with commits that aren't in ${base} are left unticked. They're often squash-merged pull requests, but check before deleting them.`}
+                  ? t("pruneDialog.branchesWithCommitsThatArentIn", { base })
+                  : t("pruneDialog.branchesWithCommitsThatArentIn2", { base })}
             </div>
           )}
         </>

@@ -2,7 +2,7 @@
 // from its menu, or after every fetch when "Update other branches automatically" is on.
 import type { Action } from "../api";
 import type { BranchSync } from "./branchSync";
-import { plural } from "./format";
+import { t } from "../i18n";
 
 /** The setting: after a fetch, bring the other branches that only lag behind their remote branches up to them. Off unless switched on. */
 export const UPDATE_OTHERS_KEY = "fetch.updateOthers";
@@ -37,12 +37,12 @@ interface Where {
 export function branchUpdate(branch: string, tip: string, sync: BranchSync | undefined, { head, elsewhere }: Where): BranchUpdate | null {
   if (!sync || sync.behind === 0 || sync.rebased || branch === head) return null;
   const from = sync.upstream;
-  if (elsewhere) return { label: `Update ${branch} from ${from}`, detail: "It's checked out in another worktree. Pull there", action: null };
-  if (sync.ahead > 0) return { label: `Update ${branch}: it has commits of its own`, detail: "Check it out and pull to combine them", action: null };
+  if (elsewhere) return { label: t("branchUpdate.updateBranchFromFrom", { branch, from }), detail: t("branchUpdate.itsCheckedOutInAnotherWorktree"), action: null };
+  if (sync.ahead > 0) return { label: t("branchUpdate.updateBranchItHasCommitsOf", { branch }), detail: t("branchUpdate.checkItOutAndPullTo"), action: null };
   const commits = sync.behindCommits ?? sync.behind;
   return {
-    label: `Update ${branch} from ${from}`,
-    detail: `Adds its ${plural(commits, "new commit")}.${head ? ` You stay on ${head}.` : ""}`,
+    label: t("branchUpdate.updateBranchFromFrom", { branch, from }),
+    detail: t("branchUpdate.addsItsNewcommitsValue", { newCommits: t("count.newCommit", { count: commits }), value: head ? t("branchUpdate.youStayOnHead", { head }) : "" }),
     action: { kind: "updateBranch", branch, from, tip },
   };
 }

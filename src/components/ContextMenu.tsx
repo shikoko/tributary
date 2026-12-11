@@ -16,6 +16,8 @@ export interface MenuItem {
   checked?: boolean;
   /** A keyboard shortcut to show on the right, like "⌘B". */
   shortcut?: string;
+  /** A few quiet words on the right, in the interface's font (like a language's English name). */
+  aside?: string;
   /** The page it opens in the browser: shown at the bottom left while it's pointed at. */
   url?: string;
   /** A second, smaller line under the label (like whether a merge would conflict). */
@@ -254,6 +256,7 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
                 ) : (
                   <span className="menu-label">{item.label}</span>
                 )}
+                {item.aside && <span className="menu-aside">{item.aside}</span>}
                 {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}
                 {item.submenu && (
                   <span className="menu-chevron">

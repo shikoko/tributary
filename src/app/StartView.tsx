@@ -6,6 +6,7 @@ import type { Accounts, Forge } from "./useAccounts";
 import type { GitInstallState } from "./useGitInstall";
 import type { Repository } from "./useRepository";
 import { useRecentSummaries } from "./useRecentSummaries";
+import { t } from "../i18n";
 
 interface Props {
   repo: Repository;
@@ -32,7 +33,7 @@ export function StartView({ repo, tabBar, onClone, accounts, onSignIn, git }: Pr
         summaries={summaries}
         opening={busy?.kind === "open" ? busy.path : null}
         error={explained ? `${explained.headline}. ${explained.detail ?? ""}`.trim() : (error?.message ?? null)}
-        errorChoice={notRepository ? { label: "Create a repository here", run: () => repo.createIn(notRepository) } : null}
+        errorChoice={notRepository ? { label: t("startView.createARepositoryHere"), run: () => repo.createIn(notRepository) } : null}
         onPick={repo.pick}
         onClone={onClone}
         onCreate={repo.create}

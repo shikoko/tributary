@@ -19,6 +19,6 @@ describe("Unity .meta files", () => {
   });
 
   it("says what to do", () => {
-    expect(describeMeta({ path: "Assets/Gone.png", problem: "leftBehind" })).toBe("is deleted, but its .meta isn't: delete that too");
+    expect(describeMeta({ path: "Assets/Gone.png", problem: "leftBehind" })).toBe("Gone.png is deleted, but its .meta isn't: delete that too");
   });
 });

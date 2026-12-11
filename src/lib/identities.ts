@@ -2,6 +2,7 @@
 // the SSH key pushes use and your account on each site. One is chosen for each repository,
 // in its own git settings, so git in a terminal follows it too.
 import type { Forge, IdentitySetup, KnownAccount, RepoIdentity, SigningMode } from "../api";
+import { t } from "../i18n";
 
 /** One of your accounts, on its site. */
 export type IdentityAccount = KnownAccount & { forge: Forge };
@@ -93,18 +94,18 @@ export function describeSigning(identity: Pick<Identity, "signing" | "signingKey
     case "usual":
       return null;
     case "off":
-      return "not signed";
+      return t("identities.notSigned");
     case "gpg":
-      return identity.signingKey ? `signed with the GPG key ${identity.signingKey}` : "signed with GPG";
+      return identity.signingKey ? t("identities.signedWithTheGpgKeySigningkey", { signingKey: identity.signingKey }) : t("identities.signedWithGpg");
     case "ssh":
-      return identity.signingKey ? `signed with the SSH key ${keyName(identity.signingKey)}` : "signed with SSH";
+      return identity.signingKey ? t("identities.signedWithTheSshKeyKeyname", { keyName: keyName(identity.signingKey) }) : t("identities.signedWithSsh");
   }
 }
 
 /** "GitHub as maya-acme and Codeberg as maya". */
 function describeAccounts(accounts: IdentityAccount[], siteName: SiteName): string {
-  const each = accounts.map((account) => `${siteName(account.forge, account.host)} as ${account.login}`);
-  return each.length <= 1 ? (each[0] ?? "") : `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]}`;
+  const each = accounts.map((account) => t("identities.siteAsLogin", { site: siteName(account.forge, account.host), login: account.login }));
+  return each.length <= 1 ? (each[0] ?? "") : t("identities.eachAndEach2", { each: each.slice(0, -1).join(", "), each2: each[each.length - 1] });
 }
 
 /**
@@ -113,23 +114,23 @@ function describeAccounts(accounts: IdentityAccount[], siteName: SiteName): stri
  */
 export function describeIdentity(identity: Identity, siteName: SiteName): string {
   const signing = describeSigning(identity);
-  const parts = [`Commits as ${identity.name} <${identity.email}>${signing ? `, ${signing}` : ""}.`];
-  if (identity.accounts.length > 0) parts.push(`Pushes to ${describeAccounts(identity.accounts, siteName)}.`);
-  if (identity.sshKey) parts.push(`Pushes over SSH with the key ${keyName(identity.sshKey)}.`);
+  const parts = [t("identities.commitsAsIdentitynameEmailValue", { identityName: identity.name, email: identity.email, value: signing ? `, ${signing}` : "" })];
+  if (identity.accounts.length > 0) parts.push(t("identities.pushesToAccounts", { accounts: describeAccounts(identity.accounts, siteName) }));
+  if (identity.sshKey) parts.push(t("identities.pushesOverSshWithTheKey", { keyName: keyName(identity.sshKey) }));
   return parts.join(" ");
 }
 
 /** What's wrong with an identity before it's saved, if anything. */
 export function identityProblem(identity: Identity, others: Identity[]): string | null {
   const label = identity.label.trim();
-  if (!label) return "Give the identity a name, like Work.";
-  if (others.some((other) => other.id !== identity.id && same(other.label, label))) return `You already have an identity called ${label}.`;
-  if (!identity.name.trim()) return "Enter the name to put on commits.";
-  if (/[<>\n\r]/.test(identity.name)) return "The name on commits can't contain angle brackets or line breaks.";
+  if (!label) return t("identities.giveTheIdentityANameLike");
+  if (others.some((other) => other.id !== identity.id && same(other.label, label))) return t("identities.youAlreadyHaveAnIdentityCalled", { label });
+  if (!identity.name.trim()) return t("identities.enterTheNameToPutOn");
+  if (/[<>\n\r]/.test(identity.name)) return t("identities.theNameOnCommitsCantContain");
   const email = identity.email.trim();
-  if (!email) return "Enter the email to put on commits.";
-  if (!email.includes("@") || /[\s<>]/.test(email)) return `"${email}" doesn't look like an email address.`;
-  if (identity.signing === "ssh" && !identity.signingKey) return "Choose the SSH key to sign commits with.";
+  if (!email) return t("identities.enterTheEmailToPutOn");
+  if (!email.includes("@") || /[\s<>]/.test(email)) return t("identities.emailDoesntLookLikeAnEmail", { email });
+  if (identity.signing === "ssh" && !identity.signingKey) return t("identities.chooseTheSshKeyToSign");
   return null;
 }
 

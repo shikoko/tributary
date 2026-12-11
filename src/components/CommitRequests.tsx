@@ -7,6 +7,7 @@ import { DetailsSection } from "./DetailsSection";
 import { PullRequestIcon } from "./Icons";
 import { tone, type Mentioned } from "./MentionedIssues";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /** Pull requests' details already asked for, by repository and number: shown at once next time, then asked again. */
 const known = new Map<string, RequestDetails>();
@@ -21,14 +22,13 @@ const known = new Map<string, RequestDetails>();
 export function CommitRequests({ repoPath, requests }: { repoPath: string; requests: Mentioned[] }) {
   if (requests.length === 0) return null;
   const gitlab = requests.every((mention) => mention.request?.forge === "gitlab");
-  const noun = gitlab ? "Merge request" : "Pull request";
   const first = requests.find((mention) => mention.request)?.request;
   // Folded: each one's number and where it stands, in its colour.
   const summary = requests.map((mention) => <RequestLine key={mention.key} repoPath={repoPath} mention={mention} />);
   return (
     <DetailsSection
       part="requests"
-      title={requests.length > 1 ? `${noun}s` : noun}
+      title={gitlab ? t("commitRequests.mergeRequests", { count: requests.length }) : t("commitRequests.pullRequests", { count: requests.length })}
       summary={summary}
       head={first && <SiteChip site={forgeSite(first.forge, first.url)} />}
       className="commit-requests"
@@ -78,8 +78,8 @@ function useStanding(repoPath: string, mention: Mentioned): Standing {
   }, [repoPath, number, key]);
   const standing = details && requestStanding(details);
   if (standing) return standing;
-  const status = mention.status ?? "Open";
-  return { text: details ? `Open, into ${details.base}` : status, tone: tone(status) === "merged" ? "merged" : "neutral" };
+  const status = mention.status ?? t("common.open");
+  return { text: details ? t("commitRequests.openIntoBase", { base: details.base }) : status, tone: tone(status) === "merged" ? "merged" : "neutral" };
 }
 
 function RequestItem({ repoPath, mention }: { repoPath: string; mention: Mentioned }) {
@@ -93,9 +93,9 @@ function RequestItem({ repoPath, mention }: { repoPath: string; mention: Mention
       <span className="site-item-text commit-request-standing" title={standing.text}>
         {standing.text}
       </span>
-      {mention.onShow && <SectionButton onClick={mention.onShow} icon={<PullRequestIcon size={12} />} label="Show" title={`Show ${mention.id} here, in Tributary`} />}
+      {mention.onShow && <SectionButton onClick={mention.onShow} icon={<PullRequestIcon size={12} />} label={t("common.show")} title={t("commitRequests.showIdHereInTributary", { id: mention.id })} />}
       <span className="site-item-under commit-request-title">
-        <Button kind="link" className="commit-request-key mono" onClick={() => mention.url && openInBrowser(mention.url)} disabled={!mention.url} data-url={mention.url ?? undefined} title={mention.url ? `Open ${mention.id} on the site` : undefined}>
+        <Button kind="link" className="commit-request-key mono" onClick={() => mention.url && openInBrowser(mention.url)} disabled={!mention.url} data-url={mention.url ?? undefined} title={mention.url ? t("commitRequests.openIdOnTheSite", { id: mention.id }) : undefined}>
           {mention.id}
         </Button>
         <span className="commit-request-name">

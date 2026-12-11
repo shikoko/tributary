@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { conflictText, type Action, type ConflictText } from "../../api";
 import { conflictsIn, parseConflicts, resolveConflict, resolvedText, type Choice, type Conflict } from "../../lib/conflicts";
-import { plural } from "../../lib/format";
 import { highlightCode, languageFor, pieces } from "../../lib/syntax";
 import { LineText } from "./DiffLines";
 import { Loader } from "../Loader";
 import { Button } from "../ui/Button";
+import { t } from "../../i18n";
+import { tx } from "../../i18n/rich";
 
 interface Props {
   repoPath: string;
@@ -38,22 +39,22 @@ function Code({ text, language }: { text: string; language: string | null }) {
 }
 
 const CHOICES: { choice: Exclude<Choice, { text: string }>; label: string }[] = [
-  { choice: "ours", label: "Mine" },
-  { choice: "theirs", label: "Theirs" },
-  { choice: "ours-then-theirs", label: "Mine, then theirs" },
-  { choice: "theirs-then-ours", label: "Theirs, then mine" },
+  { choice: "ours", label: t("conflictEditor.mine") },
+  { choice: "theirs", label: t("conflictEditor.theirs") },
+  { choice: "ours-then-theirs", label: t("conflictEditor.mineThenTheirs") },
+  { choice: "theirs-then-ours", label: t("conflictEditor.theirsThenMine") },
 ];
 
 const describeChoice = (choice: Choice, mine: string, theirs: string) =>
   typeof choice === "object"
-    ? "Edited"
+    ? t("conflictEditor.edited")
     : choice === "ours"
-      ? `Mine (${mine})`
+      ? t("conflictEditor.mineMine", { mine })
       : choice === "theirs"
-        ? `Theirs (${theirs})`
+        ? t("conflictEditor.theirsTheirs", { theirs })
         : choice === "ours-then-theirs"
-          ? "Both: mine, then theirs"
-          : "Both: theirs, then mine";
+          ? t("conflictEditor.bothMineThenTheirs")
+          : t("conflictEditor.bothTheirsThenMine");
 
 /**
  * A conflicted text file, conflict by conflict: mine and theirs side by side, to keep
@@ -115,36 +116,36 @@ export function ConflictEditor({ repoPath, path, mine, theirs, version, run }: P
   if (loaded?.path === path && "error" in loaded) {
     return (
       <div className="diff-message">
-        <strong>Couldn't read the file</strong>
+        <strong>{t("conflictEditor.couldntReadTheFile")}</strong>
         <span>{loaded.error}</span>
       </div>
     );
   }
-  if (!file) return <Loader size={88} title="Reading the conflict" />;
+  if (!file) return <Loader size={88} title={t("conflictEditor.readingTheConflict")} />;
   if (file.text === null) {
     return (
       <div className="diff-message">
-        <strong>This conflict can't be resolved here</strong>
+        <strong>{t("conflictEditor.thisConflictCantBeResolvedHere")}</strong>
         <span>{file.reason}</span>
-        <span className="muted">Keep mine or take theirs from the file's buttons in the list, or open it in the merge tool.</span>
+        <span className="muted">{t("conflictEditor.keepMineOrTakeTheirsFrom")}</span>
       </div>
     );
   }
   if (!segments) {
     return (
       <div className="diff-message">
-        <strong>The conflict markers don't add up</strong>
-        <span className="muted">Fix the file in an editor or the merge tool, then stage it to mark it resolved.</span>
+        <strong>{t("conflictEditor.theConflictMarkersDontAddUp")}</strong>
+        <span className="muted">{t("conflictEditor.fixTheFileInAnEditor")}</span>
       </div>
     );
   }
   if (conflicts.length === 0) {
     return (
       <div className="diff-message">
-        <strong>No conflicts left in this file</strong>
-        <span className="muted">It looks resolved: stage it to mark it resolved.</span>
+        <strong>{t("conflictEditor.noConflictsLeftInThisFile")}</strong>
+        <span className="muted">{t("conflictEditor.itLooksResolvedStageItTo")}</span>
         <Button kind="primary" onClick={() => void run({ kind: "stage", paths: [path] })}>
-          Mark as resolved
+          {t("conflictEditor.markAsResolved")}
         </Button>
       </div>
     );
@@ -155,25 +156,24 @@ export function ConflictEditor({ repoPath, path, mine, theirs, version, run }: P
     <div className="conflict-editor">
       <div className="conflict-bar">
         <span className="conflict-progress">
-          <strong>
-            {done} of {plural(conflicts.length, "conflict")}
-          </strong>{" "}
-          resolved
+          {tx("conflictEditor.boldResolved", { bold: <strong>
+            {t("conflictEditor.doneOfConflicts", { done, conflicts: t("count.conflict", { count: conflicts.length }) })}
+          </strong> })}
         </span>
-        <Button kind="link" onClick={() => chooseAll("ours")} title={`Keep ${mine}'s side of every conflict`}>
-          All mine
+        <Button kind="link" onClick={() => chooseAll("ours")} title={t("conflictEditor.keepMineSSideOfEvery", { mine })}>
+          {t("conflictEditor.allMine")}
         </Button>
-        <Button kind="link" onClick={() => chooseAll("theirs")} title={`Take ${theirs}'s side of every conflict`}>
-          All theirs
+        <Button kind="link" onClick={() => chooseAll("theirs")} title={t("conflictEditor.takeTheirsSSideOfEvery", { theirs })}>
+          {t("conflictEditor.allTheirs")}
         </Button>
         <span className="spacer" />
         <Button
           kind="primary"
           disabled={result === null || saving}
           onClick={() => void save()}
-          title={result === null ? "Choose a side for every conflict first" : "Save the file and stage it"}
+          title={result === null ? t("conflictEditor.chooseASideForEveryConflict") : t("conflictEditor.saveTheFileAndStageIt")}
         >
-          {saving ? "Saving…" : "Save and mark resolved"}
+          {saving ? t("conflictEditor.saving") : t("conflictEditor.saveAndMarkResolved")}
         </Button>
       </div>
       <div className="conflict-segments">
@@ -224,7 +224,7 @@ function CleanText({ text, first, last, language }: { text: string; first: boole
         </pre>
       )}
       <button className="conflict-fold" onClick={() => setOpen(true)}>
-        ⋯ {plural(hidden, "unchanged line")}
+        ⋯ {t("count.unchangedLine", { count: hidden })}
       </button>
       {tail > 0 && (
         <pre className="conflict-clean">
@@ -252,16 +252,16 @@ interface CardProps {
 function ConflictCard({ conflict, number, count, mine, theirs, choice, onChoose, editing, onEdit, language }: CardProps) {
   const [showBase, setShowBase] = useState(false);
   const sideText = (text: string) =>
-    text === "" ? <span className="conflict-empty">Nothing (these lines were removed)</span> : <Code text={text.replace(/\r?\n$/, "")} language={language} />;
+    text === "" ? <span className="conflict-empty">{t("conflictEditor.nothingTheseLinesWereRemoved")}</span> : <Code text={text.replace(/\r?\n$/, "")} language={language} />;
   return (
-    <section className={`conflict-card${choice !== undefined ? " resolved" : ""}`} aria-label={`Conflict ${number} of ${count}`}>
+    <section className={`conflict-card${choice !== undefined ? " resolved" : ""}`} aria-label={t("conflictEditor.conflictNumberOfCount", { number, count })}>
       <header className="conflict-card-header">
         <span className="conflict-number">
-          Conflict {number} of {count}
+          {t("conflictEditor.conflictNumberOfCount", { number, count })}
         </span>
         {choice !== undefined && editing === null && <span className="conflict-chosen">{describeChoice(choice, mine, theirs)}</span>}
         <span className="spacer" />
-        <div className="conflict-choices" role="group" aria-label="Keep">
+        <div className="conflict-choices" role="group" aria-label={t("conflictEditor.keep")}>
           {CHOICES.map((entry) => (
             <button
               key={entry.choice}
@@ -279,9 +279,9 @@ function ConflictCard({ conflict, number, count, mine, theirs, choice, onChoose,
             className={typeof choice === "object" || editing !== null ? "selected" : undefined}
             aria-pressed={typeof choice === "object"}
             onClick={() => onEdit(choice !== undefined ? resolveConflict(conflict, choice) : resolveConflict(conflict, "ours-then-theirs"))}
-            title="Write it yourself, starting from the current choice (or both sides)"
+            title={t("conflictEditor.writeItYourselfStartingFromThe")}
           >
-            Edit…
+            {t("common.edit")}
           </button>
         </div>
       </header>
@@ -294,11 +294,11 @@ function ConflictCard({ conflict, number, count, mine, theirs, choice, onChoose,
             autoFocus
             rows={Math.min(20, Math.max(4, editing.split("\n").length + 1))}
             onChange={(event) => onEdit(event.target.value)}
-            aria-label={`Conflict ${number}, as it should be`}
+            aria-label={t("conflictEditor.conflictNumberAsItShouldBe", { number })}
           />
           <div className="conflict-edit-actions">
             <Button kind="outline" onClick={() => onEdit(null)}>
-              <span className="button-label">Cancel</span>
+              <span className="button-label">{t("common.cancel")}</span>
             </Button>
             <Button
               kind="primary"
@@ -307,7 +307,7 @@ function ConflictCard({ conflict, number, count, mine, theirs, choice, onChoose,
                 onEdit(null);
               }}
             >
-              Use this
+              {t("conflictEditor.useThis")}
             </Button>
           </div>
         </div>
@@ -317,13 +317,13 @@ function ConflictCard({ conflict, number, count, mine, theirs, choice, onChoose,
         <div className="conflict-sides">
           <div className="conflict-side mine">
             <div className="conflict-side-label">
-              Mine <span>{mine}</span>
+              {tx("conflictEditor.mineMine2", { mine: <span>{mine}</span> })}
             </div>
             <pre>{sideText(conflict.ours)}</pre>
           </div>
           <div className="conflict-side theirs">
             <div className="conflict-side-label">
-              Theirs <span>{theirs}</span>
+              {tx("conflictEditor.theirsTheirs2", { theirs: <span>{theirs}</span> })}
             </div>
             <pre>{sideText(conflict.theirs)}</pre>
           </div>
@@ -332,7 +332,7 @@ function ConflictCard({ conflict, number, count, mine, theirs, choice, onChoose,
       {conflict.base !== null && editing === null && choice === undefined && (
         <div className="conflict-base">
           <Button kind="link" onClick={() => setShowBase(!showBase)} aria-expanded={showBase}>
-            {showBase ? "Hide" : "Show"} what it was before either change
+            {t("conflictEditor.valueWhatItWasBeforeEither", { value: showBase ? t("conflictEditor.hide") : t("common.show") })}
           </Button>
           {showBase && <pre>{sideText(conflict.base)}</pre>}
         </div>

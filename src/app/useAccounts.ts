@@ -17,6 +17,7 @@ import {
 import { useStoredState } from "../lib/settings";
 import type { ToastMessage } from "../components/Toast";
 import type { Forge } from "../api";
+import { t } from "../i18n";
 export type { Forge };
 
 /** GitHub's server. */
@@ -281,11 +282,11 @@ export function useAccounts(active: boolean, notify: (toast: ToastMessage) => vo
       const left = accountsOn(signedIn, site).filter((one) => one.forge === forge && !sameAccount(one, { host: site, user: who, login }));
       done
         .then(() => {
-          notify({ text: left.length > 0 ? `Signed out of ${name} as ${login}` : `Signed out of ${name}` });
+          notify({ text: left.length > 0 ? t("useAccounts.signedOutOfNameAsLogin", { name, login }) : t("useAccounts.signedOutOfName", { name }) });
           setKnown((all) => all.filter((other) => !(other.forge === forge && sameAccount(other, { host: site, user: who, login }))));
           if (forge === "forgejo" && site !== CODEBERG && left.length === 0) setOthers(others.filter((other) => other !== site));
         })
-        .catch((e) => notify({ text: `Couldn't sign out: ${e}` }))
+        .catch((e) => notify({ text: t("useAccounts.couldntSignOutE", { e: String(e) }) }))
         .finally(recheck);
     },
     [host, notify, others, recheck, setKnown, setOthers, signedIn],

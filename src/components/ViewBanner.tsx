@@ -1,9 +1,10 @@
 import type { Focus } from "../app/constants";
 import { baseName } from "../lib/paths";
-import { plural } from "../lib/format";
 import { ChevronDownIcon, ChevronUpIcon, EyeIcon, FileHistoryIcon } from "./Icons";
 import { Button } from "./ui/Button";
 import { Switch } from "./ui/Switch";
+import { locale, t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   focus: Focus | null;
@@ -40,73 +41,67 @@ export function ViewBanner(props: Props) {
       {focus?.kind === "path" ? (
         props.showingOnly ? (
           <span>
-            Showing the {plural(pathMatches.length, "commit")}
-            {props.moreToLoad ? "+" : ""} that changed{" "}
-            <strong title={focus.path}>
+            {tx("viewBanner.showingTheCommitsValueThatChanged", { commits: t("count.commit", { count: pathMatches.length }), value: props.moreToLoad ? "+" : "", bold: <strong title={focus.path}>
               {baseName(focus.path)}
               {focus.folder ? "/" : ""}
-            </strong>
-            .
+            </strong> })}
           </span>
         ) : (
           <span>
-            Highlighting the {plural(focus.ids.length, "commit")}
-            {focus.truncated ? "+" : ""} that changed{" "}
-            <strong title={focus.path}>
+            {tx("viewBanner.highlightingTheCommitsValueThatChanged", { commits: t("count.commit", { count: focus.ids.length }), value: focus.truncated ? "+" : "", bold: <strong title={focus.path}>
               {baseName(focus.path)}
               {focus.folder ? "/" : ""}
-            </strong>
-            {focus.ids.length > pathMatches.length && ` (${(focus.ids.length - pathMatches.length).toLocaleString()} not loaded)`}.
+            </strong>, value2: focus.ids.length > pathMatches.length && t("viewBanner.countNotLoaded", { count: (focus.ids.length - pathMatches.length).toLocaleString(locale()) }) })}
           </span>
         )
       ) : focus?.kind === "history" ? (
         <span>
-          Highlighting <strong>{focus.name}</strong>'s history.
+          {tx("viewBanner.highlightingFocusnameSHistory", { focusName: <strong>{focus.name}</strong> })}
         </span>
       ) : focus?.kind === "author" ? (
         <span>
-          Highlighting <strong>{mine ? "your" : `${focus.name || focus.email}'s`}</strong> commits ({focusedCount} loaded).
+          {mine
+            ? tx("viewBanner.highlightingYourCommits", { your: <strong>{t("viewBanner.your")}</strong>, focusedCount })
+            : tx("viewBanner.highlightingNamesCommits", { name: <strong>{focus.name || focus.email}</strong>, focusedCount })}
         </span>
       ) : firstParent ? (
         <span>
-          Showing only <strong>{branchLabel}</strong>'s own history.
+          {tx("viewBanner.showingOnlyBranchlabelSOwnHistory", { branchLabel: <strong>{branchLabel}</strong> })}
         </span>
       ) : (
         <span>
-          Showing only{" "}
-          <strong>
+          {tx("viewBanner.showingOnlyBoldAndBranchlabel", { bold: <strong>
             {solo
               .map((name) => name.replace(/^refs\/(heads|remotes|tags)\//, ""))
               .slice(0, 4)
               .join(", ")}
-            {solo.length > 4 ? ` and ${solo.length - 4} more` : ""}
-          </strong>{" "}
-          (and {branchLabel}).
+            {solo.length > 4 ? t("viewBanner.andCountMore", { count: solo.length - 4 }) : ""}
+          </strong>, branchLabel })}
         </span>
       )}
       {focus?.kind === "path" && pathMatches.length > 0 && (
         <span className="banner-steps">
-          <Button kind="icon" onClick={() => onStep(-1)} title="Newer change" aria-label="Newer change">
+          <Button kind="icon" onClick={() => onStep(-1)} title={t("viewBanner.newerChange")} aria-label={t("viewBanner.newerChange")}>
             <ChevronUpIcon size={13} />
           </Button>
           <span className="banner-step-count">
             {selectedIndex !== undefined && pathMatches.includes(selectedIndex)
-              ? `${pathMatches.indexOf(selectedIndex) + 1} of ${pathMatches.length}`
-              : plural(pathMatches.length, "change")}
+              ? t("viewBanner.countOfPathmatchcount", { count: pathMatches.indexOf(selectedIndex) + 1, pathMatchCount: pathMatches.length })
+              : t("count.change", { count: pathMatches.length })}
           </span>
-          <Button kind="icon" onClick={() => onStep(1)} title="Older change" aria-label="Older change">
+          <Button kind="icon" onClick={() => onStep(1)} title={t("viewBanner.olderChange")} aria-label={t("viewBanner.olderChange")}>
             <ChevronDownIcon size={13} />
           </Button>
         </span>
       )}
       {focus?.kind === "path" && (
         <label className="banner-switch">
-          <Switch label="Only these commits" on={props.onlyCommits} onChange={props.onOnlyCommits} />
-          <span>Only these commits</span>
+          <Switch label={t("viewBanner.onlyTheseCommits")} on={props.onlyCommits} onChange={props.onOnlyCommits} />
+          <span>{t("viewBanner.onlyTheseCommits")}</span>
         </label>
       )}
       <Button kind="link" onClick={onShowEverything}>
-        {focus?.kind === "path" ? "Close (Esc)" : focus ? "Show everything (Esc)" : "Show all branches"}
+        {focus?.kind === "path" ? t("common.closeEsc") : focus ? t("viewBanner.showEverythingEsc") : t("viewBanner.showAllBranches")}
       </Button>
     </div>
   );

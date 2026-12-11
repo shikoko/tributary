@@ -7,15 +7,16 @@ import { copyText } from "../lib/clipboard";
 import { isMac } from "../lib/platform";
 import { stashIndexOf } from "../lib/refs";
 import { canResetTo, type OpenDialog } from "../menus";
+import { t } from "../i18n";
 
 /** The menu next to Push. */
 export function pushMenuItems(push: () => void, sync: () => void, openDialog: (dialog: OpenDialog) => void): MenuItem[] {
   return [
-    { label: "Push", icon: <PushIcon />, onSelect: push },
-    { label: "Sync: pull, then push", icon: <SyncIcon />, onSelect: sync },
-    { label: "Push tags…", detail: "Choose which tags to send", icon: <TagIcon />, onSelect: () => openDialog({ kind: "pushTags" }) },
-    { label: "Push branches…", detail: "Send several branches at once", icon: <BranchIcon />, onSelect: () => openDialog({ kind: "pushBranches" }) },
-    { label: "Force push…", icon: <PushIcon />, danger: true, separated: true, onSelect: () => openDialog({ kind: "forcePush" }) },
+    { label: t("common.push"), icon: <PushIcon />, onSelect: push },
+    { label: t("listMenus.syncPullThenPush"), icon: <SyncIcon />, onSelect: sync },
+    { label: t("listMenus.pushTags"), detail: t("listMenus.chooseWhichTagsToSend"), icon: <TagIcon />, onSelect: () => openDialog({ kind: "pushTags" }) },
+    { label: t("listMenus.pushBranches"), detail: t("listMenus.sendSeveralBranchesAtOnce"), icon: <BranchIcon />, onSelect: () => openDialog({ kind: "pushBranches" }) },
+    { label: t("listMenus.forcePush"), icon: <PushIcon />, danger: true, separated: true, onSelect: () => openDialog({ kind: "forcePush" }) },
   ];
 }
 
@@ -30,39 +31,39 @@ export function columnMenuItems(
   const besideMessage = options.labels === "message";
   return [
     // Where the branch and tag labels go (also in the View panel).
-    { label: "Branch labels in a column", checked: !besideMessage, onSelect: () => setOptions({ ...options, labels: "column" }) },
-    { label: "Branch labels beside the message", checked: besideMessage, onSelect: () => setOptions({ ...options, labels: "message" }) },
-    { label: "Author", icon: <ColumnsIcon />, checked: options.author, onSelect: () => toggle("author"), separated: true },
-    { label: "Date", icon: <ColumnsIcon />, checked: options.date, onSelect: () => toggle("date") },
+    { label: t("listMenus.branchLabelsInAColumn"), checked: !besideMessage, onSelect: () => setOptions({ ...options, labels: "column" }) },
+    { label: t("listMenus.branchLabelsBesideTheMessage"), checked: besideMessage, onSelect: () => setOptions({ ...options, labels: "message" }) },
+    { label: t("common.author"), icon: <ColumnsIcon />, checked: options.author, onSelect: () => toggle("author"), separated: true },
+    { label: t("common.date"), icon: <ColumnsIcon />, checked: options.date, onSelect: () => toggle("date") },
     { label: "SHA", icon: <ColumnsIcon />, checked: options.sha, onSelect: () => toggle("sha") },
     {
-      label: "Relative dates (“3 hours ago”)",
+      label: t("listMenus.relativeDates3HoursAgo"),
       separated: true,
       checked: options.dateFormat === "relative",
       disabled: !options.date,
       onSelect: () => setOptions({ ...options, dateFormat: "relative" }),
     },
     {
-      label: "Exact dates and times",
+      label: t("listMenus.exactDatesAndTimes"),
       checked: options.dateFormat === "exact",
       disabled: !options.date,
       onSelect: () => setOptions({ ...options, dateFormat: "exact" }),
     },
     {
-      label: "When it was written (author date)",
+      label: t("listMenus.whenItWasWrittenAuthorDate"),
       separated: true,
       checked: options.dateKind === "authored",
       disabled: !options.date,
       onSelect: () => setOptions({ ...options, dateKind: "authored" }),
     },
     {
-      label: "When it was committed (commit date)",
+      label: t("listMenus.whenItWasCommittedCommitDate"),
       checked: options.dateKind === "committed",
       disabled: !options.date,
       onSelect: () => setOptions({ ...options, dateKind: "committed" }),
     },
-    { label: "Day separators", separated: true, checked: daySeparators, onSelect: () => setDaySeparators(!daySeparators) },
-    { label: "Checks on commits (CI)", checked: options.checks !== false, onSelect: () => setOptions({ ...options, checks: options.checks === false }) },
+    { label: t("common.daySeparators"), separated: true, checked: daySeparators, onSelect: () => setDaySeparators(!daySeparators) },
+    { label: t("listMenus.checksOnCommitsCi"), checked: options.checks !== false, onSelect: () => setOptions({ ...options, checks: options.checks === false }) },
   ];
 }
 
@@ -78,10 +79,10 @@ export function detailsActionsFor(
     const index = stashIndexOf(commit);
     if (index === null || !canChange) return [];
     return [
-      { label: "Apply", icon: <StashIcon size={14} />, onClick: () => run({ kind: "stashApply", index, id: commit.id }) },
-      { label: "Pop", icon: <StashIcon size={14} />, onClick: () => run({ kind: "stashPop", index, id: commit.id }) },
+      { label: t("listMenus.apply"), icon: <StashIcon size={14} />, onClick: () => run({ kind: "stashApply", index, id: commit.id }) },
+      { label: t("listMenus.pop"), icon: <StashIcon size={14} />, onClick: () => run({ kind: "stashPop", index, id: commit.id }) },
       {
-        label: "Drop…",
+        label: t("listMenus.drop"),
         icon: <TrashIcon size={14} />,
         danger: true,
         onClick: () => openDialog({ kind: "dropStash", index, id: commit.id, label: `stash@{${index}}` }),
@@ -91,7 +92,7 @@ export function detailsActionsFor(
   if (!canChange || !canResetTo(snapshot, commit)) return [];
   return [
     {
-      label: `Hard reset ${snapshot.headBranch ?? "HEAD"} to this commit…`,
+      label: t("listMenus.hardResetValueToThisCommit", { value: snapshot.headBranch ?? "HEAD" }),
       icon: <ResetIcon size={14} />,
       danger: true,
       onClick: () => openDialog({ kind: "reset", target: commit }),
@@ -112,14 +113,14 @@ export interface WorktreeMenuContext {
 /** A working tree in the sidebar: open it, show its folder, or remove it. */
 export function worktreeMenuItems(worktree: Worktree, ctx: WorktreeMenuContext): MenuItem[] {
   if (worktree.prunable) {
-    return [{ label: "Forget worktrees whose folders are gone", icon: <BroomIcon />, disabled: !ctx.canChange, onSelect: ctx.prune }];
+    return [{ label: t("listMenus.forgetWorktreesWhoseFoldersAreGone"), icon: <BroomIcon />, disabled: !ctx.canChange, onSelect: ctx.prune }];
   }
   return [
-    { label: worktree.current ? "This worktree is open" : "Open", icon: <FolderIcon />, disabled: worktree.current, onSelect: () => ctx.open(worktree.path) },
-    { label: isMac ? "Show in Finder" : "Show in Explorer", icon: <FolderIcon />, onSelect: () => ctx.reveal(worktree.path) },
-    { label: "Copy path", icon: <CopyIcon />, onSelect: () => copyText(worktree.path) },
+    { label: worktree.current ? t("listMenus.thisWorktreeIsOpen") : t("common.open"), icon: <FolderIcon />, disabled: worktree.current, onSelect: () => ctx.open(worktree.path) },
+    { label: isMac ? t("common.showInFinder") : t("common.showInExplorer"), icon: <FolderIcon />, onSelect: () => ctx.reveal(worktree.path) },
+    { label: t("common.copyPath"), icon: <CopyIcon />, onSelect: () => copyText(worktree.path) },
     {
-      label: worktree.main ? "The main worktree stays" : worktree.current ? "Remove (open another one first)" : "Remove worktree…",
+      label: worktree.main ? t("listMenus.theMainWorktreeStays") : worktree.current ? t("listMenus.removeOpenAnotherOneFirst") : t("listMenus.removeWorktree"),
       icon: <TrashIcon />,
       danger: true,
       separated: true,
@@ -145,12 +146,12 @@ export function submoduleMenuItems(submodule: Submodule, ctx: SubmoduleMenuConte
   const items: MenuItem[] = [];
   const { state } = submodule;
   if (state === "notSetUp") {
-    items.push({ label: "Set it up (clone it here)", icon: <DownloadIcon />, disabled: !ctx.canChange, onSelect: () => ctx.update([submodule.path]) });
+    items.push({ label: t("listMenus.setItUpCloneItHere"), icon: <DownloadIcon />, disabled: !ctx.canChange, onSelect: () => ctx.update([submodule.path]) });
   } else {
-    items.push({ label: "Open in a new tab", icon: <SubmoduleIcon />, onSelect: () => ctx.open(submodule) });
+    items.push({ label: t("listMenus.openInANewTab"), icon: <SubmoduleIcon />, onSelect: () => ctx.open(submodule) });
     if (state === "behind" || state === "different" || state === "ahead") {
       items.push({
-        label: "Update it to the recorded commit",
+        label: t("listMenus.updateItToTheRecordedCommit"),
         icon: <DownloadIcon />,
         separated: true,
         disabled: !ctx.canChange || submodule.changed,
@@ -159,16 +160,16 @@ export function submoduleMenuItems(submodule: Submodule, ctx: SubmoduleMenuConte
     }
     if (state === "ahead" || state === "different" || state === "conflicted") {
       items.push({
-        label: "Stage it, to record the commit it's at",
+        label: t("listMenus.stageItToRecordTheCommit"),
         icon: <PlusIcon />,
         separated: state === "conflicted",
         disabled: !ctx.canChange,
         onSelect: () => ctx.stage(submodule.path),
       });
     }
-    items.push({ label: isMac ? "Show in Finder" : "Show in Explorer", icon: <FolderIcon />, separated: true, onSelect: () => ctx.reveal(submodule) });
+    items.push({ label: isMac ? t("common.showInFinder") : t("common.showInExplorer"), icon: <FolderIcon />, separated: true, onSelect: () => ctx.reveal(submodule) });
   }
-  items.push({ label: "Copy path", icon: <CopyIcon />, separated: state === "notSetUp", onSelect: () => copyText(submodule.path) });
-  if (submodule.url) items.push({ label: "Copy its address", icon: <CopyIcon />, onSelect: () => copyText(submodule.url!) });
+  items.push({ label: t("common.copyPath"), icon: <CopyIcon />, separated: state === "notSetUp", onSelect: () => copyText(submodule.path) });
+  if (submodule.url) items.push({ label: t("listMenus.copyItsAddress"), icon: <CopyIcon />, onSelect: () => copyText(submodule.url!) });
   return items;
 }

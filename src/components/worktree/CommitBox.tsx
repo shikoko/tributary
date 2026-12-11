@@ -3,13 +3,14 @@ import { commitDetails, commitTemplate, type Action, type LargeFile, type NamePr
 import { OpenRepositoryContext } from "../../app/OpenRepository";
 import { branchIssueKey, branchNameFromSummary, fromTemplate, useIssueTracker, withIssueKey } from "../../lib/issues";
 import { describeMeta, type MetaWarning } from "../../lib/unityMeta";
-import { plural } from "../../lib/format";
 import { baseName } from "../../lib/paths";
 import { modKey } from "../../lib/platform";
 import { ContextMenu } from "../ContextMenu";
 import { BranchIcon, ChevronDownIcon, WarningIcon } from "../Icons";
 import { Button } from "../ui/Button";
 import { useAiMessage } from "./AiMessage";
+import { t } from "../../i18n";
+import { tx } from "../../i18n/rich";
 
 export interface CommitDraft {
   summary: string;
@@ -215,7 +216,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
             className={`summary-key${withKey ? " on" : ""}`}
             onClick={() => setWithKey(!withKey)}
             aria-pressed={withKey}
-            title={withKey ? `The summary starts with ${issueKey}: (this branch's issue). Click to leave it out` : `Start the summary with ${issueKey}:`}
+            title={withKey ? t("commitBox.theSummaryStartsWithIssuekeyThis", { issueKey }) : t("commitBox.startTheSummaryWithIssuekey", { issueKey })}
           >
             {issueKey}
           </button>
@@ -225,14 +226,14 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
           value={draft.summary}
           onChange={(event) => onDraft({ ...draft, summary: event.target.value })}
           onKeyDown={onKeyDown}
-          placeholder={ai.writing ? "Writing the message…" : "Commit summary"}
-          aria-label="Commit summary"
+          placeholder={ai.writing ? t("commitBox.writingTheMessage") : t("common.commitSummary")}
+          aria-label={t("common.commitSummary")}
           spellCheck
         />
         {draft.summary.length > 0 && (
           <span
             className={`summary-count${draft.summary.length > 72 ? " over" : draft.summary.length > 50 ? " long" : ""}`}
-            title="Summaries up to 50 characters (72 at most) show in full in most places"
+            title={t("commitBox.summariesUpTo50Characters72")}
           >
             {draft.summary.length}
           </span>
@@ -244,8 +245,8 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
         value={draft.description}
         onChange={(event) => onDraft({ ...draft, description: event.target.value })}
         onKeyDown={onKeyDown}
-        placeholder="Description (optional)"
-        aria-label="Commit description"
+        placeholder={t("commitBox.descriptionOptional")}
+        aria-label={t("commitBox.commitDescription")}
         rows={3}
         spellCheck
       />
@@ -255,27 +256,29 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
           <span>
             {largeStaged.length > 0 && (
               <>
-                {largeStaged.length === 1 ? `${baseName(largeStaged[0].path)} is` : `${largeStaged.length} staged files are`} big
-                and not in Git LFS.{" "}
+                {largeStaged.length === 1
+                  ? t("commitBox.nameIsBigAndNotInGitLfs", { name: baseName(largeStaged[0].path) })
+                  : t("commitBox.countStagedFilesAreBig", { count: largeStaged.length })}{" "}
               </>
             )}
             {namesStaged.length > 0 && (
               <>
-                {namesStaged.length === 1 ? `${baseName(namesStaged[0].path)}'s name` : `${namesStaged.length} staged files' names`}{" "}
-                won't work on everyone's computer.{" "}
+                {namesStaged.length === 1
+                  ? t("commitBox.namesNameWontWork", { name: baseName(namesStaged[0].path) })
+                  : t("commitBox.countStagedFilesNamesWontWork", { count: namesStaged.length })}{" "}
               </>
             )}
             {metasStaged.length > 0 && (
               <>
-                {metasStaged.length === 1 ? `${baseName(metasStaged[0].path)} ${describeMeta(metasStaged[0])}.` : `${metasStaged.length} staged Unity files have .meta problems.`}
+                {metasStaged.length === 1 ? `${describeMeta(metasStaged[0])}.` : t("commitBox.metasstagedcountStagedUnityFilesHave", { metasStagedCount: metasStaged.length })}
               </>
             )}
           </span>
           <Button kind="link" onClick={() => setConfirmLarge(false)}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <button className="danger-outline-button small" onClick={() => commit(true)}>
-            <span className="button-label">{editing ? "Save anyway" : "Commit anyway"}</span>
+            <span className="button-label">{editing ? t("commitBox.saveAnyway") : t("commitBox.commitAnyway")}</span>
           </button>
         </div>
       )}
@@ -283,7 +286,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
         <div className="commit-new-branch">
           <span className="commit-new-branch-title">
             <BranchIcon size={13} />
-            {branch ? `Commit to a new branch from ${branch}` : "Commit to a new branch from here"}
+            {branch ? t("commitBox.commitToANewBranchFrom", { branch }) : t("commitBox.commitToANewBranchFrom2")}
           </span>
           <div className="commit-new-branch-row">
             <input
@@ -301,26 +304,25 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
                   setNewBranch(null);
                 } else onKeyDown(event);
               }}
-              placeholder="Branch name"
-              aria-label="New branch's name"
+              placeholder={t("commitBox.branchName")}
+              aria-label={t("commitBox.newBranchsName")}
               spellCheck={false}
             />
             <Button kind="link" onClick={() => setNewBranch(null)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
           </div>
           <span className="commit-new-branch-hint">
-            {draft.summary.trim() ? "Named from your summary. " : ""}
-            Your changes move to it{branch ? `, and ${branch} stays as it is` : ""}.
+            {t("commitBox.valueYourChangesMoveToIt", { value: draft.summary.trim() ? t("commitBox.namedFromYourSummary") : "", value2: branch ? t("commitBox.andBranchStaysAsItIs", { branch }) : "" })}
           </span>
         </div>
       )}
       {protectedHead && protectedHead === branch && newBranch === null && canBranch && (
         <div className="commit-protected">
           <WarningIcon size={12} />
-          <span>{branch} is protected.</span>
+          <span>{t("commitBox.branchIsProtected", { branch })}</span>
           <Button kind="link" onClick={toNewBranch}>
-            Commit to a new branch
+            {t("commitBox.commitToANewBranch")}
           </Button>
         </div>
       )}
@@ -333,25 +335,23 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
             disabled={!canCommit}
             title={
               stagedCount === 0
-                ? "Stage what the commit should hold first"
-                : `Save it as the commit${
-                    editing.later.length > 0 ? `, and make the ${plural(editing.later.length, "commit")} after it again on top` : ""
-                  } (${modKey}Enter)`
+                ? t("commitBox.stageWhatTheCommitShouldHold")
+                : t("commitBox.saveItAsTheCommitValue", { value: editing.later.length > 0 ? t("commitBox.andMakeTheCommitsAfterIt", { commits: t("count.commit", { count: editing.later.length }) }) : "", modKey })
             }
           >
-            {committing ? "Saving…" : "Save commit"}
+            {committing ? t("commitBox.saving") : t("commitBox.saveCommit")}
           </Button>
         </div>
       ) : (
       <div className="commit-row-controls">
-        <label className="checkbox" title="Replace the last commit with these changes and this message">
+        <label className="checkbox" title={t("commitBox.replaceTheLastCommitWithThese")}>
           <input
             type="checkbox"
             checked={draft.amend}
             disabled={!snapshot.headCommit}
             onChange={(event) => toggleAmend(event.target.checked)}
           />
-          Amend last commit
+          {t("commitBox.amendLastCommit")}
         </label>
         <div className="commit-split">
           <Button
@@ -361,24 +361,22 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
             disabled={!canCommit}
             title={
               stagedCount === 0 && !draft.amend
-                ? "Stage the files you want to commit first"
+                ? t("commitBox.stageTheFilesYouWantTo")
                 : untouched
-                  ? "Fill in the template first"
+                  ? t("commitBox.fillInTheTemplateFirst")
                   : target === ""
-                    ? "Name the new branch first"
-                    : `Commit${summary !== draft.summary.trim() ? ` as "${summary}"` : ""}${
-                        target !== null ? ` to a new branch, ${target}` : branch && !draft.amend ? ` to ${branch}` : ""
-                      } (${modKey}Enter)`
+                    ? t("commitBox.nameTheNewBranchFirst")
+                    : t("commitBox.commitValueValue2ModkeyEnter", { value: summary !== draft.summary.trim() ? t("commitBox.asSummary", { summary }) : "", value2: target !== null ? t("commitBox.toANewBranchTarget", { target }) : branch && !draft.amend ? t("commitBox.toBranch", { branch }) : "", modKey })
             }
           >
             <CommitLabel
               key={`${target ?? branch}-${draft.amend}-${committing}`}
               start={
                 committing
-                  ? "Committing…"
+                  ? t("commitBox.committing")
                   : draft.amend
-                    ? "Amend commit"
-                    : `Commit ${stagedCount > 0 ? plural(stagedCount, "file") : ""}`.trim()
+                    ? t("commitBox.amendCommit")
+                    : t("commitBox.commitValue", { value: stagedCount > 0 ? t("count.file", { count: stagedCount }) : "" }).trim()
               }
               branch={committing || draft.amend ? null : target !== null ? target || "a new branch" : branch}
             />
@@ -392,8 +390,8 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
               if (box) setMenu({ x: box.right - 260, y: box.bottom + 2, above: box.top - 2 });
             }}
             disabled={busy || committing || snapshot.bare}
-            title="Where to commit"
-            aria-label="Where to commit"
+            title={t("commitBox.whereToCommit")}
+            aria-label={t("commitBox.whereToCommit")}
             aria-haspopup="menu"
           >
             <ChevronDownIcon size={14} />
@@ -409,14 +407,14 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
           onClose={() => setMenu(null)}
           items={[
             {
-              label: branch ? `Commit to ${branch}` : "Commit here, without a branch",
-              detail: branch ? "The branch you're on" : undefined,
+              label: branch ? t("commitBox.commitToBranch", { branch }) : t("commitBox.commitHereWithoutABranch"),
+              detail: branch ? t("commitBox.theBranchYoureOn") : undefined,
               checked: newBranch === null,
               onSelect: () => setNewBranch(null),
             },
             {
-              label: "Commit to a new branch…",
-              detail: branch ? `Your changes move to it; ${branch} stays as it is` : "Your changes move to it",
+              label: t("commitBox.commitToANewBranch2"),
+              detail: branch ? t("commitBox.yourChangesMoveToItBranch", { branch }) : t("commitBox.yourChangesMoveToIt"),
               checked: newBranch !== null,
               disabled: !canBranch,
               onSelect: toNewBranch,
@@ -462,8 +460,7 @@ function CommitLabel({ start, branch }: { start: string; branch: string | null }
       {start}
       {branch && (
         <>
-          {" to "}
-          <span className="commit-branch">
+          {tx("commitBox.toPart", { part: <span className="commit-branch">
             {short && slash > 0 && slash < branch.length - 1 ? (
               <>
                 <span className="commit-branch-folder">…/</span>
@@ -472,7 +469,7 @@ function CommitLabel({ start, branch }: { start: string; branch: string | null }
             ) : (
               branch
             )}
-          </span>
+          </span> })}
         </>
       )}
     </span>

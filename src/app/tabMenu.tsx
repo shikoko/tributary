@@ -3,6 +3,7 @@ import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, CopyIcon, FolderIcon, Gea
 import { copyText } from "../lib/clipboard";
 import { shortcutLabel } from "./appCommand";
 import { isMac } from "../lib/platform";
+import { t } from "../i18n";
 
 interface Options {
   path: string;
@@ -31,17 +32,17 @@ export const REOPEN_TAB_KEYS = "CmdOrCtrl+Shift+R";
 /** Right-click on a repository's tab. */
 export function tabMenuItems({ path, count, index, settings, reveal, close, closeOthers, moveLeft, moveRight, reopen, workspaces }: Options): MenuItem[] {
   return [
-    { label: "Repository Settings…", icon: <GearIcon />, onSelect: settings },
-    { label: isMac ? "Show in Finder" : "Show in Explorer", icon: <FolderIcon />, separated: true, onSelect: reveal },
-    { label: "Copy path", icon: <CopyIcon />, onSelect: () => copyText(path) },
+    { label: t("tabMenu.repositorySettings"), icon: <GearIcon />, onSelect: settings },
+    { label: isMac ? t("common.showInFinder") : t("common.showInExplorer"), icon: <FolderIcon />, separated: true, onSelect: reveal },
+    { label: t("common.copyPath"), icon: <CopyIcon />, onSelect: () => copyText(path) },
     // Or drag the tab there.
-    { label: "Move Tab Left", icon: <ChevronLeftIcon />, separated: true, disabled: index <= 0, shortcut: MOVE_TAB_KEYS[0], onSelect: moveLeft },
-    { label: "Move Tab Right", icon: <ChevronRightIcon />, disabled: index < 0 || index >= count - 1, shortcut: MOVE_TAB_KEYS[1], onSelect: moveRight },
+    { label: t("tabMenu.moveTabLeft"), icon: <ChevronLeftIcon />, separated: true, disabled: index <= 0, shortcut: MOVE_TAB_KEYS[0], onSelect: moveLeft },
+    { label: t("tabMenu.moveTabRight"), icon: <ChevronRightIcon />, disabled: index < 0 || index >= count - 1, shortcut: MOVE_TAB_KEYS[1], onSelect: moveRight },
     ...(workspaces.length > 0
-      ? [{ label: "Move to Workspace", icon: <WorkspacesIcon />, onSelect: () => {}, submenu: workspaces.map((each) => ({ label: each.name, onSelect: each.onSelect })) }]
+      ? [{ label: t("tabMenu.moveToWorkspace"), icon: <WorkspacesIcon />, onSelect: () => {}, submenu: workspaces.map((each) => ({ label: each.name, onSelect: each.onSelect })) }]
       : []),
-    { label: "Close tab", icon: <CloseIcon />, separated: true, onSelect: close },
-    { label: "Close other tabs", icon: <CloseIcon />, disabled: count < 2, onSelect: closeOthers },
-    { label: "Reopen closed tab", icon: <HistoryIcon />, disabled: !reopen, shortcut: shortcutLabel(REOPEN_TAB_KEYS), onSelect: () => reopen?.() },
+    { label: t("tabMenu.closeTab"), icon: <CloseIcon />, separated: true, onSelect: close },
+    { label: t("tabMenu.closeOtherTabs"), icon: <CloseIcon />, disabled: count < 2, onSelect: closeOthers },
+    { label: t("tabMenu.reopenClosedTab"), icon: <HistoryIcon />, disabled: !reopen, shortcut: shortcutLabel(REOPEN_TAB_KEYS), onSelect: () => reopen?.() },
   ];
 }

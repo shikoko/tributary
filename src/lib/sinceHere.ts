@@ -1,4 +1,5 @@
 import type { SincePerson, SinceThen } from "../api";
+import { list, localeOr, t } from "../i18n";
 
 /** When you were last here, in words after "Since": "earlier today", "yesterday", "Tuesday", "12 Nov". */
 export function sinceWhen(at: number, now: number = Date.now()): string {
@@ -8,11 +9,11 @@ export function sinceWhen(at: number, now: number = Date.now()): string {
   };
   const days = Math.round((day(now) - day(at)) / 86_400_000);
   const date = new Date(at);
-  if (days <= 0) return "earlier today";
-  if (days === 1) return "yesterday";
-  if (days < 7) return date.toLocaleDateString("en-GB", { weekday: "long" });
+  if (days <= 0) return t("sinceHere.earlierToday");
+  if (days === 1) return t("sinceHere.yesterday");
+  if (days < 7) return date.toLocaleDateString(localeOr("en-GB"), { weekday: "long" });
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
-  return date.toLocaleDateString("en-GB", sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+  return date.toLocaleDateString(localeOr("en-GB"), sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
 }
 
 /** People's first names, unless two of them share one: then their whole names. */
@@ -27,10 +28,10 @@ function shortNames(people: SincePerson[]): string[] {
 export function peopleWords(people: SincePerson[], count: number): string {
   const names = shortNames(people.slice(0, 3));
   const others = Math.max(count, people.length) - names.length;
-  if (names.length === 0) return count === 1 ? "someone" : `${count} people`;
-  if (others > 0) return `${names.slice(0, 2).join(", ")} and ${others + names.length - 2} ${others + names.length - 2 === 1 ? "other" : "others"}`;
+  if (names.length === 0) return t("sinceHere.countPeople", { count: count });
+  if (others > 0) return t("sinceHere.namesAndCountOthers", { count: others + names.length - 2, names: names.slice(0, 2).join(", ") });
   if (names.length === 1) return names[0];
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return list(names);
 }
 
 /** A remote branch's name without its remote when that's origin (or the only one): "main" for "origin/main". */
@@ -42,7 +43,7 @@ export function branchWords(branch: string, remotes: string[]): string {
 
 /** 1240 as "1,240". */
 export function countWords(count: number): string {
-  return count.toLocaleString("en-GB");
+  return count.toLocaleString(localeOr("en-GB"));
 }
 
 /** The branches with news, the one you'd most want first: your own branch's remote, then main. */
@@ -97,35 +98,35 @@ export function sinceItems(branches: SinceThen[], remotes: string[]): SinceItem[
   const items: SinceItem[] = [];
   const named = branches.slice(0, MOST_BRANCHES);
   named.forEach((item, index) => {
-    const commits = `${countWords(item.commits)} new ${item.commits === 1 ? "commit" : "commits"}`;
+    const commits = t("sinceHere.countwordsNewCommits", { count: item.commits, countWords: countWords(item.commits) });
     items.push({
       link: index === 0 ? commits : countWords(item.commits),
       to: item.was,
-      title: `Go to where you left off on ${branchWords(item.branch, remotes)}`,
-      rest: ` on ${branchWords(item.branch, remotes)} from ${peopleWords(item.people, item.peopleCount)}`,
+      title: t("sinceHere.goToWhereYouLeftOff", { branchWords: branchWords(item.branch, remotes) }),
+      rest: t("sinceHere.onBranchwordsFromPeoplewords", { branchWords: branchWords(item.branch, remotes), peopleWords: peopleWords(item.people, item.peopleCount) }),
     });
   });
   const others = branches.slice(MOST_BRANCHES);
   if (others.length > 0) {
     const count = others.reduce((sum, item) => sum + item.commits, 0);
-    items.push({ link: countWords(count), to: others[0].was, title: `Go to where you left off on ${branchWords(others[0].branch, remotes)}`, rest: ` on ${others.length} more ${others.length === 1 ? "branch" : "branches"}` });
+    items.push({ link: countWords(count), to: others[0].was, title: t("sinceHere.goToWhereYouLeftOff", { branchWords: branchWords(others[0].branch, remotes) }), rest: t("sinceHere.onCountMoreBranches", { count: others.length }) });
   }
   const merged = branches.flatMap((item) => item.merged.map((request) => ({ ...request, branch: item.branch })));
   const requests = merged.filter((request, index) => merged.findIndex((other) => other.sign === request.sign && other.number === request.number) === index);
   if (requests.length === 1) {
     const [request] = requests;
-    items.push({ link: `${request.sign}${request.number}`, to: request.commit, title: request.title, rest: ` merged into ${branchWords(request.branch, remotes)}` });
+    items.push({ link: `${request.sign}${request.number}`, to: request.commit, title: request.title, rest: t("sinceHere.mergedIntoBranchwords", { branchWords: branchWords(request.branch, remotes) }) });
   } else if (requests.length > 1) {
-    const kind = requests.every((request) => request.sign === "!") ? "merge requests" : "pull requests";
-    items.push({ link: `${requests.length} ${kind}`, to: requests[0].commit, title: requests.map((request) => `${request.sign}${request.number} ${request.title}`).join("\n"), rest: " merged" });
+    const link = requests.every((request) => request.sign === "!") ? t("sinceHere.countMergeRequests", { count: requests.length }) : t("sinceHere.countPullRequests", { count: requests.length });
+    items.push({ link, to: requests[0].commit, title: requests.map((request) => `${request.sign}${request.number} ${request.title}`).join("\n"), rest: t("sinceHere.merged") });
   }
   const changed = branches.flatMap((item) => item.changed);
   const files = changed.filter((file, index) => changed.findIndex((other) => other.path === file.path) === index);
   if (files.length === 1) {
     const [file] = files;
-    items.push({ link: file.path.split("/").pop() || file.path, to: file.commit, title: `${file.path}, changed by ${file.author}`, rest: ", which you've locked, changed" });
+    items.push({ link: file.path.split("/").pop() || file.path, to: file.commit, title: t("sinceHere.filepathChangedByAuthor", { filePath: file.path, author: file.author }), rest: t("sinceHere.whichYouveLockedChanged") });
   } else if (files.length > 1) {
-    items.push({ link: `${files.length} files you've locked`, to: files[0].commit, title: files.map((file) => `${file.path}, changed by ${file.author}`).join("\n"), rest: " changed" });
+    items.push({ link: t("sinceHere.filecountFilesYouveLocked", { fileCount: files.length }), to: files[0].commit, title: files.map((file) => t("sinceHere.filepathChangedByAuthor", { filePath: file.path, author: file.author })).join("\n"), rest: " changed" });
   }
   return items;
 }

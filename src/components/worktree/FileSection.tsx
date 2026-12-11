@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { DiffSource, FileChange, Lock, Overlap } from "../../api";
 import { fileTreeRows } from "../../lib/fileTree";
-import { plural } from "../../lib/format";
 import { useFilesLayout } from "../FilesLayoutSwitch";
 import { FileLine, FolderLine } from "../FileLine";
 import { FileList } from "../FileList";
 import { Button } from "../ui/Button";
+import { t } from "../../i18n";
 
 interface Props {
   title: string;
@@ -61,7 +61,7 @@ export function FileSection({ title, files, empty, bulk, fileAction, folderActio
     <section className="files">
       <h3>
         {title}
-        <span className="hint">{plural(files.length, "file")}</span>
+        <span className="hint">{t("count.file", { count: files.length })}</span>
         <span className="spacer" />
         {files.length > 0 && (
           <Button kind="link" onClick={bulk.onClick} disabled={busy}>

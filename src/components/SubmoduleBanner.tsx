@@ -1,6 +1,7 @@
 import { SUBMODULE_EXPLAINED } from "../lib/submodules";
 import { CloseIcon, SubmoduleIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 interface Props {
   notice: { text: string; action: string };
@@ -18,14 +19,14 @@ export function SubmoduleBanner({ notice, busy, onUpdate, onDismiss, onAlways }:
       <SubmoduleIcon size={14} />
       <span title={SUBMODULE_EXPLAINED}>{notice.text}</span>
       {onAlways && (
-        <Button kind="link" onClick={onAlways} disabled={busy} title="Update them now, and after every checkout and pull from now on (Settings, General)">
-          Always
+        <Button kind="link" onClick={onAlways} disabled={busy} title={t("submoduleBanner.updateThemNowAndAfterEvery")}>
+          {t("submoduleBanner.always")}
         </Button>
       )}
       <button className="notice-action" onClick={onUpdate} disabled={busy}>
         <span className="button-label">{notice.action}</span>
       </button>
-      <Button kind="icon" onClick={onDismiss} aria-label="Not now" title="Not now">
+      <Button kind="icon" onClick={onDismiss} aria-label={t("common.notNow")} title={t("common.notNow")}>
         <CloseIcon size={14} />
       </Button>
     </div>
