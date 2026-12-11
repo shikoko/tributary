@@ -9,6 +9,8 @@ import { Field } from "./ui/Field";
 interface Props {
   repoPath: string;
   target: CommitRow;
+  /** The branch or tag it starts from, when it was asked for on its label. */
+  from?: string;
   /** False when checking out isn't possible (a bare repository). */
   canCheckout: boolean;
   onCancel: () => void;
@@ -16,7 +18,7 @@ interface Props {
 }
 
 /** Asks for a name, then creates a branch at `target`, optionally checking it out. */
-export function NewBranchDialog({ repoPath, target, canCheckout, onCancel, onDone }: Props) {
+export function NewBranchDialog({ repoPath, target, from, canCheckout, onCancel, onDone }: Props) {
   const [name, setName] = useState("");
   const [checkout, setCheckout] = useState(canCheckout);
   const [running, setRunning] = useState(false);
@@ -79,7 +81,8 @@ export function NewBranchDialog({ repoPath, target, canCheckout, onCancel, onDon
       }
     >
       <p>
-        Starting at <CommitRef commit={target} />
+        Starting at {from && <><strong>{from}</strong>, </>}
+        <CommitRef commit={target} />
       </p>
       <form
         className="dialog-form"
