@@ -44,7 +44,7 @@ export interface PaletteContext {
 /** Everything the command palette can do: the menu bar's commands, plus one for each branch and tab. */
 export function paletteCommands(ctx: PaletteContext): Command[] {
   const { menus, snapshot, tabs, canChange, localBranches, branchLabel, preferences } = ctx;
-  const { activityOpen, setActivityOpen, sidebarOpen, setSidebarOpen, dense, setDense } = preferences;
+  const { activityOpen, setActivityOpen, sidebarOpen, setSidebarOpen, dense, setDense, columnOptions, setColumnOptions } = preferences;
   const run = (action: Action, options?: { quiet?: boolean }) => ctx.run(action, options);
   const list: Command[] = [];
   const seen = new Set<string>();
@@ -103,5 +103,13 @@ export function paletteCommands(ctx: PaletteContext): Command[] {
   add({ id: "mine", label: "Highlight my commits", icon: <UserIcon />, group: "View", run: ctx.highlightMine }, Boolean(snapshot.user));
   add({ id: "sidebar", label: sidebarOpen ? "Hide branches sidebar" : "Show branches sidebar", icon: <SidebarIcon />, group: "View", run: () => setSidebarOpen(!sidebarOpen) });
   add({ id: "dense", label: dense ? "Normal rows" : "Compact rows", icon: <ViewIcon />, group: "View", run: () => setDense(!dense) });
+  const besideMessage = columnOptions.labels === "message";
+  add({
+    id: "labels",
+    label: besideMessage ? "Branch labels in a column" : "Branch labels beside the message",
+    icon: <ViewIcon />,
+    group: "View",
+    run: () => setColumnOptions({ ...columnOptions, labels: besideMessage ? "column" : "message" }),
+  });
   return list;
 }

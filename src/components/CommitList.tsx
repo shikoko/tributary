@@ -20,7 +20,7 @@ import { hintAt, HintsInCardContext } from "./hints";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 
-export { DEFAULT_COLUMNS, type ColumnOptions, type ColumnWidths } from "./commitList/layout";
+export { DEFAULT_COLUMNS, labelsBesideMessage, type ColumnOptions, type ColumnWidths, type LabelPlace } from "./commitList/layout";
 
 /** How long the pointer rests on a commit before its preview shows, in milliseconds. */
 const PREVIEW_DELAY = 650;

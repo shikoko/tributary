@@ -27,6 +27,8 @@ interface Props {
   draggable?: boolean;
   /** Click on the "+N" pill: the labels that didn't fit, to pick one. */
   onMore?: (hidden: RefPill[], x: number, y: number) => void;
+  /** A class for the labels together, besides `ref-pills`. */
+  className?: string;
 }
 
 /** The name git knows a label by, if it can be merged or rebased onto. */
@@ -34,7 +36,7 @@ export function revisionOf(pill: RefPill): string | null {
   return pill.kind === "branch" || pill.kind === "tag" ? pill.name : null;
 }
 
-export function RefPills({ refs, color, limit, onActivate, onContextMenu, onFocusPill, onHoverPill, draggable, onMore }: Props) {
+export function RefPills({ refs, color, limit, onActivate, onContextMenu, onFocusPill, onHoverPill, draggable, onMore, className }: Props) {
   const pills = useMemo(() => refPills(refs), [refs]);
   const hint = useHint();
   if (pills.length === 0) return null;
@@ -42,7 +44,7 @@ export function RefPills({ refs, color, limit, onActivate, onContextMenu, onFocu
   const hidden = pills.slice(shown.length);
 
   return (
-    <span className="ref-pills">
+    <span className={className ? `ref-pills ${className}` : "ref-pills"}>
       {shown.map((pill) => (
         <Pill
           key={pill.key}
@@ -238,9 +240,9 @@ function RefName({ name }: { name: string }) {
     if (span && !short && span.scrollWidth > span.clientWidth + 1) setShort(true);
   }, [short, measured, name]);
   // When the space around the label changes (a column or panel is resized), try the whole
-  // name again.
+  // name again. Beside a commit's message, that's the message's cell.
   useEffect(() => {
-    const area = element.current?.closest(".refs-cell, .details-refs, .preview-refs");
+    const area = element.current?.closest(".refs-cell, .commit-row > .description, .details-refs, .preview-refs");
     if (!area) return;
     let width = area.clientWidth;
     const observer = new ResizeObserver(() => {

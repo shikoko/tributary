@@ -158,7 +158,7 @@ export async function startSession({ browser, browserName, userAgent, axeSource,
           .filter((node) => violation.id !== "color-contrast" || !document.querySelector(node.target.join(" "))?.closest(faded))
           .map((node) => `${violation.id} at ${node.target.join(" ")}${violation.id === "color-contrast" ? ` (${node.any[0]?.data?.contrastRatio} to 1)` : ""}`),
       );
-    }, [".refs-cell .ref-pill:not(.current)", within]);
+    }, [":is(.refs-cell, .message-labels) .ref-pill:not(.current)", within]);
     session.expect(problems.length === 0, `${where}: ${[...new Set(problems)].slice(0, 6).join("; ")}`);
     await session.centred(where, frame);
   };

@@ -25,7 +25,7 @@ import { HintsInCardContext, useHint } from "../hints";
 import { ChangeCounts } from "../ChangeCounts";
 import { laneX, type GraphMetrics } from "../graphPainter";
 import { RefPills } from "../RefPills";
-import { ciOffset, nodeAvatarSize, REFS_PADDING, type ColumnOptions, type VisibleColumns } from "./layout";
+import { ciOffset, labelsBesideMessage, nodeAvatarSize, REFS_PADDING, type ColumnOptions, type VisibleColumns } from "./layout";
 
 /** What a row does when it's clicked, hovered, … (the list's latest, read at the time). */
 export interface RowHandlers {
@@ -102,6 +102,29 @@ export const ListRow = memo(function ListRow(props: RowProps) {
   // With the hover card on, it says what these would (see hints.ts).
   const inCard = useContext(HintsInCardContext);
   const hint = useHint();
+  // In a column of their own, or before the message (View → Branch labels).
+  const besideMessage = labelsBesideMessage(options);
+  const labels = (
+    <RefPills
+      refs={commit.refs}
+      color={color}
+      limit={1}
+      className={besideMessage ? "message-labels" : undefined}
+      onActivate={(pill) => on().onPillActivate(pill, commit)}
+      onContextMenu={(pill, x, y) => {
+        onSelect(commit.id);
+        on().onPillContextMenu(pill, commit, x, y);
+      }}
+      onFocusPill={(pill) => on().onPillFocus(pill, commit)}
+      // On a branch or tag label, its lanes light up.
+      onHoverPill={(pill) => on().onLaneHover(pill && pillLane(pill))}
+      onMore={(pills, x, y) => {
+        onSelect(commit.id);
+        on().onMorePills(pills, commit, x, y);
+      }}
+      draggable
+    />
+  );
   const dateTitle =
     commit.commitTime !== commit.time
       ? `Authored ${fullDate(commit.time)}\nCommitted ${fullDate(commit.commitTime)}`
@@ -146,35 +169,25 @@ export const ListRow = memo(function ListRow(props: RowProps) {
     >
       {/* You jumped here: the row's edge lights up in its lane's colour. A new key starts it again. */}
       {arrival > 0 && <span key={arrival} className="arrival" style={{ "--lane": color } as CSSProperties} aria-hidden />}
-      <div className="cell refs-cell">
-        <RefPills
-          refs={commit.refs}
-          color={color}
-          limit={1}
-          onActivate={(pill) => on().onPillActivate(pill, commit)}
-          onContextMenu={(pill, x, y) => {
-            onSelect(commit.id);
-            on().onPillContextMenu(pill, commit, x, y);
-          }}
-          onFocusPill={(pill) => on().onPillFocus(pill, commit)}
-          // On a branch or tag label, its lanes light up.
-          onHoverPill={(pill) => on().onLaneHover(pill && pillLane(pill))}
-          onMore={(pills, x, y) => {
-            onSelect(commit.id);
-            on().onMorePills(pills, commit, x, y);
-          }}
-          draggable
-        />
-      </div>
+      {!besideMessage && <div className="cell refs-cell">{labels}</div>}
       {commit.refs.length > 0 && (
         <span
           className="ref-connector"
-          style={{
-            // Placed in the graph's column (see .ref-connector), from just inside the label's.
-            left: -REFS_PADDING,
-            width: `calc(min(${lane}px, var(--graph-width)) + ${REFS_PADDING}px)`,
-            background: color,
-          }}
+          style={
+            besideMessage
+              ? {
+                  // In the graph's column (see .ref-connector), from the node to the label at the start of the message.
+                  left: `min(${lane}px, var(--graph-width))`,
+                  width: `calc(var(--graph-width) - min(${lane}px, var(--graph-width)) + var(--space-10))`,
+                  background: color,
+                }
+              : {
+                  // Placed in the graph's column (see .ref-connector), from just inside the label's.
+                  left: -REFS_PADDING,
+                  width: `calc(min(${lane}px, var(--graph-width)) + ${REFS_PADDING}px)`,
+                  background: color,
+                }
+          }
         />
       )}
       <div className="graph-cell">
@@ -227,6 +240,7 @@ export const ListRow = memo(function ListRow(props: RowProps) {
       ) : (
         <>
           <div className="cell description">
+            {besideMessage && labels}
             {bisectMark && (
               <span className={`bisect-tag ${bisectMark}`} {...hint(BISECT_TITLES[bisectMark])}>
                 {bisectMark === "found" ? "first bad" : bisectMark}

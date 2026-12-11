@@ -1,4 +1,4 @@
-import type { ColumnOptions } from "../components/CommitList";
+import type { ColumnOptions, LabelPlace } from "../components/CommitList";
 import { appearanceRows } from "../components/AppearanceRows";
 import { AiIcon, BranchIcon, ClockIcon, ColumnsIcon, ContrastIcon, DiffIcon, FetchIcon, ForkIcon, GearIcon, GitHubIcon, GlobeIcon, HistoryIcon, KeyIcon, LockIcon, SidebarIcon, TransferIcon, UserIcon } from "../components/Icons";
 import { describeForkRun, type ForkSyncEvery } from "../lib/forks";
@@ -173,6 +173,17 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, iden
           hint: "A dot on each commit for its CI on GitHub, GitLab or a Forgejo server: green when the checks passed, red when they failed, amber while they run.",
           value: columnOptions.checks !== false,
           set: (on) => setColumnOptions({ ...columnOptions, checks: on }),
+        },
+        {
+          kind: "select",
+          label: "Branch labels",
+          hint: "Beside the message, they take no column of their own, which leaves the messages more room in a narrow window.",
+          value: columnOptions.labels ?? "column",
+          options: [
+            { value: "column", label: "In a column" },
+            { value: "message", label: "Beside the message" },
+          ],
+          set: (value) => setColumnOptions({ ...columnOptions, labels: value as LabelPlace }),
         },
         {
           kind: "custom",

@@ -265,13 +265,13 @@
 /* On the commit list's labels, just the icon, to leave the branch's name room: a 14px square.
    Settings → Appearance → Commit list → Pull request numbers puts the number back (pr-numbers).
    The badge's name for screen readers has the number either way. */
-.commit-list:not(.pr-numbers) .refs-cell .pr-badge.with-icon {
+.commit-list:not(.pr-numbers) :is(.refs-cell, .message-labels) .pr-badge.with-icon {
   width: 14px;
   padding: 0;
   justify-content: center;
 }
 
-.commit-list:not(.pr-numbers) .refs-cell .pr-badge.with-icon .pr-number {
+.commit-list:not(.pr-numbers) :is(.refs-cell, .message-labels) .pr-badge.with-icon .pr-number {
   display: none;
 }
 
