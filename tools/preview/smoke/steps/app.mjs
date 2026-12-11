@@ -819,4 +819,22 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     await page.waitForSelector(".commit-row", { timeout: 15_000 });
     expect((await page.locator(".status-bar .wsl-chip").count()) === 0, "the WSL chip stayed");
   });
+
+  await step("shows its words in English, also for a language it has none for", async () => {
+    expect((await page.evaluate(() => document.documentElement.lang)) === "en", "the page isn't marked as English");
+    // A language chosen that has no file (one taken out since, say) leaves it in English.
+    await page.evaluate(() => localStorage.setItem("tributary.language", JSON.stringify("xx")));
+    await page.reload();
+    await page.waitForSelector(".commit-row", { timeout: 15_000 });
+    const lang = await page.evaluate(() => document.documentElement.lang);
+    expect(lang === "en", `the page is marked as ${lang}`);
+    await page.locator(".menu-bar-item", { hasText: "Repository" }).waitFor({ timeout: 5000 });
+    // With English alone there's nothing to choose: no Language row in Settings.
+    await page.keyboard.press("Control+Comma");
+    await page.getByRole("tab", { name: "General" }).click();
+    await page.locator(".settings-row", { hasText: "Simple mode" }).first().waitFor({ timeout: 5000 });
+    expect((await page.locator(".settings-row", { hasText: /^Language/ }).count()) === 0, "Settings offers a language with only English");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => localStorage.removeItem("tributary.language"));
+  });
 }
