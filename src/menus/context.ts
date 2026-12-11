@@ -9,7 +9,8 @@ import type { CompareRequest } from "../app/useComparison";
 /** Dialogs the app can show. */
 export type OpenDialog =
   | { kind: "reset"; target: CommitRow }
-  | { kind: "newBranch"; target: CommitRow }
+  /** `from`: the branch or tag it starts from, when it was asked for on its label. */
+  | { kind: "newBranch"; target: CommitRow; from?: string }
   /**
    * `reason`: why it's asked for, when something stopped for it (a sync, into a rewritten branch).
    * `overwrite`: start with "even if someone else pushed" ticked.

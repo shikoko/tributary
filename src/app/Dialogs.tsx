@@ -122,6 +122,7 @@ function NewBranch({ dialog }: Shown<"newBranch">) {
     <NewBranchDialog
       repoPath={snapshot.path}
       target={dialog.target}
+      from={dialog.from}
       canCheckout={!snapshot.bare}
       onCancel={() => closeDialog()}
       onDone={(message) => finished(message)}

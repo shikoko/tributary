@@ -1,4 +1,4 @@
-// The smoke test: The sidebar, hiding branches, the scrollbar marks, hover cards, lanes, About, the View panel and where the labels go.
+// The smoke test: The sidebar, a new branch from a label, hiding branches, the scrollbar marks, hover cards, lanes, About, the View panel and where the labels go.
 import { execFileSync } from "node:child_process";
 
 export default async function ({ demos, page, preview, step, accessible, expect, row, openNotebook }) {
@@ -20,6 +20,35 @@ export default async function ({ demos, page, preview, step, accessible, expect,
     await onlyOnOrigin.click();
     await sidebar.locator(".sidebar-name", { hasText: "onboarding" }).waitFor({ timeout: 5000 });
     await onlyOnOrigin.click();
+  });
+
+  await step("starts a new branch from a branch's label, in the sidebar and the graph, without checking it out", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const name = "feature/export-epub";
+    const head = git("rev-parse", "--abbrev-ref", "HEAD");
+    try {
+      // The graph's label offers it too.
+      await page.locator(".commit-row .ref-pill", { hasText: "feature/themes" }).first().click({ button: "right" });
+      await page.getByRole("menuitem", { name: "New branch from feature/themes…" }).waitFor({ timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await page.locator(".context-menu").waitFor({ state: "detached", timeout: 5000 });
+      // From the sidebar: feature/export, which isn't checked out.
+      await page.locator(".sidebar .sidebar-item .sidebar-name").filter({ hasText: /^export$/ }).first().click({ button: "right" });
+      await page.getByRole("menuitem", { name: "New branch from feature/export…" }).click();
+      const dialog = page.getByRole("alertdialog", { name: "New branch" });
+      await dialog.getByText("feature/export", { exact: true }).waitFor({ timeout: 5000 });
+      await dialog.getByPlaceholder("feature/my-change").fill(name);
+      await dialog.getByRole("checkbox", { name: "Check out the new branch" }).uncheck();
+      await dialog.getByRole("button", { name: "Create branch" }).click();
+      await page.locator(".toast", { hasText: `Created ${name}` }).waitFor({ timeout: 10_000 });
+      await page.locator(".sidebar .sidebar-name", { hasText: /^export-epub$/ }).waitFor({ timeout: 10_000 });
+      expect(git("rev-parse", name) === git("rev-parse", "feature/export"), `${name} doesn't start where feature/export is`);
+      expect(git("rev-parse", "--abbrev-ref", "HEAD") === head, `the new branch was checked out, or ${head} was left`);
+    } finally {
+      if (git("branch", "--list", name)) git("branch", "-D", name);
+      await page.keyboard.press("F5");
+    }
+    await page.locator(".sidebar .sidebar-name", { hasText: /^export-epub$/ }).waitFor({ state: "detached", timeout: 15_000 });
   });
 
   await step("hides a branch, then shows everything again", async () => {

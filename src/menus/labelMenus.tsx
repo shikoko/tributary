@@ -5,6 +5,7 @@ import { type RefEntry, type RefPill } from "../lib/refs";
 import type { MenuItem } from "../components/ContextMenu";
 import {
   BranchIcon,
+  BranchPlusIcon,
   LockIcon,
   CloudIcon,
   EyeIcon,
@@ -45,6 +46,13 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
     onSelect: () => ctx.focus(pill.name, commit.id),
   };
   const head = headSide(snapshot);
+  /** A new branch starting where this label is, whether or not it's checked out. */
+  const newBranch: MenuItem = {
+    label: `New branch from ${pill.name}…`,
+    icon: <BranchPlusIcon />,
+    disabled: !canChange,
+    onSelect: () => ctx.open({ kind: "newBranch", target: commit, from: pill.name }),
+  };
   /** Move the checked-out branch here, throwing away what's after (asks first, with what would be lost). */
   const reset: MenuItem[] =
     snapshot.headBranch && canResetTo(snapshot, commit)
@@ -102,6 +110,7 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
         disabled: !canChange || commit.id === snapshot.headCommit,
         onSelect: () => checkout && ctx.run(checkout),
       },
+      newBranch,
       ...mergeItems(ctx, pill.name, pill.name, commit.id),
       highlight,
       ...compare,
@@ -169,6 +178,7 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
               onSelect: () => ctx.open({ kind: "newWorktree", branch: pill.name, start: commit }),
             },
           ]),
+      newBranch,
       {
         label: `Rename ${pill.name}…`,
         icon: <PencilIcon />,
@@ -190,12 +200,15 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
     );
   } else {
     const { branch } = splitRemoteBranch(pill.name, snapshot.remotes);
-    items.push({
-      label: ctx.localBranches.has(branch) ? `Check out ${branch}` : `Check out ${branch} (tracking ${pill.name})`,
-      icon: <CloudIcon />,
-      disabled: !canChange,
-      onSelect: () => checkout && ctx.run(checkout),
-    });
+    items.push(
+      {
+        label: ctx.localBranches.has(branch) ? `Check out ${branch}` : `Check out ${branch} (tracking ${pill.name})`,
+        icon: <CloudIcon />,
+        disabled: !canChange,
+        onSelect: () => checkout && ctx.run(checkout),
+      },
+      newBranch,
+    );
   }
   if (!pill.current) items.push(...mergeItems(ctx, pill.name, pill.name, commit.id));
   items.push(highlight, ...compare, ...visibilityItems(ctx, pill), ...webItems(ctx, pill));
