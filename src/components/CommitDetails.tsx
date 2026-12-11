@@ -26,6 +26,8 @@ import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { MessageEditor } from "./MessageEditor";
 import { CommitChanges } from "./CommitChanges";
+import { DetailsSection } from "./DetailsSection";
+import { detailsSummary, peopleSummary } from "../lib/detailsParts";
 
 
 interface Props {
@@ -164,14 +166,16 @@ export function CommitDetailsPanel(props: Props) {
     committer &&
     (committer.name !== author.name || committer.email !== author.email || Math.abs(committer.time - author.time) > 60);
 
+  const coAuthorsOf = details ? coAuthors(details.body) : [];
   const people = [
     <PersonLine key="author" role="authored" person={author} exact={Boolean(details)} />,
     ...(showCommitter ? [<PersonLine key="committer" role="committed" person={committer} exact />] : []),
-    ...(details ? coAuthors(details.body).map((person) => <PersonLine key={person.email} role="co-authored" person={{ ...person, time: 0, offset: 0 }} exact={false} />) : []),
+    ...coAuthorsOf.map((person) => <PersonLine key={person.email} role="co-authored" person={{ ...person, time: 0, offset: 0 }} exact={false} />),
   ];
 
   // In parts, each with a small heading: the message, its checks, who made it, the
-  // commit's own details, and what changed.
+  // commit's own details, and what changed. The parts between the message and the files
+  // fold to a line by their heading, for every commit (DetailsSection).
   return (
     <ActorNames.Provider value={actors}>
       <aside className="details" aria-label="Commit details">
@@ -256,17 +260,11 @@ export function CommitDetailsPanel(props: Props) {
             <CommitRequests repoPath={repoPath} requests={mentions.filter((mention) => mention.request)} />
             <CommitChecks shown={checks} onShow={props.onShowChecks} />
 
-            <section className="details-section">
-              <div className="details-section-head">
-                <h3>{people.length > 1 ? "People" : "Author"}</h3>
-              </div>
+            <DetailsSection part="people" title={people.length > 1 ? "People" : "Author"} summary={<span className="details-fold-text">{peopleSummary(author, showCommitter ? committer : undefined, coAuthorsOf)}</span>}>
               <div className="people">{people}</div>
-            </section>
+            </DetailsSection>
 
-            <section className="details-section">
-              <div className="details-section-head">
-                <h3>Details</h3>
-              </div>
+            <DetailsSection part="details" title="Details" summary={<span className="details-fold-text mono">{detailsSummary(commit.id, commit.parents, Boolean(details?.signature))}</span>}>
               <dl className="meta">
                 <dt>SHA</dt>
                 <dd>
@@ -311,7 +309,7 @@ export function CommitDetailsPanel(props: Props) {
                   ))}
                 </div>
               )}
-            </section>
+            </DetailsSection>
 
             <section className="details-section files">
               <div className="details-section-head">

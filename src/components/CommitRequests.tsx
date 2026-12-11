@@ -3,6 +3,7 @@ import { pullRequestDetails, type RequestDetails } from "../api";
 import { forgeSite, requestStanding, type Standing } from "../lib/pullRequests";
 import { openInBrowser } from "../lib/weblinks";
 import { SectionButton, SiteChip } from "./DetailsSite";
+import { DetailsSection } from "./DetailsSection";
 import { PullRequestIcon } from "./Icons";
 import { tone, type Mentioned } from "./MentionedIssues";
 import { Button } from "./ui/Button";
@@ -22,16 +23,34 @@ export function CommitRequests({ repoPath, requests }: { repoPath: string; reque
   const gitlab = requests.every((mention) => mention.request?.forge === "gitlab");
   const noun = gitlab ? "Merge request" : "Pull request";
   const first = requests.find((mention) => mention.request)?.request;
+  // Folded: each one's number and where it stands, in its colour.
+  const summary = requests.map((mention) => <RequestLine key={mention.key} repoPath={repoPath} mention={mention} />);
   return (
-    <section className="details-section commit-requests">
-      <div className="details-section-head">
-        <h3>{requests.length > 1 ? `${noun}s` : noun}</h3>
-        {first && <SiteChip site={forgeSite(first.forge, first.url)} />}
-      </div>
+    <DetailsSection
+      part="requests"
+      title={requests.length > 1 ? `${noun}s` : noun}
+      summary={summary}
+      head={first && <SiteChip site={forgeSite(first.forge, first.url)} />}
+      className="commit-requests"
+    >
       {requests.map((mention) => (
         <RequestItem key={mention.key} repoPath={repoPath} mention={mention} />
       ))}
-    </section>
+    </DetailsSection>
+  );
+}
+
+/** A pull request in a folded line: its number and where it stands, in its colour. */
+function RequestLine({ repoPath, mention }: { repoPath: string; mention: Mentioned }) {
+  const standing = useStanding(repoPath, mention);
+  return (
+    <span className={`details-fold-request commit-request ${standing.tone}`} title={`${mention.id} ${mention.title ?? ""}: ${standing.text}`}>
+      <span className="site-item-icon">
+        <PullRequestIcon size={12} />
+      </span>
+      <span className="mono">{mention.id}</span>
+      <span className="details-fold-text">{standing.text}</span>
+    </span>
   );
 }
 
