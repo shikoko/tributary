@@ -562,6 +562,42 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await page.waitForFunction((narrow) => Math.round(document.querySelector(".details-frame").getBoundingClientRect().width) === narrow, narrow, { timeout: 5000 });
   });
 
+  await step("folds a commit's people and details to a line each, for every commit, and opens them again", async () => {
+    await row("High-contrast theme").click();
+    const panel = page.locator(".details");
+    const part = (name) => panel.locator(`.details-section[data-part="${name}"]`);
+    const fold = (name) => part(name).locator(".details-fold");
+    const files = panel.locator(".details-section.files h3");
+    const filesAt = async () => (await files.boundingBox()).y;
+    await panel.locator(".people").waitFor({ timeout: 5000 });
+    const before = await filesAt();
+    await fold("people").click();
+    await panel.locator(".people").waitFor({ state: "detached", timeout: 5000 });
+    await fold("details").click();
+    await panel.locator(".meta").waitFor({ state: "detached", timeout: 5000 });
+    expect((await fold("people").getAttribute("aria-expanded")) === "false", "the author's heading doesn't say it's folded");
+    const people = await part("people").locator(".details-fold-summary").innerText();
+    expect(people === "Maya Chen", `the folded author says "${people}"`);
+    const details = await part("details").locator(".details-fold-summary").innerText();
+    expect(/^[0-9a-f]{7} · parent [0-9a-f]{7}$/.test(details), `the folded details say "${details}"`);
+    const after = await filesAt();
+    expect(after < before - 80, `the files only came up from ${before}px to ${after}px`);
+    await accessible("a commit's details, with parts folded");
+    // Folded for the next commit too, and remembered.
+    await row("Add a theme picker").click();
+    await panel.locator(".details-summary", { hasText: "Add a theme picker" }).waitFor({ timeout: 5000 });
+    expect((await part("people").getAttribute("class")).includes("folded"), "the next commit's author isn't folded");
+    expect((await part("details").getAttribute("class")).includes("folded"), "the next commit's details aren't folded");
+    const stored = await page.evaluate(() => localStorage.getItem("tributary.details.folded"));
+    expect(stored === JSON.stringify(["people", "details"]), `remembered as ${stored}`);
+    // Open again.
+    await fold("people").click();
+    await fold("details").click();
+    await panel.locator(".people").waitFor({ timeout: 5000 });
+    await panel.locator(".meta").waitFor({ timeout: 5000 });
+    expect((await fold("details").getAttribute("aria-expanded")) === "true", "the details' heading doesn't say they're open");
+  });
+
   await step("wraps long lines when asked, and remembers it", async () => {
     const store = join(demos.notebook, "src", "store.ts");
     const before = readFileSync(store, "utf8");

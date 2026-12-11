@@ -6,6 +6,7 @@ import { useNow } from "../lib/useNow";
 import { openInBrowser } from "../lib/weblinks";
 import { checksHeadline, checksVerdict } from "../lib/checkSummary";
 import { SectionButton, SiteChip } from "./DetailsSite";
+import { DetailsSection } from "./DetailsSection";
 import { useCheckWhy, WhyChip } from "./CheckWhy";
 import { SlidingText } from "./SlidingText";
 import { ExternalLinkIcon, WorkflowIcon } from "./Icons";
@@ -91,12 +92,17 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
   const more = showAll || shown.length < sorted.length;
   const again = checks.canRerun && failed > 0;
 
+  const gitlab = checks.site === "GitLab";
+  // Folded: how they went, in words, with its mark.
+  const summary = (
+    <>
+      <RunStateIcon state={checksVerdict(found.counts)} size={12} />
+      <span className="details-fold-text">{checksHeadline(found.counts, gitlab)}</span>
+    </>
+  );
+
   return (
-    <section className="details-section commit-checks">
-      <div className="details-section-head">
-        <h3>{checks.site === "GitLab" ? "Pipeline" : "Checks"}</h3>
-        <SiteChip site={checks.site} />
-      </div>
+    <DetailsSection part="checks" title={gitlab ? "Pipeline" : "Checks"} summary={summary} head={<SiteChip site={checks.site} />} className="commit-checks">
       <ChecksSummary checks={sorted} gitlab={checks.site === "GitLab"} onShow={onShow} />
       {shown.length > 0 && (
         <ul className="commit-checks-list">
@@ -119,7 +125,7 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
           )}
         </div>
       )}
-    </section>
+    </DetailsSection>
   );
 }
 
