@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { commitRuns, rerunFailedChecks, type CommitRuns, type Job, type JobGroup, type Run } from "../api";
 import { plural, shortId } from "../lib/format";
-import { checkName, checkTime, rerunFailedHint } from "../lib/pullRequests";
+import { checkName, checkTime, opensWhy, rerunHint, rerunLabel, whyHint } from "../lib/pullRequests";
 import { anyGoing, countStates, elapsed, groupState, jobState, jobTime, memberName, runColumns, runState, STATE_WORDS, stepProgress, type RunState } from "../lib/runGraph";
 import { useNow } from "../lib/useNow";
 import { useCheckWhy, type WhyCheck } from "./CheckWhy";
@@ -91,6 +91,10 @@ export function ChecksView({ repoPath, commit, onClose, openUrl, notify }: Props
   };
   const site = runs?.site ?? "GitHub";
   const empty = runs !== null && runs.runs.length === 0 && runs.others.length === 0;
+  // The failed and cancelled jobs can be run again, named for which there are.
+  const counts = new Map(runs ? countStates(runs) : []);
+  const [failed, cancelled] = [counts.get("failure") ?? 0, counts.get("cancelled") ?? 0];
+  const again = runs?.canRerun ? rerunLabel(failed, cancelled) : null;
 
   return (
     <section className="diff-view request-view checks-view" aria-label={`Checks of ${commit.summary}`}>
@@ -102,10 +106,10 @@ export function ChecksView({ repoPath, commit, onClose, openUrl, notify }: Props
         <Button kind="icon" onClick={load} disabled={loading} title="Refresh" aria-label="Refresh the checks">
           <RefreshIcon size={14} />
         </Button>
-        {runs?.canRerun && countStates(runs).some(([state]) => state === "failure") && (
-          <Button kind="outline" disabled={rerunning} onClick={rerun} title={rerunFailedHint(site)}>
+        {again && (
+          <Button kind="outline" disabled={rerunning} onClick={rerun} title={rerunHint(site, failed, cancelled)}>
             <RefreshIcon size={13} />
-            <span className="button-label">{rerunning ? "Asking…" : "Re-run failed"}</span>
+            <span className="button-label">{rerunning ? "Asking…" : again}</span>
           </Button>
         )}
         {runs?.url && (
@@ -368,7 +372,7 @@ function JobRow({ name, job, run, now, openUrl }: { name: string; job: Job; run:
   const time = jobTime(job, now);
   const why = useWhy(job.name, state, job.url, { ...job, workflow: run.name, trigger: run.trigger });
   return (
-    <button className={`run-job ${state}`} onClick={why ?? (() => job.url && openUrl(job.url))} disabled={!job.url} title={why ? `${job.name}: why it failed` : job.url ? `${job.name}: open its page` : job.name} data-url={job.url ?? undefined}>
+    <button className={`run-job ${state}`} onClick={why ?? (() => job.url && openUrl(job.url))} disabled={!job.url} title={why ? whyHint(job.name, state) : job.url ? `${job.name}: open its page` : job.name} data-url={job.url ?? undefined}>
       <span className="run-job-line">
         <StateIcon state={state} />
         <span className="run-job-name">{name}</span>
@@ -397,14 +401,14 @@ function JobCard({
   job?: Job;
   detail?: string | null;
   url?: string | null;
-  /** What it's part of and when it ran, for the window saying why it failed. */
+  /** What it's part of and when it ran, for the window saying why it failed or was cancelled. */
   about?: Omit<WhyCheck, "name" | "url">;
   openUrl: (url: string) => void;
 }) {
   const said = time ?? (state === "waiting" ? "waiting" : state === "skipped" ? "skipped" : state === "queued" ? "queued" : "");
   const why = useWhy(name, state, url, about ?? {});
   return (
-    <button className={`run-card-job ${state}`} onClick={why ?? (() => url && openUrl(url))} disabled={!url} title={why ? `${name}: why it failed` : url ? `${name}: open its page` : name} data-url={url ?? undefined}>
+    <button className={`run-card-job ${state}`} onClick={why ?? (() => url && openUrl(url))} disabled={!url} title={why ? whyHint(name, state) : url ? `${name}: open its page` : name} data-url={url ?? undefined}>
       <span className="run-job-line">
         <StateIcon state={state} />
         <span className="run-job-name">{name}</span>
@@ -435,8 +439,11 @@ function Steps({ job }: { job: Job }) {
   );
 }
 
-/** Opening the window saying why a job failed (CheckWhy), for a failed one with a page. */
+/**
+ * Opening the window saying why a job failed or was cancelled (CheckWhy), where it can be run
+ * again, for a failed or cancelled one with a page.
+ */
 function useWhy(name: string, state: RunState, url: string | null | undefined, about: Omit<WhyCheck, "name" | "url">) {
   const showWhy = useCheckWhy();
-  return state === "failure" && url && showWhy ? () => showWhy({ ...about, name, url }) : null;
+  return opensWhy(state) && url && showWhy ? () => showWhy({ ...about, name, url, state }) : null;
 }

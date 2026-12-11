@@ -596,7 +596,8 @@ export type BranchesToPush = {
 };
 
 /**
- * A failed check's job: its steps, and the end of the log of the one that failed.
+ * A failed (or cancelled) check's job: its steps, and the end of the log of the one it
+ * stopped at.
  */
 export type CheckLog = {
   /**
@@ -604,7 +605,8 @@ export type CheckLog = {
    */
   steps: Array<LogStep>;
   /**
-   * The step the lines are from: the one that failed.
+   * The step the lines are from: the one that failed, or the one it was on when it was
+   * cancelled.
    */
   step: string | null;
   /**
@@ -960,7 +962,8 @@ export type CommitBrief = { id: string; summary: string; time: number };
 export type CommitChecks = {
   checks: Array<RequestCheck>;
   /**
-   * Failed ones can be run again from here (signed in, and some failed).
+   * Failed and cancelled ones can be run again from here (signed in, and some failed or
+   * were cancelled).
    */
   canRerun: boolean;
   /**
@@ -1045,7 +1048,8 @@ export type CommitRuns = {
    */
   others: Array<RequestCheck>;
   /**
-   * Failed ones can be run again from here (signed in, and some failed).
+   * Failed and cancelled ones can be run again from here (signed in, and some failed or
+   * were cancelled).
    */
   canRerun: boolean;
   /**

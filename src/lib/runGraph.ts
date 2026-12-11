@@ -42,6 +42,16 @@ export function jobState(job: Job): RunState {
 }
 
 /**
+ * How a step of a job went, as the window saying why it stopped shows it (CheckWhy). In a
+ * cancelled job no step failed: the one it stopped at (which GitLab's log marks as failed,
+ * having nothing else to go by) was cancelled.
+ */
+export function stepState(state: CheckState | null, cancelled = false): RunState {
+  if (state === "failure" && cancelled) return "cancelled";
+  return state === null ? "skipped" : state === "pending" ? "running" : state;
+}
+
+/**
  * How a group is doing: as its jobs (failed before running before cancelled before passed),
  * or, with none yet, waiting while its run goes on and skipped once it's over.
  */

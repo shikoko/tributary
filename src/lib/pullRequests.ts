@@ -54,9 +54,41 @@ export function requestNoun(forge: Forge | undefined): string {
   return forge === "gitlab" ? "merge request" : "pull request";
 }
 
-/** What Re-run failed does on `site`: Bitbucket runs each failed pipeline again whole, as it can't run one step again. */
-export function rerunFailedHint(site: string): string {
-  return site === "Bitbucket" ? "Run the failed pipelines again: Bitbucket can't run a single step again" : "Run the failed jobs again";
+/** Which of a commit's checks a re-run runs again, in words: "failed", "cancelled", or both. */
+function rerunWhich(failed: number, cancelled: number): string {
+  return failed > 0 && cancelled > 0 ? "failed and cancelled" : cancelled > 0 ? "cancelled" : "failed";
+}
+
+/**
+ * The button that runs a commit's failed and cancelled checks again, named for what it runs:
+ * "Re-run failed", "Re-run cancelled", or both. Null when nothing failed or was cancelled.
+ */
+export function rerunLabel(failed: number, cancelled: number): string | null {
+  return failed > 0 || cancelled > 0 ? `Re-run ${rerunWhich(failed, cancelled)}` : null;
+}
+
+/** What that button does on `site`: Bitbucket runs each pipeline again whole, as it can't run one step again. */
+export function rerunHint(site: string, failed: number, cancelled: number): string {
+  const which = rerunWhich(failed, cancelled);
+  return site === "Bitbucket" ? `Run the ${which} pipelines again: Bitbucket can't run a single step again` : `Run the ${which} jobs again`;
+}
+
+/**
+ * Whether a check in `state` opens the window saying why it stopped (CheckWhy), which can run
+ * its job again: a failed one, or a cancelled one.
+ */
+export function opensWhy(state: string | null | undefined): state is "failure" | "cancelled" {
+  return state === "failure" || state === "cancelled";
+}
+
+/** That window's title: "Build failed", or "Build was cancelled". */
+export function whyTitle(name: string, state: string | null | undefined): string {
+  return state === "cancelled" ? `${name} was cancelled` : `${name} failed`;
+}
+
+/** A check's tooltip when it opens that window: "Build: why it failed", or "…why it was cancelled". */
+export function whyHint(name: string, state: string | null | undefined): string {
+  return state === "cancelled" ? `${name}: why it was cancelled` : `${name}: why it failed`;
 }
 
 /**
