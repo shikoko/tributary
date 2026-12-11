@@ -307,7 +307,10 @@ export default {
           await press(page, point, pause, label, 0, { button: "right", pace: BRISK });
           const item = menu.getByRole("menuitem", { name: "New branch from feature/export…" });
           await item.waitFor({ timeout: 5000 });
-          await pause(page, 500);
+          // Time to see the menu, then the item pointed at for a moment before it's clicked.
+          await pause(page, 1100);
+          await point(page, item, { pace: BRISK });
+          await pause(page, 600);
           await press(page, point, pause, item, 0, { pace: BRISK });
           const dialog = page.getByRole("alertdialog", { name: "New branch" });
           await dialog.getByText("feature/export", { exact: true }).waitFor({ timeout: 5000 });
