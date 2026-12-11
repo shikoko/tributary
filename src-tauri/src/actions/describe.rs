@@ -95,7 +95,7 @@ impl Action {
                 self,
                 Action::Pull
                     | Action::Sync
-                    | Action::FetchLatest
+                    | Action::FetchLatest { .. }
                     | Action::CheckoutBranch { .. }
                     | Action::CheckoutRemoteBranch { .. }
                     | Action::CheckoutCommit { .. }
@@ -121,7 +121,7 @@ impl Action {
     /// one has to say.
     fn running(&self) -> Option<Running> {
         match self {
-            Action::Fetch { .. } | Action::FetchLatest | Action::FetchRequest { .. } => {
+            Action::Fetch { .. } | Action::FetchLatest { .. } | Action::FetchRequest { .. } => {
                 Some(Running::Fetch)
             }
             Action::Pull => Some(Running::Pull),
@@ -171,6 +171,7 @@ impl Action {
             | Action::RestoreBackup { .. }
             | Action::RemoveBackup { .. }
             | Action::RenameBranch { .. }
+            | Action::UpdateBranch { .. }
             | Action::SetUpstream { .. }
             | Action::Merge { .. }
             | Action::Rebase { .. }
@@ -372,6 +373,12 @@ pub fn undo(action: &Action, before: &Before, backup: Option<&str>) -> Option<Ac
             branch: branch.clone(),
             from: tip.into(),
             to: from.clone(),
+        }),
+        // Back where it was, from where updating moved it (in the backup).
+        Action::UpdateBranch { branch, tip, .. } => backup.map(|updated| Action::MoveBranch {
+            branch: branch.clone(),
+            from: updated.into(),
+            to: tip.clone(),
         }),
         // Back to where it was before editing, from where saving left it (in the backup).
         Action::SaveEditedCommit { branch, tip, .. } => backup.map(|saved| Action::MoveBranch {
@@ -596,6 +603,29 @@ mod tests {
     }
 
     #[test]
+    fn moves_an_updated_branch_back_where_it_was() {
+        let update = Action::UpdateBranch {
+            branch: "main".into(),
+            from: "origin/main".into(),
+            tip: "c1".into(),
+        };
+        // Quick, and it changes no files: nothing to show while it runs, or put aside.
+        let info = update.info();
+        assert_eq!(info.running, None);
+        assert!(!info.retryable && info.rewrites.is_none());
+        assert_eq!(
+            undo(&update, &on_branch(), Some("c4")),
+            Some(Action::MoveBranch {
+                branch: "main".into(),
+                from: "c4".into(),
+                to: "c1".into()
+            })
+        );
+        // It was up to date already: nothing moved.
+        assert_eq!(undo(&update, &on_branch(), None), None);
+    }
+
+    #[test]
     fn puts_back_what_was_discarded() {
         assert_eq!(
             undo(
@@ -636,7 +666,14 @@ mod tests {
         };
         assert_eq!(undo(&commit, &on_branch(), None), None);
         assert_eq!(
-            undo(&Action::Fetch { background: false }, &on_branch(), None),
+            undo(
+                &Action::Fetch {
+                    background: false,
+                    update_others: false
+                },
+                &on_branch(),
+                None
+            ),
             None
         );
     }

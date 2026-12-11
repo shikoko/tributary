@@ -6,6 +6,7 @@ import type { ScheduleDays, ScheduledRun } from "../lib/schedule";
 import { fullForkKey, type ForkRun, type ForkSyncEvery } from "../lib/forks";
 import type { TourId } from "../lib/tours";
 import { useStoredState } from "../lib/settings";
+import { UPDATE_OTHERS_KEY } from "../lib/branchUpdate";
 import { APPEARANCE_KEY } from "./useAppearance";
 import { SKIP_INTRO_KEY } from "../components/IgnoreReasonDialog";
 import type { DetailsTab } from "../components/CommitDetails";
@@ -43,6 +44,8 @@ export function usePreferences() {
   const [previews, setPreviews] = useStoredState("previews", true);
   const [activityOpen, setActivityOpen] = useStoredState("activity.open", false);
   const [fetchMinutes, setFetchMinutes] = useStoredState("fetch.minutes", 5);
+  /** After every fetch, bring the branches you're not on up to their remote branches, when they only lag behind. */
+  const [updateOthers, setUpdateOthers] = useStoredState(UPDATE_OTHERS_KEY, false);
   /** New commits found by a background fetch: not mentioned, a message in the window, or a system notification too. */
   const [newCommitNotices, setNewCommitNotices] = useStoredState<NewCommitNotices>("notify.newCommits", "app");
   /** News of your pull requests (reviews, comments, checks, merges): the same choices. */
@@ -91,7 +94,7 @@ export function usePreferences() {
     hiddenSections, setHiddenSections,
     dense, setDense, zoom, setZoom, autoFetch, setAutoFetch, reopenTabs, setReopenTabs,
     firstParentOnly, setFirstParentOnly, profilePictures, setProfilePictures, previews, setPreviews,
-    activityOpen, setActivityOpen, fetchMinutes, setFetchMinutes, newCommitNotices, setNewCommitNotices, requestNotices, setRequestNotices,
+    activityOpen, setActivityOpen, fetchMinutes, setFetchMinutes, updateOthers, setUpdateOthers, newCommitNotices, setNewCommitNotices, requestNotices, setRequestNotices,
     autoUpdate, setAutoUpdate, betaUpdates, setBetaUpdates, largeFileMB, setLargeFileMB, autoLock, setAutoLock, releaseLocks, setReleaseLocks,
     submoduleUpdates, setSubmoduleUpdates, appearance, setAppearance,
     simpleMode, setSimpleMode,

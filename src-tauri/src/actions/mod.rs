@@ -59,6 +59,7 @@ mod team;
 mod team_work;
 mod unity;
 mod unity_meta;
+mod update;
 mod validate;
 mod worktrees;
 
@@ -168,16 +169,35 @@ pub enum Action {
         id: String,
         checkout: bool,
     },
-    /// Fetch from every remote. `background` fetches never show sign-in prompts.
+    /// Fetch from every remote. `background` fetches never show sign-in prompts. With
+    /// `update_others`, local branches that aren't checked out and only lag behind their
+    /// remote branches are brought up to them afterwards (see [`Action::UpdateBranch`]).
     Fetch {
         #[ts(as = "Option<_>", optional)]
         #[serde(default)]
         background: bool,
+        #[ts(as = "Option<_>", optional)]
+        #[serde(default, rename = "updateOthers")]
+        update_others: bool,
     },
     /// Pull into the checked-out branch.
     Pull,
     /// Fetch, and fast-forward the checked-out branch when nothing's in the way (never a merge).
-    FetchLatest,
+    /// `update_others` as for [`Action::Fetch`].
+    FetchLatest {
+        #[ts(as = "Option<_>", optional)]
+        #[serde(default, rename = "updateOthers")]
+        update_others: bool,
+    },
+    /// Bring `branch`, a local branch that isn't checked out, up to `from`, a remote branch
+    /// like `origin/main`, when it only lags behind it: it gets the new commits, and nothing
+    /// else changes. `tip` is the commit it was on when this was asked for: if it has moved
+    /// since, it's left as it is.
+    UpdateBranch {
+        branch: String,
+        from: String,
+        tip: String,
+    },
     /// Fetch a pull (or merge) request's own commits from `remote`, the remote it's on,
     /// with `base`, the branch it goes into: from a fork too, whose branch isn't there.
     /// `branch` is its own branch, fetched by name where the site keeps no ref for it
@@ -788,9 +808,17 @@ fn perform(
         Action::CreateBranch { name, id, checkout } => {
             branches::create_branch(&repo, &git, name, id, checkout, on_progress)
         }
-        Action::Fetch { background } => remote::fetch(&repo, &git, background, on_progress),
+        Action::Fetch {
+            background,
+            update_others,
+        } => remote::fetch(&repo, &git, background, update_others, on_progress),
         Action::Pull => remote::pull(&repo, &git, on_progress),
-        Action::FetchLatest => remote::fetch_latest(&repo, &git, on_progress),
+        Action::FetchLatest { update_others } => {
+            remote::fetch_latest(&repo, &git, update_others, on_progress)
+        }
+        Action::UpdateBranch { branch, from, tip } => {
+            update::update_branch(&repo, &git, branch, from, tip, extra)
+        }
         Action::FetchRequest {
             remote,
             number,

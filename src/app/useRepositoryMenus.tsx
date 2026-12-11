@@ -89,6 +89,7 @@ export function useRepositoryMenus({
     snapshot,
     canChange,
     localBranches: counts.localBranches,
+    branchSyncs: counts.aheadBehind,
     run,
     open: openDialog,
     requests,

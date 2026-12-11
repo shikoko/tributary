@@ -1,7 +1,8 @@
 // Right-click menus of branch and tag labels (in the graph and the sidebar), and dropping a label on a commit.
 import type { Action, AppError, CommitRow } from "../api";
+import { branchesTracking, branchUpdate } from "../lib/branchUpdate";
 import { copyText } from "../lib/clipboard";
-import { type RefEntry, type RefPill } from "../lib/refs";
+import { labelledRows, type RefEntry, type RefPill } from "../lib/refs";
 import type { MenuItem } from "../components/ContextMenu";
 import {
   BranchIcon,
@@ -12,6 +13,7 @@ import {
   FolderIcon,
   CopyIcon,
   PencilIcon,
+  PullIcon,
   PushIcon,
   TagIcon,
   TrashIcon,
@@ -31,6 +33,19 @@ export function checkoutFor(_ctx: MenuContext, pill: RefPill, commit: CommitRow)
   // With a local branch already, it's checked out, and brought up to date when it's only
   // behind (a fast-forward); without one, a local branch tracking it is made.
   return { kind: "checkoutRemoteBranch", name: pill.name };
+}
+
+/**
+ * Bring local branches up to their remote branches without checking them out, when they only
+ * lag behind: `branches` with their tips. Shown disabled, saying why, when they can't be.
+ */
+function updateItems(ctx: MenuContext, branches: { name: string; tip: string }[]): MenuItem[] {
+  return branches.flatMap(({ name, tip }) => {
+    const update = branchUpdate(name, tip, ctx.branchSyncs.get(name), { head: ctx.snapshot.headBranch, elsewhere: Boolean(worktreeOf(ctx, name)) });
+    if (!update) return [];
+    const { action } = update;
+    return [{ label: update.label, detail: update.detail, icon: <PullIcon />, disabled: !ctx.canChange || !action, onSelect: () => action && ctx.run(action) }];
+  });
 }
 
 /** Right-click on a branch or tag label. */
@@ -168,6 +183,7 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
             disabled: !canChange || pill.current,
             onSelect: () => checkout && ctx.run(checkout),
           },
+      ...updateItems(ctx, [{ name: pill.name, tip: commit.id }]),
       ...(elsewhere || pill.current
         ? []
         : [
@@ -200,15 +216,19 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
     );
   } else {
     const { branch } = splitRemoteBranch(pill.name, snapshot.remotes);
-    items.push(
-      {
-        label: ctx.localBranches.has(branch) ? `Check out ${branch}` : `Check out ${branch} (tracking ${pill.name})`,
-        icon: <CloudIcon />,
-        disabled: !canChange,
-        onSelect: () => checkout && ctx.run(checkout),
-      },
-      newBranch,
-    );
+    items.push({
+      label: ctx.localBranches.has(branch) ? `Check out ${branch}` : `Check out ${branch} (tracking ${pill.name})`,
+      icon: <CloudIcon />,
+      disabled: !canChange,
+      onSelect: () => checkout && ctx.run(checkout),
+    });
+    // The local branches that track it, brought up to it from here too.
+    const tracking = branchesTracking(pill.name, ctx.branchSyncs, snapshot.headBranch);
+    if (tracking.length > 0) {
+      const tips = new Map(labelledRows(snapshot).flatMap((row) => row.refs.filter((ref) => ref.kind === "branch").map((ref) => [ref.name, row.id] as const)));
+      items.push(...updateItems(ctx, tracking.flatMap((name) => (tips.has(name) ? [{ name, tip: tips.get(name)! }] : []))));
+    }
+    items.push(newBranch);
   }
   if (!pill.current) items.push(...mergeItems(ctx, pill.name, pill.name, commit.id));
   items.push(highlight, ...compare, ...visibilityItems(ctx, pill), ...webItems(ctx, pill));

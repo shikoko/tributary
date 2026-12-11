@@ -58,9 +58,10 @@ export type Action =
   | { kind: "moveBranch"; branch: string; from: string; to: string }
   | { kind: "checkoutCommit"; id: string }
   | { kind: "createBranch"; name: string; id: string; checkout: boolean }
-  | { kind: "fetch"; background?: boolean }
+  | { kind: "fetch"; background?: boolean; updateOthers?: boolean }
   | { kind: "pull" }
-  | { kind: "fetchLatest" }
+  | { kind: "fetchLatest"; updateOthers?: boolean }
+  | { kind: "updateBranch"; branch: string; from: string; tip: string }
   | {
     kind: "fetchRequest";
     remote: string;
