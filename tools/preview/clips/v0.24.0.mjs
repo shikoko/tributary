@@ -1,6 +1,6 @@
 // What's new in 0.24.0, for What's New and the release page (see clips.mjs).
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DEMO_IDENTITY, demoEnv } from "../demo.mjs";
 
@@ -60,6 +60,24 @@ function themesBranch(demos) {
   }
 }
 
+/** The pace for the pointer: brisk, as someone who knows where they're going. */
+const BRISK = 40;
+
+/** Maya's identities: Work, signed and pushed with her work key, and Personal, as git is set up. */
+const IDENTITIES = [
+  {
+    id: "identity-work",
+    label: "Work",
+    name: "Maya Chen",
+    email: "maya@acme.example.com",
+    signing: "ssh",
+    signingKey: "id_ed25519_acme.pub",
+    sshKey: "id_ed25519_acme.pub",
+    accounts: [],
+  },
+  { id: "identity-personal", label: "Personal", name: "Maya Chen", email: "maya@example.com", signing: "usual", signingKey: null, sshKey: null, accounts: [] },
+];
+
 export default {
   /**
    * Four commits squashed into one: selected, squashed from the right-click menu with the
@@ -111,5 +129,77 @@ export default {
       { fadeBack: true },
     );
     await page.close();
+  },
+
+  /**
+   * The notebook, committed to as Personal, changed to Work from the status bar; then Work
+   * itself, in Settings: its name and email, the key that signs and the key that pushes.
+   */
+  async identities({ open, point, pause, demos, record }) {
+    // Maya's work key (its private half a stand-in: nothing connects with it).
+    const acme = join(demos.sshDir, "id_ed25519_acme");
+    writeFileSync(acme, "stand-in private key\n");
+    writeFileSync(`${acme}.pub`, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGxQ4oTTN0iSGKNPhlrkKZHzrqLmVp7HmVi2cQ6HTFxa maya@acme\n");
+    const identities = IDENTITIES.map((identity) => ({
+      ...identity,
+      signingKey: identity.signingKey && join(demos.sshDir, identity.signingKey),
+      sshKey: identity.sshKey && join(demos.sshDir, identity.sshKey),
+    }));
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8", env: { ...process.env, ...demoEnv(demos) } });
+    const page = await open(demos.notebook, { ...WINDOW, storage: { ...WINDOW.storage, "tributary.identities": identities } });
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const chip = page.locator(".status-bar .status-identity");
+      const menu = page.locator(".context-menu");
+      await chip.filter({ hasText: "Personal" }).waitFor({ timeout: 15_000 });
+      await page.waitForTimeout(900);
+      await rest(page, CORNER);
+      await record(
+        page,
+        { x: 0, y: 0, width: WINDOW.width, height: WINDOW.height },
+        async () => {
+          await pause(page, 700);
+          await press(page, point, pause, chip, 0, { pace: BRISK });
+          await menu.locator(".menu-item", { hasText: "Work" }).waitFor({ timeout: 5000 });
+          await pause(page, 1100);
+          await press(page, point, pause, menu.locator(".menu-item", { hasText: "Work" }), 0, { pace: BRISK });
+          // Back onto the chip, off the commits (which would show what's under the pointer).
+          await point(page, chip, { pace: BRISK });
+          await chip.filter({ hasText: "Work" }).waitFor({ timeout: 10_000 });
+          await pause(page, 1600);
+          // Work, in Settings.
+          await press(page, point, pause, chip, 0, { pace: BRISK });
+          const manage = menu.locator(".menu-item", { hasText: "Manage identities…" });
+          await manage.waitFor({ timeout: 5000 });
+          await pause(page, 400);
+          await press(page, point, pause, manage, 0, { pace: BRISK });
+          const settings = page.locator(".settings-window");
+          await settings.getByText(/^An identity is the name and email on your commits/).waitFor({ timeout: 5000 });
+          await pause(page, 1500);
+          await press(page, point, pause, settings.getByRole("button", { name: "Edit the identity Work" }), 0, { pace: BRISK });
+          const editor = page.locator(".identity-dialog");
+          await editor.getByLabel("SSH key for pushing").waitFor({ timeout: 5000 });
+          await pause(page, 2600);
+          await press(page, point, pause, editor.getByRole("button", { name: "Cancel" }), 300, { pace: BRISK });
+          await page.keyboard.press("Escape");
+          await settings.waitFor({ state: "detached", timeout: 5000 });
+          await point(page, CORNER, { pace: BRISK });
+          await pause(page, 500);
+        },
+        // Work stays: the end fades back to the start.
+        { fadeBack: true },
+      );
+    } finally {
+      await page.close();
+      for (const key of ["user.name", "user.email", "commit.gpgsign", "gpg.format", "user.signingkey", "core.sshCommand"]) {
+        try {
+          git("config", "--local", "--unset", key);
+        } catch {
+          // Not set.
+        }
+      }
+      rmSync(acme, { force: true });
+      rmSync(`${acme}.pub`, { force: true });
+    }
   },
 };
