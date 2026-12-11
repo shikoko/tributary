@@ -1,6 +1,6 @@
-//! Why a check failed, without leaving the app: its job's steps, and the end of the log of
-//! the step that failed, from GitHub Actions, GitLab or Bitbucket Pipelines. And running that
-//! one job again (on Bitbucket, its whole pipeline).
+//! Why a check failed or was cancelled, without leaving the app: its job's steps, and the
+//! end of the log of the step it stopped at, from GitHub Actions, GitLab or Bitbucket
+//! Pipelines. And running that one job again (on Bitbucket, its whole pipeline).
 
 use std::path::Path;
 
@@ -14,13 +14,15 @@ use crate::requests::{Site, site_of};
 /// At most this many lines of a log are sent: the end of it, where it failed.
 const MOST_LINES: usize = 200;
 
-/// A failed check's job: its steps, and the end of the log of the one that failed.
+/// A failed (or cancelled) check's job: its steps, and the end of the log of the one it
+/// stopped at.
 #[derive(Debug, Clone, Default, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckLog {
     /// The job's steps, in order (a GitLab job's sections).
     pub steps: Vec<LogStep>,
-    /// The step the lines are from: the one that failed.
+    /// The step the lines are from: the one that failed, or the one it was on when it was
+    /// cancelled.
     pub step: Option<String>,
     /// The end of that step's log (the job's, when the step's can't be told apart).
     pub lines: Vec<LogLine>,
@@ -61,7 +63,7 @@ pub enum LogLineKind {
     Warning,
 }
 
-/// Check `url`'s job: its steps, and the end of the log of the step that failed.
+/// Check `url`'s job: its steps, and the end of the log of the step it stopped at.
 pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
     match site_of(path).await? {
         Site::GitHub {
@@ -72,9 +74,7 @@ pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
             };
             let (steps, log) =
                 crate::github::ci::job_log(&full_name, token.as_deref(), job).await?;
-            let failed = steps
-                .iter()
-                .find(|step| step.state == Some(CheckState::Failure));
+            let failed = stopped_at(&steps);
             let window = failed.and_then(|step| {
                 Some((
                     seconds(step.started_at.as_deref()?)?,
@@ -87,6 +87,10 @@ pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
                 .map(|log| github_lines(log, window))
                 .unwrap_or_default();
             let missing = match (&log, token.is_some()) {
+                // No machine took it (GitHub had none free): it has no steps, nor a log.
+                (None, _) if steps.is_empty() => {
+                    Some("It never started, so it has no log.".to_owned())
+                }
                 (None, false) => {
                     Some("Sign in to GitHub to see its log: Settings, Accounts.".to_owned())
                 }
@@ -180,6 +184,13 @@ pub async fn rerun_job(path: &Path, url: String) -> Result<String> {
     }
     crate::ci::forget_states(path);
     Ok("Running the job again".to_owned())
+}
+
+/// The step a job stopped at: the one that failed, or else the one it was on when it was
+/// cancelled (GitHub marks that one cancelled, and skips the ones after it).
+pub(crate) fn stopped_at(steps: &[LogStep]) -> Option<&LogStep> {
+    let with = |state| steps.iter().find(|step| step.state == Some(state));
+    with(CheckState::Failure).or_else(|| with(CheckState::Cancelled))
 }
 
 /// A check run by another app: its log is on its own page.
@@ -457,16 +468,18 @@ pub(crate) fn gitlab_log(trace: &str) -> (Vec<LogStep>, Option<String>, Vec<LogL
 }
 
 /// A Bitbucket Pipelines step's commands as its steps (after "Build setup", which clones the
-/// repository), the one that failed when the step `failed` (the last one it got to), that
-/// step's name, and the end of the log from where that command started.
+/// repository), the one it stopped at when the step failed or was stopped (`ended`: the last
+/// one it got to, marked as the step was), that step's name, and the end of the log from
+/// where that command started.
 ///
 /// Pipelines writes each command it runs as `+ <command>`, as `bash -x` does, then what the
 /// command wrote; the commands are the step's `script`, in order.
 pub(crate) fn bitbucket_log(
     log: &str,
     commands: &[String],
-    failed: bool,
+    ended: Option<CheckState>,
 ) -> (Vec<LogStep>, Option<String>, Vec<LogLine>, bool) {
+    let failed = matches!(ended, Some(CheckState::Failure | CheckState::Cancelled));
     let first_line = |command: &str| command.lines().next().unwrap_or_default().trim().to_owned();
     let names: Vec<String> = commands.iter().map(|command| first_line(command)).collect();
     let mut steps: Vec<LogStep> = std::iter::once("Build setup".to_owned())
@@ -514,7 +527,7 @@ pub(crate) fn bitbucket_log(
         step.state = match index.cmp(&last) {
             _ if !failed => Some(CheckState::Success),
             std::cmp::Ordering::Less => Some(CheckState::Success),
-            std::cmp::Ordering::Equal => Some(CheckState::Failure),
+            std::cmp::Ordering::Equal => ended,
             std::cmp::Ordering::Greater => None,
         };
     }
@@ -548,7 +561,7 @@ mod tests {
             "pytest test/test.py --verbose --capture=no".to_owned(),
             "echo done".to_owned(),
         ];
-        let (steps, step, lines, cut) = bitbucket_log(log, &commands, true);
+        let (steps, step, lines, cut) = bitbucket_log(log, &commands, Some(CheckState::Failure));
         let states: Vec<_> = steps
             .iter()
             .map(|step| (step.name.as_str(), step.state))
@@ -590,7 +603,7 @@ mod tests {
         assert!(!lines.iter().any(|line| line.text.contains("Cloning into")));
 
         // A step that passed: every command did.
-        let (steps, step, lines, _) = bitbucket_log(log, &commands, false);
+        let (steps, step, lines, _) = bitbucket_log(log, &commands, Some(CheckState::Success));
         assert!(
             steps
                 .iter()
@@ -603,16 +616,93 @@ mod tests {
         let (steps, step, _, _) = bitbucket_log(
             "+ umask 000\nfatal: could not read Username\n",
             &commands,
-            true,
+            Some(CheckState::Failure),
         );
         assert_eq!(step.as_deref(), Some("Build setup"));
         assert_eq!(steps[0].state, Some(CheckState::Failure));
         assert_eq!(steps[1].state, None);
 
         // A log that names no commands: the last one is blamed, and all of it is shown.
-        let (_, step, lines, _) = bitbucket_log("Error: out of memory\n", &commands, true);
+        let (_, step, lines, _) = bitbucket_log(
+            "Error: out of memory\n",
+            &commands,
+            Some(CheckState::Failure),
+        );
         assert_eq!(step.as_deref(), Some("echo done"));
         assert_eq!(lines, [line("Error: out of memory", LogLineKind::Error)]);
+
+        // A step someone stopped while its tests ran: stopped there, not failed, and the
+        // command after it didn't run.
+        let (steps, step, lines, _) = bitbucket_log(log, &commands, Some(CheckState::Cancelled));
+        assert_eq!(
+            step.as_deref(),
+            Some("pytest test/test.py --verbose --capture=no")
+        );
+        assert_eq!(
+            steps.iter().map(|step| step.state).collect::<Vec<_>>(),
+            [
+                Some(CheckState::Success),
+                Some(CheckState::Success),
+                Some(CheckState::Success),
+                Some(CheckState::Cancelled),
+                None
+            ]
+        );
+        assert_eq!(
+            lines[0].text,
+            "+ pytest test/test.py --verbose --capture=no"
+        );
+        // A step still waiting to start, or one that didn't run: nothing stopped.
+        let (steps, step, _, _) = bitbucket_log("", &commands, None);
+        assert_eq!(step, None);
+        assert!(
+            steps
+                .iter()
+                .all(|step| step.state == Some(CheckState::Success))
+        );
+    }
+
+    fn step(name: &str, state: Option<CheckState>) -> LogStep {
+        LogStep {
+            name: name.to_owned(),
+            state,
+            started_at: None,
+            finished_at: None,
+        }
+    }
+
+    #[test]
+    fn finds_the_step_a_job_stopped_at() {
+        let (success, failure, cancelled) = (
+            Some(CheckState::Success),
+            Some(CheckState::Failure),
+            Some(CheckState::Cancelled),
+        );
+        let name = |steps: &[LogStep]| stopped_at(steps).map(|step| step.name.clone());
+        // As GitHub gave a build cancelled by a newer one: the step it was on is cancelled,
+        // the ones after it skipped, and its clean-up ran.
+        let cancelled_build = [
+            step("Set up job", success),
+            step("Run actions/checkout@v7", success),
+            step("Run actions/setup-node@v7", cancelled),
+            step("Install dependencies", None),
+            step("Post Run actions/checkout@v7", success),
+            step("Complete job", success),
+        ];
+        assert_eq!(
+            name(&cancelled_build).as_deref(),
+            Some("Run actions/setup-node@v7")
+        );
+        // One that failed: the failed step, even with cancelled ones after it.
+        let failed = [
+            step("Set up job", success),
+            step("Test", failure),
+            step("Upload", cancelled),
+        ];
+        assert_eq!(name(&failed).as_deref(), Some("Test"));
+        // One that passed, and one no machine took (no steps at all).
+        assert_eq!(name(&[step("Set up job", success)]), None);
+        assert_eq!(name(&[]), None);
     }
 
     #[test]

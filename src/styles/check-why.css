@@ -1,5 +1,5 @@
-/* Why a check failed (CheckWhy): what it's part of, its job's steps with the failed one
-   marked, and the end of that step's log, its errors in red. */
+/* Why a check failed or was cancelled (CheckWhy): what it's part of, its job's steps with the
+   one it stopped at marked, and the end of that step's log, its errors in red. */
 .dialog.check-why {
   width: min(720px, 100%);
 }
@@ -39,6 +39,12 @@
   background: rgb(var(--check-failure-rgb) / 0.08);
   color: var(--text);
   font-weight: 600;
+}
+
+/* Where a cancelled job stopped: grey, as cancelled checks are (neither passed nor failed). */
+.check-why-steps li.cancelled.failed-here {
+  border-color: var(--border-strong);
+  background: var(--sunken);
 }
 
 /* The log: as the terminal had it, scrolled to its end, where it failed. */
@@ -86,7 +92,7 @@
   color: var(--text-muted);
 }
 
-/* "Why?" on a failed check's row, where its page's arrow would be. */
+/* "Why?" on a failed or cancelled check's row, where its page's arrow would be. */
 .check-why-chip {
   display: inline-flex;
   flex: none;
@@ -97,6 +103,12 @@
   color: var(--danger-text);
   font-size: var(--type-xs);
   font-weight: 600;
+}
+
+/* On a cancelled one's: grey, as its dot is. */
+:is(.commit-check, .request-check).cancelled .check-why-chip {
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
 }
 
 /* On the same line as the check's name: its words are smaller than the name's (8 pixels

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { commitChecks, rerunFailedChecks, type CommitChecks as Checks, type RequestCheck } from "../api";
 import { CiStatesContext } from "../lib/ciStates";
-import { anyRunning, checkName, checkTime, rerunFailedHint } from "../lib/pullRequests";
+import { anyRunning, checkName, checkTime, opensWhy, rerunHint, rerunLabel, whyHint } from "../lib/pullRequests";
 import { useNow } from "../lib/useNow";
 import { openInBrowser } from "../lib/weblinks";
 import { checksHeadline, checksVerdict } from "../lib/checkSummary";
@@ -30,7 +30,8 @@ export interface CommitChecksShown {
   sorted: RequestCheck[];
   counts: Map<State, number>;
   failed: number;
-  /** The ones that need a look: failed and running. */
+  cancelled: number;
+  /** The ones that need a look: failed, running and cancelled. */
   notable: RequestCheck[];
   now: number;
   busy: boolean;
@@ -63,7 +64,8 @@ export function useCommitChecks(repoPath: string, id: string, notify: ((text: st
   const sorted = [...checks.checks].sort((a, b) => ORDER[stateOf(a)] - ORDER[stateOf(b)]);
   const counts = new Map<State, number>();
   for (const check of sorted) counts.set(stateOf(check), (counts.get(stateOf(check)) ?? 0) + 1);
-  const notable = sorted.filter((check) => stateOf(check) === "failure" || stateOf(check) === "pending");
+  // A cancelled one too: it can be run again from here.
+  const notable = sorted.filter((check) => ["failure", "pending", "cancelled"].includes(stateOf(check)));
   const rerun = () => {
     setBusy(true);
     rerunFailedChecks(repoPath, id)
@@ -71,26 +73,26 @@ export function useCommitChecks(repoPath: string, id: string, notify: ((text: st
       .catch((e) => notify?.(String(e)))
       .finally(() => setBusy(false));
   };
-  return { id, checks, sorted, counts, failed: counts.get("failure") ?? 0, notable, now, busy, rerun };
+  return { id, checks, sorted, counts, failed: counts.get("failure") ?? 0, cancelled: counts.get("cancelled") ?? 0, notable, now, busy, rerun };
 }
 
 /**
  * A commit's CI in its details (GitHub checks, or its latest GitLab pipeline's jobs), built
  * as its pull request is: how they went, with Open, which shows each run as a graph; under
- * that, how many are in each state, a pip for each (ChecksSummary), the failed and running
- * ones (all of them when asked), and Re-run failed.
+ * that, how many are in each state, a pip for each (ChecksSummary), the failed, running and
+ * cancelled ones (all of them when asked), and Re-run failed (or cancelled).
  */
 export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShown | null; onShow?: () => void }) {
   const [all, setAll] = useState({ id: "", on: false });
   if (!found) return null;
-  const { checks, sorted, failed, notable, now, busy, rerun } = found;
+  const { checks, sorted, failed, cancelled, notable, now, busy, rerun } = found;
   // A new commit starts with only the ones that need a look.
   const showAll = all.on && all.id === found.id;
   const setShowAll = (on: boolean) => setAll({ id: found.id, on });
   const shown = showAll ? sorted : notable.slice(0, FIRST);
   const jobs = checks.site === "GitLab" ? "jobs" : "checks";
   const more = showAll || shown.length < sorted.length;
-  const again = checks.canRerun && failed > 0;
+  const again = checks.canRerun ? rerunLabel(failed, cancelled) : null;
 
   const gitlab = checks.site === "GitLab";
   // Folded: how they went, in words, with its mark.
@@ -119,8 +121,8 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
             </Button>
           )}
           {again && (
-            <Button kind="link" disabled={busy} onClick={rerun} title={rerunFailedHint(checks.site)}>
-              {busy ? "Asking…" : "Re-run failed"}
+            <Button kind="link" disabled={busy} onClick={rerun} title={rerunHint(checks.site, failed, cancelled)}>
+              {busy ? "Asking…" : again}
             </Button>
           )}
         </div>
@@ -161,9 +163,10 @@ function ChecksSummary({ checks, gitlab, onShow }: { checks: RequestCheck[]; git
 /** A check: how it went, its name (and what it said), how long it took, and its page. */
 export function CheckLine({ check, time }: { check: RequestCheck; time: string | null }) {
   const state = stateOf(check);
-  // A failed one says why, in a window of its own (CheckWhy), where it can be asked.
+  // A failed or cancelled one says why, in a window of its own (CheckWhy), where it can be
+  // run again.
   const showWhy = useCheckWhy();
-  const why = state === "failure" && check.url && showWhy ? () => showWhy({ ...check, url: check.url! }) : null;
+  const why = opensWhy(state) && check.url && showWhy ? () => showWhy({ ...check, url: check.url! }) : null;
   const content = (
     <>
       <span className="commit-check-dot" title={WORDS[state]} />
@@ -178,7 +181,7 @@ export function CheckLine({ check, time }: { check: RequestCheck; time: string |
   return (
     <li className={`commit-check ${state}`}>
       {why ? (
-        <button className="commit-check-row" onClick={why} data-url={check.url} title={`${checkName(check.name)}: why it failed`}>
+        <button className="commit-check-row" onClick={why} data-url={check.url} title={whyHint(checkName(check.name), state)}>
           {content}
         </button>
       ) : check.url ? (

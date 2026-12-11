@@ -1,6 +1,6 @@
 import type { RequestCheck } from "../api";
 import { relativeTime } from "../lib/format";
-import { checkKey, checkName, checkTime, checkTimeline, formatElapsed, formatSpan, groupChecks, startedLater, type CheckGroup } from "../lib/pullRequests";
+import { checkKey, checkName, checkTime, checkTimeline, formatElapsed, formatSpan, groupChecks, opensWhy, startedLater, whyHint, type CheckGroup } from "../lib/pullRequests";
 import { useCheckWhy, WhyChip } from "./CheckWhy";
 import { ExternalLinkIcon } from "./Icons";
 import { SlidingText } from "./SlidingText";
@@ -28,7 +28,8 @@ const AT_THE_START = 0.002;
  * its track. A bar is cut square where it starts, flush against the line or the dots,
  * except one that started the clock in a list without the line, which is round at both
  * ends. Clicking a row
- * opens the check's page, as clicking its wave does. Without times from the
+ * opens the check's page, as clicking its wave does (a failed or cancelled one's opens the
+ * window saying why it stopped, CheckWhy). Without times from the
  * site, just the names and how they went.
  */
 export function CheckTimeline({
@@ -56,8 +57,9 @@ export function CheckTimeline({
 
   const row = (check: RequestCheck, index: number) => {
     const state = check.state ?? "skipped";
-    // A failed one says why, in a window of its own (CheckWhy), where it can be asked.
-    const why = state === "failure" && check.url && showWhy ? () => showWhy({ ...check, url: check.url! }) : null;
+    // A failed or cancelled one says why, in a window of its own (CheckWhy), where it can be
+    // run again.
+    const why = opensWhy(state) && check.url && showWhy ? () => showWhy({ ...check, url: check.url! }) : null;
     const queued = check.state === "pending" && !check.startedAt;
     const bar = barOf(check);
     const name = <SlidingText className="request-check-name" text={checkName(check.name)} />;
@@ -71,7 +73,7 @@ export function CheckTimeline({
         // for the keyboard (its click comes here).
         onClick={why ?? (check.url ? () => openUrl(check.url!) : undefined)}
         data-url={check.url ?? undefined}
-        title={why ? `${checkName(check.name)}: why it failed` : check.detail && check.detail !== "Queued" ? `${checkName(check.name)}: ${check.detail}` : check.url ? `See ${checkName(check.name)} on its page` : undefined}
+        title={why ? whyHint(checkName(check.name), state) : check.detail && check.detail !== "Queued" ? `${checkName(check.name)}: ${check.detail}` : check.url ? `See ${checkName(check.name)} on its page` : undefined}
       >
         <span className="request-check-dot" aria-hidden />
         {check.url ? (

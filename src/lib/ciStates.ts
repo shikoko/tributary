@@ -11,17 +11,18 @@ export const CiStatesContext = createContext<Map<string, CiState>>(new Map());
 const NEWEST = 60;
 /** While some are running, they're asked about again this often. */
 const POLL = 60_000;
-/** While some have failed (and none are running), this often: failed checks are the ones
- *  people run again, on the site or with Re-run failed. */
+/** While some have failed or were cancelled (and none are running), this often: those are the
+ *  checks people run again, on the site or with Re-run failed (or cancelled). */
 const FAILED_POLL = 120_000;
 
 /**
  * How long until the commits' states are asked about again, in ms: soon while some are
- * running, a little later while some have failed, and not at all once all have passed.
+ * running, a little later while some have failed or were cancelled, and not at all once all
+ * have passed.
  */
 export function askAgainIn(states: Iterable<CiState>): number | null {
   const known = new Set(states);
-  return known.has("pending") ? POLL : known.has("failure") ? FAILED_POLL : null;
+  return known.has("pending") ? POLL : known.has("failure") || known.has("cancelled") ? FAILED_POLL : null;
 }
 
 /** "Checks passed", for a dot's tooltip. */
@@ -61,7 +62,7 @@ export function useCiStates(snapshot: RepoSnapshot | null, nudge = ""): Map<stri
     // The signature stands for the ids; `round` and `nudge` ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, onSite, signature, round, nudge]);
-  // Running checks, or failed ones (which may be run again): ask again in a while.
+  // Running checks, or failed or cancelled ones (which may be run again): ask again in a while.
   const wait = askAgainIn(states.values());
   useEffect(() => {
     if (wait === null) return;

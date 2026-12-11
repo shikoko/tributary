@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use yaml_rust2::{Yaml, YamlLoader};
 
 use super::{Page, RawName, Repo, all_pages, explain, get, get_file, send};
-use crate::ci::{Job, JobGroup, Run};
+use crate::ci::{Job, JobGroup, Rerun, Run, failed_and_cancelled};
 use crate::ci_log::{CheckLog, bitbucket_log};
 use crate::error::Result;
 use crate::git::Credential;
@@ -617,9 +617,13 @@ pub(crate) async fn step_log(
         Some(uuid) => steps
             .iter()
             .find(|step| step.uuid.eq_ignore_ascii_case(uuid)),
-        None => steps
-            .iter()
-            .find(|step| step.state.check_state() == Some(CheckState::Failure)),
+        None => [CheckState::Failure, CheckState::Cancelled]
+            .into_iter()
+            .find_map(|state| {
+                steps
+                    .iter()
+                    .find(|step| step.state.check_state() == Some(state))
+            }),
     }
     .or_else(|| steps.last())
     .ok_or("That pipeline has no steps.")?;
@@ -658,8 +662,7 @@ pub(crate) async fn step_log(
             }
         })
         .collect();
-    let failed = step.state.check_state() == Some(CheckState::Failure);
-    let (steps, failed_step, lines, cut) = bitbucket_log(&log, &commands, failed);
+    let (steps, failed_step, lines, cut) = bitbucket_log(&log, &commands, step.state.check_state());
     Ok(CheckLog {
         missing: lines.is_empty().then(|| "Its log is empty.".to_owned()),
         steps,
@@ -699,21 +702,19 @@ async fn run_again(repo: &Repo, sign_in: &Credential, pipeline: &RawPipeline) ->
 }
 
 /// Run commit `id`'s failed (or stopped) pipelines again, the newest of each pipeline of the
-/// file; how many were started.
-pub(crate) async fn rerun_failed(repo: &Repo, sign_in: &Credential, id: &str) -> Result<usize> {
+/// file; what that ran.
+pub(crate) async fn rerun_failed(repo: &Repo, sign_in: &Credential, id: &str) -> Result<Rerun> {
     let client = super::client()?;
     let pipelines = latest(commit_pipelines(&client, repo, Some(sign_in), id).await?);
-    let mut started = 0;
-    for pipeline in pipelines.iter().filter(|pipeline| {
-        matches!(
-            pipeline.state.check_state(),
-            Some(CheckState::Failure | CheckState::Cancelled)
-        )
-    }) {
-        run_again(repo, sign_in, pipeline).await?;
-        started += 1;
+    let mut rerun = Rerun::default();
+    for pipeline in &pipelines {
+        let (failed, cancelled) = failed_and_cancelled([pipeline.state.check_state()]);
+        if failed || cancelled {
+            run_again(repo, sign_in, pipeline).await?;
+            rerun.add(failed, cancelled);
+        }
     }
-    Ok(started)
+    Ok(rerun)
 }
 
 /// Run the pipeline `url` (a step's page, or a pipeline's) is part of again; its new number.

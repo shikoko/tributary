@@ -462,7 +462,8 @@
     // A commit's checks run by run, as graphs: steered by commitRuns.
     commit_runs: () => preview.commitRuns || { runs: [], others: [], canRerun: false, signedIn: false, site: "GitHub", url: null },
     change_request: (args) => (faking() ? fakeChange(args) : server("change_request", args)),
-    rerun_failed_checks: () => "Running the failed jobs again",
+    // Running a commit's failed and cancelled checks again: what it says is steered by rerunSaid.
+    rerun_failed_checks: ({ id }) => ((preview.reranChecks ??= []).push(id), preview.rerunSaid ?? "Running the failed jobs again"),
     // Why a check failed: steered by checkLog (a CheckLog), or the demo's loudness check.
     check_log: ({ url }) => ((preview.askedLogs ??= []).push(url), preview.checkLog || DEMO_CHECK_LOG),
     rerun_job: ({ url }) => ((preview.reranJobs ??= []).push(url), "Running the job again"),
