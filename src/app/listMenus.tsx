@@ -19,7 +19,7 @@ export function pushMenuItems(push: () => void, sync: () => void, openDialog: (d
   ];
 }
 
-/** Right-click on the column headings: which columns, and how dates are shown. */
+/** Right-click on the column headings: where the branch labels go, which columns, and how dates are shown. */
 export function columnMenuItems(
   options: ColumnOptions,
   setOptions: (options: ColumnOptions) => void,
@@ -27,8 +27,12 @@ export function columnMenuItems(
   setDaySeparators: (on: boolean) => void,
 ): MenuItem[] {
   const toggle = (key: "author" | "date" | "sha") => setOptions({ ...options, [key]: !options[key] });
+  const besideMessage = options.labels === "message";
   return [
-    { label: "Author", icon: <ColumnsIcon />, checked: options.author, onSelect: () => toggle("author") },
+    // Where the branch and tag labels go (also in the View panel).
+    { label: "Branch labels in a column", checked: !besideMessage, onSelect: () => setOptions({ ...options, labels: "column" }) },
+    { label: "Branch labels beside the message", checked: besideMessage, onSelect: () => setOptions({ ...options, labels: "message" }) },
+    { label: "Author", icon: <ColumnsIcon />, checked: options.author, onSelect: () => toggle("author"), separated: true },
     { label: "Date", icon: <ColumnsIcon />, checked: options.date, onSelect: () => toggle("date") },
     { label: "SHA", icon: <ColumnsIcon />, checked: options.sha, onSelect: () => toggle("sha") },
     {

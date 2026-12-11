@@ -202,4 +202,53 @@ export default {
       rmSync(`${acme}.pub`, { force: true });
     }
   },
+
+  /**
+   * The branch labels moved beside the messages from the View panel: the column goes and the
+   * messages get its width. A label still lights up its branch's lanes. Then back in their
+   * column.
+   */
+  async "labels-beside-the-message"({ open, point, pause, demos, record }) {
+    const page = await open(demos.notebook, WINDOW);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const view = page.getByRole("button", { name: "View options" });
+    const panel = page.locator(".view-panel");
+    const heading = page.locator(".list-header .refs-heading");
+    await heading.waitFor({ timeout: 15_000 });
+    await page.waitForTimeout(900);
+    await rest(page, CORNER);
+    await record(
+      page,
+      { x: 0, y: 0, width: WINDOW.width, height: WINDOW.height },
+      async () => {
+        await pause(page, 900);
+        await press(page, point, pause, view, 0, { pace: BRISK });
+        await panel.waitFor({ timeout: 5000 });
+        await pause(page, 700);
+        await press(page, point, pause, panel.getByRole("button", { name: "Beside the message" }), 0, { pace: BRISK });
+        await heading.waitFor({ state: "detached", timeout: 5000 });
+        await pause(page, 900);
+        // Closed with its button (Esc would close the commit's details too).
+        await press(page, point, pause, view, 0, { pace: BRISK });
+        await panel.waitFor({ state: "detached", timeout: 5000 });
+        // A label beside its message, pointed at: its branch's lanes light up.
+        const themes = page.locator(".commit-row .message-labels .ref-pill", { hasText: "themes" }).first();
+        await point(page, themes, { pace: BRISK });
+        await page.locator(".commit-list.lane-lit").waitFor({ timeout: 5000 });
+        await pause(page, 2200);
+        // Back in their column.
+        await press(page, point, pause, view, 0, { pace: BRISK });
+        await panel.waitFor({ timeout: 5000 });
+        await pause(page, 500);
+        await press(page, point, pause, panel.getByRole("button", { name: "In a column" }), 0, { pace: BRISK });
+        await heading.waitFor({ timeout: 5000 });
+        await pause(page, 700);
+        await press(page, point, pause, view, 0, { pace: BRISK });
+        await panel.waitFor({ state: "detached", timeout: 5000 });
+        await point(page, CORNER, { pace: BRISK });
+        await pause(page, 500);
+      },
+    );
+    await page.close();
+  },
 };

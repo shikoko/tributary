@@ -211,6 +211,18 @@ export function ViewPanel(props: Props) {
             </div>
           </div>
           <div className="view-row">
+            <span>Branch labels</span>
+            <Segmented
+              label="Branch labels"
+              value={props.columns.labels ?? "column"}
+              options={[
+                { value: "column", label: "In a column" },
+                { value: "message", label: "Beside the message" },
+              ]}
+              onChange={(labels) => props.setColumns({ ...props.columns, labels })}
+            />
+          </div>
+          <div className="view-row">
             <span>Rows</span>
             <Segmented
               label="Rows"
