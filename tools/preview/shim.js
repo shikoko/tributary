@@ -53,14 +53,11 @@
 
   // Leaving the page (choosing a language reloads the window) cancels the requests still
   // under way. WebKit rejects them, and the page reports those as unhandled errors on its way
-  // out, though nothing is left to care. So a request cut off while leaving never answers.
-  // If the page stays after all, requests fail as usual again.
-  let leaving = false;
-  addEventListener("beforeunload", () => {
-    leaving = true;
-    setTimeout(() => (leaving = false), 3000);
-  });
-
+  // out, though nothing is left to care. The cancelling can come seconds after beforeunload,
+  // while the preview server is busy answering the new page, so it isn't told by the time:
+  // a request that gets no answer at all (a TypeError, where the server, on this computer,
+  // would otherwise have answered with a status) was cut off by the page going, and never
+  // answers.
   const server = async (command, args) => {
     let reply;
     try {
@@ -72,7 +69,7 @@
       if (!response.ok) throw `The preview server said ${response.status}`;
       reply = await response.json();
     } catch (error) {
-      if (leaving) return new Promise(() => {});
+      if (error instanceof TypeError) return new Promise(() => {});
       throw error;
     }
     if ("err" in reply) throw reply.err;
