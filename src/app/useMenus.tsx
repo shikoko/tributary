@@ -38,7 +38,7 @@ export type ContextMenuState = ReturnType<typeof useContextMenu>;
  * their titles, and ← → move between them. Nothing on macOS.
  */
 export function useMenuBar(menus: AppMenuDefinition[], setMenu: (menu: OpenMenu) => void) {
-  const barMenus = menus.map((menu): AppMenu => ({ label: menu.label, items: menuItems(menu.entries) }));
+  const barMenus = menus.map((menu): AppMenu => ({ id: menu.id, label: menu.label, items: menuItems(menu.entries) }));
   const openBarMenu = (index: number) => {
     const anchor = document.querySelectorAll<HTMLElement>(".menu-bar-item")[index];
     if (!anchor || !barMenus[index]) return;
