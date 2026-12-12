@@ -51,14 +51,30 @@
     emit(event, payload);
   };
 
+  // Leaving the page (choosing a language reloads the window) cancels the requests still
+  // under way. WebKit rejects them, and the page reports those as unhandled errors on its way
+  // out, though nothing is left to care. So a request cut off while leaving never answers.
+  // If the page stays after all, requests fail as usual again.
+  let leaving = false;
+  addEventListener("beforeunload", () => {
+    leaving = true;
+    setTimeout(() => (leaving = false), 3000);
+  });
+
   const server = async (command, args) => {
-    const response = await fetch("/__preview/invoke", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Tributary-Preview": "1" },
-      body: JSON.stringify({ command, args }),
-    });
-    if (!response.ok) throw `The preview server said ${response.status}`;
-    const reply = await response.json();
+    let reply;
+    try {
+      const response = await fetch("/__preview/invoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Tributary-Preview": "1" },
+        body: JSON.stringify({ command, args }),
+      });
+      if (!response.ok) throw `The preview server said ${response.status}`;
+      reply = await response.json();
+    } catch (error) {
+      if (leaving) return new Promise(() => {});
+      throw error;
+    }
     if ("err" in reply) throw reply.err;
     return reply.ok;
   };
