@@ -1,6 +1,6 @@
 // What's new in 0.24.0, for What's New and the release page (see clips.mjs).
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DEMO_IDENTITY, demoEnv, STUDIO_PULL_REQUEST_DETAILS, STUDIO_PULL_REQUESTS } from "../demo.mjs";
 
@@ -455,6 +455,60 @@ export default {
           await point(page, CORNER, { pace: BRISK });
           await pause(page, 600);
         },
+      );
+    } finally {
+      await page.close();
+    }
+  },
+
+  /**
+   * Chinese, chosen on the start screen: the window comes back in it, a repository opens in
+   * it, and View → Simple Mode shows the simple view in it too.
+   */
+  async languages({ open, point, pause, demos, record }) {
+    const chinese = JSON.parse(readFileSync(new URL("../../../src/i18n/locales/zh-CN.json", import.meta.url), "utf8"));
+    const page = await open(null, WINDOW);
+    // The folder Open repository picks, also after the window reloads in Chinese.
+    await page.addInitScript((folder) => (window.__PREVIEW__.pick = folder), demos.notebook);
+    await page.evaluate((folder) => (window.__PREVIEW__.pick = folder), demos.notebook);
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const globe = page.locator(".language-button");
+      await globe.waitFor({ timeout: 15_000 });
+      await page.waitForTimeout(900);
+      await rest(page, CORNER);
+      await record(
+        page,
+        { x: 0, y: 0, width: WINDOW.width, height: WINDOW.height },
+        async () => {
+          await pause(page, 700);
+          await press(page, point, pause, globe, 0, { pace: BRISK });
+          const item = page.locator(".context-menu").getByRole("menuitemcheckbox", { name: /简体中文/ });
+          await item.waitFor({ timeout: 5000 });
+          await point(page, item, { pace: BRISK });
+          await pause(page, 1100);
+          await press(page, point, pause, item, 0, { pace: BRISK });
+          // The window reloads in Chinese.
+          await page.waitForFunction(() => document.documentElement.lang === "zh-CN", null, { timeout: 15_000 });
+          const openRepository = page.locator(".welcome-actions button").first();
+          await openRepository.waitFor({ timeout: 15_000 });
+          await pause(page, 1400);
+          await press(page, point, pause, openRepository, 0, { pace: BRISK });
+          await page.locator(".commit-row").first().waitFor({ timeout: 20_000 });
+          await pause(page, 1600);
+          const view = page.locator(".menu-bar-item", { hasText: chinese["common.view"] });
+          await press(page, point, pause, view, 0, { pace: BRISK });
+          const simple = page.locator(".context-menu").getByRole("menuitemcheckbox", { name: chinese["appMenus.simpleMode"] });
+          await simple.waitFor({ timeout: 5000 });
+          await point(page, simple, { pace: BRISK });
+          await pause(page, 900);
+          await press(page, point, pause, simple, 0, { pace: BRISK });
+          await page.locator(".simple-view").waitFor({ timeout: 10_000 });
+          await point(page, CORNER, { pace: BRISK });
+          await pause(page, 2200);
+        },
+        // In Chinese, in Simple mode, with a repository open: the end fades back to the start.
+        { fadeBack: true },
       );
     } finally {
       await page.close();

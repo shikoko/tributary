@@ -160,9 +160,11 @@ async function record(page, name, region, actions, { fadeBack = false, width = W
   const shooting = (async () => {
     while (running) {
       const before = Date.now();
-      // JPEG, nearly lossless: three times as fast as PNG for a big part of the window.
-      const data = await page.screenshot({ clip: region, type: "jpeg", quality: 95 });
-      shots.push({ data, time: (before + Date.now()) / 2 });
+      // JPEG, nearly lossless: three times as fast as PNG for a big part of the window. While
+      // the window reloads (after choosing a language) there's nothing to take: the screenshot
+      // before stays up until there is again.
+      const data = await page.screenshot({ clip: region, type: "jpeg", quality: 95, timeout: 2000 }).catch(() => null);
+      if (data) shots.push({ data, time: (before + Date.now()) / 2 });
     }
   })();
   const start = Date.now();
