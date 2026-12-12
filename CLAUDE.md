@@ -17,6 +17,7 @@
 - **A pull request that fixes an issue says so:** "Fixes #123" in its description, so the issue closes when it merges and its status follows.
 - **Its labels and assignee:** what kind it is (`bug` or `enhancement`) and where (`windows`, `linux`, …), assigned to the maintainer.
 - **Comments on an issue are for the person who opened it:** short and plain, about what changes for them, not how it was done, and never saying who or what wrote them.
+- **Every feature request gets a reply with a recording before it's closed** (or straight after, when the pull request that fixes it closes it). The reply thanks them and says, in two or three short sentences, what they can do now and when it comes out. Under it goes a short recording (`.webp` or `.gif`) of the feature working, made on the demo repositories like the release notes' clips (`tools/preview/clips/`). **Show the maintainer the reply and the recording first, and post it only once they approve it.** Link the recording from a commit on `develop` (`https://github.com/shikoko/tributary/raw/<sha>/docs/release-notes/v<version>/<name>.webp`), so the link keeps working after branches are rebased or deleted.
 
 ## Writing commit messages and pull request descriptions
 
