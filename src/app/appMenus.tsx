@@ -13,9 +13,15 @@ import { t } from "../i18n";
 
 /** One menu of the menu bar. */
 export interface AppMenuDefinition {
+  /** Which menu it is, the same in every language: tours point at it by this. */
+  id: MenuId;
   label: string;
   entries: MenuEntry[];
 }
+
+/** The menu bar's menus, by names that are the same in every language. */
+export const MENU_IDS = ["file", "view", "repository", "help"] as const;
+export type MenuId = (typeof MENU_IDS)[number];
 
 /** What the menu bar needs from the app. */
 export interface MenuBarContext {
@@ -144,9 +150,9 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
   const menus = (): AppMenuDefinition[] => {
     if (!snapshot) {
       return [
-        { label: t("appMenus.file"), entries: [...fileCommands, reopenTabCommand(ctx), ...(isMac ? [] : ["-" as const, settings])] },
-        { label: t("common.view"), entries: [...settingCommands, "-", ...zoomCommands] },
-        { label: t("appMenus.help"), entries: [...helpCommands, "-", ...aboutCommands] },
+        { id: "file", label: t("appMenus.file"), entries: [...fileCommands, reopenTabCommand(ctx), ...(isMac ? [] : ["-" as const, settings])] },
+        { id: "view", label: t("common.view"), entries: [...settingCommands, "-", ...zoomCommands] },
+        { id: "help", label: t("appMenus.help"), entries: [...helpCommands, "-", ...aboutCommands] },
       ];
     }
     const hasRemotes = snapshot.remotes.length > 0 && !snapshot.bare;
@@ -157,6 +163,7 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
     const head = ctx.head;
     return [
       {
+        id: "file",
         label: t("appMenus.file"),
         entries: [
           { id: "new-tab", label: t("appMenus.newTab"), keys: "CmdOrCtrl+T", icon: <PlusIcon />, run: run.newTab },
@@ -168,6 +175,7 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
         ],
       },
       {
+        id: "view",
         label: t("common.view"),
         entries: [
           { id: "simple-mode", label: t("appMenus.simpleMode"), checked: simpleMode, run: () => setSimpleMode(!simpleMode) },
@@ -196,6 +204,7 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
         ],
       },
       {
+        id: "repository",
         label: t("common.repository"),
         entries: [
           { id: "refresh", label: t("common.refresh"), keys: "CmdOrCtrl+R", icon: <RefreshIcon />, run: run.refresh },
@@ -307,7 +316,7 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
           settingCommands[2],
         ],
       },
-      { label: t("appMenus.help"), entries: [...helpCommands, "-", ...aboutCommands] },
+      { id: "help", label: t("appMenus.help"), entries: [...helpCommands, "-", ...aboutCommands] },
     ];
   };
   return menus();
@@ -350,7 +359,7 @@ export function nativeMenusFor(menus: AppMenuDefinition[]): NativeMenu[] {
       if (index === 0) {
         return [menu, { label: t("appMenus.edit"), items: [{ system: "Undo" }, { system: "Redo" }, { system: "Separator" }, { system: "Cut" }, { system: "Copy" }, { system: "Paste" }, { system: "SelectAll" }] }];
       }
-      if (m.label === t("appMenus.help")) return [{ label: t("appMenus.window"), items: [{ system: "Minimize" }, { system: "Maximize" }, { system: "Fullscreen" }] }, menu];
+      if (m.id === "help") return [{ label: t("appMenus.window"), items: [{ system: "Minimize" }, { system: "Maximize" }, { system: "Fullscreen" }] }, menu];
       return [menu];
     }),
   ];

@@ -58,7 +58,7 @@ export function paletteCommands(ctx: PaletteContext): Command[] {
     for (const entry of commandsIn(m.entries)) {
       if (entry.enabled === false) continue;
       const label = entry.checked === undefined ? entry.label : `${entry.checked ? t("paletteCommands.turnOff") : t("paletteCommands.turnOn")}: ${entry.label}`;
-      add({ id: entry.id, label, icon: entry.icon, keywords: entry.keywords, group: m.label === t("common.repository") || m.label === t("common.view") ? m.label : undefined, shortcut: entry.keys && shortcutLabel(entry.keys), run: entry.run });
+      add({ id: entry.id, label, icon: entry.icon, keywords: entry.keywords, group: m.id === "repository" || m.id === "view" ? m.label : undefined, shortcut: entry.keys && shortcutLabel(entry.keys), run: entry.run });
     }
   }
   for (const tab of tabs) {
