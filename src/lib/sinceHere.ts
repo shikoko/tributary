@@ -126,7 +126,7 @@ export function sinceItems(branches: SinceThen[], remotes: string[]): SinceItem[
     const [file] = files;
     items.push({ link: file.path.split("/").pop() || file.path, to: file.commit, title: t("sinceHere.filepathChangedByAuthor", { filePath: file.path, author: file.author }), rest: t("sinceHere.whichYouveLockedChanged") });
   } else if (files.length > 1) {
-    items.push({ link: t("sinceHere.filecountFilesYouveLocked", { fileCount: files.length }), to: files[0].commit, title: files.map((file) => t("sinceHere.filepathChangedByAuthor", { filePath: file.path, author: file.author })).join("\n"), rest: " changed" });
+    items.push({ link: t("sinceHere.filecountFilesYouveLocked", { fileCount: files.length }), to: files[0].commit, title: files.map((file) => t("sinceHere.filepathChangedByAuthor", { filePath: file.path, author: file.author })).join("\n"), rest: t("sinceHere.changed") });
   }
   return items;
 }

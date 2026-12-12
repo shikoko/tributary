@@ -62,7 +62,7 @@ export function paletteCommands(ctx: PaletteContext): Command[] {
     }
   }
   for (const tab of tabs) {
-    if (tab.path !== snapshot.path) add({ id: `tab:${tab.path}`, label: t("paletteCommands.switchToTabname", { tabName: tab.name }), group: "Tab", run: () => ctx.switchTab(tab.path) });
+    if (tab.path !== snapshot.path) add({ id: `tab:${tab.path}`, label: t("paletteCommands.switchToTabname", { tabName: tab.name }), group: t("paletteCommands.tab"), run: () => ctx.switchTab(tab.path) });
   }
   if (snapshot.worktree && canChange) {
     add({ id: "stage-all", label: t("paletteCommands.stageAllChanges"), group: t("paletteCommands.changes"), run: () => run({ kind: "stageAll" }, { quiet: true }) });

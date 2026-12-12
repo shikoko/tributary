@@ -92,7 +92,6 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
   const showAll = all.on && all.id === found.id;
   const setShowAll = (on: boolean) => setAll({ id: found.id, on });
   const shown = showAll ? sorted : notable.slice(0, FIRST);
-  const jobs = checks.site === "GitLab" ? "jobs" : "checks";
   const more = showAll || shown.length < sorted.length;
   const again = checks.canRerun ? rerunLabel(failed, cancelled) : null;
 
@@ -119,7 +118,7 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
         <div className="commit-checks-links">
           {more && (
             <Button kind="link" onClick={() => setShowAll(!showAll)}>
-              {showAll ? t("commitChecks.showFewer") : t("commitChecks.showAllSortedcountJobs", { sortedCount: sorted.length, jobs })}
+              {showAll ? t("commitChecks.showFewer") : t("commitChecks.showAllWhat", { what: t(checks.site === "GitLab" ? "count.job" : "count.check", { count: sorted.length }) })}
             </Button>
           )}
           {again && (
