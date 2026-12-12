@@ -41,12 +41,13 @@ function data(people: TeamPerson[], previous = 0): TeamData {
   };
 }
 
-/** The words beside the period's big number, with the number before them. */
+/** The words beside the period's big number (with the change from the period before), the number first. */
 function hero(people: TeamPerson[], previous = 0): string {
   const html = renderToStaticMarkup(<TeamCards {...data(people, previous)} />);
   const number = /<span class="team-hero-number">([^<]*)<\/span>/.exec(html)?.[1] ?? "";
-  const words = /<span class="team-hero-text"><span>(.*?)<\/span><span class="muted">/.exec(html)?.[1] ?? "";
-  return `${number} ${words.replace(/<[^>]+>/g, "")}`;
+  const words = /<span class="team-hero-text"><span>([^<]*)/.exec(html)?.[1] ?? "";
+  const change = /<span class="team-change[^"]*"[^>]*>([^<]*)<\/span>/.exec(html)?.[1] ?? "";
+  return `${number} ${words}${change}`;
 }
 
 afterEach(() => applyMessages(ENGLISH, english));
