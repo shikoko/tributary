@@ -1,6 +1,6 @@
 // The smoke test: Worktrees, shortcuts, menus, the smallest window, signing in, who you commit as, signing, identities, remotes, diagnostics, updates and WSL.
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { crowded } from "../../fits.mjs";
 import { demoEnv } from "../../demo.mjs";
@@ -820,7 +820,7 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     expect((await page.locator(".status-bar .wsl-chip").count()) === 0, "the WSL chip stayed");
   });
 
-  await step("shows its words in English, also for a language it has none for", async () => {
+  await step("shows its words in English, also for a language it has none for, and switches language in Settings", async () => {
     expect((await page.evaluate(() => document.documentElement.lang)) === "en", "the page isn't marked as English");
     // A language chosen that has no file (one taken out since, say) leaves it in English.
     await page.evaluate(() => localStorage.setItem("tributary.language", JSON.stringify("xx")));
@@ -829,12 +829,38 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     const lang = await page.evaluate(() => document.documentElement.lang);
     expect(lang === "en", `the page is marked as ${lang}`);
     await page.locator(".menu-bar-item", { hasText: "Repository" }).waitFor({ timeout: 5000 });
-    // With English alone there's nothing to choose: no Language row in Settings.
-    await page.keyboard.press("Control+Comma");
-    await page.getByRole("tab", { name: "General" }).click();
-    await page.locator(".settings-row", { hasText: "Simple mode" }).first().waitFor({ timeout: 5000 });
-    expect((await page.locator(".settings-row", { hasText: /^Language/ }).count()) === 0, "Settings offers a language with only English");
-    await page.keyboard.press("Escape");
+    // The languages there are files for besides English (src/i18n/languages.ts).
+    const others = [...readFileSync(new URL("../../../../src/i18n/languages.ts", import.meta.url), "utf8").matchAll(/code: "([^"]+)"/g)].map((match) => match[1]).filter((code) => code !== "en");
+    // The Language row's picker, whatever language the page is in: its first choice is the system's.
+    const picker = page.locator("select.settings-select:has(option[value='system'])");
+    const general = async () => {
+      await page.keyboard.press("Control+Comma");
+      await page.locator("#settings-tab-General").click();
+      await page.locator(".settings-row").first().waitFor({ timeout: 5000 });
+    };
+    await general();
+    if (others.length === 0) {
+      // With English alone there's nothing to choose: no Language row in Settings.
+      expect((await picker.count()) === 0, "Settings offers a language with only English");
+      await page.keyboard.press("Escape");
+    } else {
+      // The language with no file shows as the system's, which is English here.
+      expect((await picker.inputValue()) === "system", `the picker shows "${await picker.inputValue()}"`);
+      // Choosing another one reloads the window in it, with its words.
+      const code = others[0];
+      const words = JSON.parse(readFileSync(new URL(`../../../../src/i18n/locales/${code}.json`, import.meta.url), "utf8"));
+      await picker.selectOption(code);
+      await page.waitForFunction((code) => document.documentElement.lang === code, code, { timeout: 15_000 });
+      await page.waitForSelector(".commit-row", { timeout: 15_000 });
+      await page.locator(".menu-bar-item", { hasText: words["common.repository"] }).waitFor({ timeout: 5000 });
+      // And Same as the system puts English back.
+      await general();
+      expect((await picker.inputValue()) === code, `the picker shows "${await picker.inputValue()}"`);
+      await picker.selectOption("system");
+      await page.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 15_000 });
+      await page.waitForSelector(".commit-row", { timeout: 15_000 });
+      await page.locator(".menu-bar-item", { hasText: "Repository" }).waitFor({ timeout: 5000 });
+    }
     await page.evaluate(() => localStorage.removeItem("tributary.language"));
   });
 }

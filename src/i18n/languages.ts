@@ -12,4 +12,7 @@ export interface Language {
  * Every language there's a file for in locales/. Add a language here when its file is
  * added (the tests check the two match). English is the source, and always there.
  */
-export const LANGUAGES: Language[] = [{ code: "en", name: "English", english: "English" }];
+export const LANGUAGES: Language[] = [
+  { code: "en", name: "English", english: "English" },
+  { code: "zh-CN", name: "简体中文", english: "Chinese (Simplified)" },
+];
