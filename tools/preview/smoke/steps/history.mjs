@@ -323,7 +323,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     const summary = await page.getByLabel("Commit summary").inputValue();
     expect(summary === "Fix the note counter in the sidebar", `the summary starts as "${summary}"`);
     const tags = (await page.locator(".commit-list .edit-tag").allInnerTexts()).join(", ");
-    expect(tags === "editing, made again, made again, as it was", `the history says "${tags}"`);
+    expect(tags === "editing, to replay, to replay, original", `the history says "${tags}"`);
     // A file added to it.
     writeFileSync(join(demos.notebook, "CHANGELOG-sidebar.md"), "The note counter counts notes in folders too.\n");
     await page.keyboard.press("F5");
