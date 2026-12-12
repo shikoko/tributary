@@ -49,7 +49,6 @@ export function OperationBar({ operation, branch, conflicts, sides, busy, onCont
       </div>
     );
   }
-  const next = operation.kind === "merge" ? "commit" : "continue";
   return (
     <div className="operation-bar" role="status">
       <span className="operation-text">
@@ -62,10 +61,10 @@ export function OperationBar({ operation, branch, conflicts, sides, busy, onCont
             <Button kind="link" onClick={onShowFiles}>
               {t("operationBar.filesWithConflicts", { files: t("count.file", { count: conflicts }) })}
             </Button>
-            {t("operationBar.pickAVersionOfEachOr", { next })}
+            {t(operation.kind === "merge" ? "operationBar.pickAVersionOfEachThenCommit" : "operationBar.pickAVersionOfEachThenContinue")}
           </>
         ) : (
-          <>{t("operationBar.noConflictsLeftNextWhenYoure", { next })}</>
+          <>{t(operation.kind === "merge" ? "operationBar.noConflictsLeftCommitWhenYoure" : "operationBar.noConflictsLeftContinueWhenYoure")}</>
         )}
       </span>
       <span className="operation-buttons">
