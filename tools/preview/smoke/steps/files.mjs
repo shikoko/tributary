@@ -46,6 +46,10 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     const barber = view.locator(".team-branch-card", { has: page.locator(".team-branch-card-name", { hasText: "art/barber-v2" }) });
     await barber.locator(".team-overlap", { hasText: "1 of your files" }).waitFor({ timeout: 5000 });
     await view.locator(".team-lock-card", { hasText: "Tavern.umap" }).waitFor({ timeout: 10_000 });
+    // The period's commits up top: the words beside the big number agree with it.
+    const total = Number((await view.locator(".team-hero-number").innerText()).replace(/\D/g, ""));
+    const words = await view.locator(".team-hero-text > span").first().innerText();
+    expect(words.startsWith(total === 1 ? "commit in the last 7 days" : "commits in the last 7 days"), `${total} beside "${words}"`);
     // What kind of work comes after the rest (it takes longer to read), as a row of panels
     // that pushes what's under it down: checked while it arrives, the words under it were
     // measured in one place and drawn in another. So: once it's there, and nothing's moved

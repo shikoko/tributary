@@ -38,7 +38,7 @@ export function TeamCards({ team, work, requests, days, now, colorOf, isYou, you
             <span className="team-hero-number">{total.toLocaleString(locale())}</span>
             <span className="team-hero-text">
               <span>
-                {tx("teamCards.commitsInTheLastDaysDays", { days: team.days, value: changed !== null && (
+                {tx("teamCards.commitsInTheLastDays", { count: total, days: team.days, value: changed !== null && (
                   <span className={`team-change ${changed > 0 ? "up" : changed < 0 ? "down" : ""}`} title={t("teamCards.commitsInTheDaysDaysBefore", { commits: t("count.commit", { count: team.previous.length }), days: team.days })}>
                     {t("teamCards.valueAbsVsTheDaysDays", { value: changed > 0 ? "+" : changed < 0 ? "−" : "", abs: Math.abs(changed), days: team.days })}
                   </span>

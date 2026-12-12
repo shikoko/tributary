@@ -1912,7 +1912,7 @@
   "teamStats.merged": "已合并",
   "teamStats.typicallyFromOpenedToMerged": "从创建到合并的常见用时",
   "teamStats.countMerged": "已合并 {count} 个",
-  "teamCards.commitsInTheLastDaysDays": "过去 {days} 天的提交{value}",
+  "teamCards.commitsInTheLastDays_other": "次提交（过去 {days} 天）{value}",
   "teamCards.valueAbsVsTheDaysDays": "与此前 {days} 天相比 {value}{abs}%",
   "teamCards.commitsInTheDaysDaysBefore": "此前 {days} 天有 {commits}",
   "teamCards.maincommitsOnMainValue": "{main} 上有 {mainCommits} 个{value}",
