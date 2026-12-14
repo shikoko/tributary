@@ -170,18 +170,7 @@ export function ShelvesDialog({ repoPath, status, paths, head, canChange, run, o
                 <Avatar name={shelf.author} email={shelf.email} size={28} />
                 <div className="shelf-text">
                   <strong className="shelf-description">{shelf.description}</strong>
-                  <span className="shelf-meta">
-                    {shelf.mine ? t("shelvesDialog.you") : shelf.author} · {relativeTime(shelf.time)}
-                    {shelf.branch && (
-                      <>
-                        {tx("shelvesDialog.onBranch", { branch: <span className="mono">{shelf.branch}</span> })}
-                      </>
-                    )}
-                    {" · "}
-                    <Button kind="link" className="shelf-files-toggle" onClick={() => setOpen(expanded ? null : shelf.reference)} aria-expanded={expanded}>
-                      {t("count.file", { count: shelf.files.length })}
-                    </Button>
-                  </span>
+                  <ShelfMeta shelf={shelf} expanded={expanded} onToggle={() => setOpen(expanded ? null : shelf.reference)} />
                   {expanded && (
                     <ul className="shelf-files">
                       {shelf.files.map((file) => (
@@ -221,5 +210,24 @@ export function ShelvesDialog({ repoPath, status, paths, head, canChange, run, o
         </ul>
       )}
     </Dialog>
+  );
+}
+
+/** Under a shelf's description: who shelved it and when, the branch it was on, and its files (which open its list). */
+export function ShelfMeta({ shelf, expanded, onToggle }: { shelf: Shelf; expanded: boolean; onToggle: () => void }) {
+  return (
+    <span className="shelf-meta">
+      {shelf.mine ? t("shelvesDialog.you") : shelf.author} · {relativeTime(shelf.time)}
+      {shelf.branch && (
+        <>
+          {" · "}
+          {tx("shelvesDialog.onBranch", { branch: <span className="mono">{shelf.branch}</span> })}
+        </>
+      )}
+      {" · "}
+      <Button kind="link" className="shelf-files-toggle" onClick={onToggle} aria-expanded={expanded}>
+        {t("count.file", { count: shelf.files.length })}
+      </Button>
+    </span>
   );
 }

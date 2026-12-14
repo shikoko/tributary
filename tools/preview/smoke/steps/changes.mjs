@@ -319,6 +319,9 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     const button = page.locator(".commit-box .commit-button");
     // The button says where the commit goes, and main being protected suggests a new branch.
     await button.locator(".commit-branch", { hasText: "main" }).waitFor({ timeout: 10_000 });
+    // Its words and the branch read as one sentence, with the spaces between them.
+    const words = (await button.innerText()).trim();
+    expect(/^Commit (\d+ files? )?to main$/.test(words), `the button says "${words}"`);
     await page.locator(".commit-protected", { hasText: "main is protected" }).waitFor({ timeout: 5000 });
     await page.getByPlaceholder("Commit summary").fill("Welcome tour for new notebooks");
     await page.getByRole("button", { name: "Where to commit" }).click();

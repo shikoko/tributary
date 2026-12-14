@@ -3075,7 +3075,7 @@
   "shelvesDialog.noneHereYet": "这里还没有搁置项。",
   "shelvesDialog.noneYetShelveYourChangesTo": "暂无搁置项。搁置更改即可分享。",
   "shelvesDialog.you": "你",
-  "shelvesDialog.onBranch": "· 位于 {branch}",
+  "shelvesDialog.onBranch": "位于 {branch}",
   "shelvesDialog.shelvedOnAnotherCommitThanYours": "此搁置项基于另一个提交，文件将按搁置时的状态应用。",
   "shelvesDialog.takeItsFilesIntoYourCopy": "将搁置时的文件原样应用到你的副本",
   "shelvesDialog.deleteItForEveryone": "删除此搁置项，对所有人都生效",
