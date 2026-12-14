@@ -12,6 +12,18 @@ const translations = [...byCode].filter(([code]) => code !== "en");
 // Every source file, as text, to see which phrases are used.
 const sources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}"], { eager: true, query: "?raw", import: "default" });
 
+/** What a placeholder or a plural block is made of: "{name}", "{n, plural,", "one {", "=0 {" and "}". */
+const BRACED = /\{\s*\w+\s*,\s*plural\s*,|(=\d+|zero|one|two|few|many|other)\s*\{|\{\w+\}|\}/g;
+
+/** The braces in `text` that aren't part of a placeholder or a plural block, each with the text around it. */
+function strayBraces(text: string): string[] {
+  const braced = new Set<number>();
+  for (const match of text.matchAll(BRACED)) for (let at = match.index; at < match.index + match[0].length; at++) braced.add(at);
+  return Array.from(text.matchAll(/[{}]/g), (brace) => brace.index)
+    .filter((at) => !braced.has(at))
+    .map((at) => text.slice(Math.max(0, at - 12), at + 13));
+}
+
 describe("each language's file", () => {
   it("is listed in languages.ts, and each language listed has one", () => {
     expect([...byCode.keys()].sort()).toEqual(LANGUAGES.map((language) => language.code).sort());
@@ -62,13 +74,24 @@ describe("English", () => {
     for (const [key, text] of Object.entries(messages)) {
       expect(pluralProblems(text), key).toEqual([]);
       // Braces only around placeholders and plural blocks: nothing a translator could break unseen.
-      const rest = text.replace(/\{\s*\w+\s*,\s*plural\s*,|(=\d+|zero|one|two|few|many|other)\s*\{|\{\w+\}|\}/g, "");
-      expect(rest, key).not.toMatch(/[{}]/);
+      expect(strayBraces(text), key).toEqual([]);
     }
   });
 
   it("passes its own check", () => {
     expect(checkLanguage("en", english, english)).toEqual([]);
+  });
+});
+
+describe("stray braces", () => {
+  it("leaves placeholders and plural blocks alone", () => {
+    expect(strayBraces("Copied {name}")).toEqual([]);
+    expect(strayBraces("{n, plural, =0 {none} one {# file} other {# files}} in {folder}")).toEqual([]);
+  });
+
+  it("finds a brace that isn't part of one, with the text around it", () => {
+    expect(strayBraces("Copied {name")).toEqual(["Copied {name"]);
+    expect(strayBraces("A { in the middle of a long phrase")).toEqual(["A { in the midd"]);
   });
 });
 
