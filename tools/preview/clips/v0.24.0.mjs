@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { DEMO_IDENTITY, demoEnv, STUDIO_PULL_REQUEST_DETAILS, STUDIO_PULL_REQUESTS } from "../demo.mjs";
+import { DEMO_IDENTITY, demoEnv, STUDIO_PULL_REQUEST_CONVERSATIONS, STUDIO_PULL_REQUEST_DETAILS, STUDIO_PULL_REQUESTS } from "../demo.mjs";
 
 /** Clicks what the pointer is on. */
 const click = (page, options) => page.mouse.click(page.pointerAt.x, page.pointerAt.y, options);
@@ -109,7 +109,216 @@ const IDENTITIES = [
   { id: "identity-personal", label: "Personal", name: "Maya Chen", email: "maya@example.com", signing: "usual", signingKey: null, sshKey: null, accounts: [] },
 ];
 
+/** A studio pull request (or its details), as Bitbucket would have it: its checks are pipelines. */
+function onBitbucket(request) {
+  const bitbucket = (url) =>
+    url
+      ?.replace("https://github.com/example/feast/pull/", "https://bitbucket.org/northwind/feast/pull-requests/")
+      .replace("https://github.com/example/feast/actions/runs/", "https://bitbucket.org/northwind/feast/pipelines/results/");
+  const checks = Array.isArray(request.checks) ? request.checks.map((check) => ({ ...check, url: bitbucket(check.url) })) : request.checks;
+  return { ...request, forge: "bitbucket", url: bitbucket(request.url), checks };
+}
+
+/** Scrolls with the wheel, a notch at a time, until `target` is in view in `within` (a box). */
+async function wheelTo(page, pause, target, within) {
+  for (let notch = 0; notch < 40; notch++) {
+    const at = await target.boundingBox();
+    if (at && at.y >= within.y + 40 && at.y + at.height <= within.y + within.height - 60) return;
+    await page.mouse.wheel(0, at && at.y < within.y + 40 ? -320 : 320);
+    await pause(page, 60);
+  }
+}
+
+/** A task on a Bitbucket pull request, by Rosa unless `more` says otherwise. */
+const task = (id, text, done, more = {}) => ({ id, text, done, author: "Rosa Bell", created: `2026-12-0${id}T10:00:00Z`, comment: null, doneBy: done ? "Rosa Bell" : null, ...more });
+
+/** Maya's two GitHub accounts: her own, which git uses by default, and her work one. */
+const GITHUB_ACCOUNTS = [
+  { forge: "github", host: "github.com", user: "maya-chen", login: "maya-chen" },
+  { forge: "github", host: "github.com", user: "maya-acme", login: "maya-acme" },
+];
+
 export default {
+
+  /**
+   * The studio's pull request #12 on Bitbucket: opened from its badge, with its pipelines and
+   * tasks. A task is ticked off, and it's merged with Bitbucket's fast-forward.
+   */
+  async bitbucket({ open, point, pause, demos, record }) {
+    const conversation = {
+      ...structuredClone(STUDIO_PULL_REQUEST_CONVERSATIONS[12]),
+      mergeMethods: ["merge", "squash", "fastForward"],
+      tasks: [task(1, "Re-export the apron's normal map at 2K", true), task(2, "Playtest the tavern scene", false)],
+    };
+    const page = await open(demos.studio, {
+      ...WINDOW,
+      fakes: {
+        pullRequests: STUDIO_PULL_REQUESTS.map(onBitbucket),
+        pullRequestDetails: Object.fromEntries(Object.entries(STUDIO_PULL_REQUEST_DETAILS).map(([number, request]) => [number, onBitbucket(request)])),
+        conversations: { ...structuredClone(STUDIO_PULL_REQUEST_CONVERSATIONS), 12: conversation },
+      },
+    });
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const badge = page.locator(".commit-list .pr-badge", { hasText: "#12" }).first();
+      await badge.waitFor({ timeout: 15_000 });
+      await page.waitForTimeout(900);
+      const view = page.locator(".request-view");
+      await rest(page, CORNER);
+      await record(
+        page,
+        { x: 0, y: 0, width: WINDOW.width, height: WINDOW.height },
+        async () => {
+          await pause(page, 500);
+          await press(page, point, pause, badge, 0, { pace: BRISK });
+          await view.getByRole("button", { name: "Open on Bitbucket" }).waitFor({ timeout: 10_000 });
+          const tasks = view.getByRole("region", { name: "Description" }).getByRole("group", { name: "Tasks" });
+          await tasks.getByText("1 of 2 done").waitFor({ timeout: 5000 });
+          await pause(page, 1100);
+          // Down past the checks to the description, where the tasks are.
+          const box = await view.boundingBox();
+          await point(page, { x: box.x + box.width * 0.45, y: box.y + box.height * 0.6 }, { pace: BRISK });
+          await wheelTo(page, pause, tasks, box);
+          await pause(page, 500);
+          await press(page, point, pause, tasks.getByRole("checkbox", { name: "Playtest the tavern scene" }), 0, { pace: BRISK });
+          await tasks.getByText("2 of 2 done").waitFor({ timeout: 5000 });
+          await pause(page, 900);
+          // Back up to Merge….
+          await wheelTo(page, pause, view.locator(".request-status button", { hasText: "Merge…" }), box);
+          await pause(page, 200);
+          await press(page, point, pause, view.locator(".request-status button", { hasText: "Merge…" }), 0, { pace: BRISK });
+          const methods = page.getByRole("radiogroup", { name: "How to merge it" });
+          await methods.waitFor({ timeout: 5000 });
+          await pause(page, 700);
+          await press(page, point, pause, methods.locator(".merge-method", { hasText: "Fast-forward" }), 0, { pace: BRISK });
+          await pause(page, 800);
+          const dialog = page.locator(".dialog", { has: methods });
+          await press(page, point, pause, dialog.locator("button.primary-button"), 0, { pace: BRISK });
+          await page.locator(".toast", { hasText: "Merged #12" }).waitFor({ timeout: 5000 });
+          await pause(page, 1300);
+          // Closed, back to the commits.
+          await page.keyboard.press("Escape");
+          await view.waitFor({ state: "detached", timeout: 5000 });
+          await point(page, CORNER, { pace: BRISK });
+          await pause(page, 300);
+        },
+        // Merged, and a task ticked off: the end fades back to the start.
+        { fadeBack: true },
+      );
+    } finally {
+      await page.close();
+    }
+  },
+
+  /**
+   * A commit's Changes tab: every file's changes, one after another. ] goes to the next file,
+   * another commit shows its changes straight away, and Details is as it was.
+   */
+  async "changes-tab"({ open, point, pause, demos, record }) {
+    const page = await open(demos.notebook, WINDOW);
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const row = (summary) => page.locator(".commit-row", { has: page.locator(".summary", { hasText: new RegExp(`^${summary}$`) }) }).first();
+      const panel = page.locator(".details");
+      const changes = panel.locator(".commit-changes");
+      const contrast = row("High-contrast theme");
+      await contrast.waitFor({ timeout: 15_000 });
+      await contrast.locator(".summary").click();
+      await panel.locator(".details-summary", { hasText: "High-contrast theme" }).waitFor({ timeout: 10_000 });
+      await page.waitForTimeout(900);
+      await rest(page, CORNER);
+      await record(
+        page,
+        { x: 0, y: 0, width: WINDOW.width, height: WINDOW.height },
+        async () => {
+          await pause(page, 700);
+          await press(page, point, pause, panel.getByRole("button", { name: /^Changes/ }), 0, { pace: BRISK });
+          await changes.locator(".changes-file", { hasText: "contrast.ts" }).locator(".diff-row.added").first().waitFor({ timeout: 10_000 });
+          await pause(page, 1800);
+          // The next file, and the one after.
+          await page.keyboard.press("]");
+          await pause(page, 700);
+          await page.keyboard.press("]");
+          await pause(page, 1300);
+          await page.keyboard.press("]");
+          await pause(page, 1600);
+          // Another commit: its changes, straight away.
+          await press(page, point, pause, row("Add a theme picker").locator(".summary"), 0, { pace: BRISK });
+          await changes.locator(".changes-summary", { hasText: "Add a theme picker" }).waitFor({ timeout: 10_000 });
+          await pause(page, 2000);
+          await press(page, point, pause, contrast.locator(".summary"), 300, { pace: BRISK });
+          await press(page, point, pause, panel.getByRole("button", { name: "Details", exact: true }), 0, { pace: BRISK });
+          await panel.locator(".file", { hasText: "logo.svg" }).first().waitFor({ timeout: 5000 });
+          await point(page, CORNER, { pace: BRISK });
+          await pause(page, 600);
+        },
+      );
+    } finally {
+      await page.close();
+    }
+  },
+
+  /**
+   * The notebook, which Maya's own GitHub account can't see: the status bar's account chip
+   * says what each of her accounts may do there, and switches it to her work one. Both are in
+   * Settings → GitHub.
+   */
+  async accounts({ open, point, pause, demos, record }) {
+    const page = await open(demos.notebook, {
+      ...WINDOW,
+      storage: { ...WINDOW.storage, "tributary.accounts.signedIn": GITHUB_ACCOUNTS },
+      fakes: {
+        github: { account: { login: "maya-chen", name: "Maya Chen" }, others: { "maya-acme": { login: "maya-acme", name: "Maya Chen" } } },
+        repoAccount: {
+          forge: "github",
+          site: "GitHub",
+          host: "github.com",
+          name: "acme-studio/notebook",
+          user: "maya-chen",
+          chosenBy: "default",
+          access: { "maya-chen": "none", "maya-acme": "push" },
+        },
+      },
+    });
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const chip = page.locator(".status-bar .status-account");
+      const menu = page.locator(".context-menu");
+      await chip.filter({ hasText: "maya-chen" }).waitFor({ timeout: 15_000 });
+      await page.waitForTimeout(900);
+      await rest(page, CORNER);
+      await record(
+        page,
+        { x: 0, y: 0, width: WINDOW.width, height: WINDOW.height },
+        async () => {
+          await pause(page, 700);
+          await press(page, point, pause, chip, 0, { pace: BRISK });
+          const work = menu.locator(".menu-item", { hasText: "maya-acme" });
+          await work.getByText("Can push to acme-studio/notebook").waitFor({ timeout: 5000 });
+          await point(page, work, { pace: BRISK });
+          await pause(page, 1600);
+          await press(page, point, pause, work, 0, { pace: BRISK });
+          await point(page, chip, { pace: BRISK });
+          await chip.filter({ hasText: "maya-acme" }).waitFor({ timeout: 10_000 });
+          await pause(page, 1800);
+          // Both accounts, in Settings.
+          await page.keyboard.press("ControlOrMeta+Comma");
+          const settings = page.locator(".settings-window");
+          await press(page, point, pause, settings.getByRole("tab", { name: "GitHub", exact: true }), 0, { pace: BRISK });
+          await settings.getByText(/^Also signed in as maya-acme/).waitFor({ timeout: 5000 });
+          await pause(page, 2600);
+          await page.keyboard.press("Escape");
+          await settings.waitFor({ state: "detached", timeout: 5000 });
+          await point(page, CORNER, { pace: BRISK });
+          await pause(page, 500);
+        },
+        // The work account stays: the end fades back to the start.
+        { fadeBack: true },
+      );
+    } finally {
+      await page.close();
+    }
+  },
   /**
    * Four commits squashed into one: selected, squashed from the right-click menu with the
    * message they start with given a new summary, then undone.
