@@ -159,8 +159,23 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
       await fits("the sidebar over the list");
       await accessible("the sidebar's strip, open at Tags");
       // A tag's lane lights up from its label there too, and goes out with the sidebar when
-      // Esc closes it under the pointer.
-      await over.locator('[data-tour="section-tags"] .sidebar-item').first().hover();
+      // Esc closes it under the pointer. The pointer rests on a part of the tag's row with no
+      // label of the list under it: a label it's left on when the sidebar goes lights its own
+      // lane, as it should, and WebKit tells the page so straight away, without the pointer moving.
+      const tag = over.locator('[data-tour="section-tags"] .sidebar-item').first();
+      const spot = await tag.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const y = box.top + box.height / 2;
+        const middle = box.left + box.width / 2;
+        for (let step = 0; step < box.width / 2 - 8; step += 6) {
+          for (const x of [middle - step, middle + step]) {
+            if (!document.elementsFromPoint(x, y).some((under) => under.closest(".commit-list .ref-pill"))) return { x: x - box.left, y: y - box.top };
+          }
+        }
+        return null;
+      });
+      expect(spot !== null, "every part of the tag's row in the sidebar has a label of the list under it");
+      await tag.hover({ position: spot });
       await page.locator(".commit-list.lane-lit").waitFor({ timeout: 5000 });
       await page.keyboard.press("Escape");
       await over.waitFor({ state: "detached", timeout: 5000 });
