@@ -212,6 +212,7 @@ export function CommitDetailsPanel(props: Props) {
             filter={details && details.files.length > FILTER_FROM ? <FileFilter value={query} onChange={setQuery} shown={files.length} total={details.files.length} /> : undefined}
             onOpenFile={onOpenFile}
             onFileMenu={onFileMenu}
+            notify={props.notify}
           />
         ) : (
           <div className="details-scroll">

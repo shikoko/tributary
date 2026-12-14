@@ -133,6 +133,7 @@ export function ListOverlays({
       review={review}
       commits={views.commitSteps}
       nearby={views.nearby}
+      notify={notify}
     />
   );
   return (
