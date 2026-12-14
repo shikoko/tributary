@@ -24,6 +24,26 @@ function strayBraces(text: string): string[] {
     .map((at) => text.slice(Math.max(0, at - 12), at + 13));
 }
 
+/** Languages written without spaces between words, which leave out the space at the edge of a joined phrase (see locales/README.md). */
+const UNSPACED = new Set(["zh", "ja", "th", "lo", "km", "my"]);
+
+/**
+ * The phrases English starts or ends with a space, to join them to something else, that
+ * `messages` starts or ends without one. A form English doesn't have is held to its "other".
+ */
+function lostSpaces(messages: Record<string, unknown>): string[] {
+  const source: Record<string, string> = english;
+  const lost: string[] = [];
+  for (const [key, text] of Object.entries(messages)) {
+    const form = /^(.*)_(zero|one|two|few|many|other)$/.exec(key);
+    const original = source[key] ?? (form ? source[`${form[1]}_other`] : undefined);
+    if (typeof text !== "string" || original === undefined) continue;
+    if (original.startsWith(" ") && !text.startsWith(" ")) lost.push(`${key} starts without a space: ${JSON.stringify(text)}`);
+    if (original.endsWith(" ") && !text.endsWith(" ")) lost.push(`${key} ends without a space: ${JSON.stringify(text)}`);
+  }
+  return lost;
+}
+
 describe("each language's file", () => {
   it("is listed in languages.ts, and each language listed has one", () => {
     expect([...byCode.keys()].sort()).toEqual(LANGUAGES.map((language) => language.code).sort());
@@ -41,6 +61,13 @@ describe("each language's file", () => {
   for (const [code, messages] of translations) {
     it(`${code} has every phrase English has, no others, and the same placeholders`, () => {
       expect(checkLanguage(code, messages, english)).toEqual([]);
+    });
+  }
+
+  // A phrase the app joins to another starts or ends with the space between them ("Commit 1 file" + " to main").
+  for (const [code, messages] of translations.filter(([code]) => !UNSPACED.has(code.split("-")[0]))) {
+    it(`${code} keeps the space English has at the start or end of a phrase`, () => {
+      expect(lostSpaces(messages)).toEqual([]);
     });
   }
 });
@@ -80,6 +107,20 @@ describe("English", () => {
 
   it("passes its own check", () => {
     expect(checkLanguage("en", english, english)).toEqual([]);
+  });
+});
+
+describe("spaces at the edges of a phrase", () => {
+  it("finds a translation that drops the space English joins a phrase with", () => {
+    expect(lostSpaces({ "commitBox.toPart": "sur {part}" })).toEqual(['commitBox.toPart starts without a space: "sur {part}"']);
+    expect(lostSpaces({ "commitBox.toPart": " sur {part}" })).toEqual([]);
+  });
+
+  it("holds a plural form English doesn't have to English's other", () => {
+    const [key] = Object.keys(english).filter((each) => each.endsWith("_other") && english[each as keyof typeof english].startsWith(" "));
+    expect(key).toBeDefined();
+    const many = key.replace(/_other$/, "_many");
+    expect(lostSpaces({ [many]: "x" })).toHaveLength(1);
   });
 });
 

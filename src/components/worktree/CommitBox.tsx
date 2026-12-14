@@ -431,7 +431,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
  * all of its name, the folders go first, as on the history's labels: "…/welcome-tour", not
  * "feature/welc…". The button's tooltip has the whole name.
  */
-function CommitLabel({ start, branch }: { start: string; branch: string | null }) {
+export function CommitLabel({ start, branch }: { start: string; branch: string | null }) {
   const element = useRef<HTMLSpanElement>(null);
   const [short, setShort] = useState(false);
   const [measured, setMeasured] = useState(0);
