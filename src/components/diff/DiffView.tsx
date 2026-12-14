@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { linesLabel, linesOf } from "../../lib/lineSelection";
+import { chosenIn, linesLabel, linesOf, NOTHING_CHOSEN, readAgain, type Chosen } from "../../lib/lineSelection";
 import { languageFor } from "../../lib/syntax";
 import type { Action, FileDiff, LineMode } from "../../api";
 import type { CommitSteps, DiffTarget } from "../../lib/diffTargets";
@@ -85,15 +85,23 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
   const actorFiles = useMemo(() => [target.file], [target.file]);
   const actor = useActorNames(repoPath, actorAt, source.kind === "range" ? source.from : null, actorFiles).get(target.file.path);
   const key = JSON.stringify([target.source, target.file.path, target.file.oldPath, ignoreWhitespace]);
-  // Lines chosen to stage, unstage or discard (lib/lineSelection.ts).
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  // Lines chosen to stage, unstage or discard (lib/lineSelection.ts), with the changes they
+  // were chosen in.
+  const [chosen, setChosen] = useState<Chosen>(NOTHING_CHOSEN);
   const selectedCount = useRef(0);
-  selectedCount.current = selected.size;
 
   useEffect(() => {
     let current = true;
+    // Lines chosen in another file's changes are let go.
+    setChosen((was) => (was.key === key ? was : NOTHING_CHOSEN));
     loadDiff(repoPath, target, ignoreWhitespace)
-      .then((diff) => current && setLoaded({ key, diff, error: null }))
+      .then((diff) => {
+        if (!current) return;
+        setLoaded({ key, diff, error: null });
+        // Read again (coming back to the window, a file saved elsewhere, lines staged), the
+        // chosen lines that are still there, just as they were, stay chosen.
+        setChosen((was) => readAgain(was, key, diff.hunks));
+      })
       .catch((e) => current && setLoaded({ key, diff: null, error: String(e) }));
     return () => {
       current = false;
@@ -121,7 +129,7 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
       }
       const step = event.key === "[" ? -1 : event.key === "]" ? 1 : 0;
       // Esc lets go of chosen lines first.
-      if (event.key === "Escape" && selectedCount.current > 0) setSelected(new Set());
+      if (event.key === "Escape" && selectedCount.current > 0) setChosen(NOTHING_CHOSEN);
       else if (event.key === "Escape") onClose();
       else if (step && targets[index + step]) onIndex(index + step);
       else return;
@@ -135,6 +143,9 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
 
   const diff = loaded?.key === key ? loaded.diff : null;
   const error = loaded?.key === key ? loaded.error : null;
+  const selected = chosenIn(chosen, key, diff?.hunks ?? null);
+  selectedCount.current = selected.size;
+  const setSelected = (lines: Set<string>) => setChosen({ key, hunks: diff?.hunks ?? null, lines });
 
   // Once these are shown, the files likely next are got ready: the next and previous ones,
   // and the same file in the next commit.
@@ -144,9 +155,7 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
     for (const next of [targets[index + 1], targets[index - 1], ...(nearby ?? [])]) if (next) getReady(repoPath, next, ignoreWhitespace);
   }, [shown, targets, index, nearby, repoPath, ignoreWhitespace]);
 
-  // A new diff (after staging, say) starts with no lines chosen.
   const [applying, setApplying] = useState(false);
-  useEffect(() => setSelected(new Set()), [diff]);
   const side = target.source.kind === "staged" || target.source.kind === "unstaged" ? target.source.kind : null;
   /** Why lines can't be chosen here, if they can't. */
   const notPickable = !side
@@ -367,7 +376,7 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
                 {t("diffView.unstageLineslabel", { linesLabel: linesLabel(selected.size) })}
               </Button>
             )}
-            <Button kind="icon" onClick={() => setSelected(new Set())} title={t("diffView.letGoOfThemEsc")} aria-label={t("diffView.letGoOfTheChosenLines")}>
+            <Button kind="icon" onClick={() => setChosen(NOTHING_CHOSEN)} title={t("diffView.letGoOfThemEsc")} aria-label={t("diffView.letGoOfTheChosenLines")}>
               <CloseIcon size={13} />
             </Button>
           </div>

@@ -147,6 +147,99 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     writeFileSync(store, before);
   });
 
+  await step("keeps chosen lines while your changes are read again, and lets go of ones that changed", async () => {
+    const store = join(demos.notebook, "src", "store.ts");
+    const before = readFileSync(store, "utf8");
+    const changed = before.replace("const VERSION = 2;", "const VERSION = 3;");
+    writeFileSync(store, `${changed}\n// Old notes are compacted once a week.\n`);
+    await page.keyboard.press("F5");
+    await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
+    await page.locator(".details .file", { hasText: "store.ts" }).first().click();
+    const view = page.locator(".diff-view");
+    const bar = view.locator(".line-bar");
+    const version = view.locator(".diff-row.added", { hasText: "VERSION = 3" });
+    const comment = view.locator(".diff-row.added", { hasText: "Old notes are compacted" });
+    await version.waitFor({ timeout: 10_000 });
+    /** Whether a line is chosen, and the bar's count, after the changes have been read again. */
+    const chosen = async (row) => (await row.getAttribute("aria-selected")) === "true";
+    const barSays = async () => ((await bar.count()) ? (await bar.locator("span").first().innerText()).trim() : "nothing chosen");
+    /** `how` makes the app read the file's changes again: wait for that, and for them to show. */
+    const readAgain = async (how) => {
+      const read = page.waitForResponse((response) => response.url().endsWith("/__preview/invoke") && Boolean(response.request().postData()?.includes('"command":"file_diff"')), {
+        timeout: 10_000,
+      });
+      await how();
+      await read;
+      await page.waitForTimeout(300);
+    };
+    // Coming back to the window reads them again, at most every 2 seconds. On Windows, a click
+    // in the window can count as coming back to it (#442).
+    const focus = () =>
+      readAgain(async () => {
+        await page.waitForTimeout(2100);
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      });
+    // A file saved in an editor: the app is told the repository changed.
+    const saved = () => readAgain(() => page.evaluate((path) => window.__PREVIEW__.emit("repo-changed", path), demos.notebook));
+
+    await version.locator(".diff-number").nth(1).click();
+    expect(await chosen(version), "the line wasn't chosen");
+    expect((await barSays()) === "1 line chosen", `the bar says ${await barSays()}`);
+    await focus();
+    expect(await chosen(version), "coming back to the window let go of the chosen line");
+    expect((await barSays()) === "1 line chosen", `after coming back to the window, the bar says ${await barSays()}`);
+    await saved();
+    expect(await chosen(version), "a file saved elsewhere let go of the chosen line");
+    expect((await barSays()) === "1 line chosen", `after a file was saved, the bar says ${await barSays()}`);
+    // Side by side too, and back in one column.
+    const sideBySide = view.getByRole("button", { name: "Side by side", exact: true });
+    await sideBySide.click();
+    const half = view.locator(".diff-half.added.chosen", { hasText: "VERSION = 3" });
+    await half.waitFor({ timeout: 5000 });
+    await focus();
+    expect((await half.count()) === 1, "side by side, coming back to the window let go of the chosen line");
+    await sideBySide.click();
+    await version.waitFor({ timeout: 5000 });
+    expect(await chosen(version) && (await barSays()) === "1 line chosen", "back in one column, the line wasn't chosen");
+
+    // Another file's changes start with none chosen, and so do these, coming back to them.
+    const [at, of] = (await view.locator(".diff-count").innerText()).split(" of ").map(Number);
+    await page.keyboard.press(at < of ? "]" : "[");
+    await view.locator(".diff-name", { hasText: "store.ts" }).waitFor({ state: "detached", timeout: 5000 });
+    expect((await bar.count()) === 0, "lines are chosen in another file's changes");
+    await page.keyboard.press(at < of ? "[" : "]");
+    await version.waitFor({ timeout: 5000 });
+    expect((await bar.count()) === 0 && !(await chosen(version)), "the line was still chosen, back in its file");
+
+    // A chosen line edited elsewhere is let go; one in a part that didn't change stays chosen.
+    await version.locator(".diff-number").nth(1).click();
+    await comment.locator(".diff-number").nth(1).click();
+    expect((await barSays()) === "2 lines chosen", `with two lines chosen, the bar says ${await barSays()}`);
+    await focus();
+    expect((await barSays()) === "2 lines chosen", `after coming back with two chosen, the bar says ${await barSays()}`);
+    writeFileSync(store, `${changed}\n// Old notes are compacted once a day.\n`);
+    await saved();
+    const edited = view.locator(".diff-row.added", { hasText: "compacted once a day" });
+    await edited.waitFor({ timeout: 5000 });
+    expect(await chosen(version), "the line that didn't change was let go too");
+    expect(!(await chosen(edited)), "the edited line is still chosen");
+    expect((await barSays()) === "1 line chosen", `after the edit, the bar says ${await barSays()}`);
+
+    // Only the line still chosen is staged, and then none are chosen.
+    await bar.getByRole("button", { name: "Stage 1 line" }).click();
+    await page.locator(".toast", { hasText: "Staged 1 line of src/store.ts" }).waitFor({ timeout: 10_000 });
+    const staged = execFileSync("git", ["-C", demos.notebook, "show", ":src/store.ts"], { encoding: "utf8" });
+    expect(staged.includes("const VERSION = 3;") && !staged.includes("compacted"), "staged more or less than the chosen line");
+    await bar.waitFor({ state: "detached", timeout: 5000 });
+    await dismissToast();
+
+    await page.keyboard.press("Escape");
+    await view.waitFor({ state: "detached", timeout: 5000 });
+    // Back as it was, for the steps after this one.
+    execFileSync("git", ["-C", demos.notebook, "reset", "-q", "--", "src/store.ts"]);
+    writeFileSync(store, before);
+  });
+
   await step("discards all changes, new files too, showing it's working, and puts them back", async () => {
     const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" });
     const status = () => git("status", "--porcelain", "--untracked-files=all");
