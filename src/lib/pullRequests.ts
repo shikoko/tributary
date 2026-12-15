@@ -111,6 +111,17 @@ export function forgeSite(forge: Forge, url: string): string {
   return host === "codeberg.org" ? "Codeberg" : host || "Forgejo";
 }
 
+/**
+ * Where a request's checks are on its site: GitHub's Checks tab, GitLab's Pipelines tab, or
+ * on Bitbucket and Forgejo the request's own page, which lists them.
+ */
+export function requestChecksUrl(forge: Forge, url: string): string {
+  const page = url.replace(/\/+$/, "");
+  if (forge === "github") return `${page}/checks`;
+  if (forge === "gitlab") return `${page}/pipelines`;
+  return page;
+}
+
 /** "feat/sync-retry" → "Sync retry": a title from a branch's name. */
 export function titleFromBranch(branch: string): string {
   const name = branch.slice(branch.lastIndexOf("/") + 1).replace(/[-_]+/g, " ").trim();

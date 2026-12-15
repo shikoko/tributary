@@ -48,6 +48,8 @@ pub struct CommitChecks {
     pub can_rerun: bool,
     /// "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
     pub site: String,
+    /// The commit's checks on the site.
+    pub url: Option<String>,
 }
 
 /// A commit's CI run by run, for a graph of each: its GitHub Actions workflow runs, or its
@@ -224,9 +226,25 @@ pub(crate) fn summary(checks: &[Check]) -> Option<CheckState> {
     }
 }
 
+/// Where commit `id`'s checks are on the site: GitHub's Checks page for it, or the commit's
+/// page on Forgejo and Bitbucket, which lists them. None on GitLab, where it's the page of
+/// the commit's latest pipeline, which only asking for the pipeline finds.
+pub(crate) fn checks_page(site: &Site, id: &str) -> Option<String> {
+    match site {
+        Site::GitHub { full_name, .. } => Some(format!(
+            "https://{}/{full_name}/commit/{id}/checks",
+            crate::github::HOST
+        )),
+        Site::GitLab { .. } => None,
+        Site::Forgejo { repo, .. } => Some(format!("{}/{}/commit/{id}", repo.base, repo.full_name)),
+        Site::Bitbucket { repo, .. } => Some(format!("{}/commits/{id}", repo.page())),
+    }
+}
+
 /// Commit `id`'s checks (GitHub) or latest pipeline's jobs (GitLab).
 pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
     let site = site_of(path).await?;
+    let mut url = checks_page(&site, &id);
     let (checks, signed_in, name) = match &site {
         Site::GitHub {
             full_name, token, ..
@@ -239,11 +257,12 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
                 "GitHub".to_owned(),
             )
         }
-        Site::GitLab { project, token } => (
-            crate::gitlab::ci::commit_checks(project, token.as_deref(), &id).await,
-            token.is_some(),
-            "GitLab".to_owned(),
-        ),
+        Site::GitLab { project, token } => {
+            let (pipeline, jobs) =
+                crate::gitlab::ci::commit_checks(project, token.as_deref(), &id).await;
+            url = pipeline;
+            (jobs, token.is_some(), "GitLab".to_owned())
+        }
         Site::Forgejo { repo, sign_in } => {
             let client = crate::github::client()?;
             (
@@ -291,6 +310,7 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
         checks,
         can_rerun,
         site: name,
+        url,
     })
 }
 
@@ -312,16 +332,12 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
                 .into_iter()
                 .filter(|check| check.suite.is_none_or(|suite| !suites.contains(&suite)))
                 .collect();
-            let url = format!(
-                "https://{}/{full_name}/commit/{id}/checks",
-                crate::github::HOST
-            );
             (
                 runs,
                 others,
                 token.is_some(),
                 "GitHub".to_owned(),
-                Some(url),
+                checks_page(&site, &id),
             )
         }
         Site::GitLab { project, token } => {
@@ -340,8 +356,13 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
             let client = crate::github::client()?;
             let others =
                 crate::forgejo::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
-            let url = format!("{}/{}/commit/{id}", repo.base, repo.full_name);
-            (Vec::new(), others, false, repo.site(), Some(url))
+            (
+                Vec::new(),
+                others,
+                false,
+                repo.site(),
+                checks_page(&site, &id),
+            )
         }
         // Its pipelines with their steps, and other servers' builds as a list.
         Site::Bitbucket { repo, sign_in } => {
@@ -358,13 +379,12 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
                     runs.is_empty() || !crate::bitbucket::pipelines::from_pipelines(check)
                 })
                 .collect();
-            let url = format!("{}/commits/{id}", repo.page());
             (
                 runs,
                 others,
                 sign_in.is_some(),
                 crate::bitbucket::SITE.to_owned(),
-                Some(url),
+                checks_page(&site, &id),
             )
         }
     };
@@ -580,6 +600,55 @@ pub async fn rerun_failed(path: &Path, id: String) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_a_commits_checks_on_each_site() {
+        let id = "4f2a9c1";
+        let github = Site::GitHub {
+            remote: "origin".into(),
+            full_name: "acme/notebook".into(),
+            token: None,
+        };
+        assert_eq!(
+            checks_page(&github, id).as_deref(),
+            Some("https://github.com/acme/notebook/commit/4f2a9c1/checks")
+        );
+        let forgejo = Site::Forgejo {
+            repo: crate::forgejo::Repo {
+                remote: "origin".into(),
+                host: "codeberg.org".into(),
+                base: "https://codeberg.org".into(),
+                full_name: "acme/notebook".into(),
+            },
+            sign_in: None,
+        };
+        assert_eq!(
+            checks_page(&forgejo, id).as_deref(),
+            Some("https://codeberg.org/acme/notebook/commit/4f2a9c1")
+        );
+        let bitbucket = Site::Bitbucket {
+            repo: crate::bitbucket::Repo {
+                remote: "origin".into(),
+                workspace: "northwind".into(),
+                slug: "atlas-ui".into(),
+            },
+            sign_in: None,
+        };
+        assert_eq!(
+            checks_page(&bitbucket, id).as_deref(),
+            Some("https://bitbucket.org/northwind/atlas-ui/commits/4f2a9c1")
+        );
+        // GitLab's is its latest pipeline's page, which comes with the pipeline.
+        let gitlab = Site::GitLab {
+            project: crate::gitlab::Project {
+                remote: "origin".into(),
+                host: "gitlab.com".into(),
+                api: "https://gitlab.com/api/v4/projects/acme%2Fnotebook".into(),
+            },
+            token: None,
+        };
+        assert_eq!(checks_page(&gitlab, id), None);
+    }
 
     #[test]
     fn says_what_was_run_again() {

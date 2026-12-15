@@ -339,9 +339,16 @@ button.request-ref:hover {
   font-size: var(--type-base);
 }
 
+/* Trimmed to its capitals, as the chip's words beside it are, so the two share a middle (see
+   .button-label). Placed by the font's line box, it sat higher than them: two pixels on
+   Windows. */
 .request-checks-title {
   color: var(--text-secondary);
   font-weight: 600;
+  white-space: nowrap;
+  text-box: trim-both cap alphabetic;
+  height: var(--cap-pixels);
+  align-content: unsafe end;
 }
 
 /* Open, at the end of the heading: what they say is beside the river under it. */

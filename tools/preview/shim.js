@@ -471,7 +471,7 @@
           return state ? [[id, state]] : [];
         }),
       ),
-    commit_checks: () => preview.commitChecks || { checks: [], canRerun: false, site: "GitHub" },
+    commit_checks: () => preview.commitChecks || { checks: [], canRerun: false, site: "GitHub", url: null },
     // A commit's checks run by run, as graphs: steered by commitRuns.
     commit_runs: () => preview.commitRuns || { runs: [], others: [], canRerun: false, signedIn: false, site: "GitHub", url: null },
     change_request: (args) => (faking() ? fakeChange(args) : server("change_request", args)),

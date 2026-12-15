@@ -4,7 +4,7 @@ import { copyText } from "../lib/clipboard";
 import { relativeTime } from "../lib/format";
 import { riverWords } from "../lib/checkSummary";
 import { checkMerge, describeMergeCheck } from "../lib/mergeChecks";
-import { anyRunning, describeMergeable, describeReviews, forgeSite, requestNoun, requestNumber, requestStanding } from "../lib/pullRequests";
+import { anyRunning, describeMergeable, describeReviews, forgeSite, requestChecksUrl, requestNoun, requestNumber, requestStanding } from "../lib/pullRequests";
 import { isTopView } from "../lib/overlays";
 import { useNow } from "../lib/useNow";
 import { Avatar } from "./Avatar";
@@ -511,6 +511,7 @@ function StatusCard({
   children?: ReactNode;
 }) {
   const gitlab = details.forge === "gitlab";
+  const site = forgeSite(details.forge, details.url);
   // The check in the spotlight: hovering its wave or its row lights up both.
   const [lit, setLit] = useState<string | null>(null);
   const settled = details.state === "merged" || details.state === "closed";
@@ -538,7 +539,7 @@ function StatusCard({
         <>
           <div className="request-checks-head">
             <span className="request-checks-title">{gitlab ? t("pullRequestView.pipeline") : t("common.checks")}</span>
-            <SiteChip site={forgeSite(details.forge, details.url)} />
+            <SiteChip site={site} url={requestChecksUrl(details.forge, details.url)} title={t("common.openTheChecksOnSite", { site })} openUrl={openUrl} />
             {onShowChecks && <SectionButton onClick={onShowChecks} icon={<WorkflowIcon size={12} />} label={t("common.open")} title={t("pullRequestView.openTheChecksEachRunAs")} />}
           </div>
           {/* How they went, said beside the river; with none that ran, there's no river to be beside. */}

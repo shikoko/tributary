@@ -12,6 +12,28 @@
   flex: none;
 }
 
+/* With the section's page on the site: a button that opens it in the browser. Hovered or
+   focused, it lights up as Open beside it does, and an arrow says it goes to the browser. */
+button.site-chip {
+  background: none;
+}
+
+button.site-chip:hover,
+button.site-chip:focus-visible {
+  border-color: var(--border-hover);
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.site-chip-arrow {
+  display: none;
+}
+
+button.site-chip:hover .site-chip-arrow,
+button.site-chip:focus-visible .site-chip-arrow {
+  display: block;
+}
+
 /* Icon, text and button on one line, what it says under the text. */
 .site-item {
   display: grid;

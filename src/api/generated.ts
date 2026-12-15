@@ -975,6 +975,10 @@ export type CommitChecks = {
    * "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
    */
   site: string;
+  /**
+   * The commit's checks on the site.
+   */
+  url: string | null;
 };
 
 export type CommitDetails = {

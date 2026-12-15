@@ -85,14 +85,15 @@ pub(crate) async fn commit_states(
     states
 }
 
-/// The jobs of `sha`'s latest pipeline, failures first.
-pub(crate) async fn commit_checks(project: &Project, token: Option<&str>, sha: &str) -> Vec<Check> {
-    let mut checks = pipeline_jobs(project, token, sha)
-        .await
-        .map(|(_, jobs)| jobs)
-        .unwrap_or_default();
+/// The jobs of `sha`'s latest pipeline, failures first, and the pipeline's page.
+pub(crate) async fn commit_checks(
+    project: &Project,
+    token: Option<&str>,
+    sha: &str,
+) -> (Option<String>, Vec<Check>) {
+    let (url, mut checks) = pipeline_jobs(project, token, sha).await.unwrap_or_default();
     sort_checks(&mut checks);
-    checks
+    (url, checks)
 }
 
 /// The jobs of `sha`'s latest pipeline in the order they run, stage by stage (each a check,

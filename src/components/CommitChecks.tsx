@@ -105,7 +105,7 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
   );
 
   return (
-    <DetailsSection part="checks" title={gitlab ? t("commitChecks.pipeline") : t("common.checks")} summary={summary} head={<SiteChip site={checks.site} />} className="commit-checks">
+    <DetailsSection part="checks" title={gitlab ? t("commitChecks.pipeline") : t("common.checks")} summary={summary} head={<SiteChip site={checks.site} url={checks.url} title={t("common.openTheChecksOnSite", { site: checks.site })} />} className="commit-checks">
       <ChecksSummary checks={sorted} gitlab={checks.site === "GitLab"} onShow={onShow} />
       {shown.length > 0 && (
         <ul className="commit-checks-list">
