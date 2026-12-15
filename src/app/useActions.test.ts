@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { FileChange, WorktreeStatus } from "../api";
+import type { FileChange, RefLabel, RepoSnapshot, WorktreeStatus } from "../api";
 import { discardLabel } from "./constants";
-import { busyTabs, type Run } from "./useActions";
+import { busyTabs, pushedElsewhere, type Run } from "./useActions";
 
 describe("busyTabs", () => {
   it("rings each repository's tab whose progress shows, at how far it is", () => {
@@ -53,5 +53,27 @@ describe("discardLabel", () => {
 
   it("is only for discarding", () => {
     expect(discardLabel({ kind: "stageAll" }, worktree)).toBeNull();
+  });
+});
+
+describe("pushedElsewhere", () => {
+  const snapshot = (refs: Partial<RefLabel>[], pushRemotes: Record<string, string> = {}) =>
+    ({
+      commits: [{ id: "a", kind: "commit", parents: [], refs: refs.map((ref) => ({ kind: "branch", current: false, ...ref })) }],
+      unlisted: [],
+      hiddenRefs: [],
+      remotes: ["origin", "maya"],
+      pushRemotes,
+    }) as unknown as RepoSnapshot;
+
+  it("is a push to another remote than the branch's usual one", () => {
+    const tracking = snapshot([{ name: "main", upstream: "origin/main" }]);
+    expect(pushedElsewhere(tracking, "main", "maya")).toBe(true);
+    expect(pushedElsewhere(tracking, "main", "origin")).toBe(false);
+    expect(pushedElsewhere(snapshot([{ name: "main", upstream: "origin/main" }], { main: "maya" }), "main", "origin")).toBe(true);
+  });
+
+  it("isn't for a branch that tracked nothing: it starts tracking the one it was pushed to", () => {
+    expect(pushedElsewhere(snapshot([{ name: "main" }]), "main", "maya")).toBe(false);
   });
 });

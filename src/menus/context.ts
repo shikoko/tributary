@@ -1,6 +1,7 @@
 // What the menus need from the app, and helpers they share with the dialogs.
 import type { Action, CommitRow, Lock, PullRequest, RebasedUpstream, RepoSnapshot, Rewrite, Stacked, Visibility, Worktree } from "../api";
 import type { BranchSync } from "../lib/branchSync";
+import type { PushDestination } from "../lib/pushDestinations";
 import type { PullRequestLookup } from "../lib/pullRequests";
 import { type RefPill } from "../lib/refs";
 import { shortId } from "../lib/format";
@@ -94,6 +95,8 @@ export interface MenuContext {
   localBranches: Set<string>;
   /** How far each local branch is ahead of and behind the remote branch it tracks, by name. */
   branchSyncs: Map<string, BranchSync>;
+  /** The remotes a local branch (at `tip`) can be pushed to, the usual one first, with what each has of it. */
+  pushDestinations: (branch: string, tip: string) => PushDestination[];
   run: (action: Action) => void;
   open: (dialog: OpenDialog) => void;
   /** The open pull requests, to find a branch's. */

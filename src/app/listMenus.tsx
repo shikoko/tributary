@@ -4,16 +4,39 @@ import type { ColumnOptions } from "../components/CommitList";
 import type { MenuItem } from "../components/ContextMenu";
 import { BranchIcon, BroomIcon, ColumnsIcon, CopyIcon, DownloadIcon, FolderIcon, PlusIcon, PushIcon, ResetIcon, SyncIcon, StashIcon, SubmoduleIcon, TagIcon, TrashIcon } from "../components/Icons";
 import { copyText } from "../lib/clipboard";
+import { copyWords, type PushDestination } from "../lib/pushDestinations";
 import { isMac } from "../lib/platform";
 import { stashIndexOf } from "../lib/refs";
 import { canResetTo, type OpenDialog } from "../menus";
 import { t } from "../i18n";
 
-/** The menu next to Push. */
-export function pushMenuItems(push: () => void, sync: () => void, openDialog: (dialog: OpenDialog) => void): MenuItem[] {
+/**
+ * The menu next to Push. With several remotes, Push says where it goes, and the others are
+ * listed under it, to push the branch there once (`pushTo`).
+ */
+export function pushMenuItems(
+  push: () => void,
+  sync: () => void,
+  openDialog: (dialog: OpenDialog) => void,
+  destinations: PushDestination[] = [],
+  pushTo: (remote: string) => void = () => {},
+): MenuItem[] {
+  const several = destinations.length > 1;
+  const usual = destinations.find((destination) => destination.usual);
+  const others: MenuItem[] = several
+    ? destinations
+        .filter((destination) => !destination.usual)
+        .map((destination) => ({
+          label: t("listMenus.pushToRemote", { remote: destination.remote }),
+          detail: copyWords(destination.copy) ?? undefined,
+          icon: <PushIcon />,
+          onSelect: () => pushTo(destination.remote),
+        }))
+    : [];
   return [
-    { label: t("common.push"), icon: <PushIcon />, onSelect: push },
-    { label: t("listMenus.syncPullThenPush"), icon: <SyncIcon />, onSelect: sync },
+    { label: t("common.push"), detail: several && usual ? t("listMenus.toRemoteWhereItUsuallyGoes", { remote: usual.remote }) : undefined, icon: <PushIcon />, onSelect: push },
+    ...others,
+    { label: t("listMenus.syncPullThenPush"), icon: <SyncIcon />, separated: others.length > 0, onSelect: sync },
     { label: t("listMenus.pushTags"), detail: t("listMenus.chooseWhichTagsToSend"), icon: <TagIcon />, onSelect: () => openDialog({ kind: "pushTags" }) },
     { label: t("listMenus.pushBranches"), detail: t("listMenus.sendSeveralBranchesAtOnce"), icon: <BranchIcon />, onSelect: () => openDialog({ kind: "pushBranches" }) },
     { label: t("listMenus.forcePush"), icon: <PushIcon />, danger: true, separated: true, onSelect: () => openDialog({ kind: "forcePush" }) },

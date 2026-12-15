@@ -8,6 +8,7 @@ import { splitRemoteBranch, type OpenDialog } from "../menus";
 import { discardLabel, LONG_ACTION, PROGRESS_DELAY, type Running } from "./constants";
 import type { LoadMode, RepoError } from "./useRepository";
 import { locale, t } from "../i18n";
+import { upstreamOf, usualRemote } from "../lib/pushDestinations";
 
 export interface ActOptions {
   /** Don't show the message (or its undo) when it works. */
@@ -31,6 +32,15 @@ interface Options {
   showChanges: () => void;
   /** Keep what was done, with its undo, in the repository's history. */
   record?: (path: string, text: string, action: Action, undo: Action | null) => void;
+}
+
+/**
+ * Whether pushing `branch` to `remote` sent it somewhere other than where it usually goes: it
+ * already tracked a remote branch (one that didn't starts tracking the one it was pushed to).
+ */
+export function pushedElsewhere(before: RepoSnapshot, branch: string, remote: string): boolean {
+  const tracked = upstreamOf(before, branch) !== null || before.pushRemotes[branch] !== undefined;
+  return tracked && usualRemote(before, branch) !== remote;
 }
 
 /** A progress bar for a fetch, pull, push or Git LFS download. */
@@ -189,7 +199,7 @@ export function useActions({ snapshot, load, protectedHead, openDialog, setError
         const worktree = why?.kind === "checkedOutElsewhere" ? why.path : undefined;
         // A hook stopped it: offer to go ahead without it.
         const skipHooks: Action | undefined =
-          why?.kind === "hookFailed" && (action.kind === "commit" || action.kind === "saveEditedCommit" || action.kind === "push")
+          why?.kind === "hookFailed" && (action.kind === "commit" || action.kind === "saveEditedCommit" || action.kind === "push" || action.kind === "pushTo")
             ? { ...action, noVerify: true }
             : undefined;
         // Too little disk space, it seemed: offer to go ahead all the same.
@@ -201,10 +211,17 @@ export function useActions({ snapshot, load, protectedHead, openDialog, setError
       const undo = outcome.undo ?? null;
       if (message) callbacks.current.record?.(before.path, message, action, undo);
       if (action.kind === "merge" && action.mode === "squash") showChanges();
+      // Pushed once to another remote than the usual one: it can go there from now on.
+      if (action.kind === "pushTo" && pushedElsewhere(before, action.branch, action.remote)) {
+        const { branch, remote } = action;
+        notify({ text: message ?? t("useActions.pushed"), action: { label: t("useActions.pushThereFromNowOn"), onClick: () => act({ kind: "setPushRemote", branch, remote }) } });
+        return true;
+      }
       if (pullRequest) {
         // Open it here: the branch as it's called on the remote it was pushed to.
-        const local = before.headBranch;
-        const branch = local && before.upstream ? splitRemoteBranch(before.upstream.name, before.remotes).branch : local;
+        const local = action.kind === "pushTo" ? action.branch : before.headBranch;
+        const upstream = action.kind === "pushTo" ? upstreamOf(before, action.branch) : (before.upstream?.name ?? null);
+        const branch = local && upstream ? splitRemoteBranch(upstream, before.remotes).branch : local;
         const gitlab = pullRequest.includes("merge_requests");
         notify({
           text: message ?? t("useActions.pushed"),

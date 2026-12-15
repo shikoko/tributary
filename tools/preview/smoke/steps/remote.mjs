@@ -93,6 +93,71 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
     }
   });
 
+  await step("pushes a branch to another remote from the Push menu and a branch's menu, and keeps pushing there", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const fork = join(dirname(git("remote", "get-url", "origin")), "notebook-fork.git");
+    const at = (ref) => execFileSync("git", ["-C", fork, "rev-parse", ref], { encoding: "utf8" }).trim();
+    const head = git("branch", "--show-current");
+    const toast = (text) => page.locator(".toast", { hasText: text });
+    const push = page.locator(".split-button .tool-button").first();
+    execFileSync("git", ["init", "-q", "--bare", fork]);
+    git("remote", "add", "fork", fork);
+    try {
+      await page.evaluate((path) => window.__PREVIEW__.emit("repo-changed", path), demos.notebook);
+      // The menu next to Push says where Push goes, and offers the other remote.
+      const pushToFork = page.locator(".menu-item", { hasText: "Push to fork" });
+      // Once the repository has been read again with the new remote.
+      for (let tries = 0; ; tries++) {
+        await page.getByRole("button", { name: "More push options" }).click();
+        if (await pushToFork.count()) break;
+        await page.keyboard.press("Escape");
+        expect(tries < 20, "the menu next to Push doesn't offer the fork");
+        await page.waitForTimeout(250);
+      }
+      await page.locator(".menu-item", { hasText: "To origin, where it usually goes" }).waitFor({ timeout: 2000 });
+      await pushToFork.locator(".menu-detail", { hasText: "Doesn't have it yet" }).waitFor({ timeout: 2000 });
+      await accessible("Push menu with another remote");
+      await pushToFork.click();
+      await toast(`Pushed ${head} to fork`).waitFor({ timeout: 15_000 });
+      expect(at(head) === git("rev-parse", head), `the fork's ${head} isn't the commit pushed`);
+      expect(git("rev-parse", "--abbrev-ref", `${head}@{upstream}`) === `origin/${head}`, "pushing to the fork changed where it pulls from");
+      // From now on, Push sends it to the fork.
+      await toast(`Pushed ${head} to fork`).getByRole("button", { name: "Push there from now on" }).click();
+      await toast(`${head} pushes to fork from now on`).waitFor({ timeout: 10_000 });
+      expect(git("config", `branch.${head}.pushRemote`) === "fork", "Push there from now on didn't set pushRemote");
+      for (let tries = 0; !(await push.getAttribute("title"))?.includes(`fork/${head}`); tries++) {
+        expect(tries < 20, "the Push button doesn't say it goes to the fork");
+        await page.waitForTimeout(250);
+      }
+      await dismissToast();
+      // A branch that isn't checked out, from its own menu: it never went anywhere, so it
+      // starts tracking the fork.
+      await page.locator('.sidebar-item[data-drop-branch="fix/search-crash"]').click({ button: "right" });
+      await page.locator(".menu-item", { hasText: "Push fix/search-crash to" }).click();
+      const choice = page.locator(".menu-item", { hasText: "fork" }).filter({ hasText: "Doesn't have it yet" });
+      await choice.waitFor({ timeout: 5000 });
+      await page.locator(".menu-item", { hasText: "Where it usually goes" }).waitFor({ timeout: 2000 });
+      await choice.click();
+      await toast("Pushed fix/search-crash to fork").waitFor({ timeout: 15_000 });
+      expect(at("fix/search-crash") === git("rev-parse", "fix/search-crash"), "the fork's fix/search-crash isn't the commit pushed");
+      expect(git("rev-parse", "--abbrev-ref", "fix/search-crash@{upstream}") === "fork/fix/search-crash", "fix/search-crash doesn't track the fork");
+      expect((await toast("Pushed fix/search-crash to fork").getByRole("button").count()) === 0, "offered to keep pushing where it now goes anyway");
+      await dismissToast();
+    } finally {
+      // As it was, for the steps after.
+      for (const args of [["config", "--unset-all", `branch.${head}.pushRemote`], ["branch", "--unset-upstream", "fix/search-crash"]]) {
+        try {
+          execFileSync("git", ["-C", demos.notebook, ...args], { stdio: "ignore" });
+        } catch {
+          // It didn't get that far.
+        }
+      }
+      git("remote", "remove", "fork");
+      rmSync(fork, { recursive: true, force: true });
+      await page.evaluate((path) => window.__PREVIEW__.emit("repo-changed", path), demos.notebook);
+    }
+  });
+
   await step("updates a branch you're not on from its menu, undoes it, and updates it after a fetch when that's switched on", async () => {
     const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
     const lea = { GIT_AUTHOR_NAME: "Lea Fischer", GIT_AUTHOR_EMAIL: "lea@example.com", GIT_COMMITTER_NAME: "Lea Fischer", GIT_COMMITTER_EMAIL: "lea@example.com" };

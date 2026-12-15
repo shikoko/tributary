@@ -21,6 +21,7 @@ import type { Highlight } from "./useHighlight";
 import type { RepositorySettings } from "./useRepositorySettings";
 import type { RepoError } from "./useRepository";
 import { t } from "../i18n";
+import { pushDestinations } from "../lib/pushDestinations";
 
 interface Options {
   snapshot: RepoSnapshot;
@@ -91,6 +92,7 @@ export function useRepositoryMenus({
     canChange,
     localBranches: counts.localBranches,
     branchSyncs: counts.aheadBehind,
+    pushDestinations: (branch, tip) => pushDestinations(snapshot, byId, branch, tip),
     run,
     open: openDialog,
     requests,

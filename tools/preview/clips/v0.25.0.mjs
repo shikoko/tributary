@@ -311,4 +311,51 @@ exit 255
       rmSync(ssh, { force: true });
     }
   },
+
+  /**
+   * The notebook with a second remote, Maya's fork, which doesn't have main yet. The menu next
+   * to Push says Push goes to origin, and offers Push to maya; chosen, main goes there, and
+   * the message offers to keep pushing it there. A push can't be undone on screen, so the end
+   * fades back to the start.
+   */
+  async "push-to-another-remote"({ open, point, pause, demos, record }) {
+    const env = { ...process.env, ...demoEnv(demos), ...DEMO_IDENTITY };
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8", env }).trim();
+    const fork = join(dirname(git("remote", "get-url", "origin")), "notebook-maya.git");
+    execFileSync("git", ["init", "-q", "--bare", fork], { env });
+    git("remote", "add", "maya", fork);
+    const page = await open(demos.notebook, WINDOW);
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.locator(".commit-row").first().waitFor({ timeout: 15_000 });
+      const arrow = page.getByRole("button", { name: "More push options" });
+      const pushTo = page.locator(".menu-item", { hasText: "Push to maya" });
+      const toast = page.locator(".toast", { hasText: "Pushed main to maya" });
+      await page.waitForTimeout(900);
+      await rest(page, CORNER);
+      await record(
+        page,
+        { x: 0, y: 0, width: WINDOW.width, height: WINDOW.height },
+        async () => {
+          await pause(page, 700);
+          await press(page, point, pause, arrow, 0, { pace: BRISK });
+          await pushTo.locator(".menu-detail", { hasText: "Doesn't have it yet" }).waitFor({ timeout: 5000 });
+          await point(page, pushTo, { pace: BRISK });
+          await pause(page, 1600);
+          await press(page, point, pause, pushTo, 0, { pace: BRISK });
+          await toast.getByRole("button", { name: "Push there from now on" }).waitFor({ timeout: 15_000 });
+          await point(page, toast.getByRole("button", { name: "Push there from now on" }), { pace: BRISK });
+          await pause(page, 2200);
+          await point(page, CORNER, { pace: BRISK });
+          await pause(page, 600);
+        },
+        { fadeBack: true },
+      );
+    } finally {
+      await page.close();
+      // As it was: no second remote.
+      git("remote", "remove", "maya");
+      rmSync(fork, { recursive: true, force: true });
+    }
+  },
 };

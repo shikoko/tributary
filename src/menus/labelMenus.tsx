@@ -2,6 +2,7 @@
 import type { Action, AppError, CommitRow } from "../api";
 import { branchesTracking, branchUpdate } from "../lib/branchUpdate";
 import { copyText } from "../lib/clipboard";
+import { copyWords, destinationWords } from "../lib/pushDestinations";
 import { labelledRows, type RefEntry, type RefPill } from "../lib/refs";
 import type { MenuItem } from "../components/ContextMenu";
 import {
@@ -47,6 +48,42 @@ function updateItems(ctx: MenuContext, branches: { name: string; tip: string }[]
     const { action } = update;
     return [{ label: update.label, detail: update.detail, icon: <PullIcon />, disabled: !ctx.canChange || !action, onSelect: () => action && ctx.run(action) }];
   });
+}
+
+/**
+ * Push a local branch, checked out or not, to a remote: to the only one, or to one chosen
+ * from a list of them all, each saying what it has of the branch.
+ */
+function pushToItems(ctx: MenuContext, branch: string, tip: string): MenuItem[] {
+  const destinations = ctx.pushDestinations(branch, tip);
+  const pushTo = (remote: string) => ctx.run({ kind: "pushTo", branch, remote });
+  if (destinations.length === 0) return [];
+  if (destinations.length === 1) {
+    const [only] = destinations;
+    return [
+      {
+        label: t("labelMenus.pushPillnameToRemote", { pillName: branch, remote: only.remote }),
+        detail: copyWords(only.copy) ?? undefined,
+        icon: <PushIcon />,
+        disabled: !ctx.canChange,
+        onSelect: () => pushTo(only.remote),
+      },
+    ];
+  }
+  return [
+    {
+      label: t("labelMenus.pushBranchTo", { branch }),
+      icon: <PushIcon />,
+      disabled: !ctx.canChange,
+      onSelect: () => {},
+      submenu: destinations.map((destination) => ({
+        label: destination.remote,
+        detail: destinationWords(destination) ?? undefined,
+        icon: <CloudIcon />,
+        onSelect: () => pushTo(destination.remote),
+      })),
+    },
+  ];
 }
 
 /** Right-click on a branch or tag label. */
@@ -196,6 +233,7 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
             },
           ]),
       newBranch,
+      ...pushToItems(ctx, pill.name, commit.id),
       {
         label: t("labelMenus.renamePillname", { pillName: pill.name }),
         icon: <PencilIcon />,

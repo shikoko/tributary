@@ -110,6 +110,9 @@ export function Toolbar(props: Props) {
     : !snapshot.upstream
       ? t("toolbar.headbranchHasNoUpstreamBranchYet", { headBranch: snapshot.headBranch })
       : t("toolbar.pullNameIntoHeadbranchValue", { name: snapshot.upstream.name, headBranch: snapshot.headBranch, value: behind > 0 ? `: ${describeCount(behind, props.behindCommits)}` : "" });
+  // Pushed to another remote than the one it pulls from (set with "Push there from now on"),
+  // where it goes by its own name.
+  const pushesElsewhere = snapshot.headBranch ? (snapshot.pushRemotes[snapshot.headBranch] ?? null) : null;
   // Commits on both sides: a push would be refused, so the button syncs (pulls, then pushes).
   const diverged = onBranch && hasRemotes && snapshot.upstream !== null && ahead > 0 && behind > 0;
   const pushTitle = diverged
@@ -118,9 +121,11 @@ export function Toolbar(props: Props) {
     ? t("toolbar.checkOutABranchToPush")
     : !hasRemotes
       ? t("toolbar.thisRepositoryHasNoRemotes")
-      : snapshot.upstream
-        ? t("toolbar.pushHeadbranchToNameValue", { headBranch: snapshot.headBranch, name: snapshot.upstream.name, value: ahead > 0 ? `: ${describeCount(ahead, props.aheadCommits)}` : "" })
-        : t("toolbar.pushHeadbranchAndSetItsUpstream", { headBranch: snapshot.headBranch });
+      : pushesElsewhere
+        ? t("toolbar.pushHeadbranchToNameValue", { headBranch: snapshot.headBranch, name: `${pushesElsewhere}/${snapshot.headBranch}`, value: "" })
+        : snapshot.upstream
+          ? t("toolbar.pushHeadbranchToNameValue", { headBranch: snapshot.headBranch, name: snapshot.upstream.name, value: ahead > 0 ? `: ${describeCount(ahead, props.aheadCommits)}` : "" })
+          : t("toolbar.pushHeadbranchAndSetItsUpstream", { headBranch: snapshot.headBranch });
 
   return (
     <header className="toolbar" data-tauri-drag-region style={props.historyLeft !== null ? ({ "--history-left": `${props.historyLeft}px` } as CSSProperties) : undefined}>

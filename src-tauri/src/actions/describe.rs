@@ -126,6 +126,7 @@ impl Action {
             }
             Action::Pull => Some(Running::Pull),
             Action::Push { .. }
+            | Action::PushTo { .. }
             | Action::Shelve { .. }
             | Action::PushTags { .. }
             | Action::PushBranches { .. } => Some(Running::Push),
@@ -173,6 +174,7 @@ impl Action {
             | Action::RenameBranch { .. }
             | Action::UpdateBranch { .. }
             | Action::SetUpstream { .. }
+            | Action::SetPushRemote { .. }
             | Action::Merge { .. }
             | Action::Rebase { .. }
             | Action::CherryPick { .. }
@@ -463,6 +465,21 @@ mod tests {
             overwrite: false,
         };
         assert_eq!(forced.info().label.as_deref(), Some("Force pushing"));
+        let elsewhere = Action::PushTo {
+            branch: "main".into(),
+            remote: "fork".into(),
+            no_verify: false,
+        }
+        .info();
+        assert_eq!(elsewhere.running, Some(Running::Push));
+        assert_eq!(elsewhere.label.as_deref(), Some("Pushing"));
+        assert!(elsewhere.cancellable && elsewhere.remote && elsewhere.rewrites.is_none());
+        let from_now_on = Action::SetPushRemote {
+            branch: "main".into(),
+            remote: "fork".into(),
+        }
+        .info();
+        assert!(from_now_on.running.is_none() && from_now_on.rewrites.is_none());
         let checkout = Action::CheckoutRemoteBranch {
             name: "origin/art/barber".into(),
         };
