@@ -9,6 +9,37 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await accessible("the welcome screen");
   });
 
+  await step("keeps the welcome screen still while it checks who's signed in", async () => {
+    // The sites slow to answer: the chips say they're checking each one, then what they found,
+    // and nothing above them moves when they do (the card is centred, so a second row of
+    // chips moved the buttons up under the pointer).
+    let answer;
+    const answered = new Promise((resolve) => (answer = resolve));
+    const slow = async (route) => {
+      if (/^(github|gitlab|bitbucket|forgejo)_status$/.test(route.request().postDataJSON()?.command ?? "")) await answered;
+      await route.continue();
+    };
+    await page.route("**/__preview/invoke", slow);
+    try {
+      await page.reload();
+      await page.locator(".account-chip:disabled").first().waitFor();
+      const where = () =>
+        page.evaluate(() => {
+          const top = (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top);
+          return `the buttons at ${top(".welcome-actions")}px, the chips at ${top(".account-chips")}px and ${Math.round(document.querySelector(".account-chips").getBoundingClientRect().height)}px tall`;
+        });
+      const checking = await where();
+      await accessible("the welcome screen, checking who's signed in");
+      answer();
+      await page.locator(".account-chip:disabled").first().waitFor({ state: "detached", timeout: 10_000 });
+      const found = await where();
+      expect(found === checking, `while checking, ${checking}; then ${found}`);
+    } finally {
+      answer();
+      await page.unroute("**/__preview/invoke", slow);
+    }
+  });
+
   await step("opens a repository", async () => {
     await page.getByText("Open repository").first().click();
     await page.waitForSelector(".commit-row");

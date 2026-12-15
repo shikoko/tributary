@@ -153,6 +153,21 @@
   align-content: unsafe end;
 }
 
+/* While it's checked: the site's name, in the room that "Sign in to …" takes after it. */
+.account-chip > .account-chip-checking {
+  display: grid;
+}
+
+.account-chip-checking > span {
+  grid-area: 1 / 1;
+  justify-self: start;
+  text-box: trim-both cap alphabetic;
+}
+
+.account-chip-checking > span + span {
+  visibility: hidden;
+}
+
 .account-chip > svg {
   flex: none;
   display: block;
