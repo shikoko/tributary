@@ -7,6 +7,7 @@ import { branchScheme, fits, kindColour, mainColour, otherColour } from "../lib/
 import { CloseIcon, PlusIcon } from "./Icons";
 import { NameList } from "./SettingsDialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /** The picture's history: main down the left, branches merged into it, one still open. */
 const SAMPLE = [
@@ -81,8 +82,8 @@ function BranchSample({ main, colours, theme }: { main: string; colours: string[
 }
 
 const WAYS: { value: BranchColouring; title: string; text: string }[] = [
-  { value: "own", title: "Each its own colour", text: "Main in its colour; every other branch one of its own." },
-  { value: "kinds", title: "By kind of branch", text: "Features, fixes, releases: each kind in its colour." },
+  { value: "own", title: t("branchColourRows.eachItsOwnColour"), text: t("branchColourRows.mainInItsColourEveryOther") },
+  { value: "kinds", title: t("branchColourRows.byKindOfBranch"), text: t("branchColourRows.featuresFixesReleasesEachKindIn") },
 ];
 
 /** The two ways, as pictures of a history coloured each way, to choose between. */
@@ -97,7 +98,7 @@ export function BranchWays({ appearance, theme, onChange }: { appearance: Appear
     event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[WAYS.indexOf(next)]?.focus();
   };
   return (
-    <div className="branch-ways" role="radiogroup" aria-label="Branch colours" onKeyDown={keys}>
+    <div className="branch-ways" role="radiogroup" aria-label={t("common.branchColours")} onKeyDown={keys}>
       {WAYS.map((way) => {
         const chosen = appearance.branchColours === way.value;
         return (
@@ -117,7 +118,7 @@ export function BranchWays({ appearance, theme, onChange }: { appearance: Appear
 /** A colour to click and change. */
 export function ColourSwatch({ colour, label, onChange }: { colour: string; label: string; onChange: (colour: string) => void }) {
   return (
-    <label className="colour-swatch" style={{ background: colour }} title={`${label}: ${colour}. Click to change it.`}>
+    <label className="colour-swatch" style={{ background: colour }} title={t("branchColourRows.labelColourClickToChangeIt", { label, colour })}>
       <input type="color" value={colour} aria-label={label} onChange={(event) => onChange(event.target.value)} />
     </label>
   );
@@ -148,27 +149,27 @@ export function KindsTable({ appearance, theme, change }: { appearance: Appearan
   return (
     <div className="kinds-table" ref={table}>
       <div className="kinds-row">
-        <ColourSwatch colour={mainColour(appearance, theme)} label="Main's colour" onChange={(mainColour) => change({ mainColour })} />
-        <span className="kinds-fixed">Main</span>
-        <NameList names={appearance.mainNames} onChange={(mainNames) => change({ mainNames })} placeholder="Add a name" />
+        <ColourSwatch colour={mainColour(appearance, theme)} label={t("branchColourRows.mainsColour")} onChange={(mainColour) => change({ mainColour })} />
+        <span className="kinds-fixed">{t("branchColourRows.main")}</span>
+        <NameList names={appearance.mainNames} onChange={(mainNames) => change({ mainNames })} placeholder={t("branchColourRows.addAName")} />
         <span />
       </div>
       {kinds.map((kind, index) => (
         <div className="kinds-row" key={index}>
-          <ColourSwatch colour={kindColour(kind, theme)} label={`${kind.name || "This kind"}'s colour`} onChange={(colour) => setKind(index, { colour })} />
+          <ColourSwatch colour={kindColour(kind, theme)} label={t("branchColourRows.valueSColour", { value: kind.name || t("branchColourRows.thisKind") })} onChange={(colour) => setKind(index, { colour })} />
           <input
             className="kinds-name-input"
             value={kind.name}
-            placeholder="Name it"
-            aria-label="The kind's name"
+            placeholder={t("branchColourRows.nameIt")}
+            aria-label={t("branchColourRows.theKindsName")}
             spellCheck={false}
             onChange={(event) => setKind(index, { name: event.target.value })}
           />
-          <NameList names={kind.patterns} onChange={(patterns) => setKind(index, { patterns })} placeholder="Add a name" />
+          <NameList names={kind.patterns} onChange={(patterns) => setKind(index, { patterns })} placeholder={t("branchColourRows.addAName")} />
           <button
             className="kinds-remove"
-            aria-label={`Take out ${kind.name || "this kind"}`}
-            title="Take it out"
+            aria-label={t("branchColourRows.takeOutValue", { value: kind.name || t("branchColourRows.thisKind2") })}
+            title={t("branchColourRows.takeItOut")}
             onClick={() => change({ kinds: kinds.filter((_, i) => i !== index) })}
           >
             <CloseIcon size={10} />
@@ -176,9 +177,9 @@ export function KindsTable({ appearance, theme, change }: { appearance: Appearan
         </div>
       ))}
       <div className="kinds-row">
-        <ColourSwatch colour={otherColour(appearance, theme)} label="Everything else's colour" onChange={(otherColour) => change({ otherColour })} />
-        <span className="kinds-fixed">Everything else</span>
-        <span className="kinds-else">Any other branch</span>
+        <ColourSwatch colour={otherColour(appearance, theme)} label={t("branchColourRows.everythingElsesColour")} onChange={(otherColour) => change({ otherColour })} />
+        <span className="kinds-fixed">{t("branchColourRows.everythingElse")}</span>
+        <span className="kinds-else">{t("branchColourRows.anyOtherBranch")}</span>
         <span />
       </div>
       <div className="kinds-add">
@@ -192,7 +193,7 @@ export function KindsTable({ appearance, theme, change }: { appearance: Appearan
           }}
         >
           <PlusIcon size={12} />
-          <span className="button-label">Add a kind</span>
+          <span className="button-label">{t("branchColourRows.addAKind")}</span>
         </Button>
       </div>
     </div>

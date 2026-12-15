@@ -3,8 +3,9 @@ import { aiForgetKey, aiKey, aiModels, aiSaveKey, asAppError, type AiKey, type A
 import { KEY_PAGES, LOCAL_ADDRESS, PROVIDERS, STYLES, useAiSettings, withProvider } from "../lib/ai";
 import type { SettingRow } from "./SettingsDialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
-const COMPANY: Record<AiProvider, string> = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Google", local: "the server" };
+const COMPANY: Record<AiProvider, string> = { anthropic: "Anthropic", openai: "OpenAI", gemini: t("aiSettingsRows.google"), local: t("aiSettingsRows.theServer") };
 
 /**
  * Settings → AI: writing commit messages with AI, with your own key. Off until it's turned
@@ -60,8 +61,8 @@ export function useAiRows(open: boolean): SettingRow[] {
   const rows: SettingRow[] = [
     {
       kind: "toggle",
-      label: "Write commit messages with AI",
-      hint: "A sparkle in the commit summary writes the message from your staged changes, when you click it. Off until you turn it on.",
+      label: t("aiSettingsRows.writeCommitMessagesWithAi"),
+      hint: t("aiSettingsRows.aSparkleInTheCommitSummary"),
       value: on,
       set: setOn,
     },
@@ -85,8 +86,8 @@ export function useAiRows(open: boolean): SettingRow[] {
 
   rows.push({
     kind: "select",
-    label: "Provider",
-    hint: "Claude, OpenAI or Gemini with your own API key, or a model on your own computer (Ollama, LM Studio).",
+    label: t("aiSettingsRows.provider"),
+    hint: t("aiSettingsRows.claudeOpenaiOrGeminiWithYour"),
     value: setup.provider,
     options: PROVIDERS.map((provider) => ({ value: provider.value, label: provider.label })),
     set: (value) => setSetup(withProvider(setup, value as AiProvider)),
@@ -94,8 +95,8 @@ export function useAiRows(open: boolean): SettingRow[] {
   if (local) {
     rows.push({
       kind: "custom",
-      label: "Server's address",
-      hint: "Ollama's is http://localhost:11434/v1, LM Studio's http://localhost:1234/v1. Start its server first.",
+      label: t("aiSettingsRows.serversAddress"),
+      hint: t("aiSettingsRows.ollamasIsHttpLocalhost11434V1"),
       content: (
         <input
           className="text-input settings-input"
@@ -106,7 +107,7 @@ export function useAiRows(open: boolean): SettingRow[] {
           placeholder={LOCAL_ADDRESS}
           spellCheck={false}
           autoCapitalize="off"
-          aria-label="Server's address"
+          aria-label={t("aiSettingsRows.serversAddress")}
         />
       ),
     });
@@ -115,8 +116,8 @@ export function useAiRows(open: boolean): SettingRow[] {
     key?.kept
       ? {
           kind: "custom",
-          label: "API key",
-          hint: `The one ending in ${key.ends ?? "…"}. Kept where git keeps your passwords (your system's keychain, with Git Credential Manager), not by Tributary.`,
+          label: t("aiSettingsRows.apiKey"),
+          hint: t("aiSettingsRows.theOneEndingInValueKept", { value: key.ends ?? "…" }),
           content: (
             <Button
               kind="outline"
@@ -125,17 +126,17 @@ export function useAiRows(open: boolean): SettingRow[] {
                 setKey({ kept: false, ends: null });
               }}
             >
-              Forget it
+              {t("aiSettingsRows.forgetIt")}
             </Button>
           ),
         }
       : {
           kind: "custom",
-          label: local ? "API key (if it needs one)" : "API key",
+          label: local ? t("aiSettingsRows.apiKeyIfItNeedsOne") : t("aiSettingsRows.apiKey"),
           hint:
             key === null
-              ? "Checking…"
-              : `${page ? `Made at ${page.replace("https://", "")}. ` : ""}It's checked with ${COMPANY[setup.provider]}, then kept where git keeps your passwords (your system's keychain), not by Tributary.`,
+              ? t("common.checking")
+              : t("aiSettingsRows.valueItsCheckedWithCompanyThen", { value: page ? t("aiSettingsRows.madeAtReplace", { replace: page.replace("https://", "") }) : "", COMPANY: COMPANY[setup.provider] }),
           content: (
             <form
               className="ai-key-form"
@@ -149,12 +150,12 @@ export function useAiRows(open: boolean): SettingRow[] {
                 type="password"
                 value={typed}
                 onChange={(event) => setTyped(event.target.value)}
-                placeholder={setup.provider === "anthropic" ? "sk-ant-…" : setup.provider === "openai" ? "sk-…" : setup.provider === "gemini" ? "AIza…" : "Optional"}
+                placeholder={setup.provider === "anthropic" ? t("aiSettingsRows.skAnt") : setup.provider === "openai" ? "sk-…" : setup.provider === "gemini" ? t("aiSettingsRows.aiza") : t("aiSettingsRows.optional")}
                 disabled={key === null}
-                aria-label="API key"
+                aria-label={t("aiSettingsRows.apiKey")}
               />
               <Button type="submit" kind="primary" disabled={saving || !typed.trim()}>
-                {saving ? "Checking…" : "Save"}
+                {saving ? t("common.checking") : t("common.save")}
               </Button>
               {keyError && <p className="review-error">{keyError}</p>}
             </form>
@@ -163,17 +164,17 @@ export function useAiRows(open: boolean): SettingRow[] {
   );
   rows.push({
     kind: "select",
-    label: "Model",
+    label: t("aiSettingsRows.model"),
     hint: modelsError
-      ? `Couldn't list the models: ${modelsError}`
+      ? t("aiSettingsRows.couldntListTheModelsModelserror", { modelsError })
       : !ready
-        ? "Add the key first: the list comes from the provider."
+        ? t("aiSettingsRows.addTheKeyFirstTheList")
         : models === null
-          ? "Asking for the list…"
-          : "Automatic is the newest of the quick ones, which are plenty for a commit message and cost the least.",
+          ? t("aiSettingsRows.askingForTheList")
+          : t("aiSettingsRows.automaticIsTheNewestOfThe"),
     value: setup.model,
     options: [
-      { value: "", label: picked ? `Automatic (${picked.name})` : "Automatic" },
+      { value: "", label: picked ? t("aiSettingsRows.automaticPickedname", { pickedName: picked.name }) : t("aiSettingsRows.automatic") },
       ...(chosenListed ? [] : [{ value: setup.model, label: setup.model }]),
       ...(models?.models ?? []).map((model) => ({ value: model.id, label: model.name })),
     ],
@@ -183,16 +184,16 @@ export function useAiRows(open: boolean): SettingRow[] {
   rows.push(
     {
       kind: "select",
-      label: "Style",
-      hint: "How messages are written. The menu beside the sparkle changes it too.",
+      label: t("aiSettingsRows.style"),
+      hint: t("aiSettingsRows.howMessagesAreWrittenTheMenu"),
       value: style,
       options: STYLES.map((choice) => ({ value: choice.value, label: choice.label })),
       set: (value) => setStyle(value as MessageStyle),
     },
     {
       kind: "custom",
-      label: "What's sent",
-      hint: "Only your staged changes, only when you click the sparkle, straight to the provider: each file's changes cut short when they're long, files in Git LFS and files that aren't text by name only, the branch's name and, for this repository's style, its last commit summaries.",
+      label: t("aiSettingsRows.whatsSent"),
+      hint: t("aiSettingsRows.onlyYourStagedChangesOnlyWhen"),
       content: null,
     },
   );

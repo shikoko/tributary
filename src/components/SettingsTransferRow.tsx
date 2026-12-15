@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readSettingsFile, saveSettingsFile } from "../api";
-import { plural } from "../lib/format";
 import { loadRecent } from "../lib/recent";
 import { applySettings, collectSettings } from "../lib/settingsTransfer";
 import type { SettingRow } from "./SettingsDialog";
 import { SettingsRepositoryDialog } from "./SettingsRepositoryDialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /** Every setting, as the JSON text that's exported. */
 const exportedText = () => JSON.stringify(collectSettings(localStorage), null, 2);
@@ -14,7 +14,7 @@ const exportedText = () => JSON.stringify(collectSettings(localStorage), null, 2
 /** Apply imported settings (JSON text) and start again with them. */
 function applyImported(text: string, notify: (text: string) => void) {
   const result = applySettings(JSON.parse(text), localStorage, loadRecent().map((repo) => repo.path));
-  notify(`Imported ${plural(result.settings, "setting")}${result.repositories ? `, for ${plural(result.repositories, "repository", "repositories")} here too` : ""}: starting again with them`);
+  notify(t("settingsTransferRow.importedSettingsValueStartingAgainWith", { settings: t("count.setting", { count: result.settings }), value: result.repositories ? t("settingsTransferRow.forRepositoriesHereToo", { repositories: t("count.repository", { count: result.repositories }) }) : "" }));
   // Everything reads its settings when it starts.
   window.setTimeout(() => window.location.reload(), 1200);
 }
@@ -25,7 +25,7 @@ function RepositoryButton({ mode, notify }: { mode: "export" | "import"; notify:
   return (
     <>
       <Button kind="outline" onClick={() => setOpen(true)}>
-        <span className="button-label">{mode === "export" ? "Export to a repository…" : "Import from a repository…"}</span>
+        <span className="button-label">{mode === "export" ? t("settingsTransferRow.exportToARepository") : t("settingsTransferRow.importFromARepository")}</span>
       </Button>
       {open && (
         <SettingsRepositoryDialog
@@ -53,18 +53,18 @@ function RepositoryButton({ mode, notify }: { mode: "export" | "import"; notify:
 /** Settings: exporting every setting to a file or a git repository, and importing them back (on another computer, say). */
 export function settingsTransferRows(notify: (text: string) => void): SettingRow[] {
   const exportSettings = async () => {
-    const file = await save({ title: "Export Tributary's settings", defaultPath: "tributary-settings.json", filters: [{ name: "Settings", extensions: ["json"] }] });
+    const file = await save({ title: t("settingsTransferRow.exportTributarysSettings"), defaultPath: "tributary-settings.json", filters: [{ name: t("settingsTransferRow.settings"), extensions: ["json"] }] });
     if (!file) return;
     const text = exportedText();
     try {
       await saveSettingsFile(file, text);
-      notify(`Exported ${plural(Object.keys(JSON.parse(text).settings).length, "setting")}`);
+      notify(t("settingsTransferRow.exportedSettings", { settings: t("count.setting", { count: Object.keys(JSON.parse(text).settings).length }) }));
     } catch (e) {
       notify(String(e));
     }
   };
   const importSettings = async () => {
-    const file = await open({ title: "Import Tributary's settings", multiple: false, directory: false, filters: [{ name: "Settings", extensions: ["json"] }] });
+    const file = await open({ title: t("settingsTransferRow.importTributarysSettings"), multiple: false, directory: false, filters: [{ name: t("settingsTransferRow.settings"), extensions: ["json"] }] });
     if (typeof file !== "string") return;
     try {
       applyImported(await readSettingsFile(file), notify);
@@ -75,12 +75,12 @@ export function settingsTransferRows(notify: (text: string) => void): SettingRow
   return [
     {
       kind: "custom",
-      label: "Export your settings",
-      hint: "Appearance, columns, notices, and each repository's pinned, hidden and protected branches. No passwords or tokens.",
+      label: t("settingsTransferRow.exportYourSettings"),
+      hint: t("settingsTransferRow.appearanceColumnsNoticesAndEachRepositorys"),
       content: (
         <div className="settings-buttons">
           <Button kind="outline" onClick={() => void exportSettings()}>
-            <span className="button-label">Export to a file…</span>
+            <span className="button-label">{t("settingsTransferRow.exportToAFile")}</span>
           </Button>
           <RepositoryButton mode="export" notify={notify} />
         </div>
@@ -88,12 +88,12 @@ export function settingsTransferRows(notify: (text: string) => void): SettingRow
     },
     {
       kind: "custom",
-      label: "Import settings",
-      hint: "Exported here or on another computer. Tributary starts again with them.",
+      label: t("settingsTransferRow.importSettings"),
+      hint: t("settingsTransferRow.exportedHereOrOnAnotherComputer"),
       content: (
         <div className="settings-buttons">
           <Button kind="outline" onClick={() => void importSettings()}>
-            <span className="button-label">Import from a file…</span>
+            <span className="button-label">{t("settingsTransferRow.importFromAFile")}</span>
           </Button>
           <RepositoryButton mode="import" notify={notify} />
         </div>

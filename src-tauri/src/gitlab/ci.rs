@@ -1,9 +1,11 @@
-//! CI on GitLab for any commit: its latest pipeline's state, its jobs, and retrying it.
+//! CI on GitLab for any commit: its latest pipeline's state, its jobs, and retrying its
+//! failed and cancelled ones.
 
 use serde::Deserialize;
 
 use super::requests::{RawJob, job_check};
 use super::{Project, auth_mode, get, pipeline_state};
+use crate::ci::{Rerun, failed_and_cancelled};
 use crate::error::Result;
 use crate::github::{CheckState, client};
 use crate::requests::{Check, sort_checks};
@@ -120,8 +122,9 @@ pub(crate) async fn pipeline_jobs(
     Some((pipeline.web_url, jobs))
 }
 
-/// Retry the failed jobs of `sha`'s latest pipeline.
-pub(crate) async fn retry_pipeline(project: &Project, token: &str, sha: &str) -> Result<usize> {
+/// Retry the failed and cancelled jobs of `sha`'s latest pipeline (GitLab retries both);
+/// what that ran.
+pub(crate) async fn retry_pipeline(project: &Project, token: &str, sha: &str) -> Result<Rerun> {
     let client = client()?;
     let (token, bearer) = bearer(&client, project, Some(token)).await;
     let token = token.ok_or(
@@ -130,6 +133,23 @@ pub(crate) async fn retry_pipeline(project: &Project, token: &str, sha: &str) ->
     let pipeline = last_pipeline(&client, project, Some(&token), bearer, sha)
         .await
         .ok_or("That commit has no pipeline on GitLab.")?;
+    // Which of its jobs failed and which were cancelled, to say so (when they can't be read,
+    // that it's the failed ones).
+    let url = format!(
+        "{}/pipelines/{}/jobs?per_page=100",
+        project.api, pipeline.id
+    );
+    let (failed, cancelled) = match get(&client, &url, Some(&token), bearer).await {
+        Ok(answer) if answer.status().is_success() => match answer.json::<Vec<RawJob>>().await {
+            Ok(jobs) => failed_and_cancelled(jobs.into_iter().map(|job| job_check(job).state)),
+            Err(_) => (true, false),
+        },
+        _ => (true, false),
+    };
+    let mut rerun = Rerun::default();
+    if !failed && !cancelled {
+        return Ok(rerun);
+    }
     let post = client.post(format!("{}/pipelines/{}/retry", project.api, pipeline.id));
     let post = if bearer {
         post.bearer_auth(&token)
@@ -143,7 +163,8 @@ pub(crate) async fn retry_pipeline(project: &Project, token: &str, sha: &str) ->
     if !answer.status().is_success() {
         return Err(format!("GitLab didn't retry it ({}).", answer.status()).into());
     }
-    Ok(1)
+    rerun.add(failed, cancelled);
+    Ok(rerun)
 }
 
 /// GitLab job `job`'s log (None when GitLab didn't give it).

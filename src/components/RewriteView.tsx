@@ -5,6 +5,7 @@ import { changeLineKind, describeRewrite, rewrittenVersions, summarizePairs } fr
 import { ChevronDownIcon, ChevronRightIcon, CloseIcon, RebaseIcon } from "./Icons";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -15,7 +16,7 @@ interface Props {
   onClose: () => void;
 }
 
-const STATUS: Record<CommitPair["status"], string> = { same: "Same", changed: "Changed", added: "New", removed: "Dropped" };
+const STATUS: Record<CommitPair["status"], string> = { same: t("rewriteView.same"), changed: t("rewriteView.changed"), added: t("rewriteView.new"), removed: t("rewriteView.dropped") };
 
 /**
  * What changed when a branch was rewritten (rebased, amended or force-pushed): each commit of
@@ -88,48 +89,47 @@ export function RewriteView({ repoPath, branch, base, onClose }: Props) {
     });
 
   return (
-    <section className="diff-view request-view rewrite-view" aria-label={`What changed in ${branch}`}>
+    <section className="diff-view request-view rewrite-view" aria-label={t("rewriteView.whatChangedInBranch", { branch })}>
       <header className="diff-header">
         <div className="diff-title" title={branch}>
           <RebaseIcon size={14} />
-          <span className="request-title">What changed in {branch}</span>
+          <span className="request-title">{t("rewriteView.whatChangedInBranch", { branch })}</span>
         </div>
         {choices.length > 0 && (
-          <select className="text-input rewrite-choice" value={old ?? ""} onChange={(event) => setOld(event.target.value)} aria-label="Compared with">
+          <select className="text-input rewrite-choice" value={old ?? ""} onChange={(event) => setOld(event.target.value)} aria-label={t("rewriteView.comparedWith")}>
             {choices.map(({ before, rewrite }) => (
               <option key={rewrite.id + rewrite.at} value={before.id}>
-                Since before it was {describeRewrite(rewrite.how).toLowerCase()} {relativeTime(rewrite.at)}
+                {t("rewriteView.sinceBeforeItWasRewriteTime", { rewrite: describeRewrite(rewrite.how).toLowerCase(), time: relativeTime(rewrite.at) })}
               </option>
             ))}
           </select>
         )}
-        <Button kind="icon" onClick={onClose} title="Close (Esc)" aria-label="Close">
+        <Button kind="icon" onClick={onClose} title={t("common.closeEsc")} aria-label={t("common.close")}>
           <CloseIcon />
         </Button>
       </header>
       <div className="diff-body request-body-scroll">
         {error ? (
           <div className="diff-message">
-            <strong>Couldn't compare its versions</strong>
+            <strong>{t("rewriteView.couldntCompareItsVersions")}</strong>
             <span>{error}</span>
           </div>
         ) : !versions ? (
-          <Loader size={88} title="Reading what changed" />
+          <Loader size={88} title={t("rewriteView.readingWhatChanged")} />
         ) : choices.length === 0 ? (
           <div className="diff-message">
-            <strong>{branch} hasn't been rewritten</strong>
+            <strong>{t("rewriteView.branchHasntBeenRewritten", { branch })}</strong>
             <span>
-              Not since this copy of the repository has known it: it's only moved forward. When it's rebased or force-pushed, what changed
-              shows here.
+              {t("rewriteView.notSinceThisCopyOfThe")}
             </span>
           </div>
         ) : !diff ? (
-          <div className="diff-message muted">Comparing…</div>
+          <div className="diff-message muted">{t("common.comparing")}</div>
         ) : (
           <div className="request-content">
             <div className="request-meta">
               <strong>{summarizePairs(diff.pairs)}</strong>
-              {diff.base && <span className="muted">compared on top of {diff.base}</span>}
+              {diff.base && <span className="muted">{t("rewriteView.comparedOnTopOfBase", { base: diff.base })}</span>}
             </div>
             <ol className="rewrite-pairs">
               {diff.pairs.map((pair, index) => {
@@ -153,7 +153,7 @@ export function RewriteView({ repoPath, branch, base, onClose }: Props) {
                             {"\n"}
                           </span>
                         ))}
-                        {pair.cut && <span className="muted">…and more</span>}
+                        {pair.cut && <span className="muted">{t("rewriteView.andMore")}</span>}
                       </pre>
                     )}
                   </li>

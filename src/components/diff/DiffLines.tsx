@@ -8,6 +8,7 @@ import { foldPictures, pictureLabel, picturesIn, type EmbeddedPicture, type Fold
 import { formatBytes } from "../../lib/format";
 import { threadsAtLine, type ReviewThread } from "../../lib/reviewThreads";
 import { InlinePicture } from "./DiffPictures";
+import { t } from "../../i18n";
 
 const SIGNS = { added: "+", removed: "−", context: " " } as const;
 const NOTHING = new Set<string>();
@@ -52,9 +53,9 @@ export interface LineNotes {
 /** Beside a line with review threads: how many comments, and a click hides or shows them. */
 function NoteMark({ threads, open, onToggle }: { threads: ReviewThread[]; open: boolean; onToggle: () => void }) {
   const count = threads.reduce((sum, thread) => sum + thread.comments.length, 0);
-  const said = `${count} ${count === 1 ? "comment" : "comments"} on this line`;
+  const said = t("diffLines.countCommentsOnThisLine", { count: count });
   return (
-    <button type="button" className="diff-note-mark" aria-expanded={open} onClick={onToggle} title={`${said}: click to ${open ? "hide" : "show"} ${count === 1 ? "it" : "them"}`} aria-label={said}>
+    <button type="button" className="diff-note-mark" aria-expanded={open} onClick={onToggle} title={t(open ? "diffLines.saidClickToHideThem" : "diffLines.saidClickToShowThem", { count, said })} aria-label={said}>
       <span className="button-label">{count}</span>
     </button>
   );
@@ -63,7 +64,7 @@ function NoteMark({ threads, open, onToggle }: { threads: ReviewThread[]; open: 
 /** A picture's label in its line: what it is, and a click shows its letters instead. */
 function PictureChip({ picture, label, onUnfold }: { picture: EmbeddedPicture; label: string; onUnfold?: () => void }) {
   return (
-    <button type="button" className="diff-picture-chip" onClick={onUnfold} title={`${label}, written out in base64: click to show its letters`}>
+    <button type="button" className="diff-picture-chip" onClick={onUnfold} title={t("diffLines.labelWrittenOutInBase64Click", { label })}>
       <img src={picture.url} alt="" draggable={false} />
       <span className="button-label">{label}</span>
     </button>
@@ -197,7 +198,7 @@ export function DiffLines({
   };
 
   return (
-    <div className={`diff-lines${picking ? " picking" : ""}${split ? " split" : ""}${wrap ? " wrap" : ""}${notes ? " noted" : ""}`} role="table" aria-label="Changed lines">
+    <div className={`diff-lines${picking ? " picking" : ""}${split ? " split" : ""}${wrap ? " wrap" : ""}${notes ? " noted" : ""}`} role="table" aria-label={t("diffLines.changedLines")}>
       {hunks.map((hunk, hunkIndex) => {
         const keys = picking ? hunkKeys(hunk) : [];
         const chosenHere = picking ? keys.filter((key) => picking.selected.has(key)) : [];
@@ -223,20 +224,20 @@ export function DiffLines({
                         className="hunk-button"
                         disabled={picking.busy}
                         onClick={() => picking.onApply("discard", keys)}
-                        title="Undo these changes in the file (you can put them back)"
+                        title={t("diffLines.undoTheseChangesInTheFile")}
                       >
-                        <span className="button-label">Discard</span>
+                        <span className="button-label">{t("diffLines.discard")}</span>
                       </button>
-                      <button className="hunk-button primary" disabled={picking.busy} onClick={() => picking.onApply("stage", keys)} title="Stage these changes">
-                        <span className="button-label">Stage</span>
+                      <button className="hunk-button primary" disabled={picking.busy} onClick={() => picking.onApply("stage", keys)} title={t("diffLines.stageTheseChanges")}>
+                        <span className="button-label">{t("diffLines.stage")}</span>
                       </button>
                     </>
                   ) : (
-                    <button className="hunk-button primary" disabled={picking.busy} onClick={() => picking.onApply("unstage", keys)} title="Take these changes out of what's staged">
-                      <span className="button-label">Unstage</span>
+                    <button className="hunk-button primary" disabled={picking.busy} onClick={() => picking.onApply("unstage", keys)} title={t("diffLines.takeTheseChangesOutOfWhats")}>
+                      <span className="button-label">{t("diffLines.unstage")}</span>
                     </button>
                   )}
-                  {chosenHere.length > 0 && <span className="hunk-chosen">{chosenHere.length} chosen</span>}
+                  {chosenHere.length > 0 && <span className="hunk-chosen">{t("diffLines.chosenherecountChosen", { chosenHereCount: chosenHere.length })}</span>}
                 </span>
               )}
             </div>
@@ -252,14 +253,14 @@ export function DiffLines({
                     ? {
                         onPointerDown: (event: React.PointerEvent) => press(key, event),
                         onPointerEnter: () => enter(key),
-                        title: chosen ? "Chosen: click to leave it out" : "Click to choose this line (shift-click or drag for more)",
+                        title: chosen ? t("diffLines.chosenClickToLeaveItOut") : t("diffLines.clickToChooseThisLineShift"),
                       }
                     : undefined;
                   const number = side === "left" ? line.old : line.new;
                   return (
                     // A cell of the row: whether its line is chosen is in its number's name.
                     <div className={`diff-half ${line.kind}${key ? " pickable" : ""}${chosen ? " chosen" : ""}`} role="cell">
-                      <span className="diff-number" aria-label={number ? `Line ${number} ${side === "left" ? "before" : "after"}${chosen ? ", chosen" : ""}` : undefined} {...pick}>
+                      <span className="diff-number" aria-label={number ? t(side === "left" ? (chosen ? "diffLines.lineNumberBeforeChosen" : "diffLines.lineNumberBefore") : chosen ? "diffLines.lineNumberAfterChosen" : "diffLines.lineNumberAfter", { number }) : undefined} {...pick}>
                         {number ?? ""}
                       </span>
                       <span className="diff-sign" aria-hidden {...pick}>
@@ -293,7 +294,7 @@ export function DiffLines({
                 ? {
                     onPointerDown: (event: React.PointerEvent) => press(key, event),
                     onPointerEnter: () => enter(key),
-                    title: chosen ? "Chosen: click to leave it out" : "Click to choose this line (shift-click or drag for more)",
+                    title: chosen ? t("diffLines.chosenClickToLeaveItOut") : t("diffLines.clickToChooseThisLineShift"),
                   }
                 : undefined;
               const shown = lineParts(hunkIndex, lineIndex, pieces(line.text, syntax?.[hunkIndex][lineIndex] ?? null, parts));
@@ -302,10 +303,10 @@ export function DiffLines({
               return (
                 <Fragment key={lineIndex}>
                   <div className={`diff-row ${line.kind}${key ? " pickable" : ""}${chosen ? " chosen" : ""}`} role="row" aria-selected={key ? chosen : undefined}>
-                    <span className="diff-number" role="cell" aria-label={line.old ? `Line ${line.old} before` : undefined} {...pick}>
+                    <span className="diff-number" role="cell" aria-label={line.old ? t("diffLines.lineOldBefore", { old: line.old }) : undefined} {...pick}>
                       {line.old ?? ""}
                     </span>
-                    <span className="diff-number" role="cell" aria-label={line.new ? `Line ${line.new} after` : undefined} {...pick}>
+                    <span className="diff-number" role="cell" aria-label={line.new ? t("diffLines.lineNewAfter", { new: line.new }) : undefined} {...pick}>
                       {line.new ?? ""}
                     </span>
                     <span className="diff-sign" aria-hidden {...pick}>

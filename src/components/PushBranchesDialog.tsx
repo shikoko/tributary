@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { branchesToPush, type BranchToPush, type BranchesToPush } from "../api";
-import { compactTime, plural } from "../lib/format";
+import { compactTime } from "../lib/format";
 import { Dialog } from "./Dialog";
 import { BranchIcon } from "./Icons";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
+import { list, t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -14,7 +15,7 @@ interface Props {
 }
 
 /** "main", "main and dev", or "main, dev and docs". */
-const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+const listed = (names: string[]) => list(names);
 
 /**
  * Ticked to start with: those on the remote already (only ahead of their branch there), and
@@ -56,7 +57,7 @@ export function PushBranchesDialog({ repoPath, onCancel, onPush }: Props) {
   const branches = found?.branches ?? [];
   const here = branches.filter((branch) => branch.reason !== "remembered");
   const remembered = branches.filter((branch) => branch.reason === "remembered");
-  const remote = found?.remote ?? "the remote";
+  const remote = found?.remote ?? t("common.theRemote");
   const toggle = (key: string) =>
     setChosen((current) => {
       const next = new Set(current);
@@ -79,26 +80,26 @@ export function PushBranchesDialog({ repoPath, onCancel, onPush }: Props) {
     switch (branch.reason) {
       case "ahead":
         return (
-          <Chip className="prune-tag merged" title={`${plural(branch.ahead, "commit")} that ${branch.onRemote} doesn't have`}>
-            {`↑${branch.ahead} to push`}
+          <Chip className="prune-tag merged" title={t("pushBranchesDialog.commitsThatOnremoteDoesntHave", { commits: t("count.commit", { count: branch.ahead }), onRemote: branch.onRemote })}>
+            {t("pushBranchesDialog.aheadToPush", { ahead: branch.ahead })}
           </Chip>
         );
       case "missing":
         return (
-          <Chip className="prune-tag merged" title={`${branch.name} pushes to ${remote}, which doesn't have its branch: pushing puts it there`}>
-            {`not on ${remote}`}
+          <Chip className="prune-tag merged" title={t("pushBranchesDialog.branchnamePushesToRemoteWhichDoesnt", { branchName: branch.name, remote })}>
+            {t("pushBranchesDialog.notOnRemote", { remote })}
           </Chip>
         );
       case "new":
         return (
-          <Chip className="prune-tag idle" title={`Pushing makes ${remote}/${branch.name}, which it then pulls from and pushes to`}>
-            never pushed
+          <Chip className="prune-tag idle" title={t("pushBranchesDialog.pushingMakesRemoteBranchnameWhichIt", { remote, branchName: branch.name })}>
+            {t("pushBranchesDialog.neverPushed")}
           </Chip>
         );
       case "remembered":
         return (
-          <Chip className="prune-tag idle" title={`${remote} had it at the last fetch, and doesn't now: pushing puts it back as it was`}>
-            {branch.ahead > 0 ? `${plural(branch.ahead, "commit")} only here` : `not on ${remote} now`}
+          <Chip className="prune-tag idle" title={t("pushBranchesDialog.remoteHadItAtTheLast", { remote })}>
+            {branch.ahead > 0 ? t("pushBranchesDialog.commitsOnlyHere", { commits: t("count.commit", { count: branch.ahead }) }) : t("pushBranchesDialog.notOnRemoteNow", { remote })}
           </Chip>
         );
     }
@@ -128,7 +129,7 @@ export function PushBranchesDialog({ repoPath, onCancel, onPush }: Props) {
 
   return (
     <Dialog
-      title={found ? `Push branches to ${remote}` : "Push branches"}
+      title={found ? t("pushBranchesDialog.pushBranchesToRemote", { remote }) : t("pushBranchesDialog.pushBranches")}
       wide
       error={error}
       onCancel={onCancel}
@@ -136,51 +137,50 @@ export function PushBranchesDialog({ repoPath, onCancel, onPush }: Props) {
         <>
           {branches.length > 1 && (
             <Button kind="link" className="dialog-note" onClick={() => setChosen(new Set(allChosen ? [] : branches.map(keyOf)))}>
-              {allChosen ? "Select none" : "Select all"}
+              {allChosen ? t("common.selectNone") : t("common.selectAll")}
             </Button>
           )}
           <Button kind="secondary" onClick={onCancel}>
-            {branches.length === 0 ? "Close" : "Cancel"}
+            {branches.length === 0 ? t("common.close") : t("common.cancel")}
           </Button>
           {branches.length > 0 && (
             <Button kind="primary" disabled={chosen.size === 0} onClick={push}>
-              {chosen.size === 1 ? "Push 1 branch" : `Push ${chosen.size} branches`}
+              {t("pushBranchesDialog.pushCountBranches", { count: chosen.size })}
             </Button>
           )}
         </>
       }
     >
       {!found ? (
-        !error && <p className="hint">Asking {remote} what it has…</p>
+        !error && <p className="hint">{t("pushBranchesDialog.askingRemoteWhatItHas", { remote })}</p>
       ) : (
         <>
           {found.checked ? (
             <p className="push-checked">
               <span className="push-checked-dot" aria-hidden />
-              {branches.length === 0 ? `Checked with ${found.address} just now: every branch here is on it as it is here.` : `Checked with ${found.address} just now.`}
+              {branches.length === 0 ? t("pushBranchesDialog.checkedWithAddressJustNowEvery", { address: found.address }) : t("pushBranchesDialog.checkedWithAddressJustNow", { address: found.address })}
             </p>
           ) : (
             <p className="hint warning">
-              {`${remote} couldn't be reached (${(found.problem ?? "").split("\n")[0]}), so this is as of the last fetch.`}
-              {branches.length === 0 && ` Every branch here was on it then.`}
+              {t("pushBranchesDialog.remoteCouldntBeReachedSplitSo", { remote, split: (found.problem ?? "").split("\n")[0] })}
+              {branches.length === 0 && t("pushBranchesDialog.everyBranchHereWasOnIt")}
             </p>
           )}
           {here.length > 0 && (
             <>
               <p className="hint">
-                Branches with commits {remote} doesn't have. Those it has, or that push to it, are ticked; one you've never pushed isn't, as pushing shares it
-                with everyone who fetches.
+                {t("pushBranchesDialog.branchesWithCommitsRemoteDoesntHave", { remote })}
               </p>
               {rows(here)}
             </>
           )}
           {remembered.length > 0 && (
             <>
-              <h3 className="push-section">{`Only remembered from ${remote} · no branch here`}</h3>
+              <h3 className="push-section">{t("pushBranchesDialog.onlyRememberedFromRemoteNoBranch", { remote })}</h3>
               <p className="hint">
                 {found.fresh
-                  ? `${remote} has none of the branches it had at the last fetch: it's new, or it was emptied. Pushing these puts them there as they were.`
-                  : `${remote} had these at the last fetch and doesn't now: deleted there, perhaps. Pushing one puts it back.`}
+                  ? t("pushBranchesDialog.remoteHasNoneOfTheBranches", { remote })
+                  : t("pushBranchesDialog.remoteHadTheseAtTheLast", { remote })}
               </p>
               {rows(remembered)}
             </>
@@ -189,8 +189,7 @@ export function PushBranchesDialog({ repoPath, onCancel, onPush }: Props) {
       )}
       {behind.length > 0 && (
         <p className="dialog-note-line">
-          {listed(behind)} {behind.length === 1 ? "is" : "are"} behind {remote}, so {behind.length === 1 ? "it isn't" : "they aren't"} offered: pull first, or
-          the push would be refused.
+          {t("pushBranchesDialog.listedAreBehindRemoteSoThey", { count: behind.length, listed: listed(behind), remote })}
         </p>
       )}
     </Dialog>

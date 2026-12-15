@@ -206,7 +206,8 @@
   text-overflow: ellipsis;
 }
 
-.menu-shortcut {
+.menu-shortcut,
+.menu-aside {
   margin-left: var(--space-16);
   color: var(--text-faint);
   font-size: var(--type-sm);

@@ -2,6 +2,7 @@
 // bar's (`tabs.list`, as before workspaces); the others' are kept here until you switch to
 // them. With one workspace, it's as if there were none.
 import type { Tab } from "../components/TabBar";
+import { t } from "../i18n";
 
 export interface Workspace {
   id: string;
@@ -23,7 +24,7 @@ export interface Workspaces {
 /** Before any are made: one, holding every tab. */
 export const FIRST_WORKSPACE: Workspaces = {
   current: "first",
-  list: [{ id: "first", name: "My repositories", color: 0, tabs: [], active: null }],
+  list: [{ id: "first", name: t("workspaces.myRepositories"), color: 0, tabs: [], active: null }],
 };
 
 /** How many lane colours to choose from (the shortest palette's). */

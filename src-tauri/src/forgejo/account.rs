@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{PAGE, servers, site_name};
-use crate::accounts::{AccountRepo, LOOKUP, MOST_PAGES, git, server_name};
+use crate::accounts::{
+    AccountRepo, LOOKUP, MOST_PAGES, forget_sign_in, git, keep_sign_in, server_name,
+};
 use crate::error::{Error, Result};
 use crate::git::Credential;
 use crate::github;
@@ -89,16 +91,18 @@ async fn you(client: &reqwest::Client, host: &str, who: Who<'_>) -> Result<Optio
     }
 }
 
-/// Who's signed in to the Forgejo server `host`, going by what git keeps for it.
-pub async fn status(host: &str) -> Result<ForgejoStatus> {
+/// Who's signed in to the Forgejo server `host` as `user` (or, without one, as the account
+/// git uses when nothing else says), going by what git keeps for it.
+pub async fn status(host: &str, user: Option<&str>) -> Result<ForgejoStatus> {
     let host = forgejo_host(host)?;
     // One of your servers: its repositories' pull requests show from now on.
     servers::remember(&host, true);
     let lookup = host.clone();
+    let user = user.map(str::to_owned);
     let (stored, helpers) = tauri::async_runtime::spawn_blocking(move || {
         let git = git()?;
         Ok::<_, Error>((
-            git.fill_credential(&lookup, false, LOOKUP),
+            git.fill_credential_as(&lookup, user.as_deref(), false, LOOKUP),
             git.credential_helpers(),
         ))
     })
@@ -122,7 +126,7 @@ pub async fn status(host: &str) -> Result<ForgejoStatus> {
 }
 
 /// Sign in to the Forgejo server `host` with an access token: check it, then keep it, with
-/// your user name, as git's sign-in for the server.
+/// your user name, as git's sign-in for the server, beside your other accounts there.
 pub async fn sign_in(host: &str, token: &str) -> Result<ForgejoAccount> {
     let host = forgejo_host(host)?;
     let site = site_name(&host);
@@ -138,22 +142,11 @@ pub async fn sign_in(host: &str, token: &str) -> Result<ForgejoAccount> {
     let username = account.username.clone();
     let keep = host.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let git = git()?;
         let credential = Credential {
             username,
-            password: token.clone(),
+            password: token,
         };
-        // A sign-in kept from before would be found first: forget it.
-        git.reject_credential(&keep)?;
-        git.approve_credential(&keep, &credential)?;
-        // Without a credential helper, git keeps nothing, and says nothing about it.
-        let kept = git.fill_credential(&keep, false, LOOKUP);
-        if kept.is_none_or(|kept| kept.password != token) {
-            return Err(Error::Message(
-                "Git has nowhere safe to keep the token: set up a credential helper, like Git Credential Manager (https://gh.io/gcm), and try again.".into(),
-            ));
-        }
-        Ok(())
+        keep_sign_in(&git()?, &keep, &credential)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -161,9 +154,10 @@ pub async fn sign_in(host: &str, token: &str) -> Result<ForgejoAccount> {
     Ok(account)
 }
 
-/// Forget the sign-in git keeps for the Forgejo server `host`.
-pub fn sign_out(host: &str) -> Result<()> {
-    git()?.reject_credential(&forgejo_host(host)?)
+/// Forget the sign-in git keeps for the Forgejo server `host` as `user`, leaving your other
+/// accounts there.
+pub fn sign_out(host: &str, user: &str) -> Result<()> {
+    forget_sign_in(&git()?, &forgejo_host(host)?, user)
 }
 
 #[derive(Deserialize)]
@@ -196,14 +190,16 @@ fn account_repo(raw: RawRepo, site: &str) -> AccountRepo {
 }
 
 /// Your repositories on the Forgejo server `host` (yours, and those of organizations you're
-/// in), the most recently changed first. Empty when you aren't signed in there.
-pub async fn repositories(host: &str) -> Result<Vec<AccountRepo>> {
+/// in), the most recently changed first: `user`'s, or the account git uses when nothing else
+/// says. Empty when you aren't signed in there.
+pub async fn repositories(host: &str, user: Option<&str>) -> Result<Vec<AccountRepo>> {
     let host = forgejo_host(host)?;
     let site = site_name(&host);
     let Some(kept) = ({
         let host = host.clone();
+        let user = user.map(str::to_owned);
         tauri::async_runtime::spawn_blocking(move || {
-            Ok::<_, Error>(git()?.fill_credential(&host, false, LOOKUP))
+            Ok::<_, Error>(git()?.fill_credential_as(&host, user.as_deref(), false, LOOKUP))
         })
         .await
         .map_err(|e| e.to_string())??

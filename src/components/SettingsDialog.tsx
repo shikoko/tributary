@@ -5,6 +5,7 @@ import { ChevronRightIcon, CloseIcon } from "./Icons";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { Switch } from "./ui/Switch";
+import { t } from "../i18n";
 
 /** One setting: an on/off switch, a choice, or something of its own. */
 export type SettingRow =
@@ -18,7 +19,8 @@ export type SettingRow =
       set: (value: string) => void;
       disabled?: boolean;
     }
-  | { kind: "custom"; label: string; hint?: string; content: ReactNode }
+  /** `id` tells rows with the same label apart; `icon` goes before the label (an account's picture, say). */
+  | { kind: "custom"; label: string; hint?: string; content: ReactNode; id?: string; icon?: ReactNode }
   /** Opens section `to`, one inside this one, as its name in the list does. */
   | { kind: "page"; label: string; hint?: string; to: string }
   /** Something of its own across the whole width, with no label beside it. */
@@ -27,11 +29,13 @@ export type SettingRow =
   | { kind: "loading"; label: string };
 
 export interface SettingsSection {
+  /** What the app calls it, in English whatever the language: the others' `parent` and `to`, and what opens it. */
+  id: string;
   title: string;
   /** Shown under the title in the list, like the repository's name. */
   subtitle?: string;
   icon?: ReactNode;
-  /** Shown in the list under this section, indented: part of it (Commit list under Appearance). */
+  /** Shown in the list under the section with this `id`, indented: part of it (Commit list under Appearance). */
   parent?: string;
   /** A line above it in the list, setting it apart (Export and import, at the end). */
   separated?: boolean;
@@ -47,7 +51,7 @@ export interface SettingsSection {
 export function SettingsDialog({
   sections,
   initial,
-  title = "Settings",
+  title = t("common.settings"),
   onClose,
 }: {
   sections: SettingsSection[];
@@ -56,8 +60,9 @@ export function SettingsDialog({
   title?: string;
   onClose: () => void;
 }) {
-  const [chosen, setChosen] = useState(initial ?? sections[0]?.title);
-  const section = sections.find((candidate) => candidate.title === chosen) ?? sections[0];
+  const [chosen, setChosen] = useState(initial ?? sections[0]?.id);
+  const section = sections.find((candidate) => candidate.id === chosen) ?? sections[0];
+  const parent = section?.parent ? sections.find((candidate) => candidate.id === section.parent) : undefined;
   return (
     <Dialog
       title={title}
@@ -65,12 +70,12 @@ export function SettingsDialog({
       onCancel={onClose}
       buttons={
         <Button kind="secondary" onClick={onClose} autoFocus>
-          Done
+          {t("common.done")}
         </Button>
       }
     >
       <div className="settings">
-        <nav className="settings-nav" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
+        <nav className="settings-nav" role="tablist" aria-orientation="vertical" aria-label={t("settingsDialog.settingsSections")}>
           {sections.map((candidate, index) => {
             const selected = candidate === section;
             // A section inside another: lines join it to that one (the last one ends them).
@@ -78,16 +83,16 @@ export function SettingsDialog({
               ? ` sub${sections[index - 1]?.parent !== candidate.parent ? " first" : ""}${sections[index + 1]?.parent !== candidate.parent ? " last" : ""}`
               : "";
             return [
-              candidate.separated && <div key={`${candidate.title}-line`} className="settings-nav-line" role="presentation" />,
+              candidate.separated && <div key={`${candidate.id}-line`} className="settings-nav-line" role="presentation" />,
               <button
-                key={candidate.title}
+                key={candidate.id}
                 role="tab"
-                id={`settings-tab-${candidate.title}`}
+                id={`settings-tab-${candidate.id}`}
                 aria-selected={selected}
                 aria-controls="settings-panel"
                 tabIndex={selected ? 0 : -1}
                 className={`settings-tab${selected ? " selected" : ""}${sub}`}
-                onClick={() => setChosen(candidate.title)}
+                onClick={() => setChosen(candidate.id)}
                 onKeyDown={(event) => {
                   // ↑ ↓ Home End move between the sections, showing each.
                   const tabs = [...event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>("[role=tab]")];
@@ -108,12 +113,12 @@ export function SettingsDialog({
           })}
         </nav>
         {section && (
-          <section key={section.title} className="settings-panel" id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${section.title}`}>
+          <section key={section.id} className="settings-panel" id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${section.id}`}>
             <h3>
-              {section.parent && (
+              {parent && (
                 <>
-                  <button className="settings-panel-parent" onClick={() => setChosen(section.parent!)}>
-                    {section.parent}
+                  <button className="settings-panel-parent" onClick={() => setChosen(parent.id)}>
+                    {parent.title}
                   </button>
                   <span className="settings-panel-crumb" aria-hidden>
                     ›
@@ -126,7 +131,7 @@ export function SettingsDialog({
             {section.intro && <p className="settings-intro">{section.intro}</p>}
             {section.rows.map((row, index) => (
               // Rows of buttons have no label of their own: their place tells them apart.
-              <SettingRowView key={row.label || `row-${index}`} row={row} onOpen={setChosen} />
+              <SettingRowView key={(row.kind === "custom" && row.id) || row.label || `row-${index}`} row={row} onOpen={setChosen} />
             ))}
           </section>
         )}
@@ -154,7 +159,14 @@ function SettingRowView({ row, onOpen }: { row: SettingRow; onOpen: (section: st
   return (
     <div className={`settings-row${"disabled" in row && row.disabled ? " disabled" : ""}`}>
       <div className="settings-label">
-        <span>{row.label}</span>
+        {row.kind === "custom" && row.icon ? (
+          <span className="settings-label-icon">
+            {row.icon}
+            <span>{row.label}</span>
+          </span>
+        ) : (
+          <span>{row.label}</span>
+        )}
         {row.hint && <span className="settings-hint">{row.hint}</span>}
       </div>
       <div className="settings-control">
@@ -189,7 +201,7 @@ export function NameList({ names, onChange, placeholder }: { names: string[]; on
       {names.map((name) => (
         <span key={name} className="name-chip">
           <span className="chip-text">{name}</span>
-          <button onClick={() => onChange(names.filter((other) => other !== name))} aria-label={`Remove ${name}`} title={`Remove ${name}`}>
+          <button onClick={() => onChange(names.filter((other) => other !== name))} aria-label={t("settingsDialog.removeName", { name })} title={t("settingsDialog.removeName", { name })}>
             <CloseIcon size={10} />
           </button>
         </span>

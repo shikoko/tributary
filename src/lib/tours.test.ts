@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MENU_IDS } from "../app/appMenus";
 import { shownStops, tourById, tourToOffer, TOURS } from "./tours";
 
 const facts = { simple: false, people: 1, usesLfs: false, actions: 0 };
@@ -21,6 +22,12 @@ describe("guided tours", () => {
     expect(all).toHaveLength(start.stops.length);
     const bare = shownStops(start, () => false);
     expect(bare.map((stop) => stop.title)).toEqual(["The graph", "Fetch, Pull and Push", "Everything, from the keyboard"]);
+  });
+
+  it("points at the menu bar's menus by their ids, which stay the same in every language", () => {
+    const targets = TOURS.flatMap((tour) => tour.stops.map((stop) => stop.target)).filter((target): target is string => Boolean(target?.startsWith("menu-")));
+    expect(targets).toContain("menu-repository");
+    for (const target of targets) expect(MENU_IDS).toContain(target.slice("menu-".length));
   });
 
   it("has a few stops in each", () => {

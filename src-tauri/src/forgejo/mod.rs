@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::error::{Error, Result};
-use crate::git::{Credential, Git};
+use crate::git::Credential;
 use crate::github::{CheckState, Forge, PullRequest};
 use crate::links::Host;
 use crate::requests::error_message;
@@ -223,11 +223,10 @@ pub(crate) fn needs_sign_in(repo: &Repo, sign_in: Option<Credential>) -> Result<
     })
 }
 
-/// The sign-in git keeps for the server, if any.
+/// The sign-in git uses for the server in the repository at `path`, if any (see
+/// [`crate::accounts::repo_sign_in`]).
 pub(crate) fn stored_sign_in(path: &Path, repo: &Repo) -> Option<Credential> {
-    Git::find(path.to_owned())
-        .ok()?
-        .stored_credential(&repo.host)
+    crate::accounts::repo_sign_in(path, &repo.remote, &repo.host)
 }
 
 #[derive(Deserialize)]

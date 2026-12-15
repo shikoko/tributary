@@ -297,8 +297,8 @@
 }
 
 /* Branch and tag labels in the graph can be dragged onto commits. */
-.refs-cell .ref-pill.branch,
-.refs-cell .ref-pill.tag {
+:is(.refs-cell, .message-labels) .ref-pill.branch,
+:is(.refs-cell, .message-labels) .ref-pill.tag {
   cursor: grab;
 }
 

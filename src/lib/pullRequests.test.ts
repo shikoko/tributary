@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RequestCheck, RequestDetails } from "../api";
-import { anyRunning, byStart, forgeSite, requestNoun, requestNumber, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch } from "./pullRequests";
+import { anyRunning, byStart, forgeSite, opensWhy, rerunHint, rerunLabel, requestNoun, requestNumber, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch, whyHint, whyTitle } from "./pullRequests";
 
 describe("suggestRequest", () => {
   it("uses a single commit's message", () => {
@@ -301,11 +301,62 @@ describe("forgeSite", () => {
     expect(forgeSite("forgejo", "https://codeberg.org/x/y/pulls/3")).toBe("Codeberg");
     expect(forgeSite("forgejo", "https://git.example.org:3000/x/y/pulls/3")).toBe("git.example.org:3000");
     expect(forgeSite("forgejo", "")).toBe("Forgejo");
+    expect(forgeSite("bitbucket", "https://bitbucket.org/northwind/atlas-ui/pull-requests/5647")).toBe("Bitbucket");
+  });
+
+  it("numbers and names Bitbucket's as GitHub's are", () => {
+    expect(requestNumber({ forge: "bitbucket", number: 5647 })).toBe("#5647");
+    expect(requestNoun("bitbucket")).toBe("pull request");
   });
 
   it("numbers and names Forgejo's as GitHub's are", () => {
     expect(requestNumber({ forge: "forgejo", number: 12 })).toBe("#12");
     expect(requestNumber({ forge: "gitlab", number: 12 })).toBe("!12");
     expect(requestNoun("forgejo")).toBe("pull request");
+  });
+});
+
+describe("rerunLabel", () => {
+  it("names what it runs again: the failed checks, the cancelled ones, or both", () => {
+    expect(rerunLabel(2, 0)).toBe("Re-run failed");
+    // A job GitHub had no machine free for: cancelled, with nothing failed.
+    expect(rerunLabel(0, 1)).toBe("Re-run cancelled");
+    expect(rerunLabel(1, 3)).toBe("Re-run failed and cancelled");
+  });
+
+  it("isn't there when nothing failed or was cancelled", () => {
+    expect(rerunLabel(0, 0)).toBeNull();
+  });
+});
+
+describe("rerunHint", () => {
+  it("says Bitbucket runs whole pipelines again, and the others their jobs", () => {
+    expect(rerunHint("Bitbucket", 1, 0)).toBe("Run the failed pipelines again: Bitbucket can't run a single step again");
+    expect(rerunHint("GitHub", 1, 0)).toBe("Run the failed jobs again");
+    expect(rerunHint("GitLab", 1, 0)).toBe("Run the failed jobs again");
+  });
+
+  it("says which: failed, cancelled, or both", () => {
+    expect(rerunHint("GitHub", 0, 2)).toBe("Run the cancelled jobs again");
+    expect(rerunHint("GitLab", 1, 1)).toBe("Run the failed and cancelled jobs again");
+    expect(rerunHint("Bitbucket", 0, 1)).toBe("Run the cancelled pipelines again: Bitbucket can't run a single step again");
+    expect(rerunHint("Codeberg", 1, 1)).toBe("Run the failed and cancelled jobs again");
+  });
+});
+
+describe("opensWhy", () => {
+  it("opens the window saying why for failed and cancelled checks, which can be run again there", () => {
+    expect(opensWhy("failure")).toBe(true);
+    expect(opensWhy("cancelled")).toBe(true);
+    for (const state of ["success", "pending", "running", "queued", "waiting", "skipped", null, undefined]) expect(opensWhy(state)).toBe(false);
+  });
+
+  it("says in its title and tooltip whether it failed or was cancelled", () => {
+    expect(whyTitle("Rust (macOS)", "cancelled")).toBe("Rust (macOS) was cancelled");
+    expect(whyTitle("Audio loudness", "failure")).toBe("Audio loudness failed");
+    // Without a state (a window opened from somewhere that didn't say): failed, as before.
+    expect(whyTitle("Audio loudness", undefined)).toBe("Audio loudness failed");
+    expect(whyHint("Rust (macOS)", "cancelled")).toBe("Rust (macOS): why it was cancelled");
+    expect(whyHint("Audio loudness", "failure")).toBe("Audio loudness: why it failed");
   });
 });

@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import type { RepoSnapshot, Visibility } from "../api";
 import { NO_VISIBILITY, useRepoSetting } from "../lib/repoPrefs";
 import { DEFAULT_PROTECTED } from "../components/Safety";
+import { t } from "../i18n";
 
 const unique = (names: string[]) => [...new Set(names)];
 const toggled = (names: string[], name: string) => (names.includes(name) ? names.filter((other) => other !== name) : [...names, name]);
@@ -40,7 +41,7 @@ export function useRepositorySettings(snapshot: RepoSnapshot | null, refresh: ()
   const goneSignature = snapshot?.goneBranches.join("\n") ?? "";
   const pruneHint =
     snapshot && snapshot.goneBranches.length > 0 && goneSignature !== pruneHintDismissed
-      ? { count: snapshot.goneBranches.length, remote: snapshot.remotes.length === 1 ? snapshot.remotes[0] : "the remote" }
+      ? { count: snapshot.goneBranches.length, remote: snapshot.remotes.length === 1 ? snapshot.remotes[0] : t("common.theRemote") }
       : null;
 
   return {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CommitRuns, Job, JobGroup, Run } from "../api";
-import { countStates, elapsed, groupState, jobState, jobTime, memberName, runColumns, stepProgress } from "./runGraph";
+import { countStates, elapsed, groupState, jobState, jobTime, memberName, runColumns, stepProgress, stepState } from "./runGraph";
 
 const job = (name: string, over: Partial<Job> = {}): Job => ({
   name,
@@ -74,5 +74,22 @@ describe("run graphs", () => {
       ["success", 2],
       ["skipped", 1],
     ]);
+  });
+});
+
+describe("stepState", () => {
+  it("shows a job's steps as they went", () => {
+    expect(stepState("success")).toBe("success");
+    expect(stepState("failure")).toBe("failure");
+    expect(stepState("pending")).toBe("running");
+    expect(stepState(null)).toBe("skipped");
+    expect(stepState("cancelled")).toBe("cancelled");
+  });
+
+  it("shows where a cancelled job stopped as cancelled, not failed", () => {
+    // GitLab's log can't tell: the section it stopped in comes marked as failed.
+    expect(stepState("failure", true)).toBe("cancelled");
+    expect(stepState("success", true)).toBe("success");
+    expect(stepState(null, true)).toBe("skipped");
   });
 });

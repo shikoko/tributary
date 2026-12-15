@@ -11,6 +11,7 @@ import { FilesLayoutSwitch, useFilesLayout } from "./FilesLayoutSwitch";
 import { CloseIcon } from "./Icons";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
+import { locale, t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -62,11 +63,11 @@ export function RequestFilesPanel({ repoPath, request, details, files, onOpenFil
 
   return (
     <ActorNames.Provider value={actors}>
-      <aside className="details request-files" aria-label={`${Noun} ${requestNumber(request)}'s files`}>
+      <aside className="details request-files" aria-label={t("requestFilesPanel.nounRequestnumberSFiles", { Noun, requestNumber: requestNumber(request) })}>
         <header className="details-header">
           <span className="details-label">{Noun}</span>
           <span className="spacer" />
-          <Button kind="icon" onClick={onClose} title={`Close the ${noun} (Esc)`} aria-label={`Close the ${noun}`}>
+          <Button kind="icon" onClick={onClose} title={t("requestFilesPanel.closeTheNounEsc", { noun })} aria-label={t("requestFilesPanel.closeTheNoun", { noun })}>
             <CloseIcon />
           </Button>
         </header>
@@ -80,7 +81,7 @@ export function RequestFilesPanel({ repoPath, request, details, files, onOpenFil
                 <span className="mono">{details.branch}</span> → <span className="mono">{details.base}</span>
                 {details.additions !== null && details.deletions !== null && (
                   <span className="request-files-lines">
-                    <span className="added">+{details.additions.toLocaleString()}</span> <span className="removed">−{details.deletions.toLocaleString()}</span>
+                    <span className="added">+{details.additions.toLocaleString(locale())}</span> <span className="removed">−{details.deletions.toLocaleString(locale())}</span>
                   </span>
                 )}
               </p>
@@ -88,27 +89,27 @@ export function RequestFilesPanel({ repoPath, request, details, files, onOpenFil
           </section>
           <section className="details-section files">
             <div className="details-section-head">
-              <h3>Changed files</h3>
-              {all && <span className="details-section-note">{all.length.toLocaleString()}</span>}
+              <h3>{t("requestFilesPanel.changedFiles")}</h3>
+              {all && <span className="details-section-note">{all.length.toLocaleString(locale())}</span>}
               {all && all.length > 1 && <FilesLayoutSwitch />}
             </div>
             {error ? (
               <div className="details-error">{error}</div>
             ) : unknown ? (
-              <div className="muted">{site} didn't say which commits it's between, so its files can't be read here.</div>
+              <div className="muted">{t("requestFilesPanel.siteDidntSayWhichCommitsIts", { site })}</div>
             ) : missing ? (
               <div className="request-files-missing">
-                <p className="muted">Its commits aren't in this repository yet. Fetch them to see its files here.</p>
+                <p className="muted">{t("requestFilesPanel.itsCommitsArentInThisRepository")}</p>
                 {onFetch && (
-                  <Button kind="outline" onClick={onFetch} title={`Fetch ${requestNumber(request)}'s commits from ${request.remote}`}>
-                    <span className="button-label">Fetch its commits</span>
+                  <Button kind="outline" onClick={onFetch} title={t("requestFilesPanel.fetchRequestnumberSCommitsFromRemote", { requestNumber: requestNumber(request), remote: request.remote })}>
+                    <span className="button-label">{t("requestFilesPanel.fetchItsCommits")}</span>
                   </Button>
                 )}
               </div>
             ) : !comparison ? (
-              <Loader size={48} title="Reading its files" />
+              <Loader size={48} title={t("requestFilesPanel.readingItsFiles")} />
             ) : comparison.files.length === 0 ? (
-              <div className="muted">It doesn't change any files.</div>
+              <div className="muted">{t("requestFilesPanel.itDoesntChangeAnyFiles")}</div>
             ) : (
               <>
                 {comparison.files.length > FILTER_FROM && <FileFilter value={query} onChange={(value) => setFilter({ key: files.key, query: value })} shown={shown.length} total={comparison.files.length} />}
@@ -121,7 +122,7 @@ export function RequestFilesPanel({ repoPath, request, details, files, onOpenFil
                 ) : (
                   <FileList items={shown} keyOf={(file) => `${file.status}:${file.oldPath ?? ""}:${file.path}`} render={(file) => fileLine(file)} />
                 )}
-                {shown.length === 0 && <div className="muted">No files match “{query.trim()}”.</div>}
+                {shown.length === 0 && <div className="muted">{t("common.noFilesMatchQuery", { query: query.trim() })}</div>}
               </>
             )}
           </section>

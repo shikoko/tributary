@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { localHistory, takeSnapshot, type Action, type Snapshot } from "../api";
-import { plural } from "../lib/format";
 import { useStoredState } from "../lib/settings";
 import { baseName, folderOf } from "../lib/paths";
 import { Dialog } from "./Dialog";
 import { HistoryIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { locale, t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -23,12 +23,12 @@ function dayOf(time: number): string {
   const date = new Date(time);
   const today = new Date();
   const yesterday = new Date(today.getTime() - 86_400_000);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return date.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+  if (date.toDateString() === today.toDateString()) return t("common.today");
+  if (date.toDateString() === yesterday.toDateString()) return t("common.yesterday");
+  return date.toLocaleDateString(locale(), { weekday: "long", month: "short", day: "numeric" });
 }
 
-const timeOf = (time: number) => new Date(time).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+const timeOf = (time: number) => new Date(time).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 
 /**
  * Local history: snapshots of uncommitted work, taken every few minutes, to put files back
@@ -80,7 +80,7 @@ export function LocalHistoryDialog({ repoPath, file, canChange, run, onOpenSetti
     setError(null);
     try {
       const taken = await takeSnapshot(repoPath, maxMB * 1_000_000, days);
-      if (!taken) setError("Nothing new to keep: your changes are as the last snapshot has them.");
+      if (!taken) setError(t("localHistoryDialog.nothingNewToKeepYourChanges"));
       load();
     } catch (e) {
       setError(String(e));
@@ -91,7 +91,7 @@ export function LocalHistoryDialog({ repoPath, file, canChange, run, onOpenSetti
 
   return (
     <Dialog
-      title={file ? `Local history of ${baseName(file)}` : "Local history"}
+      title={file ? t("localHistoryDialog.localHistoryOfBasename", { baseName: baseName(file) }) : t("common.localHistory")}
       wide
       className="local-history-dialog"
       error={error}
@@ -99,15 +99,15 @@ export function LocalHistoryDialog({ repoPath, file, canChange, run, onOpenSetti
       buttons={
         <>
           <Button kind="secondary" onClick={() => void takeOne()} disabled={taking || !canChange}>
-            {taking ? "Keeping…" : "Keep a snapshot now"}
+            {taking ? t("localHistoryDialog.keeping") : t("localHistoryDialog.keepASnapshotNow")}
           </Button>
           <span className="spacer" />
           <Button kind="secondary" onClick={onClose}>
-            Close
+            {t("common.close")}
           </Button>
           {files.length > 1 && (
             <Button kind="primary" disabled={!canChange} onClick={() => restore(files.map((each) => each.path))}>
-              Restore all {files.length}
+              {t("localHistoryDialog.restoreAllFilecount", { fileCount: files.length })}
             </Button>
           )}
         </>
@@ -116,23 +116,22 @@ export function LocalHistoryDialog({ repoPath, file, canChange, run, onOpenSetti
       <p className="dialog-note-line">
         {minutes > 0 ? (
           <>
-            Your uncommitted work, kept every {minutes} minutes for {days === 1 ? "a day" : `${days} days`} (files up to {maxMB >= 1000 ? `${maxMB / 1000} GB` : `${maxMB} MB`}).
-            Restoring a file puts it back as it was then; what it is now is kept too, so Undo brings it back.{" "}
+            {t("localHistoryDialog.yourUncommittedWorkKeptEveryMinutes", { count: days, minutes, value: maxMB >= 1000 ? t("localHistoryDialog.valueGb", { value: maxMB / 1000 }) : t("localHistoryDialog.maxmbMb", { maxMB }) })}{" "}
           </>
         ) : (
-          <>Snapshots aren't kept now. </>
+          <>{t("localHistoryDialog.snapshotsArentKeptNow")} </>
         )}
         <Button kind="link" onClick={onOpenSettings}>
-          Settings
+          {t("common.settings")}
         </Button>
       </p>
       {snapshots === null ? (
-        <p className="shelves-empty">Looking…</p>
+        <p className="shelves-empty">{t("common.looking")}</p>
       ) : snapshots.length === 0 ? (
-        <p className="shelves-empty">{file ? "No snapshots of this file yet." : "No snapshots yet. They're kept while you have uncommitted changes."}</p>
+        <p className="shelves-empty">{file ? t("localHistoryDialog.noSnapshotsOfThisFileYet") : t("localHistoryDialog.noSnapshotsYetTheyreKeptWhile")}</p>
       ) : (
         <div className="history-columns">
-          <div className="history-times" role="listbox" aria-label="Snapshots">
+          <div className="history-times" role="listbox" aria-label={t("localHistoryDialog.snapshots")}>
             {byDay.map((group) => (
               <div key={group.day}>
                 <div className="history-day">{group.day}</div>
@@ -146,7 +145,7 @@ export function LocalHistoryDialog({ repoPath, file, canChange, run, onOpenSetti
                   >
                     <HistoryIcon size={12} />
                     <span className="history-clock">{timeOf(snapshot.time)}</span>
-                    <span className="history-count">{plural(snapshot.files.length, "file")}</span>
+                    <span className="history-count">{t("count.file", { count: snapshot.files.length })}</span>
                   </button>
                 ))}
               </div>
@@ -161,10 +160,10 @@ export function LocalHistoryDialog({ repoPath, file, canChange, run, onOpenSetti
                 <Button
                   kind="outline"
                   disabled={!canChange}
-                  title={each.change === "deleted" ? "It had been deleted then: delete it again" : `Put ${baseName(each.path)} back as it was at ${selected ? timeOf(selected.time) : ""}`}
+                  title={each.change === "deleted" ? t("localHistoryDialog.itHadBeenDeletedThenDelete") : t("localHistoryDialog.putBasenameBackAsItWas", { baseName: baseName(each.path), value: selected ? timeOf(selected.time) : "" })}
                   onClick={() => restore([each.path])}
                 >
-                  <span className="button-label">Restore</span>
+                  <span className="button-label">{t("common.restore")}</span>
                 </Button>
               </li>
             ))}

@@ -59,6 +59,7 @@ mod team;
 mod team_work;
 mod unity;
 mod unity_meta;
+mod update;
 mod validate;
 mod worktrees;
 
@@ -87,7 +88,7 @@ pub use elsewhere::{OtherChange, Overlap, changed_elsewhere};
 pub use file_names::{LONG_PATH, NameProblem, Problem};
 pub use files::{FileHistory, file_history};
 pub use goto::find_commit;
-pub use identity::{CommitTemplate, RepoIdentity, commit_template, repo_identity};
+pub use identity::{CommitTemplate, IdentitySetup, RepoIdentity, commit_template, repo_identity};
 pub use ignored::{IgnoreReason, IgnoreRule, ignore_reason};
 pub use lfs::{FileChecks, LargeFile, LfsStorage, file_checks, lfs_storage_of};
 pub use lfs_health::{LfsHealth, lfs_health};
@@ -116,7 +117,7 @@ pub use search::{
 };
 pub use setup_check::{CheckStatus, Engine, ProjectSetup, SetupCheck, SetupFix, project_setup};
 pub use shelves::{Shelf, ShelfFile, shelves};
-pub use signing::{SigningKey, SigningMode, SigningSettings, signing_settings};
+pub use signing::{SigningKey, SigningMode, SigningSettings, signing_keys, signing_settings};
 pub use size::{BigFile, RepoSize, SizeGroup, repo_size};
 pub use sparse::{FolderChoice, SparseSettings, sparse_settings};
 pub use speed::{SpeedSettings, SpeedUp, speed_settings};
@@ -168,23 +169,47 @@ pub enum Action {
         id: String,
         checkout: bool,
     },
-    /// Fetch from every remote. `background` fetches never show sign-in prompts.
+    /// Fetch from every remote. `background` fetches never show sign-in prompts. With
+    /// `update_others`, local branches that aren't checked out and only lag behind their
+    /// remote branches are brought up to them afterwards (see [`Action::UpdateBranch`]).
     Fetch {
         #[ts(as = "Option<_>", optional)]
         #[serde(default)]
         background: bool,
+        #[ts(as = "Option<_>", optional)]
+        #[serde(default, rename = "updateOthers")]
+        update_others: bool,
     },
     /// Pull into the checked-out branch.
     Pull,
     /// Fetch, and fast-forward the checked-out branch when nothing's in the way (never a merge).
-    FetchLatest,
+    /// `update_others` as for [`Action::Fetch`].
+    FetchLatest {
+        #[ts(as = "Option<_>", optional)]
+        #[serde(default, rename = "updateOthers")]
+        update_others: bool,
+    },
+    /// Bring `branch`, a local branch that isn't checked out, up to `from`, a remote branch
+    /// like `origin/main`, when it only lags behind it: it gets the new commits, and nothing
+    /// else changes. `tip` is the commit it was on when this was asked for: if it has moved
+    /// since, it's left as it is.
+    UpdateBranch {
+        branch: String,
+        from: String,
+        tip: String,
+    },
     /// Fetch a pull (or merge) request's own commits from `remote`, the remote it's on,
     /// with `base`, the branch it goes into: from a fork too, whose branch isn't there.
+    /// `branch` is its own branch, fetched by name where the site keeps no ref for it
+    /// (Bitbucket).
     FetchRequest {
         remote: String,
         number: u64,
         forge: Forge,
         base: String,
+        #[ts(optional)]
+        #[serde(default)]
+        branch: Option<String>,
     },
     /// Pull, then push, the checked-out branch: for one with commits of its own and its
     /// remote branch's. Stops on conflicts, and before pulling into a rewritten branch.
@@ -346,6 +371,11 @@ pub enum Action {
     /// (what's staged stays out of it); for an older one, the commits after it are made again
     /// on top of it, with uncommitted changes put aside meanwhile.
     EditMessage { id: String, message: String },
+    /// Make one commit, with `message`, of commits that follow one another on the
+    /// checked-out branch (`ids`, oldest first): the oldest one with the others folded in,
+    /// keeping its author and date. The commits after them are made again on top of it,
+    /// with uncommitted changes put aside meanwhile.
+    SquashCommits { ids: Vec<String>, message: String },
     /// Stop on commit `id` of the checked-out branch with its changes staged, to change
     /// what it holds; uncommitted changes are put aside meanwhile. Saved with
     /// [`Action::SaveEditedCommit`], or given up with [`Action::AbortOperation`].
@@ -502,6 +532,9 @@ pub enum Action {
     /// Commit as this name and email in this repository (`git config --local`); both
     /// empty go back to the usual ones.
     SetIdentity { name: String, email: String },
+    /// Commit, sign and push as one of your identities here: its name and email, how it
+    /// signs, the SSH key it pushes with, and its account on the repository's site.
+    UseIdentity { identity: IdentitySetup },
     /// Start new commits' messages from `text` here (empty: no template of this repository's own).
     SetCommitTemplate { text: String },
     /// Put one of the project setup check's findings right.
@@ -775,15 +808,35 @@ fn perform(
         Action::CreateBranch { name, id, checkout } => {
             branches::create_branch(&repo, &git, name, id, checkout, on_progress)
         }
-        Action::Fetch { background } => remote::fetch(&repo, &git, background, on_progress),
+        Action::Fetch {
+            background,
+            update_others,
+        } => remote::fetch(&repo, &git, background, update_others, on_progress),
         Action::Pull => remote::pull(&repo, &git, on_progress),
-        Action::FetchLatest => remote::fetch_latest(&repo, &git, on_progress),
+        Action::FetchLatest { update_others } => {
+            remote::fetch_latest(&repo, &git, update_others, on_progress)
+        }
+        Action::UpdateBranch { branch, from, tip } => {
+            update::update_branch(&repo, &git, branch, from, tip, extra)
+        }
         Action::FetchRequest {
             remote,
             number,
             forge,
             base,
-        } => remote::fetch_request(&repo, &git, remote, number, forge, base, on_progress),
+            branch,
+        } => remote::fetch_request(
+            &repo,
+            &git,
+            remote::RequestToFetch {
+                remote,
+                number,
+                forge,
+                base,
+                branch,
+            },
+            on_progress,
+        ),
         Action::Sync => remote::sync(&repo, &git, on_progress, extra),
         Action::Push {
             force,
@@ -907,6 +960,9 @@ fn perform(
         Action::EditMessage { id, message } => {
             history::edit_message(&repo, &git, id, message, extra)
         }
+        Action::SquashCommits { ids, message } => {
+            history::squash_commits(&repo, &git, ids, message, extra)
+        }
         Action::EditContents { id } => history::edit_contents(&repo, &git, id),
         Action::SaveEditedCommit {
             message,
@@ -985,6 +1041,7 @@ fn perform(
         }
         Action::OpenInMergeTool { path } => diff::open_in_merge_tool(&git, path),
         Action::SetIdentity { name, email } => identity::set_identity(&git, name, email),
+        Action::UseIdentity { identity } => identity::use_identity(&git, path, identity),
         Action::SetCommitTemplate { text } => identity::set_commit_template(&git, text),
         Action::FixSetup { fix } => {
             let top = repo.workdir().map(Path::to_owned).unwrap_or_default();

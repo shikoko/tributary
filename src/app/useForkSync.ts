@@ -6,6 +6,7 @@ import { describeForkRun, forkKey, forkName, forkSites, syncable, syncDue, tellF
 import { useStoredState } from "../lib/settings";
 import { notifySystem } from "../lib/notify";
 import { FIRST_AUTO_FETCH_DELAY } from "./constants";
+import { t } from "../i18n";
 
 /** The servers your forks are looked for on, besides GitHub: your GitLab server, and your Forgejo ones (Codeberg first). */
 export interface ForkServers {
@@ -73,7 +74,7 @@ export function useForkSync(options: Options) {
             continue;
           }
           if (!syncable(fork, status)) {
-            results.push({ name, outcome: "refused", message: `it has commits of its own, which ${fork.site} can't merge by itself` });
+            results.push({ name, outcome: "refused", message: t("useForkSync.itHasCommitsOfItsOwn", { site: fork.site }) });
             continue;
           }
           syncing = true;
@@ -97,7 +98,7 @@ export function useForkSync(options: Options) {
     const said = describeForkRun(run);
     if (!said) return;
     const show = latest.current.onShow;
-    latest.current.notify({ text: said, action: show ? { label: "Your forks", onClick: show } : undefined });
+    latest.current.notify({ text: said, action: show ? { label: t("common.yourForks"), onClick: show } : undefined });
     if (!document.hasFocus()) void notifySystem("Tributary", said);
   }, []);
 

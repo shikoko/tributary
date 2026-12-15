@@ -183,6 +183,12 @@ pub(crate) enum Site {
         repo: crate::forgejo::Repo,
         sign_in: Option<crate::git::Credential>,
     },
+    /// Bitbucket Cloud, with the sign-in git keeps for its API (an Atlassian account's email
+    /// and an API token).
+    Bitbucket {
+        repo: crate::bitbucket::Repo,
+        sign_in: Option<crate::git::Credential>,
+    },
 }
 
 impl Site {
@@ -190,17 +196,19 @@ impl Site {
     pub(crate) fn signed_in(&self) -> bool {
         match self {
             Site::GitHub { token, .. } | Site::GitLab { token, .. } => token.is_some(),
-            Site::Forgejo { sign_in, .. } => sign_in.is_some(),
+            Site::Forgejo { sign_in, .. } | Site::Bitbucket { sign_in, .. } => sign_in.is_some(),
         }
     }
 }
 
-/// The repository's site (GitHub, then GitLab, then a Forgejo server, like the badges),
+/// The repository's site (GitHub, then GitLab, then a Forgejo server, then Bitbucket, like
+/// the badges),
 /// with the token git keeps.
 pub(crate) fn site(path: &Path) -> Result<Site> {
-    let git = Git::find(path.to_owned())?;
+    use crate::accounts::repo_sign_in;
     if let Some((remote, full_name)) = crate::github::github_repository(path)? {
-        let token = git.stored_password(crate::github::HOST);
+        let token =
+            repo_sign_in(path, &remote, crate::github::HOST).map(|sign_in| sign_in.password);
         return Ok(Site::GitHub {
             remote,
             full_name,
@@ -208,14 +216,19 @@ pub(crate) fn site(path: &Path) -> Result<Site> {
         });
     }
     if let Some(project) = crate::gitlab::gitlab_project(path)? {
-        let token = git.stored_password(&project.host);
+        let token =
+            repo_sign_in(path, &project.remote, &project.host).map(|sign_in| sign_in.password);
         return Ok(Site::GitLab { project, token });
     }
     if let Some(repo) = crate::forgejo::forgejo_repo(path)? {
-        let sign_in = git.stored_credential(&repo.host);
+        let sign_in = crate::forgejo::stored_sign_in(path, &repo);
         return Ok(Site::Forgejo { repo, sign_in });
     }
-    Err("This repository isn't on GitHub, GitLab or a Forgejo server.".into())
+    if let Some(repo) = crate::bitbucket::bitbucket_repo(path)? {
+        let sign_in = crate::bitbucket::stored_sign_in(path);
+        return Ok(Site::Bitbucket { repo, sign_in });
+    }
+    Err("This repository isn't on GitHub, GitLab, Bitbucket or a Forgejo server.".into())
 }
 
 pub(crate) async fn site_of(path: &Path) -> Result<Site> {
@@ -297,6 +310,9 @@ pub async fn recent_requests(path: &Path) -> Result<Vec<RecentRequest>> {
         Site::GitLab { project, token } => {
             crate::gitlab::recent_requests(&project, token.as_deref()).await
         }
+        Site::Bitbucket { repo, sign_in } => {
+            Ok(crate::bitbucket::pulls::recent(&repo, sign_in.as_ref()).await)
+        }
         Site::Forgejo { .. } => Ok(Vec::new()),
     }
 }
@@ -314,6 +330,9 @@ pub async fn new_request_info(
         Site::GitHub { remote, token, .. } => (Forge::GitHub, remote.clone(), token.is_some()),
         Site::GitLab { project, token } => (Forge::GitLab, project.remote.clone(), token.is_some()),
         Site::Forgejo { repo, sign_in } => (Forge::Forgejo, repo.remote.clone(), sign_in.is_some()),
+        Site::Bitbucket { repo, sign_in } => {
+            (Forge::Bitbucket, repo.remote.clone(), sign_in.is_some())
+        }
     };
     let path = path.to_owned();
     let remote_name = remote.clone();
@@ -472,6 +491,10 @@ pub async fn create_request(path: &Path, request: NewRequest) -> Result<PullRequ
             let sign_in = crate::forgejo::needs_sign_in(&repo, sign_in)?;
             crate::forgejo::pulls::create(&repo, &sign_in, &request).await
         }
+        Site::Bitbucket { repo, sign_in } => {
+            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
+            crate::bitbucket::pulls::create(&repo, &sign_in, &request).await
+        }
     }
 }
 
@@ -486,6 +509,9 @@ pub async fn request_details(path: &Path, number: u64) -> Result<RequestDetails>
         }
         Site::Forgejo { repo, sign_in } => {
             crate::forgejo::pulls::details(&repo, sign_in.as_ref(), number).await
+        }
+        Site::Bitbucket { repo, sign_in } => {
+            crate::bitbucket::pulls::details(&repo, sign_in.as_ref(), number, path).await
         }
     }
 }
@@ -605,6 +631,9 @@ pub async fn publish_release(
             repo.site()
         )
         .into()),
+        Site::Bitbucket { .. } => {
+            Err("Bitbucket has no releases: the tag is all there is to it.".into())
+        }
     }
 }
 
@@ -702,5 +731,9 @@ pub async fn change_request(path: &Path, number: u64, change: RequestChange) -> 
             repo.site()
         )
         .into()),
+        Site::Bitbucket { repo, sign_in } => {
+            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
+            crate::bitbucket::pulls::change(&repo, &sign_in, number, change).await
+        }
     }
 }

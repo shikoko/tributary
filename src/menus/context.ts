@@ -1,14 +1,17 @@
 // What the menus need from the app, and helpers they share with the dialogs.
 import type { Action, CommitRow, Lock, PullRequest, RebasedUpstream, RepoSnapshot, Rewrite, Stacked, Visibility, Worktree } from "../api";
+import type { BranchSync } from "../lib/branchSync";
 import type { PullRequestLookup } from "../lib/pullRequests";
 import { type RefPill } from "../lib/refs";
 import { shortId } from "../lib/format";
+import type { SquashPlan } from "../lib/squash";
 import type { CompareRequest } from "../app/useComparison";
 
 /** Dialogs the app can show. */
 export type OpenDialog =
   | { kind: "reset"; target: CommitRow }
-  | { kind: "newBranch"; target: CommitRow }
+  /** `from`: the branch or tag it starts from, when it was asked for on its label. */
+  | { kind: "newBranch"; target: CommitRow; from?: string }
   /**
    * `reason`: why it's asked for, when something stopped for it (a sync, into a rewritten branch).
    * `overwrite`: start with "even if someone else pushed" ticked.
@@ -89,6 +92,8 @@ export interface MenuContext {
   canChange: boolean;
   /** Local branch names anywhere in the history. */
   localBranches: Set<string>;
+  /** How far each local branch is ahead of and behind the remote branch it tracks, by name. */
+  branchSyncs: Map<string, BranchSync>;
   run: (action: Action) => void;
   open: (dialog: OpenDialog) => void;
   /** The open pull requests, to find a branch's. */
@@ -123,6 +128,10 @@ export interface MenuContext {
   toggleProtected: (name: string) => void;
   /** The commits after `commit` on the checked-out branch, newest first, or why they can't be rewritten. */
   rewritable: (commit: CommitRow) => CommitRow[] | string;
+  /** Whether selected commits can be squashed into one (which, oldest first), or why not. */
+  squashable: (commits: CommitRow[]) => SquashPlan | string;
+  /** Squash the selected commits into one: their message is written in the details panel. */
+  squash: () => void;
   /** The commit is in the checked-out commit's history (and isn't it). */
   beforeHead: (commit: CommitRow) => boolean;
   openUrl: (url: string) => void;

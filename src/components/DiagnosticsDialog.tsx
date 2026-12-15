@@ -8,6 +8,7 @@ import { openInBrowser } from "../lib/weblinks";
 import { thisSystem } from "./ErrorScreen";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 interface Props {
   /** The open repository, if any. */
@@ -50,38 +51,38 @@ export function DiagnosticsDialog({ repoPath, extra, onCopied, onClose }: Props)
 
   return (
     <Dialog
-      title="Diagnostics"
+      title={t("diagnosticsDialog.diagnostics")}
       error={error}
       wide
       onCancel={onClose}
       buttons={
         <>
-          <span className="dialog-note">Passwords and tokens in addresses are left out.</span>
+          <span className="dialog-note">{t("diagnosticsDialog.passwordsAndTokensInAddressesAre")}</span>
           {reports && (
             <Button kind="secondary" onClick={() => void revealItemInDir(reports).catch((e) => setError(String(e)))}>
-              Show Problem Reports
+              {t("diagnosticsDialog.showProblemReports")}
             </Button>
           )}
           <Button
             kind="secondary"
             onClick={() => text !== null && openInBrowser(bugReportUrl({ diagnostics: text, system: thisSystem() }))}
             disabled={text === null}
-            title="A new bug report on GitHub, with this filled in, to read and send there"
+            title={t("diagnosticsDialog.aNewBugReportOnGithub")}
           >
-            Report on GitHub
+            {t("diagnosticsDialog.reportOnGithub")}
           </Button>
           <Button kind="secondary" onClick={onClose}>
-            Close
+            {t("common.close")}
           </Button>
           <Button kind="primary" onClick={copy} disabled={text === null} autoFocus>
-            Copy
+            {t("diagnosticsDialog.copy")}
           </Button>
         </>
       }
     >
-      <p>To report a problem, copy this into the report. It's everything below, nothing more.</p>
+      <p>{t("diagnosticsDialog.toReportAProblemCopyThis")}</p>
       <pre className="diagnostics-text" tabIndex={0}>
-        {text ?? "Gathering…"}
+        {text ?? t("diagnosticsDialog.gathering")}
       </pre>
     </Dialog>
   );

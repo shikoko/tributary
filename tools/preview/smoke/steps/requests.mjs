@@ -1,8 +1,16 @@
-// The smoke test: Pull requests and checks: badges, colours, failed checks and why, the checks graph, reviews, comments, merging and opening one.
+// The smoke test: Pull requests and checks: badges, colours, failed and cancelled checks and why, the checks graph, reviews, comments, merging and opening one.
 import { execFileSync } from "node:child_process";
 import { studioCommitRuns, STUDIO_FORK_REQUEST, STUDIO_FORK_REQUEST_DETAILS, STUDIO_PULL_REQUEST_DETAILS, STUDIO_PULL_REQUESTS } from "../../demo.mjs";
 import { CONTROLS, EXCEPT } from "../../aligned.mjs";
 import { describeOffCentre, moving, offCentre as offInPixels, probe } from "../../../e2e/centred.mjs";
+
+/** Any "GitHub" in `root`'s text, tooltips, labels or links: none should show for a repository on another site. */
+const github = (root) =>
+  root.evaluate((element) =>
+    [element, ...element.querySelectorAll("*")]
+      .flatMap((each) => [...[...each.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent), ...["title", "aria-label", "placeholder", "data-url"].map((name) => each.getAttribute(name) ?? "")])
+      .filter((text) => /github/i.test(text)),
+  );
 
 export default async function ({ browserName, page, demos, folder, preview, browser, userAgent, errors, step, restoreSize, accessible, expect, toast, dismissToast, row, openNotebook, openStudio }) {
   await openNotebook();
@@ -206,6 +214,102 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     await dismissToast();
   });
 
+  await step("runs a commit's cancelled check again, from its details and from why it was cancelled", async () => {
+    // Nothing failed, but GitHub had no machine free for one job: it was cancelled, and can be
+    // run again all the same (Tributary's own checks often have one like it).
+    const cancelled = {
+      site: "GitHub",
+      canRerun: true,
+      checks: [
+        { name: "Rust (Linux)", state: "success", url: "https://github.com/example/feast/actions/runs/50/job/1", detail: null, startedAt: null, finishedAt: null, workflow: "Checks", trigger: "on push to main" },
+        { name: "Rust (macOS)", state: "cancelled", url: "https://github.com/example/feast/actions/runs/50/job/2", detail: null, startedAt: null, finishedAt: null, workflow: "Checks", trigger: "on push to main" },
+        { name: "Smoke test", state: "success", url: "https://github.com/example/feast/actions/runs/50/job/3", detail: null, startedAt: null, finishedAt: null, workflow: "Checks", trigger: "on push to main" },
+      ],
+    };
+    const was = await page.evaluate((checks) => {
+      const was = { commitChecks: window.__PREVIEW__.commitChecks };
+      Object.assign(window.__PREVIEW__, { commitChecks: checks, rerunSaid: "Running the cancelled jobs again" });
+      return was;
+    }, cancelled);
+    try {
+      // Another commit, then the checked-out one again, so its checks are read again.
+      await page.locator(".commit-row", { hasNot: page.locator(".ref-pill.current") }).nth(2).click();
+      await page.locator(".commit-row", { has: page.locator(".ref-pill.current") }).first().click();
+      const checks = page.locator(".details .commit-checks");
+      // The cancelled one is listed (it needs a look), with Why?, in grey, not red.
+      const row = checks.locator(".commit-check.cancelled .commit-check-row", { hasText: "Rust (macOS)" });
+      await row.waitFor({ timeout: 10_000 });
+      const chip = row.locator(".check-why-chip", { hasText: "Why?" });
+      await chip.waitFor({ timeout: 5000 });
+      const colour = await chip.evaluate((element) => getComputedStyle(element).color);
+      const failedColour = await page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--danger-text)";
+        document.body.append(probe);
+        const found = getComputedStyle(probe).color;
+        probe.remove();
+        return found;
+      });
+      expect(colour !== failedColour, "a cancelled check's Why? is in the failed checks' red");
+      expect((await row.getAttribute("title")) === "Rust (macOS): why it was cancelled", `the row says ${await row.getAttribute("title")}`);
+      // Named for what it runs again.
+      const again = checks.getByRole("button", { name: "Re-run cancelled" });
+      expect((await again.getAttribute("title")) === "Run the cancelled jobs again", `Re-run cancelled says ${await again.getAttribute("title")}`);
+      expect((await checks.getByRole("button", { name: "Re-run failed" }).count()) === 0, "it offers to re-run failed checks, with none failed");
+      await accessible("a commit's checks, one cancelled");
+      await again.click();
+      await page.locator(".toast", { hasText: "Running the cancelled jobs again" }).waitFor({ timeout: 5000 });
+      expect((await page.evaluate(() => window.__PREVIEW__.reranChecks ?? [])).length > 0, "it didn't ask to run them again");
+      await dismissToast();
+
+      // Its row opens the window saying why, with its job's steps and log, to run it again.
+      await row.click();
+      const why = page.locator(".dialog.check-why");
+      await why.getByRole("heading", { name: "Rust (macOS) was cancelled" }).waitFor({ timeout: 5000 });
+      expect((await page.evaluate(() => window.__PREVIEW__.askedLogs)).at(-1).endsWith("/actions/runs/50/job/2"), "it didn't ask for the cancelled job's log");
+      await accessible("why a check was cancelled");
+      await why.getByRole("button", { name: "Re-run job" }).click();
+      await page.locator(".toast", { hasText: "Running the job again: Rust (macOS)" }).waitFor({ timeout: 5000 });
+      await why.waitFor({ state: "detached", timeout: 5000 });
+      expect((await page.evaluate(() => window.__PREVIEW__.reranJobs)).at(-1).endsWith("/actions/runs/50/job/2"), "it didn't run the cancelled job again");
+      await dismissToast();
+
+      // As graphs: only a cancelled job, so the button says so; the job says why it stopped,
+      // and runs again from its window.
+      const runs = studioCommitRuns();
+      runs.runs = runs.runs.filter((run) => run.name === "Smoke tests");
+      await page.evaluate((runs) => Object.assign(window.__PREVIEW__, { commitRuns: runs }), runs);
+      await checks.getByRole("button", { name: "Open" }).click();
+      const view = page.locator(".checks-view");
+      const rerun = view.getByRole("button", { name: "Re-run cancelled" });
+      await rerun.waitFor({ timeout: 10_000 });
+      expect((await rerun.getAttribute("title")) === "Run the cancelled jobs again", `the checks' Re-run cancelled says ${await rerun.getAttribute("title")}`);
+      const job = view.locator(".run-job.cancelled", { hasText: "macOS" });
+      expect((await job.getAttribute("title")) === "Smoke (macOS): why it was cancelled", `the cancelled job says ${await job.getAttribute("title")}`);
+      await job.click();
+      await why.getByRole("heading", { name: "Smoke (macOS) was cancelled" }).waitFor({ timeout: 5000 });
+      await why.locator(".check-why-said", { hasText: "GitHub had no machine free to run it" }).waitFor({ timeout: 5000 });
+      await why.getByRole("button", { name: "Re-run job" }).click();
+      await page.locator(".toast", { hasText: "Running the job again: Smoke (macOS)" }).waitFor({ timeout: 5000 });
+      expect((await page.evaluate(() => window.__PREVIEW__.reranJobs)).at(-1).endsWith("/43/job/10"), "it didn't run the cancelled job again");
+      await dismissToast();
+      // Both kinds: the button names both.
+      await page.evaluate((runs) => Object.assign(window.__PREVIEW__, { commitRuns: runs }), studioCommitRuns());
+      await view.getByRole("button", { name: "Refresh the checks" }).click();
+      await view.getByRole("button", { name: "Re-run failed and cancelled" }).waitFor({ timeout: 10_000 });
+      await page.keyboard.press("Escape");
+      await view.waitFor({ state: "detached", timeout: 5000 });
+    } finally {
+      await page.evaluate((was) => {
+        delete window.__PREVIEW__.rerunSaid;
+        delete window.__PREVIEW__.commitRuns;
+        Object.assign(window.__PREVIEW__, was);
+      }, was);
+      await page.locator(".commit-row", { hasNot: page.locator(".ref-pill.current") }).nth(2).click();
+      await page.locator(".commit-row", { has: page.locator(".ref-pill.current") }).first().click();
+    }
+  });
+
   await step("shows a commit's checks as a graph of each run, and opens a job's page", async () => {
     await page.evaluate((runs) => Object.assign(window.__PREVIEW__, { commitRuns: runs }), studioCommitRuns());
     const current = page.locator(".commit-row", { has: page.locator(".ref-pill.current") }).first();
@@ -261,6 +365,62 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     await page.keyboard.press("Escape");
     await view.waitFor({ state: "detached", timeout: 5000 });
     await current.click();
+  });
+
+  await step("shows a Bitbucket commit's pipelines in Bitbucket's words", async () => {
+    // As the backend reads them from Bitbucket: each pipeline a run, its steps its jobs, and
+    // the site Bitbucket.
+    const web = "https://bitbucket.org/northwind/feast";
+    const runs = studioCommitRuns();
+    Object.assign(runs, { site: "Bitbucket", url: `${web}/commits/main` });
+    runs.runs = runs.runs.map((run, index) => ({
+      ...run,
+      name: `Pipeline #${41 + index}`,
+      url: `${web}/pipelines/results/${41 + index}`,
+      groups: run.groups.map((group) => ({ ...group, jobs: group.jobs.map((job, at) => ({ ...job, url: `${web}/pipelines/results/${41 + index}/steps/%7B${group.key}-${at}%7D`, why: null })) })),
+    }));
+    const checks = { site: "Bitbucket", canRerun: true, checks: runs.runs.flatMap((run) => run.groups.flatMap((group) => group.jobs.map((job) => ({ name: job.name, state: job.state, url: job.url, detail: null, startedAt: job.startedAt, finishedAt: job.finishedAt, workflow: run.name, trigger: run.trigger })))) };
+    const was = await page.evaluate(
+      ({ runs, checks }) => {
+        const was = { commitRuns: window.__PREVIEW__.commitRuns, commitChecks: window.__PREVIEW__.commitChecks };
+        Object.assign(window.__PREVIEW__, { commitRuns: runs, commitChecks: checks });
+        return was;
+      },
+      { runs, checks },
+    );
+    try {
+      // Another commit, then the checked-out one again, so its checks are read again.
+      await page.locator(".commit-row", { hasNot: page.locator(".ref-pill.current") }).nth(2).click();
+      await page.locator(".commit-row", { has: page.locator(".ref-pill.current") }).first().click();
+      const details = page.locator(".details .commit-checks");
+      await details.getByText("Audio loudness").first().waitFor({ timeout: 10_000 });
+      await details.locator(".site-chip", { hasText: "Bitbucket" }).waitFor({ timeout: 5000 });
+      // One step failed and one was stopped: both run again, as whole pipelines.
+      const again = details.getByRole("button", { name: "Re-run failed and cancelled" });
+      expect((await again.getAttribute("title")) === "Run the failed and cancelled pipelines again: Bitbucket can't run a single step again", `Re-run says ${await again.getAttribute("title")}`);
+      let found = await github(details);
+      expect(found.length === 0, `a Bitbucket commit's checks say ${JSON.stringify(found)}`);
+      // Its pipelines as graphs: a parallel block counts its steps.
+      await details.getByRole("button", { name: "Open" }).click();
+      const view = page.locator(".checks-view");
+      await view.locator(".run-card", { hasText: "Pipeline #41" }).locator(".run-group-count", { hasText: "3 steps" }).waitFor({ timeout: 10_000 });
+      await view.getByRole("button", { name: "Open on Bitbucket" }).waitFor({ timeout: 5000 });
+      found = await github(view);
+      expect(found.length === 0, `a Bitbucket commit's pipelines say ${JSON.stringify(found)}`);
+      // Why a step failed: its page is on Bitbucket, and the whole pipeline runs again.
+      await view.locator(".run-card-job", { hasText: "Audio loudness" }).click();
+      const why = page.locator(".dialog.check-why");
+      await why.getByRole("button", { name: "Open on Bitbucket" }).waitFor({ timeout: 5000 });
+      await why.getByRole("button", { name: "Run pipeline again" }).waitFor({ timeout: 5000 });
+      found = await github(why);
+      expect(found.length === 0, `why a Bitbucket step failed says ${JSON.stringify(found)}`);
+      await page.keyboard.press("Escape");
+      await why.waitFor({ state: "detached", timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await view.waitFor({ state: "detached", timeout: 5000 });
+    } finally {
+      await page.evaluate((was) => Object.assign(window.__PREVIEW__, was), was);
+    }
   });
 
   await step("shows a pull request's reviews and checks", async () => {
@@ -567,6 +727,79 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     );
     await page.keyboard.press("F5");
     await dismissToast();
+  });
+
+  await step("shows a pull request on Bitbucket with its tasks, ticks one off, and asks for a review by name", async () => {
+    const pipeline = (check) => ({ ...check, url: check.url?.replace("https://github.com/example/feast/actions/runs/", "https://bitbucket.org/northwind/feast/pipelines/results/") ?? null });
+    const onBitbucket = (pr) => ({
+      ...pr,
+      forge: "bitbucket",
+      url: pr.url.replace("https://github.com/example/feast/pull/", "https://bitbucket.org/northwind/feast/pull-requests/"),
+      ...(Array.isArray(pr.checks) ? { checks: pr.checks.map(pipeline) } : {}),
+    });
+    const task = (id, text, done, more = {}) => ({ id, text, done, author: "Rosa Bell", created: `2026-12-0${id}T10:00:00Z`, comment: null, doneBy: done ? "Rosa Bell" : null, ...more });
+    const was = await page.evaluate(
+      ({ list, details, tasks }) => {
+        const was = structuredClone(window.__PREVIEW__.conversations?.[12] ?? null);
+        Object.assign(window.__PREVIEW__, { pullRequests: list, pullRequestDetails: details });
+        window.__PREVIEW__.conversations = window.__PREVIEW__.conversations ?? {};
+        window.__PREVIEW__.conversations[12] = { ...(was ?? { comments: [], you: "maya-chen", canRequestChanges: true }), mergeMethods: ["merge", "squash", "fastForward"], tasks };
+        return was;
+      },
+      {
+        list: STUDIO_PULL_REQUESTS.map(onBitbucket),
+        details: { 12: onBitbucket(STUDIO_PULL_REQUEST_DETAILS[12]) },
+        tasks: [task(1, "Re-export the apron's normal map at 2K", true), task(2, "Update the CHANGELOG\nIf it fixes a bug or adds a feature.", false, { author: "studio-review-bot" }), task(3, "Playtest the tavern scene", false)],
+      },
+    );
+    try {
+      await page.keyboard.press("F5");
+      await page.locator(".pr-badge", { hasText: "#12" }).first().click();
+      const view = page.locator(".request-view");
+      await view.getByRole("button", { name: "Open on Bitbucket" }).waitFor({ timeout: 10_000 });
+      // Its tasks, under the description as its checklists are: how many are done, and a box to tick each.
+      const tasks = view.getByRole("region", { name: "Description" }).getByRole("group", { name: "Tasks" });
+      await tasks.getByText("1 of 3 done").waitFor({ timeout: 5000 });
+      await tasks.getByText("If it fixes a bug or adds a feature.").waitFor({ timeout: 5000 });
+      expect((await tasks.locator(".markdown-task .markdown-box").count()) === 3, "the tasks aren't drawn as the description's checklist");
+      expect((await tasks.getByRole("checkbox", { name: "Re-export the apron's normal map at 2K" }).getAttribute("aria-checked")) === "true", "the done task isn't ticked");
+      await accessible("a Bitbucket pull request's tasks");
+      const playtest = tasks.getByRole("checkbox", { name: "Playtest the tavern scene" });
+      await playtest.click();
+      await tasks.getByText("2 of 3 done").waitFor({ timeout: 5000 });
+      expect((await playtest.getAttribute("aria-checked")) === "true", "the task wasn't ticked off");
+      // And unticked again.
+      await playtest.click();
+      await tasks.getByText("1 of 3 done").waitFor({ timeout: 5000 });
+      expect((await playtest.getAttribute("aria-checked")) === "false", "the task wasn't unticked");
+      const found = await github(view);
+      expect(found.length === 0, `a Bitbucket pull request says ${JSON.stringify(found)}`);
+      // Drafts and reviews are here, but merging by itself isn't: Bitbucket has none.
+      expect((await view.locator(".request-caret").count()) === 0, "Bitbucket's pull request offers merging by itself");
+      await view.locator(".request-toolbar").getByRole("button", { name: "More" }).click();
+      await page.locator(".menu-item", { hasText: "Back to draft" }).waitFor({ timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await view.getByRole("button", { name: "Ask for review…" }).click();
+      const who = view.getByLabel("Who to ask");
+      expect((await who.getAttribute("placeholder")) === "Names or nicknames, like Maya Chen, theo", `the placeholder is ${await who.getAttribute("placeholder")}`);
+      await who.fill("Lena Fischer");
+      await view.getByRole("button", { name: "Ask", exact: true }).click();
+      await page.locator(".toast", { hasText: "Asked Lena Fischer to review #12" }).waitFor({ timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await view.waitFor({ state: "detached", timeout: 5000 });
+    } finally {
+      // As it was, for the steps after this one.
+      await page.evaluate(
+        ({ list, details, was }) => {
+          Object.assign(window.__PREVIEW__, { pullRequests: list, pullRequestDetails: details });
+          if (was) window.__PREVIEW__.conversations[12] = was;
+          else delete window.__PREVIEW__.conversations[12];
+        },
+        { list: STUDIO_PULL_REQUESTS, details: STUDIO_PULL_REQUEST_DETAILS, was },
+      );
+      await page.keyboard.press("F5");
+      await dismissToast();
+    }
   });
 
   await step("opens a pull request from a branch's menu", async () => {

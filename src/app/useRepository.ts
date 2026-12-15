@@ -8,6 +8,7 @@ import { readSetting } from "../lib/settings";
 import type { Tab } from "../components/TabBar";
 import type { Busy } from "./constants";
 import { setWindowTitle } from "./window";
+import { t } from "../i18n";
 
 export type LoadMode = "open" | "refresh" | "more";
 
@@ -104,7 +105,7 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
           return index < 0 ? [...tabs, tab] : tabs.map((t, i) => (i === index ? tab : t));
         });
         setActiveTab(next.path);
-        setWindowTitle(`${next.name} — Tributary`);
+        setWindowTitle(t("useRepository.nextnameTributary", { nextName: next.name }));
         setBusy(null);
         const full = await openRepository(path, limit, true, firstParent, readVisibility(next.path)).catch(() => null);
         if (current() && full?.worktree) setSnapshot(full);
@@ -144,7 +145,7 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
   const pick = useCallback(
     () =>
       whilePicking(async () => {
-        const path = await open({ directory: true, multiple: false, title: "Open a git repository" });
+        const path = await open({ directory: true, multiple: false, title: t("useRepository.openAGitRepository") });
         if (typeof path === "string") await load(path, "open");
       }),
     [whilePicking, load],
@@ -154,7 +155,7 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
   const create = useCallback(
     () =>
       whilePicking(async () => {
-        const path = await open({ directory: true, multiple: false, title: "Choose a folder for the new repository" });
+        const path = await open({ directory: true, multiple: false, title: t("useRepository.chooseAFolderForTheNew") });
         if (typeof path !== "string") return;
         const message = await initRepository(path);
         await load(path, "open");

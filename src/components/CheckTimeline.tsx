@@ -1,11 +1,12 @@
 import type { RequestCheck } from "../api";
 import { relativeTime } from "../lib/format";
-import { checkKey, checkName, checkTime, checkTimeline, formatElapsed, formatSpan, groupChecks, startedLater, type CheckGroup } from "../lib/pullRequests";
+import { checkKey, checkName, checkTime, checkTimeline, formatElapsed, formatSpan, groupChecks, opensWhy, startedLater, whyHint, type CheckGroup } from "../lib/pullRequests";
 import { useCheckWhy, WhyChip } from "./CheckWhy";
 import { ExternalLinkIcon } from "./Icons";
 import { SlidingText } from "./SlidingText";
+import { t } from "../i18n";
 
-const WORDS = { success: "Passed", failure: "Failed", pending: "Running", cancelled: "Cancelled", skipped: "Skipped" } as const;
+const WORDS = { success: t("common.passed"), failure: t("common.failed"), pending: t("common.running"), cancelled: t("common.cancelled"), skipped: t("checkTimeline.skipped") } as const;
 
 /** "Finished 5 minutes ago", for the ends of the clock. */
 const ago = (what: string, ms: number, now: number) => `${what} ${relativeTime(ms / 1000, now / 1000)}`;
@@ -28,7 +29,8 @@ const AT_THE_START = 0.002;
  * its track. A bar is cut square where it starts, flush against the line or the dots,
  * except one that started the clock in a list without the line, which is round at both
  * ends. Clicking a row
- * opens the check's page, as clicking its wave does. Without times from the
+ * opens the check's page, as clicking its wave does (a failed or cancelled one's opens the
+ * window saying why it stopped, CheckWhy). Without times from the
  * site, just the names and how they went.
  */
 export function CheckTimeline({
@@ -56,8 +58,9 @@ export function CheckTimeline({
 
   const row = (check: RequestCheck, index: number) => {
     const state = check.state ?? "skipped";
-    // A failed one says why, in a window of its own (CheckWhy), where it can be asked.
-    const why = state === "failure" && check.url && showWhy ? () => showWhy({ ...check, url: check.url! }) : null;
+    // A failed or cancelled one says why, in a window of its own (CheckWhy), where it can be
+    // run again.
+    const why = opensWhy(state) && check.url && showWhy ? () => showWhy({ ...check, url: check.url! }) : null;
     const queued = check.state === "pending" && !check.startedAt;
     const bar = barOf(check);
     const name = <SlidingText className="request-check-name" text={checkName(check.name)} />;
@@ -71,7 +74,7 @@ export function CheckTimeline({
         // for the keyboard (its click comes here).
         onClick={why ?? (check.url ? () => openUrl(check.url!) : undefined)}
         data-url={check.url ?? undefined}
-        title={why ? `${checkName(check.name)}: why it failed` : check.detail && check.detail !== "Queued" ? `${checkName(check.name)}: ${check.detail}` : check.url ? `See ${checkName(check.name)} on its page` : undefined}
+        title={why ? whyHint(checkName(check.name), state) : check.detail && check.detail !== "Queued" ? `${checkName(check.name)}: ${check.detail}` : check.url ? t("checkTimeline.seeChecknameOnItsPage", { checkName: checkName(check.name) }) : undefined}
       >
         <span className="request-check-dot" aria-hidden />
         {check.url ? (
@@ -85,7 +88,7 @@ export function CheckTimeline({
           </span>
         )}
         {timeline && (
-          <span className="request-timeline-later" title={later.has(check) ? `Started ${formatElapsed(later.get(check)!)} after the first check` : undefined}>
+          <span className="request-timeline-later" title={later.has(check) ? t("checkTimeline.startedElapsedAfterTheFirstCheck", { elapsed: formatElapsed(later.get(check)!) }) : undefined}>
             {later.has(check) ? `+${formatElapsed(later.get(check)!)}` : null}
           </span>
         )}
@@ -101,8 +104,8 @@ export function CheckTimeline({
             ) : null}
           </span>
         )}
-        <span className="request-timeline-time" title={queued ? "Waiting for a runner" : undefined}>
-          {queued ? "Queued" : state === "cancelled" ? "Cancelled" : (checkTime(check, now) ?? WORDS[state])}
+        <span className="request-timeline-time" title={queued ? t("checkTimeline.waitingForARunner") : undefined}>
+          {queued ? t("checkTimeline.queued") : state === "cancelled" ? t("common.cancelled") : (checkTime(check, now) ?? WORDS[state])}
         </span>
         {state === "failure" && check.detail && <span className="request-timeline-detail">{check.detail}</span>}
       </li>
@@ -117,19 +120,19 @@ export function CheckTimeline({
       <li key={`${each.name}\u0000${each.trigger}`} className="request-timeline-group">
         <div className="request-timeline-group-head">
           <span className="request-timeline-group-name">
-            {each.name ?? "Other checks"}
+            {each.name ?? t("checkTimeline.otherChecks")}
             {each.trigger && <span className="request-timeline-group-trigger"> · {each.trigger}</span>}
           </span>
           {/* The one start, at the top of its line. */}
           {index === 0 && timeline && (
             <span className="request-timeline-group-start">
               <span className="request-timeline-group-flag" style={{ left: 0 }}>
-                Started {relativeTime(timeline.first / 1000, now / 1000)}
+                {t("checkTimeline.startedTime", { time: relativeTime(timeline.first / 1000, now / 1000) })}
               </span>
             </span>
           )}
           {span && (
-            <span className="request-timeline-group-total" title={running ? "Running for this long so far" : "From the first one starting to the last one finishing"}>
+            <span className="request-timeline-group-total" title={running ? t("checkTimeline.runningForThisLongSoFar") : t("checkTimeline.fromTheFirstOneStartingTo")}>
               {formatElapsed(span.last - span.first)}
             </span>
           )}
@@ -153,10 +156,10 @@ export function CheckTimeline({
       <ul className="request-timeline-list">{headed ? groups.map((each, index) => group(each, index)) : ordered.map(row)}</ul>
       {timeline && (
         <div className="request-timeline-axis" aria-hidden>
-          <span>{headed ? null : ago("Started", timeline.first, now)}</span>
+          <span>{headed ? null : ago(t("checkTimeline.started"), timeline.first, now)}</span>
           {/* While they run, how long the clock is (it grows now and then, in round steps); then
               when the last one finished. */}
-          <span>{timeline.running ? `+${formatSpan(timeline.length)}` : ago("Finished", timeline.last, now)}</span>
+          <span>{timeline.running ? `+${formatSpan(timeline.length)}` : ago(t("checkTimeline.finished"), timeline.last, now)}</span>
         </div>
       )}
     </div>

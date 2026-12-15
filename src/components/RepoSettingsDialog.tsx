@@ -10,6 +10,11 @@ import { useTemplateRows } from "./TemplateSettingsRows";
 import { useUnityRows } from "./UnitySettingsRows";
 import { NameList, SettingsDialog, type SettingRow, type SettingsSection } from "./SettingsDialog";
 import { Button } from "./ui/Button";
+import { IdentityBadge } from "./IdentityBadge";
+import { describeIdentity, type Identity } from "../lib/identities";
+import { siteName } from "../app/useAccounts";
+import type { RepoIdentityControl } from "../app/useIdentities";
+import { t } from "../i18n";
 
 interface Props {
   /** The repository's folder name, and its folder. */
@@ -21,6 +26,8 @@ interface Props {
   setProtectedBranches: (names: string[]) => void;
   /** Runs a git action; resolves to true when it worked. */
   run: (action: Action) => Promise<boolean>;
+  /** Your identities, and the one the repository commits as. */
+  identity?: { control: RepoIdentityControl; list: Identity[]; onNew: () => void };
   /** Open the Git LFS clean-up (this window closes for it). */
   onCleanUpLfs: () => void;
   onClose: () => void;
@@ -31,16 +38,18 @@ interface Props {
 /** "Maya Chen <maya@example.com>", or what's missing. */
 function describe(name: string | null, email: string | null): string {
   if (name && email) return `${name} <${email}>`;
-  if (name || email) return `${name ?? "no name"} <${email ?? "no email"}>`;
-  return "not set";
+  if (name || email) return `${name ?? t("repoSettingsDialog.noName")} <${email ?? t("repoSettingsDialog.noEmail")}>`;
+  return t("repoSettingsDialog.notSet");
 }
 
 /**
  * One repository's own settings, from its tab's menu or the Repository menu: who commits
  * are made as here, its protected branches, and its Git LFS files.
  */
-export function RepoSettingsDialog({ name, path, automaticTracker, protectedBranches, setProtectedBranches, run, onCleanUpLfs, onClose, section }: Props) {
+export function RepoSettingsDialog({ name, path, automaticTracker, protectedBranches, setProtectedBranches, run, identity: identities, onCleanUpLfs, onClose, section }: Props) {
   const [identity, setIdentity] = useState<RepoIdentity | null>(null);
+  // Bumped when one of your identities was used here: the signing settings are read again.
+  const [round, setRound] = useState(0);
   const [draft, setDraft] = useState({ name: "", email: "" });
   const [saving, setSaving] = useState(false);
 
@@ -50,12 +59,12 @@ export function RepoSettingsDialog({ name, path, automaticTracker, protectedBran
         setIdentity(found);
         setDraft({ name: found.localName ?? "", email: found.localEmail ?? "" });
       })
-      .catch(() => setIdentity({ localName: null, localEmail: null, globalName: null, globalEmail: null }));
+      .catch(() => setIdentity({ localName: null, localEmail: null, globalName: null, globalEmail: null, name: null, email: null, sshKey: null }));
   }, [path]);
   useEffect(load, [load]);
 
   const lfsRows = useLfsSettingsRows({ path, run, onCleanUp: onCleanUpLfs });
-  const signingRows = useSigningRows(path, run);
+  const signingRows = useSigningRows(path, run, round);
   const remoteRows = useRemoteRows(path, run);
   const unityRows = useUnityRows(path, run);
   const sparseRows = useSparseRows(path, run);
@@ -70,54 +79,74 @@ export function RepoSettingsDialog({ name, path, automaticTracker, protectedBran
     await run({ kind: "setIdentity", name, email });
     setSaving(false);
     load();
+    // The status bar's identity follows.
+    identities?.control.reload();
   };
 
-  const sections: SettingsSection[] = [
-    {
-      title: "Commits",
-      icon: <UserIcon size={15} />,
-      rows: [
+  const identityRows: SettingRow[] =
+    identities && identities.list.length > 0
+      ? [
+          identityRow(identities, () => {
+            load();
+            setRound((count) => count + 1);
+          }),
+        ]
+      : [];
+  // Who commits here, and going back to the usual one: the identity's row says who, when there's one.
+  const whoRows: SettingRow[] = identities?.control.current
+    ? []
+    : [
         {
           kind: "custom",
-          label: own ? `Here you commit as ${describe(identity!.localName, identity!.localEmail)}` : `Here you commit as yourself: ${usual}`,
+          label: own ? t("repoSettingsDialog.hereYouCommitAsDescribe", { describe: describe(identity!.localName, identity!.localEmail) }) : t("repoSettingsDialog.hereYouCommitAsYourselfUsual", { usual }),
           hint: own
-            ? `Only in this repository. Everywhere else: ${usual}.`
-            : "Your usual name and email, from git. To commit as someone else here (your work address, say), enter them below.",
+            ? t("repoSettingsDialog.onlyInThisRepositoryEverywhereElse", { usual })
+            : t("repoSettingsDialog.yourUsualNameAndEmailFrom"),
           content: own ? (
             <Button kind="outline" onClick={() => save("", "")} disabled={saving}>
-              <span className="button-label">Use my usual one</span>
+              <span className="button-label">{t("repoSettingsDialog.useMyUsualOne")}</span>
             </Button>
           ) : null,
         },
+      ];
+
+  const sections: SettingsSection[] = [
+    {
+      id: "Commits",
+      title: t("common.commits"),
+      icon: <UserIcon size={15} />,
+      rows: [
+        ...identityRows,
+        ...whoRows,
         {
           kind: "custom",
-          label: "Name",
+          label: t("common.name"),
           content: (
             <input
               className="text-input settings-input"
               value={draft.name}
-              placeholder={identity?.globalName ?? "Your name"}
+              placeholder={identity?.globalName ?? t("repoSettingsDialog.yourName")}
               onChange={(event) => setDraft({ ...draft, name: event.target.value })}
               // Until what's set here is read, as reading it fills these in over what was typed.
               disabled={identity === null}
               spellCheck={false}
-              aria-label="Name for commits in this repository"
+              aria-label={t("repoSettingsDialog.nameForCommitsInThisRepository")}
             />
           ),
         },
         {
           kind: "custom",
-          label: "Email",
+          label: t("repoSettingsDialog.email"),
           content: (
             <input
               className="text-input settings-input"
               value={draft.email}
-              placeholder={identity?.globalEmail ?? "you@example.com"}
+              placeholder={identity?.globalEmail ?? t("common.youExampleCom")}
               onChange={(event) => setDraft({ ...draft, email: event.target.value })}
               disabled={identity === null}
               spellCheck={false}
               autoCapitalize="off"
-              aria-label="Email for commits in this repository"
+              aria-label={t("repoSettingsDialog.emailForCommitsInThisRepository")}
             />
           ),
         },
@@ -130,7 +159,7 @@ export function RepoSettingsDialog({ name, path, automaticTracker, protectedBran
               onClick={() => save(draft.name, draft.email)}
               disabled={saving || !changed || !draft.name.trim() || !draft.email.trim()}
             >
-              {own ? "Save" : "Use for this repository"}
+              {own ? t("common.save") : t("repoSettingsDialog.useForThisRepository")}
             </Button>
           ),
         },
@@ -138,58 +167,100 @@ export function RepoSettingsDialog({ name, path, automaticTracker, protectedBran
       ],
     },
     {
-      title: "Signing",
+      id: "Signing",
+      title: t("repoSettingsDialog.signing"),
       icon: <KeyIcon size={15} />,
       rows: signingRows,
     },
     {
-      title: "Remotes",
+      id: "Remotes",
+      title: t("repoSettingsDialog.remotes"),
       icon: <GlobeIcon size={15} />,
       rows: remoteRows,
     },
     {
-      title: "Issues",
+      id: "Issues",
+      title: t("common.issues"),
       icon: <CheckIcon size={15} />,
       rows: issueRows,
     },
     {
-      title: "Branches",
+      id: "Branches",
+      title: t("common.branches"),
       icon: <LockIcon size={15} />,
       rows: [
         {
           kind: "custom",
-          label: "Protected branches",
-          hint: "Can't be deleted; rebasing, hard resetting or force pushing them needs their name typed.",
-          content: <NameList names={protectedBranches} onChange={setProtectedBranches} placeholder="Add a branch" />,
+          label: t("repoSettingsDialog.protectedBranches"),
+          hint: t("repoSettingsDialog.cantBeDeletedRebasingHardResetting"),
+          content: <NameList names={protectedBranches} onChange={setProtectedBranches} placeholder={t("repoSettingsDialog.addABranch")} />,
         },
       ],
     },
     {
-      title: "Folders",
+      id: "Folders",
+      title: t("repoSettingsDialog.folders"),
       icon: <FolderIcon size={15} />,
       rows: sparseRows,
     },
     {
-      title: "Speed",
+      id: "Speed",
+      title: t("repoSettingsDialog.speed"),
       icon: <ActivityIcon size={15} />,
       rows: speedRows,
     },
     {
+      id: "Git LFS",
       title: "Git LFS",
       icon: <CloudIcon size={15} />,
       rows: lfsRows,
     },
-    ...(unityRows ? [{ title: "Unity", icon: <MergeIcon size={15} />, rows: unityRows }] : []),
+    ...(unityRows ? [{ id: "Unity", title: "Unity", icon: <MergeIcon size={15} />, rows: unityRows }] : []),
   ];
-  return <SettingsDialog title={`Settings for ${name}`} sections={sections} initial={section} onClose={onClose} />;
+  return <SettingsDialog title={t("repoSettingsDialog.settingsForName", { name })} sections={sections} initial={section} onClose={onClose} />;
+}
+
+/** The identity this repository uses, to change it: the first of the Commits settings. */
+function identityRow(identities: NonNullable<Props["identity"]>, onUsed: () => void): SettingRow {
+  const { control, list } = identities;
+  const current = control.current;
+  return {
+    kind: "custom",
+    id: "identity",
+    label: current ? t("repoSettingsDialog.thisRepositoryUsesYourCurrentlabelIdentity", { currentLabel: current.label }) : t("repoSettingsDialog.thisRepositoryDoesntUseOneOf"),
+    hint: current
+      ? t("repoSettingsDialog.identityToUseADifferentName", { identity: describeIdentity(current, siteName) })
+      : t("repoSettingsDialog.chooseOneToCommitSignAnd"),
+    icon: current ? <IdentityBadge identity={current} size={22} /> : undefined,
+    content: (
+      <select
+        className="settings-select"
+        value={current?.id ?? ""}
+        onChange={(event) => {
+          const chosen = list.find((one) => one.id === event.target.value);
+          if (chosen) void control.use(chosen).then((worked) => worked && onUsed());
+          else if (event.target.value === "new") identities.onNew();
+        }}
+        aria-label={t("repoSettingsDialog.identityForThisRepository")}
+      >
+        {!current && <option value="">{t("repoSettingsDialog.chooseAnIdentity")}</option>}
+        {list.map((one) => (
+          <option key={one.id} value={one.id}>
+            {one.label}
+          </option>
+        ))}
+        <option value="new">{t("repoSettingsDialog.newIdentity")}</option>
+      </select>
+    ),
+  };
 }
 
 const FORMATS: Record<string, string> = { openpgp: "GPG", ssh: "SSH", x509: "X.509" };
 
 /** How commits are signed with git's usual settings, in words. */
 function describeUsual(settings: SigningSettings): string {
-  if (!settings.signs) return "not signed";
-  return `signed with ${FORMATS[settings.format] ?? settings.format}${settings.key ? ` (${baseKeyName(settings.key)})` : ""}`;
+  if (!settings.signs) return t("repoSettingsDialog.notSigned");
+  return t("repoSettingsDialog.signedWithValueValue2", { value: FORMATS[settings.format] ?? settings.format, value2: settings.key ? ` (${baseKeyName(settings.key)})` : "" });
 }
 
 function baseKeyName(key: string): string {
@@ -197,7 +268,7 @@ function baseKeyName(key: string): string {
 }
 
 /** Signing commits in this repository: as git usually does, never, or with a GPG or SSH key. */
-function useSigningRows(path: string, run: (action: Action) => Promise<boolean>): SettingRow[] {
+function useSigningRows(path: string, run: (action: Action) => Promise<boolean>, round: number): SettingRow[] {
   const [settings, setSettings] = useState<SigningSettings | null>(null);
   const [draft, setDraft] = useState<{ mode: SigningMode; key: string }>({ mode: "usual", key: "" });
   const [saving, setSaving] = useState(false);
@@ -209,8 +280,9 @@ function useSigningRows(path: string, run: (action: Action) => Promise<boolean>)
       })
       .catch(() => setSettings(null));
   }, [path]);
-  useEffect(load, [load]);
-  if (!settings) return [{ kind: "loading", label: "Reading the settings" }];
+  // Read again after an identity was used here (`round`).
+  useEffect(load, [load, round]);
+  if (!settings) return [{ kind: "loading", label: t("common.readingTheSettings") }];
 
   const keys = settings.keys.filter((key) => key.format === draft.mode);
   const changed = draft.mode !== settings.mode || ((draft.mode === "gpg" || draft.mode === "ssh") && draft.key.trim() !== (settings.key ?? ""));
@@ -223,20 +295,20 @@ function useSigningRows(path: string, run: (action: Action) => Promise<boolean>)
   const usual = describeUsual(settings);
   const now =
     settings.mode === "usual"
-      ? `Commits here are ${usual}, as git is set up everywhere`
+      ? t("repoSettingsDialog.commitsHereAreUsualAsGit", { usual })
       : settings.mode === "off"
-        ? "Commits here aren't signed"
-        : `Commits here are signed with ${settings.mode === "gpg" ? "GPG" : "SSH"}${settings.key ? ` (${baseKeyName(settings.key)})` : ""}`;
+        ? t("repoSettingsDialog.commitsHereArentSigned")
+        : t("repoSettingsDialog.commitsHereAreSignedWithValue", { value: settings.mode === "gpg" ? "GPG" : "SSH", value2: settings.key ? ` (${baseKeyName(settings.key)})` : "" });
   const rows: SettingRow[] = [
     {
       kind: "custom",
       label: now,
-      hint: "Signed commits show as verified on GitHub and GitLab once the key is added to your account there.",
+      hint: t("repoSettingsDialog.signedCommitsShowAsVerifiedOn"),
       content: null,
     },
     {
       kind: "custom",
-      label: "Sign commits",
+      label: t("repoSettingsDialog.signCommits"),
       content: (
         <select
           className="settings-select"
@@ -246,12 +318,12 @@ function useSigningRows(path: string, run: (action: Action) => Promise<boolean>)
             const first = settings.keys.find((key) => key.format === mode);
             setDraft({ mode, key: mode === "ssh" ? (first?.id ?? "") : "" });
           }}
-          aria-label="How to sign commits in this repository"
+          aria-label={t("repoSettingsDialog.howToSignCommitsInThis")}
         >
-          <option value="usual">As usual ({usual})</option>
-          <option value="off">Don't sign them here</option>
-          <option value="gpg">With a GPG key</option>
-          <option value="ssh">With an SSH key</option>
+          <option value="usual">{t("repoSettingsDialog.asUsualUsual", { usual })}</option>
+          <option value="off">{t("repoSettingsDialog.dontSignThemHere")}</option>
+          <option value="gpg">{t("repoSettingsDialog.withAGpgKey")}</option>
+          <option value="ssh">{t("repoSettingsDialog.withAnSshKey")}</option>
         </select>
       ),
     },
@@ -260,15 +332,15 @@ function useSigningRows(path: string, run: (action: Action) => Promise<boolean>)
     const listed = keys.some((key) => key.id === draft.key);
     rows.push({
       kind: "custom",
-      label: "Key",
+      label: t("repoSettingsDialog.key"),
       hint:
         draft.mode === "gpg"
           ? keys.length === 0
-            ? "No GPG keys found: make one with gpg --gen-key, or enter its id."
-            : "Without one chosen, GPG uses the key for the email you commit with."
+            ? t("repoSettingsDialog.noGpgKeysFoundMakeOne")
+            : t("repoSettingsDialog.withoutOneChosenGpgUsesThe")
           : keys.length === 0
-            ? "No SSH keys found in ~/.ssh: enter the path of the public key (.pub) to sign with."
-            : "The public key (.pub) of the SSH key to sign with.",
+            ? t("repoSettingsDialog.noSshKeysFoundInSsh")
+            : t("repoSettingsDialog.thePublicKeyPubOfThe"),
       content: (
         <div className="signing-key">
           {keys.length > 0 && (
@@ -276,26 +348,26 @@ function useSigningRows(path: string, run: (action: Action) => Promise<boolean>)
               className="settings-select"
               value={listed ? draft.key : draft.key ? "other" : ""}
               onChange={(event) => setDraft({ ...draft, key: event.target.value === "other" ? " " : event.target.value })}
-              aria-label="Key to sign with"
+              aria-label={t("repoSettingsDialog.keyToSignWith")}
             >
-              {draft.mode === "gpg" && <option value="">The key for my email</option>}
+              {draft.mode === "gpg" && <option value="">{t("repoSettingsDialog.theKeyForMyEmail")}</option>}
               {keys.map((key) => (
                 <option key={key.id} value={key.id}>
                   {key.label}
                 </option>
               ))}
-              <option value="other">Another…</option>
+              <option value="other">{t("repoSettingsDialog.another")}</option>
             </select>
           )}
           {(keys.length === 0 || (!listed && draft.key !== "")) && (
             <input
               className="text-input settings-input"
               value={draft.key.trimStart()}
-              placeholder={draft.mode === "gpg" ? "Key id, like 3AA5C34371567BD2" : "~/.ssh/id_ed25519.pub"}
+              placeholder={draft.mode === "gpg" ? t("repoSettingsDialog.keyIdLike3aa5c34371567bd2") : t("repoSettingsDialog.sshIdEd25519Pub")}
               onChange={(event) => setDraft({ ...draft, key: event.target.value })}
               spellCheck={false}
               autoCapitalize="off"
-              aria-label="Key to sign with"
+              aria-label={t("repoSettingsDialog.keyToSignWith")}
               autoFocus={keys.length > 0}
             />
           )}
@@ -308,7 +380,7 @@ function useSigningRows(path: string, run: (action: Action) => Promise<boolean>)
     label: "",
     content: (
       <Button kind="primary" onClick={() => void save()} disabled={saving || !changed || (draft.mode === "ssh" && !draft.key.trim())}>
-        Use for this repository
+        {t("repoSettingsDialog.useForThisRepository")}
       </Button>
     ),
   });

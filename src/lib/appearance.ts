@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 // How Tributary looks: light or dark, the accent colour, the graph's colours and the diff
 // colours. The stylesheet's colours are roles (styles.css :root); this sets the ones that
 // depend on the accent, and the attributes that switch the others.
@@ -128,15 +129,15 @@ export const MAX_CUSTOM_LANES = 16;
  * a progress bar).
  */
 export const ACCENTS: { name: string; color: string; end: string; pair: string }[] = [
-  { name: "Azure", color: "#1fb5ff", end: "#4d7cff", pair: "#a77bff" },
-  { name: "Blue", color: "#4d7cff", end: "#8a5cff", pair: "#19d7b4" },
-  { name: "Violet", color: "#a77bff", end: "#e65cff", pair: "#1fb5ff" },
-  { name: "Pink", color: "#ff4f9a", end: "#ff6a45", pair: "#1fb5ff" },
-  { name: "Coral", color: "#ff6a45", end: "#ff9a2e", pair: "#19c9b4" },
-  { name: "Amber", color: "#ffad1f", end: "#ff7a2e", pair: "#a77bff" },
-  { name: "Green", color: "#2fd07a", end: "#14b8a6", pair: "#4d7cff" },
-  { name: "Teal", color: "#19c9b4", end: "#1f9bff", pair: "#ff4f9a" },
-  { name: "Graphite", color: "#8e97a8", end: "#6c7486", pair: "#c9cfda" },
+  { name: t("appearance.azure"), color: "#1fb5ff", end: "#4d7cff", pair: "#a77bff" },
+  { name: t("appearance.blue"), color: "#4d7cff", end: "#8a5cff", pair: "#19d7b4" },
+  { name: t("appearance.violet"), color: "#a77bff", end: "#e65cff", pair: "#1fb5ff" },
+  { name: t("appearance.pink"), color: "#ff4f9a", end: "#ff6a45", pair: "#1fb5ff" },
+  { name: t("appearance.coral"), color: "#ff6a45", end: "#ff9a2e", pair: "#19c9b4" },
+  { name: t("appearance.amber"), color: "#ffad1f", end: "#ff7a2e", pair: "#a77bff" },
+  { name: t("appearance.green"), color: "#2fd07a", end: "#14b8a6", pair: "#4d7cff" },
+  { name: t("appearance.teal"), color: "#19c9b4", end: "#1f9bff", pair: "#ff4f9a" },
+  { name: t("appearance.graphite"), color: "#8e97a8", end: "#6c7486", pair: "#c9cfda" },
 ];
 
 /**
@@ -160,9 +161,9 @@ export const LANE_PALETTES: Record<LanePaletteName, Record<Theme, string[]>> = {
 };
 
 export const LANE_PALETTE_LABELS: Record<LanePaletteName, string> = {
-  vivid: "Vivid",
-  soft: "Soft",
-  safe: "Colour-blind safe",
+  vivid: t("appearance.vivid"),
+  soft: t("appearance.soft"),
+  safe: t("appearance.colourBlindSafe"),
 };
 
 export type Rgb = [number, number, number];

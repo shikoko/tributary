@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { RequestCheck } from "../api";
 import { checkKey, checkName, checksVerdict, checkTime } from "../lib/pullRequests";
+import { STATE_WORDS } from "../lib/runGraph";
 import { ExternalLinkIcon } from "./Icons";
+import { t } from "../i18n";
 
 type Props = {
   checks: RequestCheck[];
@@ -17,7 +19,7 @@ type Tone = "success" | "failure" | "pending" | "cancelled";
 
 const stateOf = (check: RequestCheck): Tone => check.state ?? "success";
 const queued = (check: RequestCheck) => check.state === "pending" && !check.startedAt;
-const WORDS = { success: "passed", failure: "failed", pending: "running", cancelled: "cancelled" };
+const WORDS = { success: STATE_WORDS.success, failure: STATE_WORDS.failure, pending: STATE_WORDS.running, cancelled: STATE_WORDS.cancelled };
 
 const COLOURS: Record<Tone, string> = {
   success: "var(--check-success)",
@@ -42,7 +44,7 @@ export function blend(states: Tone[]): string | null {
     const count = states.filter((state) => state === tone).length;
     if (count === 0) continue;
     total += count;
-    colour = colour ? `color-mix(in ${mixing(tone)}, ${COLOURS[tone]} ${Math.round((count / total) * 100)}%, ${colour})` : COLOURS[tone];
+    colour = colour ? t("checkTributaries.colorMixInMixingColoursRound", { mixing: mixing(tone), COLOURS: COLOURS[tone], round: Math.round((count / total) * 100), colour }) : COLOURS[tone];
   }
   return colour;
 }
@@ -211,7 +213,7 @@ export function CheckTributaries({ checks: given, now, openUrl, lit, onLight, wo
     <div className={`tributaries ${v.tone}${celebrating ? " celebrating" : ""}${litCheck ? " lit" : ""}`}>
       <div className="tributaries-streams" ref={box}>
         {/* Each check's stream is a link to its page, from the keyboard too. */}
-        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" aria-label="The checks, as streams into a river">
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" aria-label={t("checkTributaries.theChecksAsStreamsIntoA")}>
           <defs>
             <linearGradient id="tributaries-confluence" gradientUnits="userSpaceOnUse" x1={confluence} y1={middle} x2={riverEnd} y2={middle}>
               <stop offset="0" style={{ stopColor: from }} />
@@ -293,7 +295,7 @@ export function CheckTributaries({ checks: given, now, openUrl, lit, onLight, wo
             const waiting = queued(check);
             const dry = confluence * DRY;
             const time = checkTime(check, now);
-            const title = `${checkName(check.name)}: ${waiting ? "queued" : WORDS[state]}${time ? ` · ${time}` : ""}`;
+            const title = `${checkName(check.name)}: ${waiting ? STATE_WORDS.queued : WORDS[state]}${time ? ` · ${time}` : ""}`;
             const was = settling.get(checkKey(check));
             const spotlit = checkKey(check) === lit;
             const open = () => check.url && openUrl(check.url);
@@ -325,7 +327,7 @@ export function CheckTributaries({ checks: given, now, openUrl, lit, onLight, wo
                   d={shore}
                   role={check.url ? "link" : undefined}
                   tabIndex={check.url ? 0 : -1}
-                  aria-label={check.url ? `${title}: open its page` : title}
+                  aria-label={check.url ? t("checkTributaries.titleOpenItsPage", { title }) : title}
                   onMouseEnter={() => onLight(checkKey(check))}
                   onMouseLeave={() => onLight(null)}
                   onFocus={() => onLight(checkKey(check))}
@@ -357,7 +359,7 @@ export function CheckTributaries({ checks: given, now, openUrl, lit, onLight, wo
             </svg>
             <span className="tributaries-caption-name">{checkName(litCheck.name)}</span>
             <span className="tributaries-caption-state">
-              <span className="tributaries-caption-word">{queued(litCheck) ? "queued" : WORDS[stateOf(litCheck)]}</span>
+              <span className="tributaries-caption-word">{queued(litCheck) ? STATE_WORDS.queued : WORDS[stateOf(litCheck)]}</span>
               {checkTime(litCheck, now) ? ` · ${checkTime(litCheck, now)}` : ""}
             </span>
             {litCheck.url && <ExternalLinkIcon size={11} />}

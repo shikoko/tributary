@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { commitsBetween, runAction, type CommitRow, type RepoSnapshot } from "../api";
 import { ancestors, countMissing } from "../lib/graph";
-import { plural, shortId } from "../lib/format";
+import { shortId } from "../lib/format";
 import { labelledRows } from "../lib/refs";
 import { Dialog } from "./Dialog";
 import { TypeToConfirm } from "./Safety";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   snapshot: RepoSnapshot;
@@ -76,64 +78,57 @@ export function ResetDialog({ snapshot, target, protectedName, onCancel, onDone,
 
   return (
     <Dialog
-      title={discardOnly ? "Discard all uncommitted changes?" : `Hard reset ${branch}?`}
+      title={discardOnly ? t("resetDialog.discardAllUncommittedChanges") : t("resetDialog.hardResetBranch", { branch })}
       error={error}
       busy={running}
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel} disabled={running} autoFocus={!protectedName}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="danger" onClick={discardAll ? onDiscardAll : reset} disabled={running || !confirmed}>
-            {running ? (discardOnly ? "Discarding…" : "Resetting…") : discardOnly ? "Discard changes" : `Reset ${branch}`}
+            {running ? (discardOnly ? t("resetDialog.discarding") : t("resetDialog.resetting")) : discardOnly ? t("resetDialog.discardChanges") : t("resetDialog.resetBranch", { branch })}
           </Button>
         </>
       }
     >
       {discardAll ? (
-        <p>Your files will be changed back to how they are in the last commit, and new files will be deleted.</p>
+        <p>{t("resetDialog.yourFilesWillBeChangedBack")}</p>
       ) : discardOnly ? (
-        <p>Your files will be changed back to how they are in the last commit.</p>
+        <p>{t("resetDialog.yourFilesWillBeChangedBack2")}</p>
       ) : (
       <p>
-        <strong>{branch}</strong> will point to <CommitRef commit={target} />
-        {head && head.id !== target.id && (
-          <>
-            {" "}
-            instead of <CommitRef commit={head} />
-          </>
-        )}
-        , and your files will be changed to match it.
+        {head && head.id !== target.id
+          ? tx("resetDialog.branchWillPointToTargetInstead", { branch: <strong>{branch}</strong>, target: <CommitRef commit={target} />, head: <CommitRef commit={head} /> })
+          : tx("resetDialog.branchWillPointToTarget", { branch: <strong>{branch}</strong>, target: <CommitRef commit={target} /> })}
       </p>
       )}
       <ul className="dialog-consequences">
         {leaving !== null && leaving > 0 && (
           <li>
-            {plural(leaving, "commit")} will no longer be on {branch}. You can still get them back with{" "}
-            <code>git reflog</code> for a while.
+            {tx("resetDialog.commitsWillNoLongerBeOn", { commits: t("count.commit", { count: leaving }), branch, code: <code>git reflog</code> })}
           </li>
         )}
         {discardAll ? (
           <>
-            {lostFiles > 0 && <li className="danger">Changes to {plural(lostFiles, "file")} will be discarded.</li>}
+            {lostFiles > 0 && <li className="danger">{t("resetDialog.changesToFilesWillBeDiscarded", { files: t("count.file", { count: lostFiles }) })}</li>}
             {untrackedFiles + newFolders > 0 && (
               <li className="danger">
-                {[untrackedFiles > 0 && plural(untrackedFiles, "new file"), newFolders > 0 && plural(newFolders, "new folder")].filter(Boolean).join(" and ")} will be
-                deleted{newFolders > 0 ? `, with everything in ${newFolders === 1 ? "it" : "them"}` : ""}.
+                {t("resetDialog.filterWillBeDeletedValue", { filter: untrackedFiles > 0 && newFolders > 0 ? t("common.namesAndNames2", { names: t("count.newFile", { count: untrackedFiles }), names2: t("count.newFolder", { count: newFolders }) }) : untrackedFiles > 0 ? t("count.newFile", { count: untrackedFiles }) : t("count.newFolder", { count: newFolders }), value: newFolders > 0 ? t("resetDialog.withEverythingInThem", { count: newFolders }) : "" })}
               </li>
             )}
-            <li>You can put them back with Undo, for 30 days.</li>
+            <li>{t("resetDialog.youCanPutThemBackWith")}</li>
           </>
         ) : (
           <>
             {lostFiles > 0 && (
               <li className="danger">
-                Uncommitted changes to {plural(lostFiles, "file")} will be discarded. This can't be undone.
+                {t("resetDialog.uncommittedChangesToFilesWillBe", { files: t("count.file", { count: lostFiles }) })}
               </li>
             )}
-            {untrackedFiles + newFolders > 0 && <li>New files are kept.</li>}
-            {leaving === 0 && lostFiles === 0 && <li>No commits or uncommitted changes will be lost.</li>}
+            {untrackedFiles + newFolders > 0 && <li>{t("resetDialog.newFilesAreKept")}</li>}
+            {leaving === 0 && lostFiles === 0 && <li>{t("resetDialog.noCommitsOrUncommittedChangesWill")}</li>}
           </>
         )}
       </ul>

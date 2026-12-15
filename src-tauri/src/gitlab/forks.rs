@@ -132,7 +132,7 @@ fn commits_from(raw: RawComparison) -> (u32, Vec<ForkCommit>) {
 /// The token git keeps for `host`, and whether GitLab takes it as a bearer token; None when
 /// git keeps none.
 async fn sign_in(client: &reqwest::Client, host: &str) -> Result<Option<(String, bool)>> {
-    let Some(token) = stored_token(host).await? else {
+    let Some(token) = stored_token(host, None).await? else {
         return Ok(None);
     };
     let (_, bearer) = gitlab_user(client, host, &token)

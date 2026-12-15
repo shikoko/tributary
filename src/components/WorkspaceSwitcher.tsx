@@ -3,7 +3,7 @@ import { pullRequests, repoSummary, type PullRequest, type RepoSummary } from ".
 import { shortcutLabel } from "../app/appCommand";
 import { useThemeColors } from "../app/useAppearance";
 import type { RunAll, WorkspacesHandle } from "../app/useWorkspaces";
-import { compactTime, plural } from "../lib/format";
+import { compactTime } from "../lib/format";
 import { requestNumber } from "../lib/pullRequests";
 import { tabsOf, WORKSPACE_COLORS, type Workspace } from "../lib/workspaces";
 import { hang, hangsFrom, JOINT_GAP, snap, type Box } from "../lib/joint";
@@ -12,6 +12,8 @@ import { cornerOf, Joint, jointCorners, useJoinedButton } from "./Joint";
 import type { Tab } from "./TabBar";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   workspaces: WorkspacesHandle;
@@ -76,24 +78,24 @@ const requestFor = (summary: RepoSummary | undefined, list: PullRequest[] | unde
 /** How a repository stands, in chips: conflicts, changes, ahead and behind, and its pull request. */
 function StateChips({ summary, request, short }: { summary: RepoSummary | undefined; request?: PullRequest; short?: boolean }) {
   if (!summary) return null;
-  if (!summary.found) return <Chip className="recent-chip missing">Folder not found</Chip>;
+  if (!summary.found) return <Chip className="recent-chip missing">{t("workspaceSwitcher.folderNotFound")}</Chip>;
   const changes = summary.changes - summary.conflicts;
   return (
     <>
-      {summary.conflicts > 0 && <Chip className="recent-chip conflicts">{short ? `${summary.conflicts}!` : plural(summary.conflicts, "conflict")}</Chip>}
+      {summary.conflicts > 0 && <Chip className="recent-chip conflicts">{short ? `${summary.conflicts}!` : t("count.conflict", { count: summary.conflicts })}</Chip>}
       {changes > 0 && (
-        <Chip className="recent-chip changes" title={`${plural(summary.changes, "file")} with uncommitted changes`}>
-          {short ? `~${changes}` : plural(changes, "change")}
+        <Chip className="recent-chip changes" title={t("workspaceSwitcher.filesWithUncommittedChanges", { files: t("count.file", { count: summary.changes }) })}>
+          {short ? `~${changes}` : t("count.change", { count: changes })}
         </Chip>
       )}
       {(summary.ahead > 0 || summary.behind > 0) && (
-        <Chip className="recent-chip sync" title={`${summary.ahead} to push, ${summary.behind} to pull (as of the last fetch) on ${summary.upstream}`}>
+        <Chip className="recent-chip sync" title={t("workspaceSwitcher.aheadToPushBehindToPull", { ahead: summary.ahead, behind: summary.behind, upstream: summary.upstream })}>
           {summary.ahead > 0 && <span>↑{summary.ahead}</span>}
           {summary.behind > 0 && <span>↓{summary.behind}</span>}
         </Chip>
       )}
       {request && (
-        <Chip className="recent-chip request" title={`${request.title}${request.draft ? " (draft)" : ""}`}>
+        <Chip className="recent-chip request" title={`${request.title}${request.draft ? t("pullRequests.draftAfter") : ""}`}>
           {requestNumber(request)}
         </Chip>
       )}
@@ -119,7 +121,7 @@ export function WorkspaceSwitcher({ workspaces, tabs, openPath, news, open, setO
   const single = state.list.length === 1;
   // News somewhere you can't see it: a dot on the button.
   const elsewhere = state.list.some((each) => each.id !== state.current && each.tabs.some((tab) => news[tab.path]));
-  const label = single ? "Your repositories" : `Workspace: ${current.name}`;
+  const label = single ? t("common.yourRepositories") : t("workspaceSwitcher.workspaceCurrentname", { currentName: current.name });
   return (
     <>
       <button
@@ -128,13 +130,13 @@ export function WorkspaceSwitcher({ workspaces, tabs, openPath, news, open, setO
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={label}
-        title={single ? "Your repositories at a glance, and workspaces to group them" : `${current.name}: every workspace at a glance`}
+        title={single ? t("workspaceSwitcher.yourRepositoriesAtAGlanceAnd") : t("workspaceSwitcher.currentnameEveryWorkspaceAtAGlance", { currentName: current.name })}
         onClick={() => setOpen(!open)}
       >
         {single ? <WorkspacesIcon size={14} /> : <Swatch color={colorOf(current)} />}
         {!single && <span className="button-label">{current.name}</span>}
         {!single && <ChevronDownIcon size={12} />}
-        {elsewhere && <span className="workspace-news" aria-label="New commits in another workspace" />}
+        {elsewhere && <span className="workspace-news" aria-label={t("workspaceSwitcher.newCommitsInAnotherWorkspace")} />}
       </button>
       {open && <Overview workspaces={workspaces} tabs={tabs} openPath={openPath} news={news} anchor={button} colorOf={colorOf} lanes={lanes} onClose={() => setOpen(false)} />}
     </>
@@ -217,7 +219,7 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
   };
   const fetched = (path: string) => {
     const at = summaries.get(path)?.lastFetched;
-    return at ? `fetched ${compactTime(at)}` : "never fetched";
+    return at ? t("workspaceSwitcher.fetchedTime", { time: compactTime(at) }) : t("workspaceSwitcher.neverFetched");
   };
   const runButton = (workspace: Workspace, what: RunAll, label: string, count: number) => (
     <Button
@@ -225,7 +227,7 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
       size="small"
       disabled={running.has(workspace.id) || count === 0}
       onClick={() => void workspaces.runAll(workspace.id, what)}
-      title={what === "fetch" ? `Fetch every repository in ${workspace.name}` : `Fetch every repository in ${workspace.name}, and move each branch forward where it can be without merging`}
+      title={what === "fetch" ? t("workspaceSwitcher.fetchEveryRepositoryInWorkspacename", { workspaceName: workspace.name }) : t("workspaceSwitcher.fetchEveryRepositoryInWorkspacename2", { workspaceName: workspace.name })}
     >
       {label}
     </Button>
@@ -240,18 +242,18 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
         <button
           className={`workspace-row${here && tab.path === openPath ? " open" : ""}`}
           onClick={() => go(() => workspaces.openRepository(tab.path))}
-          title={here ? tab.path : `${tab.path}: switch to ${workspace.name} and open it`}
+          title={here ? tab.path : t("workspaceSwitcher.tabpathSwitchToWorkspacenameAndOpen", { tabPath: tab.path, workspaceName: workspace.name })}
         >
           {found && <Swatch color={colorOf(workspace)} />}
           <span className="workspace-row-name">
             {tab.name}
-            {news[tab.path] && <span className="tab-news" aria-label="New commits" />}
+            {news[tab.path] && <span className="tab-news" aria-label={t("common.newCommits")} />}
           </span>
           <span className="workspace-row-branch">
             {summary?.found && (
               <>
                 <BranchIcon size={11} />
-                <span>{summary.branch ?? "detached"}</span>
+                <span>{summary.branch ?? t("common.detached")}</span>
               </>
             )}
           </span>
@@ -276,11 +278,11 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
         }}
       >
         <PlusIcon size={13} />
-        <span className="button-label">New workspace…</span>
+        <span className="button-label">{t("workspaceSwitcher.newWorkspace")}</span>
       </Button>
       <Button kind="link" onClick={() => setMode("edit")}>
         <PencilIcon size={13} />
-        <span className="button-label">{state.list.length === 1 ? "Rename…" : "Edit workspaces…"}</span>
+        <span className="button-label">{t("workspaceSwitcher.editWorkspaces", { count: state.list.length })}</span>
       </Button>
     </>
   );
@@ -295,17 +297,17 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
           <Swatch color={colorOf(workspace)} />
           <h3>{workspace.name}</h3>
           <span className="workspace-count">
-            {plural(list.length, "repository", "repositories")}
-            {here && state.list.length > 1 ? " · new tabs open here" : ""}
+            {t("count.repository", { count: list.length })}
+            {here && state.list.length > 1 ? t("workspaceSwitcher.newTabsOpenHere") : ""}
           </span>
           <span className="workspace-actions">
             {running.has(workspace.id) && <SpinnerIcon size={14} />}
-            {runButton(workspace, "fetch", "Fetch all", list.length)}
+            {runButton(workspace, "fetch", t("workspaceSwitcher.fetchAll"), list.length)}
             {here ? (
-              runButton(workspace, "pull", "Pull all", list.length)
+              runButton(workspace, "pull", t("workspaceSwitcher.pullAll"), list.length)
             ) : (
               <Button kind="primary" onClick={() => go(() => workspaces.switchWorkspace(workspace.id))}>
-                Switch to {workspace.name}
+                {t("workspaceSwitcher.switchToWorkspacename", { workspaceName: workspace.name })}
               </Button>
             )}
           </span>
@@ -313,11 +315,11 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
         {list.length > 0 ? (
           <ul className="workspace-rows">{list.map((tab) => repoRow(tab, workspace))}</ul>
         ) : (
-          <p className="workspace-empty">{here ? "No repositories here yet: open one with + in the tab bar." : "No repositories yet: switch to it, and open them there."}</p>
+          <p className="workspace-empty">{here ? t("workspaceSwitcher.noRepositoriesHereYetOpenOne") : t("workspaceSwitcher.noRepositoriesYetSwitchToIt")}</p>
         )}
         {keys && state.list.length > 1 && (
           <p className="workspace-keys-hint">
-            <kbd className="workspace-keys">{shortcutLabel(keys)}</kbd> {here ? "comes back here" : `switches to ${workspace.name}`} from anywhere
+            {tx("workspaceSwitcher.shortcutlabelValueFromAnywhere", { shortcutLabel: <kbd className="workspace-keys">{shortcutLabel(keys)}</kbd>, value: here ? t("workspaceSwitcher.comesBackHere") : t("workspaceSwitcher.switchesToWorkspacename", { workspaceName: workspace.name }) })}
           </p>
         )}
       </section>
@@ -326,13 +328,13 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
 
   /** The workspaces, on the left: the one shown on the right picked, the open one ticked. Up and down pick another. */
   const nav = (
-    <nav className="workspace-nav" aria-label="Workspaces">
-      <h2>Workspaces</h2>
+    <nav className="workspace-nav" aria-label={t("workspaceSwitcher.workspaces")}>
+      <h2>{t("workspaceSwitcher.workspaces")}</h2>
       <div
         className="workspace-tabs"
         role="tablist"
         aria-orientation="vertical"
-        aria-label="Workspaces"
+        aria-label={t("workspaceSwitcher.workspaces")}
         onKeyDown={(event) => {
         const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
         if (!step) return;
@@ -356,12 +358,12 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
             className={`workspace-nav-item${shown ? " picked" : ""}`}
             onClick={() => setPicked(workspace.id)}
             onDoubleClick={() => !here && go(() => workspaces.switchWorkspace(workspace.id))}
-            title={here ? `${workspace.name}: the workspace you're in` : `${workspace.name}: its repositories (double-click to switch to it)`}
+            title={here ? t("workspaceSwitcher.workspacenameTheWorkspaceYoureIn", { workspaceName: workspace.name }) : t("workspaceSwitcher.workspacenameItsRepositoriesDoubleClick", { workspaceName: workspace.name })}
           >
             <Swatch color={colorOf(workspace)} />
             <span className="button-label workspace-nav-name">{workspace.name}</span>
-            {list.some((tab) => news[tab.path]) && <span className="tab-news" aria-label="New commits" />}
-            {here ? <CheckIcon size={13} className="workspace-nav-here" aria-label="The workspace you're in" /> : <span className="button-label workspace-nav-count">{list.length}</span>}
+            {list.some((tab) => news[tab.path]) && <span className="tab-news" aria-label={t("common.newCommits")} />}
+            {here ? <CheckIcon size={13} className="workspace-nav-here" aria-label={t("workspaceSwitcher.theWorkspaceYoureIn")} /> : <span className="button-label workspace-nav-count">{list.length}</span>}
           </button>
         );
       })}
@@ -373,7 +375,7 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
   const swatches = (value: number, onPick: (color: number) => void, label: string) => (
     <div className="workspace-swatches" role="radiogroup" aria-label={label}>
       {Array.from({ length: Math.min(WORKSPACE_COLORS, lanes.length) }, (_, index) => (
-        <button key={index} type="button" role="radio" aria-checked={value === index} aria-label={`Colour ${index + 1}`} className={value === index ? "on" : undefined} style={{ background: lanes[index] }} onClick={() => onPick(index)}>
+        <button key={index} type="button" role="radio" aria-checked={value === index} aria-label={t("workspaceSwitcher.colourCount", { count: index + 1 })} className={value === index ? "on" : undefined} style={{ background: lanes[index] }} onClick={() => onPick(index)}>
           {value === index && <CheckIcon size={10} />}
         </button>
       ))}
@@ -395,20 +397,20 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
   useJoinedButton(anchor, "panel", button !== null && hangsFrom(button.box, at.top));
   return (
     <>
-      <div ref={panel} className="workspace-panel" style={{ ...place, ...jointCorners(button?.box ?? null, at) }} role="dialog" aria-label={state.list.length === 1 ? "Your repositories" : "Workspaces"}>
+      <div ref={panel} className="workspace-panel" style={{ ...place, ...jointCorners(button?.box ?? null, at) }} role="dialog" aria-label={t("workspaceSwitcher.workspaces2", { count: state.list.length })}>
         {mode === "list" && (
           <div className={`workspace-panes${single ? " single" : ""}`}>
             {!single && nav}
             <div className="workspace-main" role={single ? undefined : "tabpanel"} aria-label={single ? undefined : shown.workspace.name}>
               <label className="workspace-search">
                 <SearchIcon size={13} />
-                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a repository…" aria-label="Find a repository" />
+                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("workspaceSwitcher.findARepository")} aria-label={t("workspaceSwitcher.findARepository2")} />
               </label>
               {needle ? (
                 found.length > 0 ? (
                   <ul className="workspace-rows">{found.map(({ tab, workspace }) => repoRow(tab, workspace, true))}</ul>
                 ) : (
-                  <p className="workspace-empty">No open repository is called that.</p>
+                  <p className="workspace-empty">{t("workspaceSwitcher.noOpenRepositoryIsCalledThat")}</p>
                 )
               ) : (
                 details(shown, shownIndex)
@@ -416,12 +418,10 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
               {!needle && offer && (
                 <div className="workspace-offer">
                   <span>
-                    Make a workspace for each folder:{" "}
-                    {offer.groups.map((group) => `${group.name} (${group.tabs.length})`).join(", ")}
-                    {offer.rest.length > 0 && `, and keep ${plural(offer.rest.length, "other")} here`}.
+                    {t("workspaceSwitcher.makeAWorkspaceForEachFolder", { map: offer.groups.map((group) => `${group.name} (${group.tabs.length})`).join(", "), value: offer.rest.length > 0 && t("workspaceSwitcher.andKeepOthersHere", { others: t("count.other", { count: offer.rest.length }) }) })}
                   </span>
                   <Button kind="secondary" size="small" onClick={workspaces.group}>
-                    Make them
+                    {t("workspaceSwitcher.makeThem")}
                   </Button>
                 </div>
               )}
@@ -438,43 +438,43 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
               go(() => workspaces.create(name, color));
             }}
           >
-            <h2>New workspace</h2>
-            <p className="hint">A set of tabs of its own: it opens empty, for the repositories you open in it. The tabs open now stay in {workspaces.current.name}.</p>
+            <h2>{t("workspaceSwitcher.newWorkspace2")}</h2>
+            <p className="hint">{t("workspaceSwitcher.aSetOfTabsOfIts", { name: workspaces.current.name })}</p>
             <label className="workspace-field">
-              <span>Name</span>
-              <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Like Game, or Website" autoFocus />
+              <span>{t("common.name")}</span>
+              <input value={name} onChange={(event) => setName(event.target.value)} placeholder={t("workspaceSwitcher.likeGameOrWebsite")} autoFocus />
             </label>
-            {swatches(color, setColor, "Its colour")}
+            {swatches(color, setColor, t("workspaceSwitcher.itsColour"))}
             <div className="workspace-form-buttons">
               <Button kind="secondary" type="button" onClick={() => setMode("list")}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button kind="primary" type="submit" disabled={!name.trim()}>
-                Create and switch
+                {t("workspaceSwitcher.createAndSwitch")}
               </Button>
             </div>
           </form>
         )}
         {mode === "edit" && (
           <div className="workspace-form">
-            <h2>{state.list.length === 1 ? "Rename" : "Edit workspaces"}</h2>
+            <h2>{t("workspaceSwitcher.editWorkspaces2", { count: state.list.length })}</h2>
             <ul className="workspace-edit">
               {state.list.map((workspace) => (
                 <li key={workspace.id}>
                   <input
                     defaultValue={workspace.name}
-                    aria-label={`${workspace.name}'s name`}
+                    aria-label={t("workspaceSwitcher.workspacenameSName", { workspaceName: workspace.name })}
                     onBlur={(event) => workspaces.edit(workspace.id, { name: event.target.value })}
                     onKeyDown={(event) => event.key === "Enter" && workspaces.edit(workspace.id, { name: event.currentTarget.value })}
                   />
-                  {swatches(workspace.color, (pick) => workspaces.edit(workspace.id, { color: pick }), `${workspace.name}'s colour`)}
+                  {swatches(workspace.color, (pick) => workspaces.edit(workspace.id, { color: pick }), t("workspaceSwitcher.workspacenameSColour", { workspaceName: workspace.name }))}
                   {state.list.length > 1 && (
                     <Button
                       kind="icon"
                       disabled={workspace.id === state.current}
                       onClick={() => workspaces.remove(workspace.id)}
-                      title={workspace.id === state.current ? "The open workspace can't be removed: switch to another first" : `Remove ${workspace.name}: its tabs join ${workspaces.current.name}`}
-                      aria-label={`Remove ${workspace.name}`}
+                      title={workspace.id === state.current ? t("workspaceSwitcher.theOpenWorkspaceCantBeRemoved") : t("workspaceSwitcher.removeWorkspacenameItsTabsJoinName", { workspaceName: workspace.name, name: workspaces.current.name })}
+                      aria-label={t("workspaceSwitcher.removeWorkspacename", { workspaceName: workspace.name })}
                     >
                       <TrashIcon size={14} />
                     </Button>
@@ -484,7 +484,7 @@ function Overview({ workspaces, tabs, openPath, news, anchor, colorOf, lanes, on
             </ul>
             <div className="workspace-form-buttons">
               <Button kind="primary" onClick={() => setMode("list")}>
-                Done
+                {t("common.done")}
               </Button>
             </div>
           </div>

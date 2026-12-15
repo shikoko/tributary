@@ -201,6 +201,10 @@ try {
       `const [path] = arguments;
        localStorage.setItem("tributary.tabs.list", JSON.stringify([{ path, name: "studio" }]));
        localStorage.setItem("tributary.tabs.active", JSON.stringify(path));
+       // The other tours are offered a few seconds after what they're about shows up, in the
+       // corner over the Commit button and the status bar: counted as offered already, so
+       // none covers what a later step clicks. Getting started still runs.
+       localStorage.setItem("tributary.tours.seen", JSON.stringify(["team", "lfs", "safety"]));
        location.reload();`,
       [demos.studio],
     );

@@ -309,7 +309,7 @@ struct Annotation {
 }
 
 /// What GitHub says on a job (its check run's annotations).
-async fn annotations(
+pub(crate) async fn annotations(
     client: &reqwest::Client,
     full_name: &str,
     token: Option<&str>,

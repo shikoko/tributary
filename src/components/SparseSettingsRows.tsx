@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { sparseSettings, type Action, type SparseSettings } from "../api";
-import { plural } from "../lib/format";
 import type { SettingRow } from "./SettingsDialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /** Whether `folder` is inside one of `chosen` (so choosing it too changes nothing). */
 function inside(folder: string, chosen: ReadonlySet<string>): boolean {
@@ -31,7 +31,7 @@ export function useSparseRows(path: string, run: (action: Action) => Promise<boo
       .catch(() => setSettings(null));
   }, [path]);
   useEffect(load, [load]);
-  if (!settings) return [{ kind: "loading", label: "Reading the settings" }];
+  if (!settings) return [{ kind: "loading", label: t("common.readingTheSettings") }];
 
   const apply = async (folders: string[]) => {
     setBusy(true);
@@ -52,13 +52,13 @@ export function useSparseRows(path: string, run: (action: Action) => Promise<boo
   const rows: SettingRow[] = [
     {
       kind: "custom",
-      label: settings.sparse ? `Only some folders are checked out` : "Every folder is checked out",
+      label: settings.sparse ? t("sparseSettingsRows.onlySomeFoldersAreCheckedOut") : t("sparseSettingsRows.everyFolderIsCheckedOut"),
       hint: settings.sparse
-        ? `${settings.folders.join(", ") || "None"}, and the files at the top.${settings.partial ? " Files in the other folders aren't downloaded." : ""}`
-        : "To work on part of a big repository, check out only the folders you need: the others leave your disk, and the list and searches stay the same.",
+        ? t("sparseSettingsRows.valueAndTheFilesAtThe", { value: settings.folders.join(", ") || t("common.none"), value2: settings.partial ? t("sparseSettingsRows.filesInTheOtherFoldersArent") : "" })
+        : t("sparseSettingsRows.toWorkOnPartOfA"),
       content: settings.sparse ? (
         <Button kind="outline" onClick={() => apply([])} disabled={busy}>
-          <span className="button-label">Check out everything</span>
+          <span className="button-label">{t("sparseSettingsRows.checkOutEverything")}</span>
         </Button>
       ) : null,
     },
@@ -66,8 +66,8 @@ export function useSparseRows(path: string, run: (action: Action) => Promise<boo
   if (settings.sparse && !settings.cone) {
     rows.push({
       kind: "custom",
-      label: "Checked out by patterns",
-      hint: "This repository's sparse checkout uses patterns rather than folders, so it's changed with git sparse-checkout instead.",
+      label: t("sparseSettingsRows.checkedOutByPatterns"),
+      hint: t("sparseSettingsRows.thisRepositorysSparseCheckoutUsesPatterns"),
       content: null,
     });
     return rows;
@@ -75,10 +75,10 @@ export function useSparseRows(path: string, run: (action: Action) => Promise<boo
   if (settings.available.length === 0) return rows;
   rows.push({
     kind: "custom",
-    label: "Folders to check out",
-    hint: settings.partial || settings.sparse ? "Folders you add are downloaded and checked out; folders you take away leave your disk (commit or stash changes in them first)." : "Folders you take away leave your disk (commit or stash changes in them first). Files at the top always stay.",
+    label: t("sparseSettingsRows.foldersToCheckOut"),
+    hint: settings.partial || settings.sparse ? t("sparseSettingsRows.foldersYouAddAreDownloadedAnd") : t("sparseSettingsRows.foldersYouTakeAwayLeaveYour"),
     content: (
-      <div className="sparse-folders" role="group" aria-label="Folders to check out">
+      <div className="sparse-folders" role="group" aria-label={t("sparseSettingsRows.foldersToCheckOut")}>
         {settings.available.map((folder) => {
           const covered = inside(folder.path, chosen);
           return (
@@ -94,10 +94,10 @@ export function useSparseRows(path: string, run: (action: Action) => Promise<boo
   rows.push({
     kind: "custom",
     label: "",
-    hint: wanted.length > 0 ? `${plural(wanted.length, "folder")} and the files at the top.` : undefined,
+    hint: wanted.length > 0 ? t("sparseSettingsRows.foldersAndTheFilesAtThe", { folders: t("count.folder", { count: wanted.length }) }) : undefined,
     content: (
       <Button kind="primary" onClick={() => apply(wanted)} disabled={busy || wanted.length === 0 || unchanged}>
-        {busy ? "Checking out…" : "Check out only these"}
+        {busy ? t("sparseSettingsRows.checkingOut") : t("sparseSettingsRows.checkOutOnlyThese")}
       </Button>
     ),
   });

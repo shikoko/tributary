@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { commitRuns, rerunFailedChecks, type CommitRuns, type Job, type JobGroup, type Run } from "../api";
 import { shortId } from "../lib/format";
-import { checkName, checkTime } from "../lib/pullRequests";
+import { checkName, checkTime, opensWhy, rerunHint, rerunLabel, whyHint } from "../lib/pullRequests";
 import { anyGoing, countStates, elapsed, groupState, jobState, jobTime, memberName, runColumns, runState, STATE_WORDS, stepProgress, type RunState } from "../lib/runGraph";
 import { useNow } from "../lib/useNow";
 import { useCheckWhy, type WhyCheck } from "./CheckWhy";
@@ -9,6 +9,7 @@ import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, ExternalLinkIcon, Refresh
 import { Loader } from "./Loader";
 import { RunStateIcon as StateIcon } from "./RunStateIcon";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /** The commit whose checks are shown: a row of the list, or a pull request's latest commit. */
 export interface ChecksOf {
@@ -91,56 +92,60 @@ export function ChecksView({ repoPath, commit, onClose, openUrl, notify }: Props
   };
   const site = runs?.site ?? "GitHub";
   const empty = runs !== null && runs.runs.length === 0 && runs.others.length === 0;
+  // The failed and cancelled jobs can be run again, named for which there are.
+  const counts = new Map(runs ? countStates(runs) : []);
+  const [failed, cancelled] = [counts.get("failure") ?? 0, counts.get("cancelled") ?? 0];
+  const again = runs?.canRerun ? rerunLabel(failed, cancelled) : null;
 
   return (
-    <section className="diff-view request-view checks-view" aria-label={`Checks of ${commit.summary}`}>
+    <section className="diff-view request-view checks-view" aria-label={t("checksView.checksOfSummary", { summary: commit.summary })}>
       <header className="diff-header">
         <div className="diff-title" title={commit.summary}>
           <span className="request-number checks-view-id">{shortId(commit.id)}</span>
           <span className="request-title">{commit.summary}</span>
         </div>
-        <Button kind="icon" onClick={load} disabled={loading} title="Refresh" aria-label="Refresh the checks">
+        <Button kind="icon" onClick={load} disabled={loading} title={t("common.refresh")} aria-label={t("checksView.refreshTheChecks")}>
           <RefreshIcon size={14} />
         </Button>
-        {runs?.canRerun && countStates(runs).some(([state]) => state === "failure") && (
-          <Button kind="outline" disabled={rerunning} onClick={rerun} title="Run the failed jobs again">
+        {again && (
+          <Button kind="outline" disabled={rerunning} onClick={rerun} title={rerunHint(site, failed, cancelled)}>
             <RefreshIcon size={13} />
-            <span className="button-label">{rerunning ? "Asking…" : "Re-run failed"}</span>
+            <span className="button-label">{rerunning ? t("common.asking") : again}</span>
           </Button>
         )}
         {runs?.url && (
-          <Button kind="outline" onClick={() => openUrl(runs.url!)} title={`Open its checks on ${site}`} data-url={runs.url}>
+          <Button kind="outline" onClick={() => openUrl(runs.url!)} title={t("checksView.openItsChecksOnSite", { site })} data-url={runs.url}>
             <ExternalLinkIcon size={13} />
-            <span className="button-label">Open on {site}</span>
+            <span className="button-label">{t("common.openOnSite", { site })}</span>
           </Button>
         )}
-        <Button kind="icon" onClick={onClose} title="Close (Esc)" aria-label="Close the checks">
+        <Button kind="icon" onClick={onClose} title={t("common.closeEsc")} aria-label={t("checksView.closeTheChecks")}>
           <CloseIcon />
         </Button>
       </header>
       <div className="diff-body request-body-scroll">
         {error && !runs ? (
           <div className="diff-message">
-            <strong>Couldn't get the checks</strong>
+            <strong>{t("checksView.couldntGetTheChecks")}</strong>
             <span>{error}</span>
           </div>
         ) : !runs ? (
-          <Loader size={88} title="Getting the checks" />
+          <Loader size={88} title={t("checksView.gettingTheChecks")} />
         ) : empty ? (
           <div className="diff-message">
-            <strong>No checks</strong>
-            <span>{site} has no checks for this commit.</span>
+            <strong>{t("checksView.noChecks")}</strong>
+            <span>{t("checksView.siteHasNoChecksForThis", { site })}</span>
           </div>
         ) : (
           <div className="checks-view-content">
             <Summary runs={runs} now={now} />
             {runs.runs.map((run, index) => (
-              <RunCard key={`${run.name}-${index}`} run={run} now={now} openUrl={openUrl} />
+              <RunCard key={`${run.name}-${index}`} run={run} now={now} openUrl={openUrl} unit={site === "Bitbucket" ? "step" : "job"} />
             ))}
             {runs.others.length > 0 && (
               <section className="run-card">
                 <header className="run-head">
-                  <h3>Other checks</h3>
+                  <h3>{t("checksView.otherChecks")}</h3>
                 </header>
                 <div className="run-others">
                   {runs.others.map((check, index) => {
@@ -188,7 +193,7 @@ function Summary({ runs, now }: { runs: CommitRuns; now: number }) {
         {time && (
           <span className="checks-summary-time">
             {time}
-            {going ? " so far" : ""}
+            {going ? t("checksView.soFar") : ""}
           </span>
         )}
       </div>
@@ -201,8 +206,14 @@ function Summary({ runs, now }: { runs: CommitRuns; now: number }) {
   );
 }
 
-/** A run: its name, what started it and how long it took, and its jobs as a graph. */
-function RunCard({ run, now, openUrl }: { run: Run; now: number; openUrl: (url: string) => void }) {
+/**
+ * A run: its name, what started it and how long it took, and its jobs as a graph. `unit` is
+ * what the site calls a run's parts: jobs, or steps on Bitbucket.
+ */
+/** What a run's parts are called: Bitbucket's are steps. */
+type Unit = "job" | "step";
+
+function RunCard({ run, now, openUrl, unit }: { run: Run; now: number; openUrl: (url: string) => void; unit: Unit }) {
   const state = runState(run.state);
   const time = elapsed(run.startedAt, run.finishedAt, now);
   return (
@@ -214,16 +225,16 @@ function RunCard({ run, now, openUrl }: { run: Run; now: number; openUrl: (url: 
         {time && (
           <span className="run-time">
             {time}
-            {state === "running" ? " so far" : ""}
+            {state === "running" ? t("checksView.soFar") : ""}
           </span>
         )}
         {run.url && (
-          <Button kind="icon" onClick={() => openUrl(run.url!)} title="Open this run" aria-label={`Open the ${run.name} run`} data-url={run.url}>
+          <Button kind="icon" onClick={() => openUrl(run.url!)} title={t("checksView.openThisRun")} aria-label={t("checksView.openTheRunnameRun", { runName: run.name })} data-url={run.url}>
             <ExternalLinkIcon size={13} />
           </Button>
         )}
       </header>
-      <RunGraph run={run} now={now} openUrl={openUrl} />
+      <RunGraph run={run} now={now} openUrl={openUrl} unit={unit} />
     </section>
   );
 }
@@ -241,7 +252,7 @@ interface Edge {
  * lines are drawn once the boxes are laid out (and again when they move), from the right of
  * one box to the left of the next.
  */
-function RunGraph({ run, now, openUrl }: { run: Run; now: number; openUrl: (url: string) => void }) {
+function RunGraph({ run, now, openUrl, unit }: { run: Run; now: number; openUrl: (url: string) => void; unit: Unit }) {
   const columns = runColumns(run);
   const area = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -299,12 +310,12 @@ function RunGraph({ run, now, openUrl }: { run: Run; now: number; openUrl: (url:
   return (
     <div className="run-graph-frame">
       {more.left && (
-        <button className="run-graph-more left" onClick={() => scroll(-1)} title="Scroll to the jobs before" aria-label="Scroll to the jobs before">
+        <button className="run-graph-more left" onClick={() => scroll(-1)} title={t(unit === "step" ? "checksView.scrollToTheStepsBefore" : "checksView.scrollToTheJobsBefore")} aria-label={t(unit === "step" ? "checksView.scrollToTheStepsBefore" : "checksView.scrollToTheJobsBefore")}>
           <ChevronLeftIcon size={14} />
         </button>
       )}
       {more.right && (
-        <button className="run-graph-more right" onClick={() => scroll(1)} title="Scroll to the jobs after" aria-label="Scroll to the jobs after">
+        <button className="run-graph-more right" onClick={() => scroll(1)} title={t(unit === "step" ? "checksView.scrollToTheStepsAfter" : "checksView.scrollToTheJobsAfter")} aria-label={t(unit === "step" ? "checksView.scrollToTheStepsAfter" : "checksView.scrollToTheJobsAfter")}>
           <ChevronRightIcon size={14} />
         </button>
       )}
@@ -323,7 +334,7 @@ function RunGraph({ run, now, openUrl }: { run: Run; now: number; openUrl: (url:
             <div key={index} className="run-column">
               {column.map((group) =>
                 group.jobs.length > 1 ? (
-                  <GroupBox key={group.key} group={group} run={run} now={now} openUrl={openUrl} />
+                  <GroupBox key={group.key} group={group} run={run} now={now} openUrl={openUrl} unit={unit} />
                 ) : (
                   <div key={group.key} data-group={group.key} className="run-node">
                     {group.jobs.length === 1 ? (
@@ -342,13 +353,13 @@ function RunGraph({ run, now, openUrl }: { run: Run; now: number; openUrl: (url:
   );
 }
 
-/** A matrix job's jobs (or a GitLab stage's) in one box, under its name and how many there are. */
-function GroupBox({ group, run, now, openUrl }: { group: JobGroup; run: Run; now: number; openUrl: (url: string) => void }) {
+/** A matrix job's jobs (or a GitLab stage's, or a Bitbucket parallel block's steps) in one box, under its name and how many there are. */
+function GroupBox({ group, run, now, openUrl, unit }: { group: JobGroup; run: Run; now: number; openUrl: (url: string) => void; unit: Unit }) {
   return (
     <div className={`run-group ${groupState(group, run)}`} data-group={group.key}>
       <div className="run-group-head">
         <span className="run-group-name">{group.name}</span>
-        <span className="run-group-count">{group.jobs.length} jobs</span>
+        <span className="run-group-count">{t(unit === "step" ? "count.step" : "count.job", { count: group.jobs.length })}</span>
       </div>
       <div className="run-group-jobs">
         {group.jobs.map((job, index) => (
@@ -365,11 +376,11 @@ function JobRow({ name, job, run, now, openUrl }: { name: string; job: Job; run:
   const time = jobTime(job, now);
   const why = useWhy(job.name, state, job.url, { ...job, workflow: run.name, trigger: run.trigger });
   return (
-    <button className={`run-job ${state}`} onClick={why ?? (() => job.url && openUrl(job.url))} disabled={!job.url} title={why ? `${job.name}: why it failed` : job.url ? `${job.name}: open its page` : job.name} data-url={job.url ?? undefined}>
+    <button className={`run-job ${state}`} onClick={why ?? (() => job.url && openUrl(job.url))} disabled={!job.url} title={why ? whyHint(job.name, state) : job.url ? t("checksView.jobnameOpenItsPage", { jobName: job.name }) : job.name} data-url={job.url ?? undefined}>
       <span className="run-job-line">
         <StateIcon state={state} />
         <span className="run-job-name">{name}</span>
-        <span className="run-job-time">{time ?? (state === "skipped" ? "skipped" : state === "queued" ? "queued" : "")}</span>
+        <span className="run-job-time">{time ?? (state === "skipped" || state === "queued" ? STATE_WORDS[state] : "")}</span>
       </span>
       {job.why && <span className="run-job-detail">{job.why}</span>}
       {state === "running" && <Steps job={job} />}
@@ -394,14 +405,14 @@ function JobCard({
   job?: Job;
   detail?: string | null;
   url?: string | null;
-  /** What it's part of and when it ran, for the window saying why it failed. */
+  /** What it's part of and when it ran, for the window saying why it failed or was cancelled. */
   about?: Omit<WhyCheck, "name" | "url">;
   openUrl: (url: string) => void;
 }) {
   const said = time ?? (state === "waiting" ? "waiting" : state === "skipped" ? "skipped" : state === "queued" ? "queued" : "");
   const why = useWhy(name, state, url, about ?? {});
   return (
-    <button className={`run-card-job ${state}`} onClick={why ?? (() => url && openUrl(url))} disabled={!url} title={why ? `${name}: why it failed` : url ? `${name}: open its page` : name} data-url={url ?? undefined}>
+    <button className={`run-card-job ${state}`} onClick={why ?? (() => url && openUrl(url))} disabled={!url} title={why ? whyHint(name, state) : url ? t("checksView.nameOpenItsPage", { name }) : name} data-url={url ?? undefined}>
       <span className="run-job-line">
         <StateIcon state={state} />
         <span className="run-job-name">{name}</span>
@@ -421,7 +432,7 @@ function Steps({ job }: { job: Job }) {
   const shown = Math.min(job.steps, 40);
   const done = Math.round(progress * shown);
   return (
-    <span className="run-steps" title={`Step ${Math.min(job.stepsDone + 1, job.steps)} of ${job.steps}${job.step ? `: ${job.step}` : ""}`}>
+    <span className="run-steps" title={t("checksView.stepMinOfStepsValue", { min: Math.min(job.stepsDone + 1, job.steps), steps: job.steps, value: job.step ? `: ${job.step}` : "" })}>
       {job.step && <span className="run-step-name">{job.step}</span>}
       <span className="run-step-marks" style={{ gridTemplateColumns: `repeat(${shown}, 1fr)` }}>
         {Array.from({ length: shown }, (_, index) => (
@@ -432,8 +443,11 @@ function Steps({ job }: { job: Job }) {
   );
 }
 
-/** Opening the window saying why a job failed (CheckWhy), for a failed one with a page. */
+/**
+ * Opening the window saying why a job failed or was cancelled (CheckWhy), where it can be run
+ * again, for a failed or cancelled one with a page.
+ */
 function useWhy(name: string, state: RunState, url: string | null | undefined, about: Omit<WhyCheck, "name" | "url">) {
   const showWhy = useCheckWhy();
-  return state === "failure" && url && showWhy ? () => showWhy({ ...about, name, url }) : null;
+  return opensWhy(state) && url && showWhy ? () => showWhy({ ...about, name, url, state }) : null;
 }

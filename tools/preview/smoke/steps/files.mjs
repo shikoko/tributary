@@ -46,6 +46,10 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     const barber = view.locator(".team-branch-card", { has: page.locator(".team-branch-card-name", { hasText: "art/barber-v2" }) });
     await barber.locator(".team-overlap", { hasText: "1 of your files" }).waitFor({ timeout: 5000 });
     await view.locator(".team-lock-card", { hasText: "Tavern.umap" }).waitFor({ timeout: 10_000 });
+    // The period's commits up top: the words beside the big number agree with it.
+    const total = Number((await view.locator(".team-hero-number").innerText()).replace(/\D/g, ""));
+    const words = await view.locator(".team-hero-text > span").first().innerText();
+    expect(words.startsWith(total === 1 ? "commit in the last 7 days" : "commits in the last 7 days"), `${total} beside "${words}"`);
     // What kind of work comes after the rest (it takes longer to read), as a row of panels
     // that pushes what's under it down: checked while it arrives, the words under it were
     // measured in one place and drawn in another. So: once it's there, and nothing's moved
@@ -86,7 +90,7 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     Object.assign(maps.fork.parent, { name: "inn-maps", url: "https://github.com/typeforge/inn-maps" });
     maps.status = { new: 2, own: 0, commits: maps.status.commits.slice(0, 2) };
     const before = await page.evaluate((forks) => {
-      const was = { github: window.__PREVIEW__.github, gitlab: window.__PREVIEW__.gitlab, forgejo: window.__PREVIEW__.forgejo };
+      const was = { github: window.__PREVIEW__.github, gitlab: window.__PREVIEW__.gitlab, forgejo: window.__PREVIEW__.forgejo, bitbucket: window.__PREVIEW__.bitbucket };
       window.__PREVIEW__.github = { account: { login: "maya-chen", name: "Maya Chen" }, forks };
       localStorage.removeItem("tributary.forks.run");
       return was;
@@ -157,14 +161,15 @@ export default async function ({ page, folder, locks, preview, step, accessible,
         JSON.stringify(synced) === JSON.stringify(["maya-chen/inn-maps", "maya-chen/pixel-fonts", "maya-chen/lantern-ui", "maya-chen/tavern-assets"]),
         `synced ${JSON.stringify(synced)}`,
       );
-      // Signed in to GitLab and Codeberg too: their forks join the list, each saying which
-      // site it's on, and buttons above show one site's alone.
+      // Signed in to GitLab, Codeberg and Bitbucket too: their forks join the list, each
+      // saying which site it's on, and buttons above show one site's alone.
       await page.evaluate((elsewhere) => {
         window.__PREVIEW__.gitlab = { ...(window.__PREVIEW__.gitlab ?? {}), account: { username: "maya.chen", name: "Maya Chen" }, forks: elsewhere.gitlab };
         window.__PREVIEW__.forgejo = { ...(window.__PREVIEW__.forgejo ?? {}), accounts: { "codeberg.org": { username: "maya", name: "Maya Chen" } }, forks: elsewhere.forgejo };
+        window.__PREVIEW__.bitbucket = { ...(window.__PREVIEW__.bitbucket ?? {}), account: { username: "maya-chen", name: "Maya Chen", email: "maya@example.com", picture: null, gitNote: null }, forks: elsewhere.bitbucket };
       }, demoForksElsewhere());
       await page.getByRole("button", { name: "Look at your forks again" }).click();
-      await view.locator(".forks-summary", { hasText: "9 forks of yours on GitHub, GitLab and Codeberg" }).waitFor({ timeout: 10_000 });
+      await view.locator(".forks-summary", { hasText: "10 forks of yours on GitHub, GitLab, Codeberg and Bitbucket" }).waitFor({ timeout: 10_000 });
       await view.getByRole("group", { name: "Show the forks on" }).getByRole("button", { name: /^GitLab/ }).click();
       await view.locator(".forks-summary", { hasText: "2 forks of yours on GitLab · 2 behind their originals" }).waitFor({ timeout: 5000 });
       expect((await view.getByRole("listitem").count()) === 2, "showing GitLab's forks alone");
@@ -177,6 +182,13 @@ export default async function ({ page, folder, locks, preview, step, accessible,
       await view.getByRole("button", { name: "Sync maya.chen/pixel-fonts on GitLab" }).click();
       await gitlabFonts.locator(".forks-state.good", { hasText: "Synced" }).waitFor({ timeout: 5000 });
       await accessible("your forks on GitLab");
+      // Bitbucket's, synced with git too.
+      await view.getByRole("group", { name: "Show the forks on" }).getByRole("button", { name: /^Bitbucket/ }).click();
+      await view.locator(".forks-summary", { hasText: "1 fork of yours on Bitbucket · 1 behind its original" }).waitFor({ timeout: 5000 });
+      const pipes = view.getByRole("listitem", { name: "maya-chen/lantern-pipes on Bitbucket" });
+      await pipes.getByRole("img", { name: "0 of its own, 3 new" }).waitFor({ timeout: 5000 });
+      await view.getByRole("button", { name: "Sync maya-chen/lantern-pipes on Bitbucket" }).click();
+      await pipes.locator(".forks-state.good", { hasText: "Synced" }).waitFor({ timeout: 5000 });
       await view.getByRole("group", { name: "Show the forks on" }).getByRole("button", { name: /^All/ }).click();
       await view.getByRole("listitem", { name: "maya/glyph-maps on Codeberg" }).waitFor({ timeout: 5000 });
       await page.keyboard.press("Escape");
@@ -305,6 +317,25 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     expect((await files.locator(".file").count()) === 100, "filtered rows");
     await page.getByLabel("Filter files by name or folder").press("Escape");
     await files.locator(".file-filter-count").waitFor({ state: "detached", timeout: 5000 });
+  });
+
+  await step("folds every file of a huge commit in the Changes tab, and draws them a few hundred at a time", async () => {
+    // The huge commit, from the step before.
+    const panel = page.locator(".details");
+    await panel.getByRole("button", { name: /^Changes/ }).click();
+    const changes = panel.locator(".commit-changes");
+    await changes.locator(".changes-count", { hasText: "2,400 files" }).waitFor({ timeout: 10_000 });
+    const drawn = await changes.locator(".changes-file").count();
+    expect(drawn === 200, `${drawn} files drawn`);
+    expect((await changes.locator(".changes-fold[aria-expanded='true']").count()) === 0, "a file started open");
+    expect((await changes.locator(".diff-lines").count()) === 0, "a folded file's changes were read");
+    // One opened shows its lines; more files are drawn when asked.
+    await changes.locator(".changes-fold").first().click();
+    await changes.locator(".changes-file").first().locator(".diff-row.added").first().waitFor({ timeout: 10_000 });
+    await changes.getByRole("button", { name: "Show 200 more of the 2,200 files left" }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".commit-changes .changes-file").length === 400, null, { timeout: 5000 });
+    await panel.getByRole("button", { name: "Details", exact: true }).click();
+    await panel.locator(".files .file").first().waitFor({ timeout: 5000 });
   });
 
   await step("chooses a diff tool from a file it can't show line by line", async () => {

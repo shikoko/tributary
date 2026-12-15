@@ -223,6 +223,9 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     const open = async () => {
       await row("Fix the note counter in the sidebar").click({ button: "right" });
       await page.locator(".menu-item", { hasText: "Edit this commit's message…" }).click();
+      // Off the list: resting on a row opens its preview, which can cover the details panel.
+      await page.mouse.move(10, 10);
+      await page.locator(".commit-preview").waitFor({ state: "detached", timeout: 5000 });
       return page.getByLabel("Commit summary");
     };
     // Esc puts the message back as it was.
@@ -244,6 +247,47 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     expect(git("log", "--format=%s", "-3").split("\n")[2] === "Fix the note counter in nested folders", "main's history didn't get the new message");
     // The commit made in its place is the one shown.
     await page.locator(".details-summary", { hasText: "Fix the note counter in nested folders" }).waitFor({ timeout: 5000 });
+    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    for (const until = Date.now() + 10_000; git("rev-parse", "main") !== tip; ) {
+      expect(Date.now() < until, "undo didn't put main back");
+      await page.waitForTimeout(200);
+    }
+    // The undo's own toast, gone before the next step reads its own.
+    await toast(`Moved main back to ${tip.slice(0, 7)}`);
+    await dismissToast();
+  });
+
+  await step("squashes two selected commits into one in the details panel, and undoes it", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const tip = git("rev-parse", "main");
+    const below = git("rev-parse", "main~3");
+    // One by one: a range would take in the other branches' commits between them.
+    await row("Use the editor kit's faster rendering").click();
+    await row("Fix the note counter in the sidebar").click({ modifiers: ["ControlOrMeta"] });
+    await page.locator(".details").getByText("2 commits selected").waitFor({ timeout: 5000 });
+    await row("Fix the note counter in the sidebar").click({ button: "right" });
+    await page.locator(".menu-item", { hasText: "Squash 2 commits into one…" }).click();
+    // It starts from the oldest one's message, lists the other and credits its author.
+    const summary = page.getByLabel("Commit summary");
+    await summary.waitFor({ timeout: 5000 });
+    expect((await summary.inputValue()) === "Fix the note counter in the sidebar", "the summary didn't start from the oldest commit's");
+    const body = await page.getByLabel("Commit description").inputValue();
+    expect(body === "- Use the editor kit's faster rendering\n\nCo-authored-by: Priya Nair <priya@example.com>", `the description starts as "${body}"`);
+    const note = await page.locator(".message-edit-note").innerText();
+    expect(note.includes("The commit after them is made again on top of it."), `the note says "${note}"`);
+    await accessible("squashing commits");
+    await page.locator(".message-edit").getByRole("button", { name: "Squash 2 commits" }).click();
+    // main is protected: its name is typed first.
+    await page.getByLabel("Type main to confirm").fill("main");
+    await page.locator(".dialog").getByRole("button", { name: "Squash them" }).click();
+    const said = await toast("Squashed 2 commits into one");
+    expect(said.startsWith("Squashed 2 commits into one"), `the toast says "${said}"`);
+    const log = git("log", "--format=%an: %s", "-2").split("\n");
+    expect(log[1] === "Lena Fischer: Fix the note counter in the sidebar", `main's history is ${log}`);
+    expect(git("rev-parse", "main~2") === below, "the squashed commit isn't on the one before them");
+    expect(git("rev-parse", "main^{tree}") === git("rev-parse", `${tip}^{tree}`), "the files changed");
+    // The commit made in their place is the one shown.
+    await page.locator(".details-summary", { hasText: "Fix the note counter in the sidebar" }).waitFor({ timeout: 5000 });
     await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
     for (const until = Date.now() + 10_000; git("rev-parse", "main") !== tip; ) {
       expect(Date.now() < until, "undo didn't put main back");
@@ -279,7 +323,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     const summary = await page.getByLabel("Commit summary").inputValue();
     expect(summary === "Fix the note counter in the sidebar", `the summary starts as "${summary}"`);
     const tags = (await page.locator(".commit-list .edit-tag").allInnerTexts()).join(", ");
-    expect(tags === "editing, made again, made again, as it was", `the history says "${tags}"`);
+    expect(tags === "editing, to replay, to replay, original", `the history says "${tags}"`);
     // A file added to it.
     writeFileSync(join(demos.notebook, "CHANGELOG-sidebar.md"), "The note counter counts notes in folders too.\n");
     await page.keyboard.press("F5");
@@ -469,6 +513,92 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await view.locator(".diff-text", { hasText: "data:image/png;base64," }).first().waitFor({ timeout: 5000 });
     await page.keyboard.press("Escape");
     await view.waitFor({ state: "detached", timeout: 5000 });
+  });
+
+  await step("shows every file's changes in the Changes tab, folds them, and goes from file to file", async () => {
+    await row("High-contrast theme").click();
+    const panel = page.locator(".details");
+    const frame = page.locator(".details-frame");
+    const width = () => frame.evaluate((element) => Math.round(element.getBoundingClientRect().width));
+    const narrow = await width();
+    await panel.getByRole("button", { name: /^Changes/ }).click();
+    const changes = panel.locator(".commit-changes");
+    const file = (name) => changes.locator(".changes-file", { hasText: name });
+    await file("logo.svg").waitFor({ timeout: 5000 });
+    expect((await changes.locator(".changes-file").count()) === 3, "not three files");
+    // Text line by line, the stylesheet's pictures folded into labels, and the logo, a
+    // picture, to open over the commit list.
+    await file("contrast.ts").locator(".diff-row.added").first().waitFor({ timeout: 10_000 });
+    await file("icons.css").locator(".diff-picture-chip", { hasText: "PNG picture" }).first().waitFor({ timeout: 10_000 });
+    await file("logo.svg").locator(".changes-note", { hasText: "A picture" }).waitFor({ timeout: 10_000 });
+    const wide = await width();
+    expect(wide > narrow + 100, `the Changes tab is ${wide}px wide, the details ${narrow}px`);
+    await accessible("a commit's changes, file after file");
+    // ] goes to the next file (the first is under the commit's summary), [ back.
+    const focused = () => page.evaluate(() => document.activeElement?.closest(".changes-file")?.getAttribute("aria-label") ?? "");
+    await page.keyboard.press("]");
+    await page.keyboard.press("]");
+    expect((await focused()) === "Changes to src/ui/themes/icons.css", `] went to "${await focused()}"`);
+    const scrolled = await changes.evaluate((element) => element.scrollTop);
+    expect(scrolled > 0, "] didn't scroll");
+    await page.keyboard.press("[");
+    expect((await focused()) === "Changes to src/ui/themes/contrast.ts", `[ went to "${await focused()}"`);
+    // Folded one at a time, then all at once, and open again.
+    await file("icons.css").locator(".changes-fold").click();
+    await file("icons.css").locator(".diff-lines").waitFor({ state: "detached", timeout: 5000 });
+    expect((await file("icons.css").locator(".changes-fold").getAttribute("aria-expanded")) === "false", "icons.css didn't fold");
+    await changes.getByRole("button", { name: "Expand all" }).click();
+    await file("icons.css").locator(".diff-lines").waitFor({ timeout: 5000 });
+    await changes.getByRole("button", { name: "Collapse all" }).click();
+    await changes.locator(".diff-lines").first().waitFor({ state: "detached", timeout: 5000 });
+    expect((await changes.locator(".changes-note").count()) === 0, "a folded file still shows something");
+    await changes.getByRole("button", { name: "Expand all" }).click();
+    // A file opens over the commit list, with everything there is to do with it.
+    await file("logo.svg").getByRole("button", { name: "Open logo.svg over the commit list" }).click();
+    const view = page.locator(".diff-view");
+    await view.locator(".diff-image img").nth(1).waitFor({ timeout: 10_000 });
+    await page.keyboard.press("Escape");
+    await view.waitFor({ state: "detached", timeout: 5000 });
+    // Back to the details, at their own width (the steps after expect them).
+    await panel.getByRole("button", { name: "Details", exact: true }).click();
+    await panel.locator(".file", { hasText: "logo.svg" }).first().waitFor({ timeout: 5000 });
+    await page.waitForFunction((narrow) => Math.round(document.querySelector(".details-frame").getBoundingClientRect().width) === narrow, narrow, { timeout: 5000 });
+  });
+
+  await step("folds a commit's people and details to a line each, for every commit, and opens them again", async () => {
+    await row("High-contrast theme").click();
+    const panel = page.locator(".details");
+    const part = (name) => panel.locator(`.details-section[data-part="${name}"]`);
+    const fold = (name) => part(name).locator(".details-fold");
+    const files = panel.locator(".details-section.files h3");
+    const filesAt = async () => (await files.boundingBox()).y;
+    await panel.locator(".people").waitFor({ timeout: 5000 });
+    const before = await filesAt();
+    await fold("people").click();
+    await panel.locator(".people").waitFor({ state: "detached", timeout: 5000 });
+    await fold("details").click();
+    await panel.locator(".meta").waitFor({ state: "detached", timeout: 5000 });
+    expect((await fold("people").getAttribute("aria-expanded")) === "false", "the author's heading doesn't say it's folded");
+    const people = await part("people").locator(".details-fold-summary").innerText();
+    expect(people === "Maya Chen", `the folded author says "${people}"`);
+    const details = await part("details").locator(".details-fold-summary").innerText();
+    expect(/^[0-9a-f]{7} · parent [0-9a-f]{7}$/.test(details), `the folded details say "${details}"`);
+    const after = await filesAt();
+    expect(after < before - 80, `the files only came up from ${before}px to ${after}px`);
+    await accessible("a commit's details, with parts folded");
+    // Folded for the next commit too, and remembered.
+    await row("Add a theme picker").click();
+    await panel.locator(".details-summary", { hasText: "Add a theme picker" }).waitFor({ timeout: 5000 });
+    expect((await part("people").getAttribute("class")).includes("folded"), "the next commit's author isn't folded");
+    expect((await part("details").getAttribute("class")).includes("folded"), "the next commit's details aren't folded");
+    const stored = await page.evaluate(() => localStorage.getItem("tributary.details.folded"));
+    expect(stored === JSON.stringify(["people", "details"]), `remembered as ${stored}`);
+    // Open again.
+    await fold("people").click();
+    await fold("details").click();
+    await panel.locator(".people").waitFor({ timeout: 5000 });
+    await panel.locator(".meta").waitFor({ timeout: 5000 });
+    expect((await fold("details").getAttribute("aria-expanded")) === "true", "the details' heading doesn't say they're open");
   });
 
   await step("wraps long lines when asked, and remembers it", async () => {

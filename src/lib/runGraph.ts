@@ -2,6 +2,7 @@
 // each after the groups it waits for, as GitHub draws a workflow run.
 import type { CheckState, CommitRuns, Job, JobGroup, Run } from "../api";
 import { formatElapsed } from "./pullRequests";
+import { t } from "../i18n";
 
 /** How a job, a group or a run is doing, as the graph shows it. */
 export type RunState = "success" | "failure" | "running" | "queued" | "waiting" | "cancelled" | "skipped";
@@ -39,6 +40,16 @@ export function jobState(job: Job): RunState {
   if (job.state === null) return "skipped";
   if (job.state === "pending") return job.startedAt ? "running" : "queued";
   return job.state;
+}
+
+/**
+ * How a step of a job went, as the window saying why it stopped shows it (CheckWhy). In a
+ * cancelled job no step failed: the one it stopped at (which GitLab's log marks as failed,
+ * having nothing else to go by) was cancelled.
+ */
+export function stepState(state: CheckState | null, cancelled = false): RunState {
+  if (state === "failure" && cancelled) return "cancelled";
+  return state === null ? "skipped" : state === "pending" ? "running" : state;
 }
 
 /**
@@ -106,11 +117,11 @@ export function anyGoing(runs: CommitRuns): boolean {
 
 /** In words, for a count: "3 running", "12 passed". */
 export const STATE_WORDS: Record<RunState, string> = {
-  success: "passed",
-  failure: "failed",
-  running: "running",
-  queued: "queued",
-  waiting: "waiting",
-  cancelled: "cancelled",
-  skipped: "skipped",
+  success: t("runGraph.passed"),
+  failure: t("runGraph.failed"),
+  running: t("runGraph.running"),
+  queued: t("runGraph.queued"),
+  waiting: t("runGraph.waiting"),
+  cancelled: t("runGraph.cancelled"),
+  skipped: t("runGraph.skipped"),
 };

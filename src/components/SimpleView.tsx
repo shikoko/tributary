@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { commitsBetween, type Action, type FileChange, type FileChecks, type Overlap, type RepoSnapshot } from "../api";
 import type { Running } from "../app/constants";
 import type { LfsLocks } from "../lib/locks";
-import { plural, relativeTime } from "../lib/format";
+import { relativeTime } from "../lib/format";
 import { baseName, folderOf } from "../lib/paths";
 import type { OpenDialog } from "../menus";
 import { Avatar } from "./Avatar";
@@ -10,6 +10,7 @@ import { FileKindIcon } from "./FileKindIcon";
 import { BranchIcon, CheckIcon, FetchIcon, HistoryIcon, LockIcon, PullIcon, PushIcon, ShelfIcon, ViewIcon, WarningIcon } from "./Icons";
 import type { CommitDraft } from "./worktree/CommitBox";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 interface Props {
   snapshot: RepoSnapshot;
@@ -98,27 +99,27 @@ export function SimpleView({ snapshot, ahead, behind, running, act, locks, check
   const send = () => void act({ kind: "push", force: false });
 
   const status = !snapshot.upstream
-    ? { text: "Not on the server yet", tone: "warning" }
+    ? { text: t("simpleView.notOnTheServerYet"), tone: "warning" }
     : behind > 0
-      ? { text: `${plural(behind, "update")} to get`, tone: "accent" }
+      ? { text: t("simpleView.updatesToGet", { updates: t("count.update", { count: behind }) }), tone: "accent" }
       : ahead > 0
-        ? { text: `${plural(ahead, "change")} to send`, tone: "accent" }
-        : { text: "Up to date", tone: "good" };
+        ? { text: t("simpleView.changesToSend", { changes: t("count.change", { count: ahead }) }), tone: "accent" }
+        : { text: t("simpleView.upToDate"), tone: "good" };
   const othersLocks = (locks.locks?.locks ?? []).filter((lock) => !lock.mine).slice(0, 6);
   const recent = snapshot.commits.filter((commit) => commit.kind !== "worktree" && commit.kind !== "stash").slice(0, 6);
 
   return (
     <div className="simple-view">
       <header className="simple-header" data-tour="simple-header">
-        <label className="simple-branch" title="The branch you're working on">
+        <label className="simple-branch" title={t("simpleView.theBranchYoureWorkingOn")}>
           <BranchIcon size={15} />
           <select
             value={snapshot.headBranch ?? ""}
             disabled={busy || !canChange || localBranches.length < 2}
             onChange={(event) => void act({ kind: "checkoutBranch", name: event.target.value })}
-            aria-label="Branch"
+            aria-label={t("common.branch")}
           >
-            {!snapshot.headBranch && <option value="">No branch</option>}
+            {!snapshot.headBranch && <option value="">{t("simpleView.noBranch")}</option>}
             {localBranches.map((branch) => (
               <option key={branch} value={branch}>
                 {branch}
@@ -133,36 +134,36 @@ export function SimpleView({ snapshot, ahead, behind, running, act, locks, check
         <span className="spacer" />
         <Button kind="outline" onClick={() => openDialog({ kind: "shelves" })}>
           <ShelfIcon size={14} />
-          <span className="button-label">Shelves</span>
+          <span className="button-label">{t("common.shelves")}</span>
         </Button>
         <Button kind="outline" onClick={() => openDialog({ kind: "localHistory" })}>
           <HistoryIcon size={14} />
-          <span className="button-label">Local history</span>
+          <span className="button-label">{t("common.localHistory")}</span>
         </Button>
-        <Button kind="outline" onClick={onFullView} title="Branches, the commit graph and everything else">
+        <Button kind="outline" onClick={onFullView} title={t("simpleView.branchesTheCommitGraphAndEverything")}>
           <ViewIcon size={14} />
-          <span className="button-label">Full view</span>
+          <span className="button-label">{t("simpleView.fullView")}</span>
         </Button>
       </header>
 
       <div className="simple-columns">
         <section className="simple-card simple-changes" data-tour="simple-changes">
           <div className="simple-card-head">
-            <h2>My changes</h2>
-            <span className="simple-count">{files.length > 0 ? plural(files.length, "file") : ""}</span>
+            <h2>{t("simpleView.myChanges")}</h2>
+            <span className="simple-count">{files.length > 0 ? t("count.file", { count: files.length }) : ""}</span>
           </div>
           {files.length === 0 ? (
             <div className="simple-empty">
               {ahead > 0 ? (
                 <>
-                  <p>{plural(ahead, "change")} saved here but not sent to the team yet.</p>
+                  <p>{t("simpleView.changesSavedHereButNotSent", { changes: t("count.change", { count: ahead }) })}</p>
                   <Button kind="primary" size="large" onClick={send} disabled={busy || !canChange}>
                     <PushIcon size={15} />
-                    Send {ahead === 1 ? "it" : "them"}
+                    {t("simpleView.sendThem", { count: ahead })}
                   </Button>
                 </>
               ) : (
-                <p>No changes. Files you change in your project show up here, to submit for the team.</p>
+                <p>{t("simpleView.noChangesFilesYouChangeIn")}</p>
               )}
             </div>
           ) : (
@@ -177,35 +178,35 @@ export function SimpleView({ snapshot, ahead, behind, running, act, locks, check
                         <input type="checkbox" checked={!left.has(file.path)} onChange={() => toggle(file.path)} />
                         <FileKindIcon path={file.path} size={15} />
                         <span className="simple-file-name">{baseName(file.path)}</span>
-                        <span className="simple-file-dir">{file.status === "untracked" ? "new" : folderOf(file.path)}</span>
+                        <span className="simple-file-dir">{file.status === "untracked" ? t("common.newFile") : folderOf(file.path)}</span>
                       </label>
                       {other && (
                         <span
                           className="simple-badge warning"
-                          title={`${other.author} changed it on ${other.branch} too, ${relativeTime(other.time)}: talk before you both submit`}
+                          title={t("simpleView.authorChangedItOnBranchToo", { author: other.author, branch: other.branch, time: relativeTime(other.time) })}
                         >
-                          {other.author.split(" ")[0]} changed it too
+                          {t("simpleView.splitChangedItToo", { split: other.author.split(" ")[0] })}
                         </span>
                       )}
                       {large.has(file.path) && (
-                        <span className="simple-badge warning" title="It's big and not stored with Git LFS: everyone who clones downloads every version of it">
-                          Big file
+                        <span className="simple-badge warning" title={t("simpleView.itsBigAndNotStoredWith")}>
+                          {t("simpleView.bigFile")}
                         </span>
                       )}
                       {lock ? (
-                        <span className={`simple-badge ${lock.mine ? "mine" : "danger"}`} title={lock.mine ? "You hold its lock" : `${lock.owner} holds its lock: your changes can't be submitted`}>
+                        <span className={`simple-badge ${lock.mine ? "mine" : "danger"}`} title={lock.mine ? t("simpleView.youHoldItsLock") : t("simpleView.ownerHoldsItsLockYourChanges", { owner: lock.owner })}>
                           <LockIcon size={11} />
-                          {lock.mine ? "Locked by you" : `Locked by ${lock.owner}`}
+                          {lock.mine ? t("simpleView.lockedByYou") : t("simpleView.lockedByOwner", { owner: lock.owner })}
                         </span>
                       ) : lockable.has(file.path) ? (
                         <button
                           className="simple-badge lock-it"
                           disabled={busy || !canChange}
-                          title="Lock it, so nobody else changes it at the same time"
+                          title={t("simpleView.lockItSoNobodyElseChanges")}
                           onClick={() => void act({ kind: "lockFiles", paths: [file.path] })}
                         >
                           <LockIcon size={11} />
-                          Lock
+                          {t("simpleView.lock")}
                         </button>
                       ) : null}
                     </li>
@@ -217,15 +218,15 @@ export function SimpleView({ snapshot, ahead, behind, running, act, locks, check
                   className="text-input"
                   value={draft.summary}
                   onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
-                  placeholder="What did you change?"
-                  aria-label="What you changed"
+                  placeholder={t("simpleView.whatDidYouChange")}
+                  aria-label={t("simpleView.whatYouChanged")}
                 />
                 <textarea
                   className="text-input"
                   value={draft.description}
                   onChange={(event) => setDraft({ ...draft, description: event.target.value })}
-                  placeholder="More about it, if it helps (optional)"
-                  aria-label="More about it"
+                  placeholder={t("simpleView.moreAboutItIfItHelps")}
+                  aria-label={t("simpleView.moreAboutIt")}
                   rows={2}
                 />
               </div>
@@ -233,8 +234,8 @@ export function SimpleView({ snapshot, ahead, behind, running, act, locks, check
                 <p className="simple-warning">
                   <WarningIcon size={13} />
                   {lockedByOthers.length === 1
-                    ? `${baseName(lockedByOthers[0].path)} is locked by ${locks.byPath.get(lockedByOthers[0].path)?.owner}: leave it out, or ask them to unlock it.`
-                    : `${plural(lockedByOthers.length, "file")} are locked by someone else: leave them out, or ask for them to be unlocked.`}
+                    ? t("simpleView.basenameIsLockedByOwnerLeave", { baseName: baseName(lockedByOthers[0].path), owner: locks.byPath.get(lockedByOthers[0].path)?.owner })
+                    : t("simpleView.filesAreLockedBySomeoneElse", { files: t("count.file", { count: lockedByOthers.length }) })}
                 </p>
               )}
               <div className="simple-submit">
@@ -242,10 +243,10 @@ export function SimpleView({ snapshot, ahead, behind, running, act, locks, check
                   kind="primary" size="large"
                   onClick={() => void submit()}
                   disabled={busy || !canChange || chosen.length === 0 || !draft.summary.trim() || lockedByOthers.length > 0}
-                  title="Commit these files and send them to the team"
+                  title={t("simpleView.commitTheseFilesAndSendThem")}
                 >
                   <PushIcon size={15} />
-                  Submit {plural(chosen.length, "file")}
+                  {t("simpleView.submitFiles", { files: t("count.file", { count: chosen.length }) })}
                 </Button>
               </div>
             </>
@@ -255,33 +256,33 @@ export function SimpleView({ snapshot, ahead, behind, running, act, locks, check
         <div className="simple-side">
           <section className="simple-card simple-latest" data-tour="simple-latest">
             <div className="simple-card-head">
-              <h2>Get latest</h2>
+              <h2>{t("simpleView.getLatest")}</h2>
               <Button kind="link" onClick={() => void act({ kind: "fetch" })} disabled={busy || !snapshot.upstream}>
                 <FetchIcon size={13} />
-                Check now
+                {t("simpleView.checkNow")}
               </Button>
             </div>
             <p className="simple-latest-text">
               {!snapshot.upstream
-                ? "This branch isn't on the server yet: submitting sends it."
+                ? t("simpleView.thisBranchIsntOnTheServer")
                 : behind > 0
-                  ? `${plural(behind, "update")}${from.length > 0 ? ` from ${from.slice(0, 3).join(", ")}${from.length > 3 ? " and others" : ""}` : ""}.`
-                  : "You have everything the team has sent."}
-              {snapshot.lastFetched ? <span className="simple-muted"> Checked {relativeTime(snapshot.lastFetched)}.</span> : null}
+                  ? `${t("count.update", { count: behind })}${from.length > 0 ? t("simpleView.fromFromValue", { from: from.slice(0, 3).join(", "), value: from.length > 3 ? t("simpleView.andOthers") : "" }) : ""}.`
+                  : t("simpleView.youHaveEverythingTheTeamHas")}
+              {snapshot.lastFetched ? <span className="simple-muted"> {t("simpleView.checkedTime", { time: relativeTime(snapshot.lastFetched) })}</span> : null}
             </p>
             <Button kind="primary" size="large" className="simple-get" onClick={() => void act({ kind: "pull" })} disabled={busy || !canChange || !snapshot.upstream}>
               <PullIcon size={16} />
-              Get latest
+              {t("simpleView.getLatest")}
             </Button>
           </section>
 
           <section className="simple-card" data-tour="simple-team">
             <div className="simple-card-head">
-              <h2>The team</h2>
+              <h2>{t("simpleView.theTeam")}</h2>
             </div>
             {othersLocks.length > 0 && (
               <>
-                <h3 className="simple-subhead">Working on</h3>
+                <h3 className="simple-subhead">{t("simpleView.workingOn")}</h3>
                 <ul className="simple-locks">
                   {othersLocks.map((lock) => (
                     <li key={lock.id}>
@@ -293,7 +294,7 @@ export function SimpleView({ snapshot, ahead, behind, running, act, locks, check
                 </ul>
               </>
             )}
-            <h3 className="simple-subhead">Lately</h3>
+            <h3 className="simple-subhead">{t("simpleView.lately")}</h3>
             <ul className="simple-recent">
               {recent.map((commit) => (
                 <li key={commit.id}>

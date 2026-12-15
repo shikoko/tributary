@@ -16,6 +16,10 @@
 //                  [{ fork, status, sync }] (demo.mjs's demoForks), syncing changes them.
 //                  gitlab and forgejo take forks the same way (demoForksElsewhere), shown
 //                  when they're signed in
+//   bitbucket      a stand-in Bitbucket sign-in, like { account: null, repos: [AccountRepo] };
+//                  the token "bad" isn't accepted, one ending in "-gcm" signs in with a
+//                  note that Git Credential Manager didn't keep it for git; with forks, its
+//                  forks too, as github's (shown when GitHub's are faked)
 //   issues         a stand-in issue tracker: { all: [issues], mine: [their keys], user },
 //                  instead of asking Jira, Linear, GitHub or GitLab
 //   recentRequests the pull requests Team activity counts, instead of asking GitHub
@@ -47,14 +51,27 @@
     emit(event, payload);
   };
 
+  // Leaving the page (choosing a language reloads the window) cancels the requests still
+  // under way. WebKit rejects them, and the page reports those as unhandled errors on its way
+  // out, though nothing is left to care. The cancelling can come seconds after beforeunload,
+  // while the preview server is busy answering the new page, so it isn't told by the time:
+  // a request that gets no answer at all (a TypeError, where the server, on this computer,
+  // would otherwise have answered with a status) was cut off by the page going, and never
+  // answers.
   const server = async (command, args) => {
-    const response = await fetch("/__preview/invoke", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Tributary-Preview": "1" },
-      body: JSON.stringify({ command, args }),
-    });
-    if (!response.ok) throw `The preview server said ${response.status}`;
-    const reply = await response.json();
+    let reply;
+    try {
+      const response = await fetch("/__preview/invoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Tributary-Preview": "1" },
+        body: JSON.stringify({ command, args }),
+      });
+      if (!response.ok) throw `The preview server said ${response.status}`;
+      reply = await response.json();
+    } catch (error) {
+      if (error instanceof TypeError) return new Promise(() => {});
+      throw error;
+    }
     if ("err" in reply) throw reply.err;
     return reply.ok;
   };
@@ -97,19 +114,43 @@
     });
 
   /** Any token but "bad" signs in, as a made-up user, after a moment. */
+  // Signed in already: the token is another account's (Maya's work one), which joins `others`.
   const fakeSignIn = (token) =>
     new Promise((resolve, reject) =>
       setTimeout(() => {
         if (token === "bad") return reject("GitHub didn't accept that token. Check that it was copied whole and hasn't expired.");
+        if (preview.github.account && preview.github.account.login !== "maya-acme") {
+          const work = { login: "maya-acme", name: "Maya Chen" };
+          preview.github.others = { ...preview.github.others, [work.login]: work };
+          return resolve(work);
+        }
         preview.github.account = { login: "maya-chen", name: "Maya Chen" };
         resolve(preview.github.account);
       }, 400),
     );
+  /** One of your GitHub accounts, when faked: `login`'s (one of `others`), else the default one. */
+  const fakeGitHubAccount = (login) => (login && login !== preview.github.account?.login ? (preview.github.others?.[login] ?? null) : (preview.github.account ?? null));
+  /** Signing out of one: when it's the default, another becomes it. */
+  const fakeGitHubSignOut = (login) => {
+    const others = { ...preview.github.others };
+    if (!login || login === preview.github.account?.login) {
+      const [next] = Object.keys(others);
+      preview.github.account = next ? others[next] : null;
+      if (next) delete others[next];
+    } else delete others[login];
+    preview.github.others = others;
+    return null;
+  };
+  /** The account a repository signs in as, when faked (`repoAccount`: a RepoAccount, with `access` by user). */
+  const fakeRepoAccount = () => {
+    const { access: _access, chosen: _chosen, ...account } = preview.repoAccount;
+    return structuredClone(account);
+  };
 
   /** Your forks, when faked: one by its name, its comparison, and syncing it (which changes it). */
-  const allFakeForks = () => [...(preview.github?.forks ?? []), ...(preview.gitlab?.forks ?? []), ...(preview.forgejo?.forks ?? [])];
+  const allFakeForks = () => [...(preview.github?.forks ?? []), ...(preview.gitlab?.forks ?? []), ...(preview.forgejo?.forks ?? []), ...(preview.bitbucket?.forks ?? [])];
   const fakeFork = (fork) => allFakeForks().find((each) => each.fork.server === fork.server && each.fork.owner === fork.owner && each.fork.name === fork.name);
-  /** Your forks on each server, as the backend lists them: GitHub, your GitLab server, then your Forgejo ones. */
+  /** Your forks on each server, as the backend lists them: GitHub, your GitLab server, your Forgejo ones, then Bitbucket. */
   const fakeForks = ({ gitlab, forgejo }) => {
     const on = (forge, server, site, signedIn, entries) => ({
       forge,
@@ -124,6 +165,7 @@
         on("gitHub", "github.com", "GitHub", Boolean(preview.github.account), preview.github.forks),
         on("gitLab", gitlab, "GitLab", Boolean(preview.gitlab?.account), preview.gitlab?.forks),
         ...forgejo.map((host) => on("forgejo", host, forgejoName(host), Boolean(preview.forgejo?.accounts?.[host]), preview.forgejo?.forks)),
+        on("bitbucket", "bitbucket.org", "Bitbucket", Boolean(preview.bitbucket?.account), preview.bitbucket?.forks),
       ],
     };
   };
@@ -183,6 +225,22 @@
       }, 400),
     );
 
+  /** Bitbucket, when it's faked: an email and any token but "bad" sign in, as a made-up user. */
+  const fakeBitbucketSignIn = ({ email, token }) =>
+    new Promise((resolve, reject) =>
+      setTimeout(() => {
+        if (token === "bad")
+          return reject(
+            "Bitbucket didn't accept that email and token. Check that the email is your Atlassian account's, and that the token was copied whole, is for Bitbucket, and hasn't expired.",
+          );
+        const gitNote = token.endsWith("-gcm")
+          ? "Git Credential Manager didn't keep the token for git: it checks Bitbucket sign-ins in a way API tokens don't pass. Run git config --global credential.bitbucketValidateStoredCredentials false, then sign in again."
+          : null;
+        preview.bitbucket.account = { username: "maya-chen", name: "Maya Chen", email: email.trim(), picture: null, gitNote };
+        resolve(preview.bitbucket.account);
+      }, 400),
+    );
+
   /** Pull requests, when they're faked: their details, and opening new ones. */
   const faking = () => preview.pullRequests !== undefined;
   const fakeDetails = ({ path, number }) => {
@@ -225,7 +283,7 @@
   /** A request's conversation, made up when the script didn't give one. */
   const conversationOf = (number) => {
     preview.conversations = preview.conversations || {};
-    preview.conversations[number] = preview.conversations[number] || { comments: [], you: "maya-chen", mergeMethods: ["merge", "squash", "rebase"], canRequestChanges: true };
+    preview.conversations[number] = preview.conversations[number] || { comments: [], you: "maya-chen", mergeMethods: ["merge", "squash", "rebase"], canRequestChanges: true, tasks: [] };
     return preview.conversations[number];
   };
   const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 300));
@@ -272,6 +330,13 @@
       comments.splice(at, 0, { id: `fake${comments.length + 1}`, author: conversationOf(number).you, body, created: new Date().toISOString(), review: null, ...where, hunk: null, thread, reply: true });
     } else say(number, body);
     return later(thread ? "Replied" : "Commented");
+  };
+  /** A task ticked off, or not done again, by you. */
+  const fakeSetTask = ({ number, task, done }) => {
+    const found = conversationOf(number).tasks.find((each) => each.id === task);
+    if (!found) return Promise.reject("Bitbucket couldn't tick the task off: it isn't there, or you can't see it.");
+    Object.assign(found, { done, doneBy: done ? "Maya Chen" : null });
+    return later(structuredClone(found));
   };
   const fakeReview = ({ number, verdict, body }) => {
     const state = { approve: "approved", requestChanges: "changesRequested", comment: "commented" }[verdict];
@@ -392,6 +457,7 @@
     pull_request_details: (args) => (faking() ? fakeDetails(args) : server("pull_request_details", args)),
     request_conversation: (args) => (faking() ? structuredClone(conversationOf(args.number)) : server("request_conversation", args)),
     comment_on_request: (args) => (faking() ? fakeComment(args) : server("comment_on_request", args)),
+    set_request_task: (args) => (faking() ? fakeSetTask(args) : server("set_request_task", args)),
     review_request: (args) => (faking() ? fakeReview(args) : server("review_request", args)),
     merge_request: (args) => (faking() ? fakeMerge(args) : server("merge_request", args)),
     create_pull_request: (args) => (faking() ? fakeCreate(args) : server("create_pull_request", args)),
@@ -409,7 +475,8 @@
     // A commit's checks run by run, as graphs: steered by commitRuns.
     commit_runs: () => preview.commitRuns || { runs: [], others: [], canRerun: false, signedIn: false, site: "GitHub", url: null },
     change_request: (args) => (faking() ? fakeChange(args) : server("change_request", args)),
-    rerun_failed_checks: () => "Running the failed jobs again",
+    // Running a commit's failed and cancelled checks again: what it says is steered by rerunSaid.
+    rerun_failed_checks: ({ id }) => ((preview.reranChecks ??= []).push(id), preview.rerunSaid ?? "Running the failed jobs again"),
     // Why a check failed: steered by checkLog (a CheckLog), or the demo's loudness check.
     check_log: ({ url }) => ((preview.askedLogs ??= []).push(url), preview.checkLog || DEMO_CHECK_LOG),
     rerun_job: ({ url }) => ((preview.reranJobs ??= []).push(url), "Running the job again"),
@@ -422,14 +489,33 @@
     git_install: () => preview.gitInstall ?? server("git_install", {}),
     look_for_git: () => preview.gitInstall ?? server("look_for_git", {}),
     install_command_line_tools: () => ((preview.opened ??= []).push("xcode-select --install"), null),
-    github_status: () =>
+    github_status: (args) =>
       preview.github
-        ? { account: preview.github.account ?? null, tokenRejected: false, canKeepToken: true, browserSignIn: Boolean(preview.github.browserSignIn) }
-        : server("github_status", {}),
+        ? { account: fakeGitHubAccount(args.login), tokenRejected: false, canKeepToken: true, browserSignIn: Boolean(preview.github.browserSignIn) }
+        : server("github_status", args),
     github_sign_in: (args) => (preview.github ? fakeSignIn(args.token) : server("github_sign_in", args)),
     github_sign_in_with_browser: () => (preview.github ? fakeSignIn("browser") : server("github_sign_in_with_browser", {})),
-    github_sign_out: () => (preview.github ? ((preview.github.account = null), null) : server("github_sign_out", {})),
-    github_repositories: () => (preview.github ? (preview.github.account ? structuredClone(preview.github.repos ?? []) : []) : server("github_repositories", {})),
+    github_sign_out: (args) => (preview.github ? fakeGitHubSignOut(args.login) : server("github_sign_out", args)),
+    github_repositories: (args) =>
+      preview.github
+        ? fakeGitHubAccount(args.login)
+          ? structuredClone(args.login && args.login !== preview.github.account?.login ? (preview.github.reposOf?.[args.login] ?? []) : (preview.github.repos ?? []))
+          : []
+        : server("github_repositories", args),
+    // The account a repository signs in as, when faked; else the backend's (which asks no site with one account).
+    repo_account: (args) => (preview.repoAccount ? fakeRepoAccount() : server("repo_account", args)),
+    choose_repo_account: (args) =>
+      preview.repoAccount ? { account: fakeRepoAccount(), chosen: Boolean(preview.repoAccount.chosen), access: [] } : server("choose_repo_account", args),
+    repo_account_access: (args) =>
+      preview.repoAccount
+        ? new Promise((resolve) =>
+            setTimeout(() => resolve(Object.entries(preview.repoAccount.access ?? {}).map(([user, access]) => ({ user, access }))), 300),
+          )
+        : server("repo_account_access", args),
+    set_repo_account: (args) =>
+      preview.repoAccount
+        ? (Object.assign(preview.repoAccount, { user: args.account.user, chosenBy: "repository" }), fakeRepoAccount())
+        : server("set_repo_account", args),
     your_forks: (args) => (preview.github ? fakeForks(args) : server("your_forks", args)),
     fork_status: ({ fork }) => (preview.github ? fakeForkStatus(fork) : server("fork_status", { fork })),
     sync_fork: ({ fork }) => (preview.github ? fakeSyncFork(fork) : server("sync_fork", { fork })),
@@ -447,6 +533,14 @@
         : server("forgejo_status", args),
     forgejo_sign_in: (args) => (preview.forgejo ? fakeForgejoSignIn(args) : server("forgejo_sign_in", args)),
     forgejo_sign_out: (args) => (preview.forgejo ? (delete preview.forgejo.accounts?.[args.host], null) : server("forgejo_sign_out", args)),
+    bitbucket_status: () =>
+      preview.bitbucket
+        ? { account: preview.bitbucket.account ?? null, tokenRejected: Boolean(preview.bitbucket.tokenRejected), canKeepToken: true }
+        : server("bitbucket_status", {}),
+    bitbucket_sign_in: (args) => (preview.bitbucket ? fakeBitbucketSignIn(args) : server("bitbucket_sign_in", args)),
+    bitbucket_sign_out: () => (preview.bitbucket ? ((preview.bitbucket.account = null), null) : server("bitbucket_sign_out", {})),
+    bitbucket_repositories: () =>
+      preview.bitbucket ? (preview.bitbucket.account ? structuredClone(preview.bitbucket.repos ?? []) : []) : server("bitbucket_repositories", {}),
     forgejo_repositories: (args) =>
       preview.forgejo
         ? preview.forgejo.accounts?.[args.host]

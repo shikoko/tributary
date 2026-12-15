@@ -1,10 +1,11 @@
 // GitHub: signing in, and open pull requests.
 import { invoke } from "./invoke";
-import type { CheckLog, CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, ReviewVerdict } from "./generated";
-export type { CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, ReviewVerdict };
+import type { CheckLog, CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, RequestTask, ReviewVerdict } from "./generated";
+export type { CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, RequestTask, ReviewVerdict };
 
-export function gitHubStatus(): Promise<GitHubStatus> {
-  return invoke("github_status");
+/** Who's signed in to GitHub: the account `login`, else the one git uses there by default. */
+export function gitHubStatus(login?: string): Promise<GitHubStatus> {
+  return invoke("github_status", { login: login ?? null });
 }
 
 export function signInToGitHub(token: string): Promise<GitHubAccount> {
@@ -15,8 +16,9 @@ export function signInToGitHubWithBrowser(): Promise<GitHubAccount> {
   return invoke("github_sign_in_with_browser");
 }
 
-export function signOutOfGitHub(): Promise<void> {
-  return invoke("github_sign_out");
+/** Sign out of one of your GitHub accounts (the others stay signed in). */
+export function signOutOfGitHub(login: string): Promise<void> {
+  return invoke("github_sign_out", { login });
 }
 
 export function pullRequests(path: string): Promise<PullRequest[]> {
@@ -83,6 +85,11 @@ export function checkLog(path: string, url: string): Promise<CheckLog> {
 /** Run a check's job again (`url` is the check's page); says what was done. */
 export function rerunJob(path: string, url: string): Promise<string> {
   return invoke("rerun_job", { path, url });
+}
+
+/** Tick task `task` of pull request `number` off, or mark it not done again (Bitbucket's); the task as it is now. */
+export function setRequestTask(path: string, number: number, task: number, done: boolean): Promise<RequestTask> {
+  return invoke("set_request_task", { path, number, task, done });
 }
 
 /** Change request `number`: ready or a draft, more reviewers, or auto-merge; says what was done. */

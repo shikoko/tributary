@@ -94,6 +94,12 @@ The `server_` ones sign in to a Forgejo server and write to it: they open, revie
 cargo test --manifest-path src-tauri/Cargo.toml --test forgejo -- --ignored server_
 ```
 
+Bitbucket Cloud has no server to run, so `src-tauri/tests/bitbucket.rs` runs a stand-in for its API that answers with replies recorded from Bitbucket (in `src-tauri/tests/bitbucket/`, with the names changed) and checks what the app sent it, from signing in to merging, and its tasks, drafts, reviewers, forks and a failed pipeline (its graph, its step's log and running it again), and the same pipeline stopped instead. A debug build talks to it through `TRIBUTARY_BITBUCKET_API`, which a release build ignores. It's part of a plain `cargo test`. The tests against bitbucket.org itself are in `src-tauri/tests/bitbucket_live.rs`: the `bitbucket_` ones read public repositories without signing in (pull requests, a pipeline's steps, a fork compared with git), and the `account_` one signs in to an account and writes to one of its repositories (a branch, a pull request, comments, a task, a draft and a merge). With Pipelines turned on in that repository, it also pushes a `bitbucket-pipelines.yml` whose step fails on purpose, on its `tributary-test/` branches only, waits for it, reads why it failed and runs it again, stopping that second run at once to save the workspace's build minutes (50 a month on Bitbucket's free plan); that needs the token's `write:pipeline:bitbucket` scope. When Bitbucket pauses the pipeline, as it does once the build minutes are used up, the test says so and leaves that part. It needs the account's email, an API token with the scopes the sign-in dialog lists, and the repository, as `BITBUCKET_TEST_EMAIL`, `BITBUCKET_TEST_TOKEN` and `BITBUCKET_TEST_REPO` (like `northwind/sandbox`), and does nothing without them. The checks run them after each merge into `develop`, with the repository's secrets of those names (and its variable, for the repository).
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --test bitbucket_live -- --ignored
+```
+
 The TypeScript types for what the commands take and give back, and for the events, are made from the Rust types: `src/api/generated.ts`, which a test in `src-tauri/src/bindings.rs` writes, so the two sides can't drift apart. When you change a Rust type the interface sees, `cargo test` brings the file up to date and fails once, so the change shows up to commit; `npx tsc --noEmit` then shows what it means for the interface. A type to add derives `TS`, and if a command returns or takes it, goes in the list in `bindings.rs` (the types it uses are found by themselves). TypeScript can't know two things serde does, so they're marked: a field the backend leaves out when it's empty (`skip_serializing_if`) takes `#[ts(optional)]`, and in a type only the interface sends, a field it may leave out takes `#[ts(optional = nullable)]` (an `Option`) or `#[ts(as = "Option<_>", optional)]` (one with a serde default).
 
 The interface's own logic has tests too:
@@ -135,6 +141,10 @@ npm run e2e
 That builds the app first; `npm run e2e -- --no-build` tests the one already built. When a step fails, a screenshot of the window goes into `tools/e2e/output/`.
 
 The checks run them on Windows, and keep a screenshot of each step that failed as the run's `desktop-test-failures` artifact.
+
+## Translations
+
+The interface's words are in `src/i18n/locales/en.json`, by key, and each other language's in a file of its own beside it; the code asks for them with `t("area.name")` (or `tx()` for a phrase with something drawn in it, like a link), never writes them itself. `src/i18n/locales/README.md` says how to add a language. `npm run i18n:check` runs the translation tests, which `npm test` runs too: each language has every phrase English has and no others, with the same placeholders; English has every phrase the code uses and none it doesn't; and no words are written straight into the interface's code (`src/i18n/hardcoded.test.ts`). Git runs in English whatever the language (`LANGUAGE=en`), as the app reads what it says. The backend's own messages are in English for now.
 
 ## Branches
 
@@ -271,6 +281,7 @@ The Website workflow (`.github/workflows/website.yml`) publishes it on GitHub Pa
 | `src/components/ui/` | The parts the interface is built from: `Button`, `Switch`, `Field` and `Chip` |
 | `src/catalogue/` | The catalogue page (`?catalogue`): the building blocks together, dark and light |
 | `src/lib/` | Logic without an interface (search, selection, undo, paths, diagnostics, …), with its tests |
+| `src/i18n/` | The interface's words: `t()` and `tx()`, the language in use and the pickers' choices, and each language's phrases in `locales/` (see [Translations](#translations)) |
 | `site/` | The website, published on GitHub Pages (see [Website](#website)) |
 | `src/styles/` | The styles, an area per file, applied in the order `src/styles.css` lists them. `theme.css` holds the colours and themes, and the scales for text (`--type-xs` to `--type-4xl`), corners (`--radius-xs` to `--radius-pill`) and space (`--space-2` to `--space-96`): sizes, corners, padding, margins and gaps use those steps, never their own pixels, which a test checks (`src/lib/styles.test.ts`). An offset that lines something up with something else can stay in pixels, with its reason in a comment beside it. Colours come from `theme.css` too; one that's the same in every theme on purpose has its reason beside it, which the same test checks. Keyboard focus shows the same ring everywhere (`--focus-ring`), which `src/lib/focus.test.ts` checks. Words on controls are trimmed to their capitals (`.button-label`, which `Button` and `labelled()` in `ui/Button.tsx` add), so they sit in the middle; the smoke test checks every control on its screens, at 100% to 200% (`tools/preview/aligned.mjs`). Browsers draw letters on whole screen pixels, so the words' box is their capitals' height in whole pixels (`--cap-pixels`), and a control with words at `--type-sm` or `--type-base` is an odd number of pixels tall, at `--type-xs` an even number; the smoke test and the desktop tests on Windows check that in a screenshot at 100% (`tools/e2e/centred.mjs`) |
 | `tools/preview/` | The browser preview, demo repositories and the smoke test |

@@ -22,8 +22,10 @@ pub use compare::{Comparison, compare};
 pub use details::{CommitDetails, CommitSignature, Person, SignatureStatus, details};
 pub use operation::{EDITING_MARKER, EditingCommit, Operation, OperationKind, editing};
 pub use reflog::{ReflogEntry, reflog};
-pub(crate) use refs::web_remotes;
 pub use refs::{HiddenRef, Rebased, RefKind, RefLabel, Upstream, is_long_lived_branch};
+pub(crate) use refs::{
+    remote_https_url, url_has_password, url_host, url_user, url_with_user, web_remotes,
+};
 pub use remotes::{NewCommits, RemoteState, commits_between, remote_state};
 pub use snapshot::{
     CommitRow, Identity, LoadOptions, MAX_LIMIT, RepoSnapshot, RowKind, WORKTREE_ID, load,

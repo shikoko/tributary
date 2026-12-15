@@ -1,8 +1,9 @@
 import { isUnityYaml, type Action, type DiffSource, type FileChange, type Lock, type Overlap } from "../../api";
-import { plural } from "../../lib/format";
 import { FileLine } from "../FileLine";
 import { PlusIcon } from "../Icons";
 import { Button } from "../ui/Button";
+import { t } from "../../i18n";
+import { tx } from "../../i18n/rich";
 
 interface Props {
   conflicted: FileChange[];
@@ -28,19 +29,17 @@ export function ConflictList({ conflicted, mine, theirs, busy, lockOf, onFileMen
   return (
     <section className="files conflicts">
       <h3>
-        Conflicts
-        <span className="hint">{plural(conflicted.length, "file")}</span>
+        {tx("conflictList.conflictsFiles", { files: <span className="hint">{t("count.file", { count: conflicted.length })}</span> })}
         <span className="spacer" />
-        <Button kind="link" onClick={() => resolve(conflicted.map((file) => file.path), "mine")} disabled={busy} title={`Keep ${mine}'s version of every conflicted file`}>
-          All mine
+        <Button kind="link" onClick={() => resolve(conflicted.map((file) => file.path), "mine")} disabled={busy} title={t("conflictList.keepMineSVersionOfEvery", { mine })}>
+          {t("conflictList.allMine")}
         </Button>
-        <Button kind="link" onClick={() => resolve(conflicted.map((file) => file.path), "theirs")} disabled={busy} title={`Take ${theirs}'s version of every conflicted file`}>
-          All theirs
+        <Button kind="link" onClick={() => resolve(conflicted.map((file) => file.path), "theirs")} disabled={busy} title={t("conflictList.takeTheirsSVersionOfEvery", { theirs })}>
+          {t("conflictList.allTheirs")}
         </Button>
       </h3>
       <div className="conflict-help">
-        Pick a whole version of each file (best for files that can't be merged, like assets), or click a text file to resolve its conflicts one by one.
-        {smartMerge && conflicted.some((file) => isUnityYaml(file.path)) && " Scenes and prefabs can be merged with Unity's Smart Merge."}
+        {t("conflictList.pickAWholeVersionOfEach", { value: smartMerge && conflicted.some((file) => isUnityYaml(file.path)) && t("conflictList.scenesAndPrefabsCanBeMerged") })}
       </div>
       <ul className="file-list">
         {conflicted.map((file) => (
@@ -56,18 +55,18 @@ export function ConflictList({ conflicted, mine, theirs, busy, lockOf, onFileMen
               ...(smartMerge && isUnityYaml(file.path)
                 ? [
                     {
-                      label: "Smart Merge",
-                      title: "Merge both versions with Unity's Smart Merge, by what changed in the scene or prefab",
+                      label: t("conflictList.smartMerge"),
+                      title: t("conflictList.mergeBothVersionsWithUnitysSmart"),
                       onClick: () => run({ kind: "unitySmartMerge", file: file.path, tool: smartMerge }),
                       disabled: busy,
                     },
                   ]
                 : []),
-              { label: "Mine", title: `Keep ${mine}'s version`, onClick: () => resolve([file.path], "mine"), disabled: busy },
-              { label: "Theirs", title: `Take ${theirs}'s version`, onClick: () => resolve([file.path], "theirs"), disabled: busy },
+              { label: t("conflictList.mine"), title: t("conflictList.keepMineSVersion", { mine }), onClick: () => resolve([file.path], "mine"), disabled: busy },
+              { label: t("conflictList.theirs"), title: t("conflictList.takeTheirsSVersion", { theirs }), onClick: () => resolve([file.path], "theirs"), disabled: busy },
             ]}
             action={{
-              label: "Stage (mark as resolved)",
+              label: t("conflictList.stageMarkAsResolved"),
               icon: <PlusIcon size={13} />,
               onClick: () => run({ kind: "stage", paths: [file.path] }, { quiet: true }),
               disabled: busy,

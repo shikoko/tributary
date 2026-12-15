@@ -1,6 +1,7 @@
 // Who owns a file, by the repository's CODEOWNERS, for the diff's header.
 import { useEffect, useState } from "react";
 import { codeOwners } from "../api";
+import { t } from "../i18n";
 
 /** Answers are kept this long (the file rarely changes). */
 const KEEP_FOR = 60_000;
@@ -35,5 +36,5 @@ export function useCodeOwners(repo: string, path: string): string[] {
 /** "@art", "@art and @maya", "@art, @maya and 2 more". */
 export function describeOwners(owners: string[]): string {
   if (owners.length <= 2) return owners.join(" and ");
-  return `${owners[0]}, ${owners[1]} and ${owners.length - 2} more`;
+  return t("codeOwners.ownersOwners2AndCountMore", { owners: owners[0], owners2: owners[1], count: owners.length - 2 });
 }

@@ -29,6 +29,15 @@ export function studioFakes(demos) {
 }
 
 /**
+ * What WebKit writes in the console when leaving the page (choosing a language reloads it)
+ * cuts off a request to the preview server: "Fetch API cannot load …/__preview/invoke due to
+ * access control checks." Playwright reports every error WebKit logs as a page error, though
+ * nothing threw: the shim leaves such a request unanswered (shim.js). Had the request's
+ * failure gone unhandled, WebKit would report that on its own, as an unhandled rejection.
+ */
+const CUT_OFF = /^Fetch API cannot load .*\/__preview\/invoke due to access control checks\.$/;
+
+/**
  * A fresh session in `browser`, for the file `name`: its log is kept in `lines`, to print
  * once it's done (files run at the same time), and `failed` counts the steps that failed.
  */
@@ -42,7 +51,9 @@ export async function startSession({ browser, browserName, userAgent, axeSource,
   const context = await browser.newContext({ viewport: { width: 1440, height: 860 }, userAgent });
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("pageerror", (error) => {
+    if (!CUT_OFF.test(String(error))) errors.push(String(error));
+  });
   await page.addInitScript((pick) => {
     window.__PREVIEW__ = { pick, pullRequests: [] };
     // No background fetches: the test fetches when it means to.
@@ -158,7 +169,7 @@ export async function startSession({ browser, browserName, userAgent, axeSource,
           .filter((node) => violation.id !== "color-contrast" || !document.querySelector(node.target.join(" "))?.closest(faded))
           .map((node) => `${violation.id} at ${node.target.join(" ")}${violation.id === "color-contrast" ? ` (${node.any[0]?.data?.contrastRatio} to 1)` : ""}`),
       );
-    }, [".refs-cell .ref-pill:not(.current)", within]);
+    }, [":is(.refs-cell, .message-labels) .ref-pill:not(.current)", within]);
     session.expect(problems.length === 0, `${where}: ${[...new Set(problems)].slice(0, 6).join("; ")}`);
     await session.centred(where, frame);
   };

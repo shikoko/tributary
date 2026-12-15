@@ -4,6 +4,8 @@ import { shortId } from "../lib/format";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   repoPath: string;
@@ -33,10 +35,10 @@ export function TagDialog({ repoPath, target, remote, onCancel, onDone }: Props)
       if (push && remote) {
         try {
           await runAction(repoPath, { kind: "pushTag", name: tag, remote });
-          result = `${result} and pushed it to ${remote}`;
+          result = t("tagDialog.resultAndPushedItToRemote", { result, remote });
         } catch (e) {
           // The tag exists now; say why pushing it didn't work.
-          setError(`Created tag ${tag}, but pushing it failed:\n\n${String(e)}`);
+          setError(t("tagDialog.createdTagTagButPushingIt", { tag, string: String(e) }));
           setRunning(false);
           return;
         }
@@ -50,23 +52,23 @@ export function TagDialog({ repoPath, target, remote, onCancel, onDone }: Props)
 
   return (
     <Dialog
-      title="New tag"
+      title={t("tagDialog.newTag")}
       error={error}
       busy={running}
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel} disabled={running}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="primary" onClick={create} disabled={running || !name.trim()}>
-            {running ? "Creating…" : "Create tag"}
+            {running ? t("common.creating") : t("tagDialog.createTag")}
           </Button>
         </>
       }
     >
       <p>
-        On <span className="mono">{shortId(target.id)}</span> {target.summary}
+        {tx("tagDialog.onShaSummary", { sha: <span className="mono">{shortId(target.id)}</span>, summary: target.summary })}
       </p>
       <form
         className="dialog-form"
@@ -75,7 +77,7 @@ export function TagDialog({ repoPath, target, remote, onCancel, onDone }: Props)
           create();
         }}
       >
-        <Field label="Name">
+        <Field label={t("common.name")}>
           <input
             className="text-input"
             value={name}
@@ -83,26 +85,26 @@ export function TagDialog({ repoPath, target, remote, onCancel, onDone }: Props)
               setName(event.target.value);
               setError(null);
             }}
-            placeholder="v1.2.0"
+            placeholder={"v1.2.0"}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
             autoFocus
           />
         </Field>
-        <Field label="Message (optional)">
+        <Field label={t("tagDialog.messageOptional")}>
           <textarea
             className="text-input"
             rows={3}
             value={message}
             onChange={(event) => setMessage(event.target.value)}
-            placeholder="With a message, the tag is annotated: it records who made it and when."
+            placeholder={t("tagDialog.withAMessageTheTagIs")}
           />
         </Field>
         {remote && (
           <label className="checkbox">
             <input type="checkbox" checked={push} onChange={(event) => setPush(event.target.checked)} />
-            Push it to {remote}
+            {t("tagDialog.pushItToRemote", { remote })}
           </label>
         )}
         <button type="submit" hidden />

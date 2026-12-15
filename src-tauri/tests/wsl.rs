@@ -305,7 +305,10 @@ fn syncs_clones_and_adds_worktrees() {
         "printf 'two\\n' > b.txt && git add b.txt && git commit --quiet -m Theirs \
          && git push --quiet",
     );
-    ours.run(Action::Fetch { background: false });
+    ours.run(Action::Fetch {
+        background: false,
+        update_others: false,
+    });
     ours.run(Action::Pull);
     assert_eq!(ours.sh("git log --format=%s -1"), "Theirs");
 

@@ -6,8 +6,14 @@ import type { ScheduleDays, ScheduledRun } from "../lib/schedule";
 import { fullForkKey, type ForkRun, type ForkSyncEvery } from "../lib/forks";
 import type { TourId } from "../lib/tours";
 import { useStoredState } from "../lib/settings";
+import { UPDATE_OTHERS_KEY } from "../lib/branchUpdate";
 import { APPEARANCE_KEY } from "./useAppearance";
 import { SKIP_INTRO_KEY } from "../components/IgnoreReasonDialog";
+import type { DetailsTab } from "../components/CommitDetails";
+
+/** How wide the details panel is at first: its Changes tab, every file's changes, is wider. */
+export const DETAILS_WIDTH = 380;
+export const CHANGES_WIDTH = 600;
 
 /** How new commits found by a background fetch are announced. */
 export type NewCommitNotices = "off" | "app" | "system";
@@ -18,7 +24,10 @@ export function usePreferences() {
   const [, setActiveTab] = useStoredState<string | null>("tabs.active", null);
   const [sidebarOpen, setSidebarOpen] = useStoredState("sidebar.open", true);
   const [sidebarWidth, setSidebarWidth] = useStoredState("sidebar.width", 220);
-  const [detailsWidth, setDetailsWidth] = useStoredState("details.width", 380);
+  const [detailsWidth, setDetailsWidth] = useStoredState("details.width", DETAILS_WIDTH);
+  /** A commit's details, or every file's changes, in the details panel: the Changes tab is wider. */
+  const [detailsTab, setDetailsTab] = useStoredState<DetailsTab>("details.tab", "details");
+  const [changesWidth, setChangesWidth] = useStoredState("details.changesWidth", CHANGES_WIDTH);
   const [columnWidths, setColumnWidths] = useStoredState<ColumnWidths>("columns", { refs: null, graph: null });
   const [columnOptions, setColumnOptions] = useStoredState<ColumnOptions>("columns.shown", DEFAULT_COLUMNS);
   const [daySeparators, setDaySeparators] = useStoredState("list.daySeparators", true);
@@ -35,6 +44,8 @@ export function usePreferences() {
   const [previews, setPreviews] = useStoredState("previews", true);
   const [activityOpen, setActivityOpen] = useStoredState("activity.open", false);
   const [fetchMinutes, setFetchMinutes] = useStoredState("fetch.minutes", 5);
+  /** After every fetch, bring the branches you're not on up to their remote branches, when they only lag behind. */
+  const [updateOthers, setUpdateOthers] = useStoredState(UPDATE_OTHERS_KEY, false);
   /** New commits found by a background fetch: not mentioned, a message in the window, or a system notification too. */
   const [newCommitNotices, setNewCommitNotices] = useStoredState<NewCommitNotices>("notify.newCommits", "app");
   /** News of your pull requests (reviews, comments, checks, merges): the same choices. */
@@ -78,11 +89,12 @@ export function usePreferences() {
   return {
     tabs, setTabs, setActiveTab,
     sidebarOpen, setSidebarOpen, sidebarWidth, setSidebarWidth, detailsWidth, setDetailsWidth,
+    detailsTab, setDetailsTab, changesWidth, setChangesWidth,
     columnWidths, setColumnWidths, columnOptions, setColumnOptions, daySeparators, setDaySeparators, prNumbers, setPrNumbers,
     hiddenSections, setHiddenSections,
     dense, setDense, zoom, setZoom, autoFetch, setAutoFetch, reopenTabs, setReopenTabs,
     firstParentOnly, setFirstParentOnly, profilePictures, setProfilePictures, previews, setPreviews,
-    activityOpen, setActivityOpen, fetchMinutes, setFetchMinutes, newCommitNotices, setNewCommitNotices, requestNotices, setRequestNotices,
+    activityOpen, setActivityOpen, fetchMinutes, setFetchMinutes, updateOthers, setUpdateOthers, newCommitNotices, setNewCommitNotices, requestNotices, setRequestNotices,
     autoUpdate, setAutoUpdate, betaUpdates, setBetaUpdates, largeFileMB, setLargeFileMB, autoLock, setAutoLock, releaseLocks, setReleaseLocks,
     submoduleUpdates, setSubmoduleUpdates, appearance, setAppearance,
     simpleMode, setSimpleMode,

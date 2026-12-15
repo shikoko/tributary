@@ -5,10 +5,14 @@ import { Dialog } from "./Dialog";
 import { CommitRef } from "./ResetDialog";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   repoPath: string;
   target: CommitRow;
+  /** The branch or tag it starts from, when it was asked for on its label. */
+  from?: string;
   /** False when checking out isn't possible (a bare repository). */
   canCheckout: boolean;
   onCancel: () => void;
@@ -16,7 +20,7 @@ interface Props {
 }
 
 /** Asks for a name, then creates a branch at `target`, optionally checking it out. */
-export function NewBranchDialog({ repoPath, target, canCheckout, onCancel, onDone }: Props) {
+export function NewBranchDialog({ repoPath, target, from, canCheckout, onCancel, onDone }: Props) {
   const [name, setName] = useState("");
   const [checkout, setCheckout] = useState(canCheckout);
   const [running, setRunning] = useState(false);
@@ -55,14 +59,14 @@ export function NewBranchDialog({ repoPath, target, canCheckout, onCancel, onDon
   const inTheWay = checkout && error?.kind?.kind === "changesInTheWay" ? error.kind : null;
   const stashRetry = inTheWay
     ? {
-        label: "Stash changes and retry",
+        label: t("newBranchDialog.stashChangesAndRetry"),
         onClick: () => run({ kind: "stashAndRetry", action: createAction(), includeUntracked: inTheWay.untracked }),
       }
     : null;
 
   return (
     <Dialog
-      title="New branch"
+      title={t("newBranchDialog.newBranch")}
       error={error?.message ?? null}
       errorAction={stashRetry}
       busy={running}
@@ -70,16 +74,17 @@ export function NewBranchDialog({ repoPath, target, canCheckout, onCancel, onDon
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel} disabled={running}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="primary" onClick={create} disabled={running || !name.trim()}>
-            {running ? "Creating…" : "Create branch"}
+            {running ? t("common.creating") : t("newBranchDialog.createBranch")}
           </Button>
         </>
       }
     >
       <p>
-        Starting at <CommitRef commit={target} />
+        {tx("newBranchDialog.startingAtValue", { value: from && <><strong>{from}</strong>, </> })}
+        <CommitRef commit={target} />
       </p>
       <form
         className="dialog-form"
@@ -89,7 +94,7 @@ export function NewBranchDialog({ repoPath, target, canCheckout, onCancel, onDon
         }}
       >
         {tracker && (
-          <Field label="From an issue">
+          <Field label={t("newBranchDialog.fromAnIssue")}>
             {issues && issues.length > 0 ? (
               <select
                 className="settings-select"
@@ -100,7 +105,7 @@ export function NewBranchDialog({ repoPath, target, canCheckout, onCancel, onDon
                   if (chosen) setName(branchNameFor(chosen));
                 }}
               >
-                <option value="">None: name it yourself</option>
+                <option value="">{t("newBranchDialog.noneNameItYourself")}</option>
                 {issues.map((each) => (
                   <option key={each.key} value={each.key}>
                     {each.key} {each.title}
@@ -109,11 +114,11 @@ export function NewBranchDialog({ repoPath, target, canCheckout, onCancel, onDon
                 ))}
               </select>
             ) : (
-              <span className="field-note">{issuesNote ?? (issues ? "No open issues are assigned to you." : "Looking for your issues…")}</span>
+              <span className="field-note">{issuesNote ?? (issues ? t("newBranchDialog.noOpenIssuesAreAssignedTo") : t("newBranchDialog.lookingForYourIssues"))}</span>
             )}
           </Field>
         )}
-        <Field label="Name">
+        <Field label={t("common.name")}>
           <input
             className="text-input"
             value={name}
@@ -121,7 +126,7 @@ export function NewBranchDialog({ repoPath, target, canCheckout, onCancel, onDon
               setName(event.target.value);
               setError(null);
             }}
-            placeholder="feature/my-change"
+            placeholder={t("newBranchDialog.featureMyChange")}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -135,7 +140,7 @@ export function NewBranchDialog({ repoPath, target, canCheckout, onCancel, onDon
             disabled={!canCheckout}
             onChange={(event) => setCheckout(event.target.checked)}
           />
-          Check out the new branch
+          {t("newBranchDialog.checkOutTheNewBranch")}
         </label>
       </form>
     </Dialog>

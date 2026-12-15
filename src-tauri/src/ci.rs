@@ -1,6 +1,7 @@
 //! CI for any commit, not only a pull request's: each commit's overall state (for a dot in
-//! the list), a commit's checks or jobs in full, and re-running the failed ones, on GitHub
-//! or GitLab. States are kept a while: finished ones longer than running ones.
+//! the list), a commit's checks or jobs in full, and re-running the failed and cancelled
+//! ones, on GitHub, GitLab or Bitbucket. States are kept a while: finished ones longer than
+//! running ones.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -27,7 +28,7 @@ static KNOWN: Mutex<Option<HashMap<(String, String), Answer>>> = Mutex::new(None
 
 /// How long an answer holds: running checks change soon, and failed ones may be run
 /// again (on the site, or with Re-run failed); passed ones stay passed.
-fn holds_for(state: Option<CheckState>) -> Duration {
+pub(crate) fn holds_for(state: Option<CheckState>) -> Duration {
     match state {
         Some(CheckState::Pending) => Duration::from_secs(45),
         Some(CheckState::Failure) => Duration::from_secs(60),
@@ -42,7 +43,8 @@ fn holds_for(state: Option<CheckState>) -> Duration {
 #[serde(rename_all = "camelCase")]
 pub struct CommitChecks {
     pub checks: Vec<Check>,
-    /// Failed ones can be run again from here (signed in, and some failed).
+    /// Failed and cancelled ones can be run again from here (signed in, and some failed or
+    /// were cancelled).
     pub can_rerun: bool,
     /// "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
     pub site: String,
@@ -56,7 +58,8 @@ pub struct CommitRuns {
     pub runs: Vec<Run>,
     /// Checks that aren't a run's jobs: other apps' checks, and commit statuses.
     pub others: Vec<Check>,
-    /// Failed ones can be run again from here (signed in, and some failed).
+    /// Failed and cancelled ones can be run again from here (signed in, and some failed or
+    /// were cancelled).
     pub can_rerun: bool,
     /// Asked with a token: it can be asked again often, since an unchanged answer costs
     /// nothing then (without one, GitHub allows 60 requests an hour).
@@ -184,6 +187,14 @@ pub async fn commit_states(path: &Path, ids: Vec<String>) -> Result<HashMap<Stri
                 .into_iter()
                 .collect()
         }
+        // Bitbucket allows few requests: the newest commits only.
+        Site::Bitbucket { repo, sign_in } => {
+            wanted.truncate(crate::bitbucket::ci::most_commits(sign_in.is_some()));
+            crate::bitbucket::ci::commit_states(&repo, sign_in.as_ref(), &wanted)
+                .await
+                .into_iter()
+                .collect()
+        }
     };
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     let known = known.get_or_insert_with(HashMap::new);
@@ -240,6 +251,24 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
                 // Running Forgejo's jobs again isn't in Tributary yet.
                 false,
                 repo.site(),
+            )
+        }
+        Site::Bitbucket { repo, sign_in } => {
+            let client = crate::bitbucket::client()?;
+            let checks =
+                crate::bitbucket::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
+            // Only Pipelines' builds can be run again from here, not other servers'.
+            let pipelines_stopped = checks.iter().any(|check| {
+                crate::bitbucket::pipelines::from_pipelines(check)
+                    && matches!(
+                        check.state,
+                        Some(CheckState::Failure | CheckState::Cancelled)
+                    )
+            });
+            (
+                checks,
+                sign_in.is_some() && pipelines_stopped,
+                crate::bitbucket::SITE.to_owned(),
             )
         }
     };
@@ -313,6 +342,30 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
                 crate::forgejo::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
             let url = format!("{}/{}/commit/{id}", repo.base, repo.full_name);
             (Vec::new(), others, false, repo.site(), Some(url))
+        }
+        // Its pipelines with their steps, and other servers' builds as a list.
+        Site::Bitbucket { repo, sign_in } => {
+            let client = crate::bitbucket::client()?;
+            let runs =
+                crate::bitbucket::pipelines::commit_runs(&client, repo, sign_in.as_ref(), &id)
+                    .await;
+            let checks =
+                crate::bitbucket::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
+            // A pipeline's own status says what its run does, once its run is read.
+            let others = checks
+                .into_iter()
+                .filter(|check| {
+                    runs.is_empty() || !crate::bitbucket::pipelines::from_pipelines(check)
+                })
+                .collect();
+            let url = format!("{}/commits/{id}", repo.page());
+            (
+                runs,
+                others,
+                sign_in.is_some(),
+                crate::bitbucket::SITE.to_owned(),
+                Some(url),
+            )
         }
     };
     let states: Vec<Check> = runs
@@ -413,6 +466,13 @@ pub(crate) fn pipeline(url: Option<String>, jobs: Vec<Check>) -> Run {
     }
 }
 
+/// Forget what's known of commit `id`'s CI, to ask afresh: it's running again.
+fn forget(path: &Path, id: &str) {
+    if let Some(known) = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        known.remove(&(path.to_string_lossy().into_owned(), id.to_owned()));
+    }
+}
+
 /// Forget what's known of the repository's commits' CI, to ask afresh: a job is running again.
 pub(crate) fn forget_states(path: &Path) {
     let repo = path.to_string_lossy();
@@ -421,23 +481,82 @@ pub(crate) fn forget_states(path: &Path) {
     }
 }
 
-/// Run commit `id`'s failed checks again.
+/// What running a commit's checks again ran: whether any had failed, whether any were
+/// cancelled, and how many runs (GitHub workflow runs, GitLab pipelines, Bitbucket
+/// pipelines) that was.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Rerun {
+    pub failed: bool,
+    pub cancelled: bool,
+    pub runs: usize,
+}
+
+impl Rerun {
+    /// Counts a run whose jobs (or steps) had failed, been cancelled, or both.
+    pub(crate) fn add(&mut self, failed: bool, cancelled: bool) {
+        if failed || cancelled {
+            self.failed |= failed;
+            self.cancelled |= cancelled;
+            self.runs += 1;
+        }
+    }
+
+    /// What it ran, in words, for a toast: jobs on GitHub and GitLab, whole pipelines on
+    /// Bitbucket (`pipelines`), which can't run one step again.
+    pub(crate) fn said(self, pipelines: bool) -> String {
+        let which = match (self.failed, self.cancelled) {
+            (true, true) => "failed and cancelled",
+            (false, true) => "cancelled",
+            _ => "failed",
+        };
+        match (self.runs, pipelines) {
+            (0, _) => "There was nothing to run again".to_owned(),
+            (1, false) => format!("Running the {which} jobs again"),
+            (n, false) => format!("Running the {which} jobs of {n} workflows again"),
+            (1, true) => format!("Running the {which} pipeline again"),
+            (n, true) => format!("Running the {n} {which} pipelines again"),
+        }
+    }
+}
+
+/// Whether any of these jobs' (or pipelines') states is a failure, and whether any was
+/// cancelled: what running them again would run.
+pub(crate) fn failed_and_cancelled(
+    states: impl IntoIterator<Item = Option<CheckState>>,
+) -> (bool, bool) {
+    states
+        .into_iter()
+        .fold((false, false), |(failed, cancelled), state| {
+            (
+                failed || state == Some(CheckState::Failure),
+                cancelled || state == Some(CheckState::Cancelled),
+            )
+        })
+}
+
+/// Run commit `id`'s failed and cancelled checks again.
 pub async fn rerun_failed(path: &Path, id: String) -> Result<String> {
     if id.len() != 40 || !id.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err("That isn't a commit.".into());
     }
-    let count = match site_of(path).await? {
+    let (rerun, pipelines) = match site_of(path).await? {
         Site::GitHub {
             full_name, token, ..
         } => {
             let token = token.ok_or("Sign in to GitHub first (Settings, Accounts).")?;
-            crate::github::ci::rerun_failed(&full_name, &token, &id).await?
+            (
+                crate::github::ci::rerun_failed(&full_name, &token, &id).await?,
+                false,
+            )
         }
         Site::GitLab { project, token } => {
             let token = token.ok_or(
                 "Git has no token for this GitLab server yet: push or fetch once to sign in.",
             )?;
-            crate::gitlab::ci::retry_pipeline(&project, &token, &id).await?
+            (
+                crate::gitlab::ci::retry_pipeline(&project, &token, &id).await?,
+                false,
+            )
         }
         Site::Forgejo { repo, .. } => {
             return Err(format!(
@@ -446,21 +565,99 @@ pub async fn rerun_failed(path: &Path, id: String) -> Result<String> {
             )
             .into());
         }
+        Site::Bitbucket { repo, sign_in } => {
+            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
+            (
+                crate::bitbucket::pipelines::rerun_failed(&repo, &sign_in, &id).await?,
+                true,
+            )
+        }
     };
-    // Running again: ask afresh next time.
-    if let Some(known) = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        known.remove(&(path.to_string_lossy().into_owned(), id));
-    }
-    Ok(match count {
-        0 => "Nothing had failed to run again".to_owned(),
-        1 => "Running the failed jobs again".to_owned(),
-        n => format!("Running the failed jobs of {n} workflows again"),
-    })
+    forget(path, &id);
+    Ok(rerun.said(pipelines))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn says_what_was_run_again() {
+        let rerun = |failed, cancelled, runs| Rerun {
+            failed,
+            cancelled,
+            runs,
+        };
+        // A run with a job no machine was free to run: cancelled, not failed.
+        assert_eq!(
+            rerun(false, true, 1).said(false),
+            "Running the cancelled jobs again"
+        );
+        assert_eq!(
+            rerun(true, false, 1).said(false),
+            "Running the failed jobs again"
+        );
+        assert_eq!(
+            rerun(true, true, 1).said(false),
+            "Running the failed and cancelled jobs again"
+        );
+        assert_eq!(
+            rerun(true, true, 3).said(false),
+            "Running the failed and cancelled jobs of 3 workflows again"
+        );
+        // Bitbucket runs whole pipelines again.
+        assert_eq!(
+            rerun(false, true, 1).said(true),
+            "Running the cancelled pipeline again"
+        );
+        assert_eq!(
+            rerun(true, false, 2).said(true),
+            "Running the 2 failed pipelines again"
+        );
+        assert_eq!(
+            Rerun::default().said(false),
+            "There was nothing to run again"
+        );
+        assert_eq!(
+            Rerun::default().said(true),
+            "There was nothing to run again"
+        );
+    }
+
+    #[test]
+    fn tells_what_running_jobs_again_would_run() {
+        let (success, failure, cancelled, pending) = (
+            Some(CheckState::Success),
+            Some(CheckState::Failure),
+            Some(CheckState::Cancelled),
+            Some(CheckState::Pending),
+        );
+        assert_eq!(
+            failed_and_cancelled([success, None, pending]),
+            (false, false)
+        );
+        assert_eq!(failed_and_cancelled([success, cancelled]), (false, true));
+        assert_eq!(failed_and_cancelled([failure, success]), (true, false));
+        assert_eq!(failed_and_cancelled([cancelled, failure]), (true, true));
+        assert_eq!(failed_and_cancelled([]), (false, false));
+    }
+
+    #[test]
+    fn counts_only_runs_with_something_to_run_again() {
+        let mut rerun = Rerun::default();
+        rerun.add(false, false);
+        assert_eq!(rerun, Rerun::default());
+        rerun.add(false, true);
+        rerun.add(true, false);
+        assert_eq!(
+            rerun,
+            Rerun {
+                failed: true,
+                cancelled: true,
+                runs: 2
+            }
+        );
+    }
 
     #[test]
     fn asks_again_soon_about_failed_checks() {

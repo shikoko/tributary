@@ -1,6 +1,7 @@
 import type { CommitRow, RepoSnapshot } from "../api";
 import { ancestors } from "./graph";
 import { labelledRows } from "./refs";
+import { t } from "../i18n";
 
 /** Commits that arrived on a remote branch with a fetch. */
 export interface News {
@@ -72,7 +73,7 @@ export function describeNews(news: News): string {
     news.authors.length === 1
       ? news.authors[0]
       : news.authors.length === 2
-        ? `${news.authors[0]} and ${news.authors[1]}`
-        : `${news.authors[0]}, ${news.authors[1]} and ${news.authors.length - 2} more`;
-  return `${news.count === 1 ? "A new commit" : `${news.count} new commits`} on ${news.branch} from ${people}`;
+        ? t("news.authorsAndAuthors2", { authors: news.authors[0], authors2: news.authors[1] })
+        : t("news.authorsAuthors2AndCountMore", { authors: news.authors[0], authors2: news.authors[1], count: news.authors.length - 2 });
+  return t("news.countNewCommitsOnBranchFrom", { count: news.count, branch: news.branch, people });
 }

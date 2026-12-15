@@ -12,6 +12,7 @@ import type { FileDiff, Media } from "../../api";
 import { useThemeColors } from "../../app/useAppearance";
 import { dataUrlBytes, missingSide } from "../../lib/media";
 import { Loader } from "../Loader";
+import { locale, t } from "../../i18n";
 
 /** What's in a model, to compare. */
 export interface ModelFacts {
@@ -51,7 +52,7 @@ async function load(format: string, bytes: ArrayBuffer): Promise<THREE.Object3D>
     case "ply":
       return mesh(new PLYLoader().parse(bytes));
     default:
-      throw new Error(`${format} models can't be shown`);
+      throw new Error(t("modelViewer.formatModelsCantBeShown", { format }));
   }
 }
 
@@ -236,20 +237,20 @@ export default function ModelViewer({ diff, media }: { diff: FileDiff; media: Me
         const model = loaded[side];
         return (
           <figure key={side} className="diff-media-side">
-            <figcaption>{side === "before" ? "Before" : "After"}</figcaption>
+            <figcaption>{side === "before" ? t("common.before") : t("common.after")}</figcaption>
             {!media[side] ? (
               <div className="diff-media-missing diff-model-frame">{missingSide(diff, side)}</div>
             ) : model && "error" in model ? (
-              <div className="diff-media-missing diff-model-frame">Couldn't read this model: {model.error}</div>
+              <div className="diff-media-missing diff-model-frame">{t("modelViewer.couldntReadThisModelError", { error: model.error })}</div>
             ) : (
               <div className="diff-model-frame">
-                <canvas ref={canvases[side]} className="diff-model-canvas" aria-label={`${diff.path}, ${side}, in 3D`} />
+                <canvas ref={canvases[side]} className="diff-model-canvas" aria-label={t("modelViewer.diffpathSideIn3d", { diffPath: diff.path, side })} />
                 {!model && (
                   <span className="diff-model-loading">
-                    <Loader inline size={22} title="Loading the model…" />
+                    <Loader inline size={22} title={t("modelViewer.loadingTheModel")} />
                   </span>
                 )}
-                {model && noWebGL && <span className="diff-model-loading">This computer can't show 3D here (no WebGL). The numbers below still compare them.</span>}
+                {model && noWebGL && <span className="diff-model-loading">{t("modelViewer.thisComputerCantShow3dHere")}</span>}
               </div>
             )}
           </figure>
@@ -257,10 +258,10 @@ export default function ModelViewer({ diff, media }: { diff: FileDiff; media: Me
       })}
       <ModelFacts before={facts("before")} after={facts("after")} />
       <div className="diff-media-actions">
-        <span className="muted">Drag to turn, scroll to zoom, right-drag to move.</span>
+        <span className="muted">{t("modelViewer.dragToTurnScrollToZoom")}</span>
         <label className="checkbox">
           <input type="checkbox" checked={wireframe} onChange={(event) => setWireframe(event.target.checked)} />
-          Wireframe
+          {t("modelViewer.wireframe")}
         </label>
       </div>
     </div>
@@ -270,7 +271,7 @@ export default function ModelViewer({ diff, media }: { diff: FileDiff; media: Me
 /** The two versions' numbers next to each other, with what changed marked. */
 function ModelFacts({ before, after }: { before: ModelFacts | null; after: ModelFacts | null }) {
   if (!before && !after) return null;
-  const size = (facts: ModelFacts | null) => (facts ? facts.size.map((n) => Number(n.toPrecision(3)).toLocaleString()).join(" × ") : "—");
+  const size = (facts: ModelFacts | null) => (facts ? facts.size.map((n) => Number(n.toPrecision(3)).toLocaleString(locale())).join(" × ") : "—");
   const rows: [string, (facts: ModelFacts) => number | string][] = [
     ["Meshes", (facts) => facts.meshes],
     ["Vertices", (facts) => facts.vertices],
@@ -286,13 +287,13 @@ function ModelFacts({ before, after }: { before: ModelFacts | null; after: Model
           return (
             <tr key={label} className={changed ? "changed" : undefined}>
               <th>{label}</th>
-              <td>{a === null ? "—" : a.toLocaleString()}</td>
-              <td>{b === null ? "—" : b.toLocaleString()}</td>
+              <td>{a === null ? "—" : a.toLocaleString(locale())}</td>
+              <td>{b === null ? "—" : b.toLocaleString(locale())}</td>
             </tr>
           );
         })}
         <tr className={before && after && size(before) !== size(after) ? "changed" : undefined}>
-          <th>Size</th>
+          <th>{t("modelViewer.size")}</th>
           <td>{size(before)}</td>
           <td>{size(after)}</td>
         </tr>

@@ -1,10 +1,12 @@
 import type { Action, FileChange, FileChecks, Lock } from "../../api";
 import { describeNameProblem } from "../../lib/fileNames";
-import { describeMeta } from "../../lib/unityMeta";
-import { formatBytes, plural } from "../../lib/format";
+import { metaPhrase } from "../../lib/unityMeta";
+import { formatBytes } from "../../lib/format";
 import { baseName } from "../../lib/paths";
 import { LockIcon, WarningIcon } from "../Icons";
 import { Button } from "../ui/Button";
+import { t } from "../../i18n";
+import { tx } from "../../i18n/rich";
 
 /** "*.umap" for "Content/Maps/Level.umap"; the path itself for a file without an extension. */
 export function lfsPattern(path: string): string {
@@ -35,7 +37,7 @@ export function ChangeWarnings({ staged, unstaged, lockOf, checks, canLock, busy
     const lock = lockOf(file.path);
     return lock && !lock.mine;
   });
-  const lockHolders = [...new Set(lockedByOthers.map((file) => lockOf(file.path)!.owner || "someone else"))];
+  const lockHolders = [...new Set(lockedByOthers.map((file) => lockOf(file.path)!.owner || t("common.someoneElse")))];
   // Grouped by the LFS pattern that would catch them.
   const large = checks?.large ?? [];
   const stagedPaths = new Set(staged.map((file) => file.path));
@@ -50,16 +52,15 @@ export function ChangeWarnings({ staged, unstaged, lockOf, checks, canLock, busy
         <WarningIcon size={14} />
         <div>
           <div>
-            {metas.length === 1 ? "A Unity .meta file is missing or wrong." : `${metas.length} Unity .meta files are missing or wrong.`} Unity
-            finds assets by the id in their .meta, so a teammate's copy would lose whatever uses them.
+            {t("changeWarnings.countUnityMetaFilesAreMissing", { count: metas.length })}
           </div>
           <ul className="file-warning-list">
             {metas.slice(0, 6).map((problem) => (
               <li key={problem.path} title={problem.path}>
-                <strong>{baseName(problem.path)}</strong> {describeMeta(problem)}
+                {tx(metaPhrase(problem.problem), { name: <strong>{baseName(problem.path)}</strong> })}
               </li>
             ))}
-            {metas.length > 6 && <li>and {plural(metas.length - 6, "more")}</li>}
+            {metas.length > 6 && <li>{t("changeWarnings.andMores", { mores: t("count.more", { count: metas.length - 6 }) })}</li>}
           </ul>
         </div>
       </div>
@@ -69,8 +70,7 @@ export function ChangeWarnings({ staged, unstaged, lockOf, checks, canLock, busy
         <WarningIcon size={14} />
         <div>
           <div>
-            {names.length === 1 ? "A new file's name" : `${names.length} new files' names`} won't work on everyone's computer: a
-            teammate's checkout fails, or goes wrong. Rename {names.length === 1 ? "it" : "them"} before committing.
+            {t("changeWarnings.countNewFilesNamesWontWork", { count: names.length })}
           </div>
           <ul className="file-warning-list">
             {names.slice(0, 6).map((problem) => (
@@ -78,7 +78,7 @@ export function ChangeWarnings({ staged, unstaged, lockOf, checks, canLock, busy
                 <strong>{baseName(problem.path)}</strong>: {describeNameProblem(problem)}
               </li>
             ))}
-            {names.length > 6 && <li>and {plural(names.length - 6, "more file")}</li>}
+            {names.length > 6 && <li>{t("common.andMorefiles", { moreFiles: t("count.moreFile", { count: names.length - 6 }) })}</li>}
           </ul>
         </div>
       </div>
@@ -87,17 +87,15 @@ export function ChangeWarnings({ staged, unstaged, lockOf, checks, canLock, busy
       <div className="lock-warning" role="status">
         <LockIcon size={13} />
         <span>
-          {lockedByOthers.length === 1 ? (
+          {tx("changeWarnings.valueYouWontBeAbleTo", { count: lockedByOthers.length, value: lockedByOthers.length === 1 ? (
             <>
-              <strong>{lockedByOthers[0].path.split("/").pop()}</strong> is locked by {lockHolders[0]}
+              {tx("changeWarnings.popIsLockedByLockholders", { pop: <strong>{lockedByOthers[0].path.split("/").pop()}</strong>, lockHolders: lockHolders[0] })}
             </>
           ) : (
             <>
-              {plural(lockedByOthers.length, "changed file")} are locked by {lockHolders.join(", ")}
+              {t("changeWarnings.changedfilesAreLockedByLockholders", { changedFiles: t("count.changedFile", { count: lockedByOthers.length }), lockHolders: lockHolders.join(", ") })}
             </>
-          )}
-          . You won't be able to push {lockedByOthers.length === 1 ? "your changes to it" : "them"} until{" "}
-          {lockedByOthers.length === 1 ? "it's" : "they're"} unlocked.
+          ) })}
         </span>
       </div>
     )}
@@ -106,17 +104,15 @@ export function ChangeWarnings({ staged, unstaged, lockOf, checks, canLock, busy
         <WarningIcon size={14} />
         <div>
           <div>
-            {large.length === 1 ? (
+            {tx("changeWarnings.valueCommittedLikeThisEveryoneWho", { count: large.length, value: large.length === 1 ? (
               <>
-                <strong>{baseName(large[0].path)}</strong> ({formatBytes(large[0].size)}) isn't stored with Git LFS.
+                {tx("changeWarnings.basenameSizeIsntStoredWithGit", { baseName: <strong>{baseName(large[0].path)}</strong>, size: formatBytes(large[0].size) })}
               </>
             ) : (
               <>
-                {large.length} big files ({formatBytes(large.reduce((sum, file) => sum + file.size, 0))}) aren't stored with
-                Git LFS.
+                {t("changeWarnings.largecountBigFilesSizeArentStored", { largeCount: large.length, size: formatBytes(large.reduce((sum, file) => sum + file.size, 0)) })}
               </>
-            )}{" "}
-            Committed like this, everyone who clones the repository downloads {large.length === 1 ? "it" : "them"} forever.
+            ) })}
           </div>
           <div className="file-warning-actions">
             {patterns.map((pattern) => (
@@ -132,7 +128,7 @@ export function ChangeWarnings({ staged, unstaged, lockOf, checks, canLock, busy
                   })
                 }
               >
-                Track {pattern} with LFS
+                {t("changeWarnings.trackPatternWithLfs", { pattern })}
               </Button>
             ))}
           </div>
@@ -144,13 +140,11 @@ export function ChangeWarnings({ staged, unstaged, lockOf, checks, canLock, busy
         <LockIcon size={14} />
         <div>
           <div>
-            {unlocked.length === 1 ? <strong>{baseName(unlocked[0])}</strong> : `${unlocked.length} files you changed`} can be
-            locked, and nobody has. Lock {unlocked.length === 1 ? "it" : "them"} before someone else starts on{" "}
-            {unlocked.length === 1 ? "it" : "them"}.
+            {tx("changeWarnings.valueCanBeLockedAndNobody", { count: unlocked.length, value: unlocked.length === 1 ? <strong>{baseName(unlocked[0])}</strong> : t("changeWarnings.unlockedcountFilesYouChanged", { unlockedCount: unlocked.length }) })}
           </div>
           <div className="file-warning-actions">
             <Button kind="outline" size="small" disabled={busy} onClick={() => run({ kind: "lockFiles", paths: unlocked })}>
-              {unlocked.length === 1 ? "Lock it" : `Lock ${unlocked.length} files`}
+              {t("changeWarnings.lockCountFiles", { count: unlocked.length })}
             </Button>
           </div>
         </div>

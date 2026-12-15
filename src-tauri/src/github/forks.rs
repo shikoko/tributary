@@ -213,7 +213,7 @@ fn path_branch(branch: &str) -> String {
 }
 
 async fn token() -> Result<String> {
-    stored_token(HOST)
+    stored_token(HOST, None)
         .await?
         .ok_or_else(|| "Sign in to GitHub in Settings to see your forks.".into())
 }
@@ -244,7 +244,7 @@ pub async fn forks() -> ServerForks {
 
 /// Your forks on GitHub; None when you aren't signed in.
 async fn listing() -> Result<Option<Vec<Fork>>> {
-    let Some(token) = stored_token(HOST).await? else {
+    let Some(token) = stored_token(HOST, None).await? else {
         return Ok(None);
     };
     let client = client()?;

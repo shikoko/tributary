@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { plural } from "../lib/format";
 import { CloseIcon, SearchIcon } from "./Icons";
 import { Button } from "./ui/Button";
+import { locale, t } from "../i18n";
 
 /** Every file row is this tall (see .file). */
 const ROW = 26;
@@ -85,16 +85,16 @@ export function FileFilter({ value, onChange, shown, total }: FilterProps) {
             onChange("");
           }
         }}
-        placeholder={`Filter ${plural(total, "file")}`}
+        placeholder={t("fileList.filterFiles", { files: t("count.file", { count: total }) })}
         spellCheck={false}
-        aria-label="Filter files by name or folder"
+        aria-label={t("fileList.filterFilesByNameOrFolder")}
       />
       {value && (
         <>
           <span className="file-filter-count">
-            {shown.toLocaleString()} of {total.toLocaleString()}
+            {t("fileList.shownOfTotal", { shown: shown.toLocaleString(locale()), total: total.toLocaleString(locale()) })}
           </span>
-          <Button kind="icon" size="small" onClick={() => onChange("")} aria-label="Clear the filter" title="Clear (Esc)">
+          <Button kind="icon" size="small" onClick={() => onChange("")} aria-label={t("fileList.clearTheFilter")} title={t("fileList.clearEsc")}>
             <CloseIcon size={12} />
           </Button>
         </>

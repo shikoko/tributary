@@ -54,7 +54,14 @@ fn a_fetch_sets_aside_work_the_remote_no_longer_has_and_forgets_what_it_merged()
         teammate.git(&["push", "--quiet", "origin", "--delete", name]);
     }
 
-    run(&mine, Action::Fetch { background: false }).unwrap();
+    run(
+        &mine,
+        Action::Fetch {
+            background: false,
+            update_others: false,
+        },
+    )
+    .unwrap();
     assert_eq!(refs(&mine, "refs/remotes/origin/"), vec!["HEAD", "main"]);
     assert_eq!(
         refs(&mine, "refs/tributary/gone/"),
@@ -96,9 +103,23 @@ fn a_fetch_sets_aside_work_the_remote_no_longer_has_and_forgets_what_it_merged()
     teammate.git(&["checkout", "--quiet", "-b", "dropped", "main"]);
     teammate.commit("dropped.txt", "Dropped work");
     teammate.git(&["push", "--quiet", "origin", "dropped"]);
-    run(&mine, Action::Fetch { background: true }).unwrap();
+    run(
+        &mine,
+        Action::Fetch {
+            background: true,
+            update_others: false,
+        },
+    )
+    .unwrap();
     teammate.git(&["push", "--quiet", "origin", "--delete", "dropped"]);
-    run(&mine, Action::Fetch { background: true }).unwrap();
+    run(
+        &mine,
+        Action::Fetch {
+            background: true,
+            update_others: false,
+        },
+    )
+    .unwrap();
     let set_aside = actions::set_aside_branches(mine.path()).unwrap();
     assert_eq!(set_aside.len(), 1, "a background fetch sets aside too");
     assert_eq!(
@@ -186,7 +207,14 @@ fn moving_a_remote_to_an_empty_one_copies_the_branches_it_remembers() {
         "refs/heads/feature-a\nrefs/heads/feature-b\nrefs/heads/main\nrefs/tags/v1"
     );
     // A fetch from the new address now has nothing to set aside.
-    run(&copy, Action::Fetch { background: false }).unwrap();
+    run(
+        &copy,
+        Action::Fetch {
+            background: false,
+            update_others: false,
+        },
+    )
+    .unwrap();
     assert!(actions::set_aside_branches(copy.path()).unwrap().is_empty());
     assert_eq!(
         refs(&copy, "refs/remotes/origin/").len(),
@@ -326,7 +354,14 @@ fn moving_a_remote_copies_a_branch_with_no_commits_of_its_own_too() {
         "refs/heads/develop\nrefs/heads/main"
     );
     // Moved here, so the next fetch has nothing to ask.
-    run(&copy, Action::Fetch { background: false }).unwrap();
+    run(
+        &copy,
+        Action::Fetch {
+            background: false,
+            update_others: false,
+        },
+    )
+    .unwrap();
     assert!(actions::set_aside_branches(copy.path()).unwrap().is_empty());
 }
 
@@ -335,12 +370,26 @@ fn a_fetch_after_the_address_changed_elsewhere_keeps_every_branch_the_new_one_la
     let _turn = remote_turn();
     let (copy, old, new) = develop_here("moved-elsewhere");
     // A fetch from the old address: it's remembered as where the branches came from.
-    run(&copy, Action::Fetch { background: false }).unwrap();
+    run(
+        &copy,
+        Action::Fetch {
+            background: false,
+            update_others: false,
+        },
+    )
+    .unwrap();
     // develop pushed to the new address, outside Tributary, after pointing origin there.
     copy.git(&["remote", "set-url", "origin", new.url()]);
     copy.git(&["push", "--quiet", "origin", "develop"]);
 
-    let message = run(&copy, Action::Fetch { background: false }).unwrap();
+    let message = run(
+        &copy,
+        Action::Fetch {
+            background: false,
+            update_others: false,
+        },
+    )
+    .unwrap();
     assert!(
         message.ends_with("The remote's new address doesn't have a branch the old one had"),
         "{message}"
@@ -374,9 +423,23 @@ fn a_fetch_after_the_address_changed_elsewhere_keeps_every_branch_the_new_one_la
     // Pointed at the same address, a branch deleted there with nothing of its own is
     // forgotten, as before.
     copy.git(&["push", "--quiet", "origin", "main", "main:topic"]);
-    run(&copy, Action::Fetch { background: false }).unwrap();
+    run(
+        &copy,
+        Action::Fetch {
+            background: false,
+            update_others: false,
+        },
+    )
+    .unwrap();
     copy.git(&["push", "--quiet", "origin", "--delete", "topic"]);
-    run(&copy, Action::Fetch { background: false }).unwrap();
+    run(
+        &copy,
+        Action::Fetch {
+            background: false,
+            update_others: false,
+        },
+    )
+    .unwrap();
     assert!(actions::set_aside_branches(copy.path()).unwrap().is_empty());
     assert_eq!(
         refs(&copy, "refs/remotes/origin/"),
@@ -391,7 +454,14 @@ fn a_fetch_from_an_empty_new_address_keeps_every_branch() {
     // ever fetched it: no address is remembered, but the new one has none of the branches.
     let (copy, _old, new) = develop_here("moved-empty");
     copy.git(&["remote", "set-url", "origin", new.url()]);
-    run(&copy, Action::Fetch { background: false }).unwrap();
+    run(
+        &copy,
+        Action::Fetch {
+            background: false,
+            update_others: false,
+        },
+    )
+    .unwrap();
     let kept: Vec<String> = actions::set_aside_branches(copy.path())
         .unwrap()
         .into_iter()

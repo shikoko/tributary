@@ -1,4 +1,4 @@
-// The smoke test: Pushing tags and branches, syncing and force pushing, a remote branch renamed, and settings in a repository.
+// The smoke test: Pushing tags and branches, updating a branch you're not on, syncing and force pushing, a remote branch renamed, and settings in a repository.
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -90,6 +90,71 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
       // As it was, for the steps after.
       git("push", "-q", "origin", ":refs/heads/ready");
       git("branch", "-q", "-D", "ready", "try-sharing");
+    }
+  });
+
+  await step("updates a branch you're not on from its menu, undoes it, and updates it after a fetch when that's switched on", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const lea = { GIT_AUTHOR_NAME: "Lea Fischer", GIT_AUTHOR_EMAIL: "lea@example.com", GIT_COMMITTER_NAME: "Lea Fischer", GIT_COMMITTER_EMAIL: "lea@example.com" };
+    const commitOn = (parent, message) =>
+      execFileSync("git", ["-C", demos.notebook, "commit-tree", git("rev-parse", `${parent}^{tree}`), "-p", parent, "-m", message], {
+        encoding: "utf8",
+        env: { ...process.env, ...lea },
+      }).trim();
+    // shared: on origin, which then gets two commits from a teammate; fetched, it's 2 behind
+    // origin/shared, with nothing of its own.
+    git("branch", "shared", "origin/main");
+    git("push", "-q", "-u", "origin", "shared");
+    const was = git("rev-parse", "shared");
+    const theirs = commitOn(commitOn(was, "Share a notebook with a link"), "Say who a notebook is shared with");
+    git("push", "-q", "origin", `${theirs}:refs/heads/shared`);
+    git("fetch", "-q", "origin");
+    const head = git("rev-parse", "HEAD");
+    const headBranch = git("branch", "--show-current");
+    // The demo's feature/export lags behind origin's too, once fetched: it's updated with shared.
+    const exportWas = git("rev-parse", "feature/export");
+    const stayed = () => git("rev-parse", "HEAD") === head && git("branch", "--show-current") === headBranch;
+    try {
+      await page.keyboard.press("F5");
+      const entry = page.locator(".sidebar-item", { has: page.locator(".sidebar-name", { hasText: /^shared$/ }) }).first();
+      await entry.waitFor({ timeout: 10_000 });
+      await entry.click({ button: "right" });
+      const update = page.getByRole("menuitem", { name: /^Update shared from origin\/shared/ });
+      await update.waitFor({ timeout: 5000 });
+      const words = await update.textContent();
+      expect(words.includes(`Adds its 2 new commits. You stay on ${headBranch}.`), `the item says "${words}"`);
+      await accessible("a branch's menu with Update");
+      await update.click();
+      await page.locator(".toast", { hasText: "Updated shared with 2 new commits from origin/shared" }).waitFor({ timeout: 10_000 });
+      expect(git("rev-parse", "shared") === theirs, "shared isn't at origin/shared");
+      expect(stayed(), "updating checked something out");
+      // Undo puts it back where it was.
+      await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+      await page.locator(".toast", { hasText: "Moved shared back to" }).waitFor({ timeout: 10_000 });
+      expect(git("rev-parse", "shared") === was, "undo didn't move shared back");
+      await dismissToast();
+
+      // Settings → Fetching: off until it's switched on; on, a fetch updates shared.
+      await page.keyboard.press("Control+,");
+      await page.getByRole("tab", { name: "Fetching", exact: true }).click();
+      const automatic = page.getByRole("switch", { name: "Update other branches automatically" });
+      expect((await automatic.getAttribute("aria-checked")) === "false", "updating other branches is on before it's switched on");
+      await automatic.click();
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("button", { name: "Fetch", exact: true }).click();
+      await page.locator(".toast", { hasText: /^Fetched from origin\. Updated .*shared \(2 new commits\)/ }).waitFor({ timeout: 15_000 });
+      expect(git("rev-parse", "shared") === theirs, "the fetch didn't update shared");
+      expect(git("rev-parse", "feature/export") === git("rev-parse", "origin/feature/export"), "the fetch didn't update feature/export");
+      expect(stayed(), "the fetch checked something out");
+      await dismissToast();
+    } finally {
+      // As it was, for the steps after.
+      for (let tries = 0; tries < 3 && (await page.locator(".settings-window, .context-menu").count()) > 0; tries++) await page.keyboard.press("Escape");
+      await page.evaluate(() => localStorage.removeItem("tributary.fetch.updateOthers"));
+      git("push", "-q", "origin", ":refs/heads/shared");
+      git("branch", "-q", "-D", "shared");
+      git("update-ref", "refs/heads/feature/export", exportWas);
+      await page.keyboard.press("F5");
     }
   });
 

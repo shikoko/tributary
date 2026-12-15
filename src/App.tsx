@@ -60,6 +60,11 @@ import { ThemeContext, useAppearance } from "./app/useAppearance";
 import { BranchSyncContext } from "./lib/branchSync";
 import { useRepository } from "./app/useRepository";
 import { useRepositorySettings } from "./app/useRepositorySettings";
+import { useRepoAccount } from "./app/useRepoAccount";
+import { useIdentities, useRepoIdentity } from "./app/useIdentities";
+import { IDENTITIES_SECTION } from "./app/settingsSections";
+import type { IdentityEdit } from "./app/AppOverlays";
+import { blankIdentity } from "./lib/identities";
 import { useSearch } from "./app/useSearch";
 import { useSelection } from "./app/useSelection";
 import { useTabs } from "./app/useTabs";
@@ -68,6 +73,7 @@ import { useActivityLog, useFolderDrop, useOpenFolder, useRepositoryWatch, useWi
 import { useWorktrees } from "./app/useWorktrees";
 import { useZoom } from "./app/window";
 import { DEFAULT_COLUMNS } from "./components/CommitList";
+import { t } from "./i18n";
 
 /**
  * Tributary's window: the tabs, the open repository (or the start screen), and what opens
@@ -94,7 +100,7 @@ export default function App() {
   // say so once it's back, with the way to the saved problem reports.
   useEffect(() => {
     takeRecoveryNote()
-      .then((note) => note && setToast({ text: note, action: { label: "Diagnostics", onClick: () => showOverlay("diagnostics") } }))
+      .then((note) => note && setToast({ text: note, action: { label: t("app.diagnostics"), onClick: () => showOverlay("diagnostics") } }))
       .catch(() => {});
   }, [showOverlay]);
   /** The repository dialog that's open (the clone dialog shows on the start screen too). */
@@ -252,6 +258,32 @@ export default function App() {
   // A big repository without git's speed-ups: offered once.
   // Who's signed in: for the start screen's chips, the clone dialog's list and Settings.
   const accounts = useAccounts(!snapshot || overlays.open.settings || dialog?.kind === "clone", setToast);
+  // The account the repository signs in as, when you have more than one on its site: switching it asks for its pull requests again.
+  const repoAccount = useRepoAccount(snapshot?.path ?? null, accounts.known, setToast, () => prs.refresh(true));
+  // Your identities, and the one the repository commits as: another may sign in as another account.
+  const identities = useIdentities();
+  const [identityEdit, setIdentityEdit] = useState<IdentityEdit | null>(null);
+  const repoIdentity = useRepoIdentity(snapshot?.path ?? null, identities, setToast, () => {
+    repoAccount.refresh();
+    prs.refresh(true);
+  });
+  // A new identity from what the repository commits as now, its account there included.
+  const newIdentityHere = () => {
+    const repo = repoIdentity.repo;
+    const site = repoAccount.account;
+    const account = site?.user ? accounts.known.find((one) => one.host.toLowerCase() === site.host.toLowerCase() && one.user.toLowerCase() === site.user!.toLowerCase()) : undefined;
+    setIdentityEdit({
+      identity: {
+        ...blankIdentity(),
+        name: repo?.name ?? "",
+        email: repo?.email ?? "",
+        sshKey: repo?.sshKey ? `${repo.sshKey}.pub` : null,
+        accounts: account ? [account] : [],
+      },
+      isNew: true,
+      repoName: snapshot?.name ?? null,
+    });
+  };
   useSpeedOffer(snapshot, setToast, () => setDialog({ kind: "repoSettings", section: "Speed" }));
   usePullRequestNews({
     repoPath,
@@ -317,7 +349,7 @@ export default function App() {
     repo.whilePicking(async () => {
       if (!repoPath) return;
       const { paths, outside } = await chooseFilesToLock(repoPath);
-      if (outside > 0) repo.setError({ message: "Only files inside this repository can be locked." });
+      if (outside > 0) repo.setError({ message: t("app.onlyFilesInsideThisRepositoryCan") });
       if (paths.length > 0) await act({ kind: "lockFiles", paths });
     });
 
@@ -513,11 +545,11 @@ export default function App() {
 
   /** The command palette: everything, with a repository open; otherwise opening one. */
   const workspaceCommands = [
-    { id: "workspaces", label: "Workspaces…", keywords: "repositories overview group projects fetch all pull all", icon: <WorkspacesIcon />, run: () => setWorkspacesOpen(true) },
+    { id: "workspaces", label: t("app.workspaces"), keywords: t("app.repositoriesOverviewGroupProjectsFetch"), icon: <WorkspacesIcon />, run: () => setWorkspacesOpen(true) },
     ...workspaces.state.list.flatMap((each, index) => {
       if (each.id === workspaces.state.current) return [];
       const keys = workspaceKeys(index);
-      return [{ id: `workspace:${each.id}`, label: `Switch to ${each.name}`, group: "Workspace", shortcut: keys && shortcutLabel(keys), run: () => workspaces.switchWorkspace(each.id) }];
+      return [{ id: `workspace:${each.id}`, label: t("app.switchToEachname", { eachName: each.name }), group: t("app.workspace"), shortcut: keys && shortcutLabel(keys), run: () => workspaces.switchWorkspace(each.id) }];
     }),
   ];
   const commands = () =>
@@ -585,12 +617,12 @@ export default function App() {
                     onClick={() => overlays.show("update")}
                     title={
                       updates.ready
-                        ? `Tributary ${updates.available.version} is ready: restart to install it (or it installs when you quit)`
-                        : `Tributary ${updates.available.version} is available`
+                        ? t("app.tributaryVersionIsReadyRestartTo", { version: updates.available.version })
+                        : t("app.tributaryVersionIsAvailable", { version: updates.available.version })
                     }
                   >
                     <DownloadIcon size={13} />
-                    <span className="button-label">{updates.waiting ? "Restarting…" : updates.ready ? "Restart to update" : "Update"}</span>
+                    <span className="button-label">{updates.waiting ? t("app.restarting") : updates.ready ? t("app.restartToUpdate") : t("app.update")}</span>
                   </button>
                 )
               }
@@ -640,6 +672,17 @@ export default function App() {
               teamOpen={teamOpen}
               onCloseTeam={closeTeam}
               onToggleTeam={toggleTeam}
+              account={{
+                control: repoAccount,
+                signedIn: accounts.signedIn,
+                onSignInAnother: () => repoAccount.account && openSignIn(accounts, overlays.show)(repoAccount.account.forge, repoAccount.account.host),
+              }}
+              identity={{
+                control: repoIdentity,
+                list: identities.list,
+                onNew: newIdentityHere,
+                onManage: () => openSettings(IDENTITIES_SECTION),
+              }}
               forks={{
                 shown: preferences.forksShown,
                 open: forksOpen,
@@ -661,7 +704,7 @@ export default function App() {
                 setDialog(null);
                 prs.refresh(true);
                 const what = requestNoun(pr.forge);
-                setToast({ text: `Opened ${what} ${requestNumber(pr)}`, action: { label: "Show", onClick: () => showRequest(pr) } });
+                setToast({ text: t("app.openedWhatRequestnumber", { what, requestNumber: requestNumber(pr) }), action: { label: t("common.show"), onClick: () => showRequest(pr) } });
               }}
             />
           ) : (
@@ -692,6 +735,10 @@ export default function App() {
             }}
             onSignedIn={() => prs.refresh(true)}
             accounts={accounts}
+            identities={identities}
+            identityEdit={identityEdit}
+            onEditIdentity={setIdentityEdit}
+            onUseIdentity={(identity) => void repoIdentity.use(identity)}
             toast={toast}
             notify={setToast}
             hideToast={hideToast}

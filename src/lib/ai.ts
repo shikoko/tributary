@@ -1,7 +1,7 @@
 // Commit messages written with AI: the settings, and the words about what was written.
 import type { AiProvider, AiSetup, MessageStyle, WrittenMessage } from "../api";
-import { plural } from "./format";
 import { useStoredState } from "./settings";
+import { locale, t } from "../i18n";
 
 /** The Settings section with these settings, to open it at. */
 export const AI_SECTION = "AI";
@@ -12,16 +12,16 @@ export const LOCAL_ADDRESS = "http://localhost:11434/v1";
 export const DEFAULT_SETUP: AiSetup = { provider: "anthropic", model: "", address: "" };
 
 export const PROVIDERS: { value: AiProvider; label: string; detail: string }[] = [
-  { value: "anthropic", label: "Anthropic (Claude)", detail: "Your Anthropic API key" },
-  { value: "openai", label: "OpenAI", detail: "Your OpenAI API key" },
-  { value: "gemini", label: "Google Gemini", detail: "Your Google AI Studio key" },
-  { value: "local", label: "On this computer", detail: "Ollama, LM Studio or another server like OpenAI's" },
+  { value: "anthropic", label: t("ai.anthropicClaude"), detail: t("ai.yourAnthropicApiKey") },
+  { value: "openai", label: "OpenAI", detail: t("ai.yourOpenaiApiKey") },
+  { value: "gemini", label: t("ai.googleGemini"), detail: t("ai.yourGoogleAiStudioKey") },
+  { value: "local", label: t("ai.onThisComputer"), detail: t("ai.ollamaLmStudioOrAnotherServer") },
 ];
 
 export const STYLES: { value: MessageStyle; label: string; detail: string }[] = [
-  { value: "repository", label: "Like this repository's messages", detail: "In the style of its last commits" },
-  { value: "conventional", label: "Conventional commit", detail: "feat: fix: docs: …" },
-  { value: "summary", label: "Summary only", detail: "One line, no description" },
+  { value: "repository", label: t("ai.likeThisRepositorysMessages"), detail: t("ai.inTheStyleOfItsLast") },
+  { value: "conventional", label: t("ai.conventionalCommit"), detail: t("ai.featFixDocs") },
+  { value: "summary", label: t("ai.summaryOnly"), detail: t("ai.oneLineNoDescription") },
 ];
 
 /** Where each provider's keys are made, for the hint by the key. */
@@ -50,15 +50,15 @@ export function withProvider(setup: AiSetup, provider: AiProvider): AiSetup {
 /** The line under the message: who wrote it, from what. */
 export function writtenNote(written: WrittenMessage): string {
   const named = written.leftOut.length;
-  if (written.files === 0) return `Written by ${written.by} from the names of ${plural(named, "staged file")}`;
-  const more = named > 0 ? `, and ${named.toLocaleString()} more by name only` : "";
-  return `Written by ${written.by} from ${plural(written.files, "staged file")}${more}`;
+  if (written.files === 0) return t("ai.writtenByByFromTheNames", { by: written.by, stagedFiles: t("count.stagedFile", { count: named }) });
+  const more = named > 0 ? t("ai.andNamedMoreByNameOnly", { named: named.toLocaleString(locale()) }) : "";
+  return t("ai.writtenByByFromStagedfilesMore", { by: written.by, stagedFiles: t("count.stagedFile", { count: written.files }), more });
 }
 
 /** The same line's tooltip: what wasn't sent whole. */
 export function writtenDetail(written: WrittenMessage): string {
   const parts: string[] = [];
-  if (written.leftOut.length > 0) parts.push(`Sent by name only, not what's in them (in Git LFS, or not text): ${written.leftOut.join(", ")}.`);
-  if (written.shortened) parts.push("Long changes were cut short before they were sent.");
-  return parts.join(" ") || "Only the staged changes were sent.";
+  if (written.leftOut.length > 0) parts.push(t("ai.sentByNameOnlyNotWhats", { leftOut: written.leftOut.join(", ") }));
+  if (written.shortened) parts.push(t("ai.longChangesWereCutShortBefore"));
+  return parts.join(" ") || t("ai.onlyTheStagedChangesWereSent");
 }

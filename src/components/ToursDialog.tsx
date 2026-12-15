@@ -6,6 +6,7 @@ import { CheckIcon } from "./Icons";
 import { TOUR_LOOKS } from "./TourOverlay";
 import type { CSSProperties } from "react";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 interface Props {
   /** The tours taken (finished or skipped). */
@@ -24,7 +25,7 @@ export function ToursDialog({ done, offered, setOffered, canStart, onStart, onCl
   const { lanes } = useThemeColors();
   return (
     <Dialog
-      title="Tours"
+      title={t("toursDialog.tours")}
       wide
       className="tours-dialog"
       onCancel={onClose}
@@ -32,17 +33,17 @@ export function ToursDialog({ done, offered, setOffered, canStart, onStart, onCl
         <>
           <label className="checkbox tours-offered">
             <input type="checkbox" checked={offered} onChange={(event) => setOffered(event.target.checked)} />
-            Offer a tour when I come across something new
+            {t("toursDialog.offerATourWhenICome")}
           </label>
           <span className="spacer" />
           <Button kind="secondary" onClick={onClose}>
-            Close
+            {t("common.close")}
           </Button>
         </>
       }
     >
       <p className="dialog-note-line">
-        {canStart ? "Short walks through Tributary that point at the real thing, a few stops each." : "Open a repository first: the tours walk through one."}
+        {canStart ? t("toursDialog.shortWalksThroughTributaryThatPoint") : t("toursDialog.openARepositoryFirstTheTours")}
       </p>
       <ul className="tours-list">
         {TOURS.map((tour) => {
@@ -53,16 +54,16 @@ export function ToursDialog({ done, offered, setOffered, canStart, onStart, onCl
               <span className="tours-text">
                 <strong>{tour.title}</strong>
                 <span>
-                  {tour.summary} · {tour.stops.length} stops
+                  {t("toursDialog.summaryStopcountStops", { summary: tour.summary, stopCount: tour.stops.length })}
                 </span>
               </span>
               {done.includes(tour.id) && (
-                <span className="tours-done" title="Taken">
+                <span className="tours-done" title={t("toursDialog.taken")}>
                   <CheckIcon size={13} />
                 </span>
               )}
               <Button kind="outline" disabled={!canStart} onClick={() => onStart(tour.id)}>
-                <span className="button-label">{done.includes(tour.id) ? "Again" : "Start"}</span>
+                <span className="button-label">{done.includes(tour.id) ? t("toursDialog.again") : t("toursDialog.start")}</span>
               </Button>
             </li>
           );

@@ -1,6 +1,6 @@
 import { createContext } from "react";
 import type { Rebased } from "../api";
-import { plural } from "./format";
+import { t } from "../i18n";
 
 /**
  * How far a local branch is ahead of and behind the remote branch it tracks: along each
@@ -23,7 +23,7 @@ export const BranchSyncContext = createContext<Map<string, BranchSync>>(new Map(
 
 /** "3 commits", or "1 change (2 commits)" when merges brought in more commits than that. */
 export function describeCount(count: number, commits?: number): string {
-  return commits !== undefined && commits > count ? `${plural(count, "change")} (${plural(commits, "commit")})` : plural(count, "commit");
+  return commits !== undefined && commits > count ? `${t("count.change", { count: count })} (${t("count.commit", { count: commits })})` : t("count.commit", { count: count });
 }
 
 /** "1 commit behind origin/main", "2 commits ahead of and 3 behind origin/main", or null when level. */
@@ -31,10 +31,10 @@ export function describeSync({ ahead, behind, aheadCommits, behindCommits, upstr
   if (ahead > 0 && behind > 0) {
     // "2 commits ahead of and 5 behind": the second count's word only when it isn't "commits".
     const second = behindCommits !== undefined && behindCommits > behind ? describeCount(behind, behindCommits) : String(behind);
-    return `${describeCount(ahead, aheadCommits)} ahead of and ${second} behind ${upstream}`;
+    return t("branchSync.countAheadOfAndSecondBehind", { count: describeCount(ahead, aheadCommits), second, upstream });
   }
-  if (ahead > 0) return `${describeCount(ahead, aheadCommits)} ahead of ${upstream} (not pushed yet)`;
-  if (behind > 0) return `${describeCount(behind, behindCommits)} behind ${upstream} (pull to bring them in)`;
+  if (ahead > 0) return t("branchSync.countAheadOfUpstreamNotPushed", { count: describeCount(ahead, aheadCommits), upstream });
+  if (behind > 0) return t("branchSync.countBehindUpstreamPullToBring", { count: describeCount(behind, behindCommits), upstream });
   return null;
 }
 
@@ -47,7 +47,7 @@ export function describeRebased({ rebased, upstream }: BranchSync): string | nul
   const { inUpstream, onlyHere } = rebased;
   const there =
     onlyHere === 0
-      ? `${inUpstream === 1 ? "your commit is" : `all ${inUpstream} of your commits are`} in its version`
-      : `${inUpstream} of your commits ${inUpstream === 1 ? "is" : "are"} in its version, and ${onlyHere} ${onlyHere === 1 ? "isn't" : "aren't"}`;
-  return `Rebased on ${upstream}: ${there}. Double-click ${upstream} to take it.`;
+      ? t("branchSync.allCountOfYourCommitsAre", { count: inUpstream })
+      : t("branchSync.someOfYourCommitsAreInIt", { count: inUpstream, rest: onlyHere });
+  return t("branchSync.rebasedOnUpstreamThereDoubleClick", { upstream, there, upstream2: upstream });
 }

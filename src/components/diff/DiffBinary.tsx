@@ -2,6 +2,7 @@ import type { FileDiff } from "../../api";
 import { describeSizes as sizes } from "../../lib/media";
 import { ExternalLinkIcon } from "../Icons";
 import { Button } from "../ui/Button";
+import { t } from "../../i18n";
 
 interface Props {
   diff: FileDiff;
@@ -15,15 +16,15 @@ export function DiffBinary({ diff, tool, onOpen }: Props) {
   return (
     <div className="diff-message">
       <strong>
-        {diff.tooLarge ? "Too long to show here" : diff.lfs ? "Stored with Git LFS" : "Not a text file"}
+        {diff.tooLarge ? t("diffBinary.tooLongToShowHere") : diff.lfs ? t("diffBinary.storedWithGitLfs") : t("diffBinary.notATextFile")}
       </strong>
       <span>{sizes(diff)}</span>
       <span className="muted">
         {diff.tooLarge
-          ? "Your diff tool can show it all."
+          ? t("diffBinary.yourDiffToolCanShowIt")
           : diff.lfs
-            ? "Its contents aren't text, so they can't be shown line by line here."
-            : "Tributary shows text, pictures, sounds, videos and 3D models, but not this kind of file."}
+            ? t("diffBinary.itsContentsArentTextSoThey")
+            : t("diffBinary.tributaryShowsTextPicturesSoundsVideos")}
       </span>
       <Button kind="outline" className="diff-message-action" onClick={onOpen}>
         <ExternalLinkIcon size={13} />

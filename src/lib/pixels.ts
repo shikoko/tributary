@@ -1,3 +1,4 @@
+import { localeOr, t } from "../i18n";
 /** Where two pictures of the same size differ, pixel by pixel. */
 export interface PixelChanges {
   /** How many pixels changed. */
@@ -58,10 +59,9 @@ export function comparePixels(
 
 /** "1,204 pixels changed (0.8%), in a 120 × 80 area" or that none did. */
 export function describePixelChanges({ changed, total, area }: PixelChanges): string {
-  if (changed === 0 || !area) return "No pixels changed: only the file did (like its settings or how it's saved).";
+  if (changed === 0 || !area) return t("pixels.noPixelsChangedOnlyTheFile");
   const share = (changed / total) * 100;
-  const percent = share < 0.1 ? "under 0.1%" : share >= 99.95 ? "all of them" : `${share < 10 ? share.toFixed(1) : Math.round(share)}%`;
-  const noun = changed === 1 ? "pixel" : "pixels";
-  if (changed === total) return `Every pixel changed (${total.toLocaleString("en-US")}).`;
-  return `${changed.toLocaleString("en-US")} ${noun} changed (${percent}), in a ${area.width} × ${area.height} area at ${area.x}, ${area.y}.`;
+  const percent = share < 0.1 ? t("pixels.under01") : share >= 99.95 ? t("pixels.allOfThem") : `${share < 10 ? share.toFixed(1) : Math.round(share)}%`;
+  if (changed === total) return t("pixels.everyPixelChangedTotal", { total: total.toLocaleString(localeOr("en-US")) });
+  return t("pixels.pixelsChangedPercentInA", { count: changed, percent, width: area.width, height: area.height, x: area.x, y: area.y });
 }

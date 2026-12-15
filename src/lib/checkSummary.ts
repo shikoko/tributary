@@ -2,6 +2,7 @@
 import type { RequestCheck } from "../api";
 import { checkName, describeCheckProgress, formatElapsed } from "./pullRequests";
 import { STATE_WORDS, type RunState } from "./runGraph";
+import { t } from "../i18n";
 
 /** A check's state as the details count it: skipped ones have none. */
 export type CountedState = "failure" | "pending" | "success" | "cancelled" | "skipped";
@@ -20,21 +21,23 @@ export function checksVerdict(counts: Map<CountedState, number>): RunState {
  */
 export function checksHeadline(counts: Map<CountedState, number>, gitlab: boolean): string {
   const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
-  const jobs = gitlab ? "jobs" : "checks";
+  const all = t(gitlab ? "count.job" : "count.check", { count: total });
   const state = checksVerdict(counts);
-  if (state === "failure") return `${counts.get("failure")} of ${total} ${jobs} failed`;
-  if (state === "running") return `${counts.get("pending")} of ${total} ${jobs} running`;
+  if (state === "failure") return t("checkSummary.someOfAllFailed", { some: counts.get("failure"), all });
+  if (state === "running") return t("checkSummary.someOfAllRunning", { some: counts.get("pending"), all });
   if (state === "success") {
     const passed = counts.get("success") ?? 0;
-    if (passed < total) return `${passed} of ${total} ${jobs} passed`;
-    return total === 1 ? `The ${jobs.slice(0, -1)} passed` : `All ${total} ${jobs} passed`;
+    if (passed < total) return t("checkSummary.passedOfAllPassed", { passed, all });
+    if (total === 1) return gitlab ? t("checkSummary.theJobPassed") : t("checkSummary.theCheckPassed");
+    return t("checkSummary.allPassed", { all });
   }
-  return total === 1 ? `The ${jobs.slice(0, -1)} was ${STATE_WORDS[state]}` : `All ${total} ${jobs} ${STATE_WORDS[state]}`;
+  if (total === 1) return t(gitlab ? "checkSummary.theJobWasState" : "checkSummary.theCheckWasState", { state: STATE_WORDS[state] });
+  return t("checkSummary.allState", { all, state: STATE_WORDS[state] });
 }
 
 /** Names, as a short list: "Lint", "Lint and Build", "Lint and 2 more". */
 function shortList(names: string[]): string {
-  return names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]} and ${names.length - 1} more`;
+  return names.length === 1 ? names[0] : names.length === 2 ? t("common.namesAndNames2", { names: names[0], names2: names[1] }) : t("checkSummary.namesAndCountMore", { names: names[0], count: names.length - 1 });
 }
 
 /**
@@ -56,17 +59,16 @@ function tookToPass(checks: RequestCheck[]): string | null {
  * When none ran, the title says they were skipped.
  */
 export function riverWords(checks: RequestCheck[], gitlab: boolean): { title: string; detail: string | null } {
-  const what = gitlab ? "jobs" : "checks";
   const named = (state: RequestCheck["state"]) => checks.filter((check) => check.state === state).map((check) => checkName(check.name));
   const skipped = named(null).length;
-  const also = (...parts: (string | null)[]) => [...parts, skipped > 0 ? `${skipped} skipped` : null].filter(Boolean).join(", ") || null;
+  const also = (...parts: (string | null)[]) => [...parts, skipped > 0 ? t("checkSummary.skippedSkipped", { skipped }) : null].filter(Boolean).join(", ") || null;
   const progress = describeCheckProgress(checks, gitlab);
-  if (!progress) return { title: skipped === 1 ? `The ${what.slice(0, -1)} was skipped` : `All ${skipped} ${what} were skipped`, detail: null };
+  if (!progress) return { title: skipped === 1 ? (gitlab ? t("checkSummary.theJobWasSkipped") : t("checkSummary.theCheckWasSkipped")) : t("checkSummary.allWereSkipped", { all: t(gitlab ? "count.job" : "count.check", { count: skipped }) }), detail: null };
   const [failed, running, cancelled] = [named("failure"), named("pending"), named("cancelled")];
-  if (failed.length > 0) return { title: `${shortList(failed)} failed`, detail: also(progress) };
-  if (running.length > 0) return { title: `${shortList(running)} ${running.length === 1 ? "is" : "are"} still running`, detail: also(progress) };
+  if (failed.length > 0) return { title: t("checkSummary.shortlistFailed", { shortList: shortList(failed) }), detail: also(progress) };
+  if (running.length > 0) return { title: t("checkSummary.shortlistAreStillRunning", { count: running.length, shortList: shortList(running) }), detail: also(progress) };
   const took = tookToPass(checks);
-  if (named("success").length === 0) return { title: `${shortList(cancelled)} ${cancelled.length === 1 ? "was" : "were"} cancelled`, detail: also() };
-  if (cancelled.length === 0) return { title: took ? `${progress} in ${took}` : progress, detail: also() };
-  return { title: progress, detail: also(took && `Took ${took}`) };
+  if (named("success").length === 0) return { title: t("checkSummary.shortlistWereCancelled", { count: cancelled.length, shortList: shortList(cancelled) }), detail: also() };
+  if (cancelled.length === 0) return { title: took ? t("checkSummary.progressInTook", { progress, took }) : progress, detail: also() };
+  return { title: progress, detail: also(took && t("checkSummary.tookTook", { took })) };
 }

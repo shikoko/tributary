@@ -1,4 +1,5 @@
 import type { CommitRow, Identity } from "../api";
+import { t } from "../i18n";
 
 export interface Person {
   name: string;
@@ -43,7 +44,7 @@ export function coAuthorCandidates(commits: CommitRow[], you: Identity | null, l
 
 /** `description` with a "Co-authored-by:" line for `person`, with the other trailers at the end. */
 export function withCoAuthor(description: string, person: Person): string {
-  const trailer = `Co-authored-by: ${person.name} <${person.email}>`;
+  const trailer = t("commitMessage.coAuthoredByPersonnameEmail", { personName: person.name, email: person.email });
   if (description.includes(trailer)) return description;
   const text = description.trimEnd();
   if (!text) return trailer;

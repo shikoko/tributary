@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { asAppError, runAction, type Action, type AppError } from "../api";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -45,7 +46,7 @@ export function ConfirmDialog(props: Props) {
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel} disabled={running} autoFocus>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <button className={danger ? "danger-button" : "primary-small-button"} onClick={() => run(action)} disabled={running}>
             {running ? busyLabel : confirmLabel}

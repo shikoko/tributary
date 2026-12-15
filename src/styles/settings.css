@@ -164,6 +164,40 @@
   flex: 1;
 }
 
+/* An identity's window: two fields side by side, names in the app's own font. */
+.identity-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+.identity-dialog .identity-input {
+  min-width: 0;
+  font-family: inherit;
+}
+
+.identity-select {
+  width: 100%;
+}
+
+.identity-dialog .identity-accounts-hint {
+  margin: 0;
+}
+
+/* A label with a picture before it, like an account's. */
+.settings-label-icon {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.settings-label-icon img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
 .settings-hint {
   color: var(--text-muted);
   font-size: var(--type-sm);

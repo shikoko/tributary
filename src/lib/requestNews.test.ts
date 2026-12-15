@@ -18,7 +18,7 @@ const comment = (id: string, author: string, more: Partial<RequestComment> = {})
   reply: false,
   ...more,
 });
-const conversation = (comments: RequestComment[]): RequestConversation => ({ comments, you: "rosa-bell", mergeMethods: [], canRequestChanges: true });
+const conversation = (comments: RequestComment[]): RequestConversation => ({ comments, you: "rosa-bell", mergeMethods: [], canRequestChanges: true, tasks: [] });
 const seen = (ids: string[], checks: RequestSeen["checks"] = null, state: RequestSeen["state"] = "open"): RequestSeen => ({ comments: new Set(ids), checks, state });
 
 describe("describeRequestNews", () => {

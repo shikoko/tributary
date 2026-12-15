@@ -8,6 +8,7 @@ import { isMac, isWindows } from "../lib/platform";
 import { describeProblem, keepProblem } from "../lib/problems";
 import { openInBrowser } from "../lib/weblinks";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /** The bug report form's System for this computer. */
 export const thisSystem = (): ReportSystem => (isMac ? "macOS" : isWindows ? "Windows" : "Linux");
@@ -21,8 +22,8 @@ async function reportOnGitHub(problem: string) {
   const info = await diagnostics(null).catch(() => null);
   openInBrowser(
     bugReportUrl({
-      title: `The window stopped: ${headline}`,
-      what: `An error stopped the window:\n\n\`\`\`\n${problem}\n\`\`\``,
+      title: t("errorScreen.theWindowStoppedHeadline", { headline }),
+      what: t("errorScreen.anErrorStoppedTheWindowProblem", { problem }),
       diagnostics: info ? formatDiagnostics(info, []) : undefined,
       system: thisSystem(),
     }),
@@ -50,7 +51,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   componentDidCatch(error: unknown, info: ErrorInfo) {
     const problem = describeProblem(error, info.componentStack);
     this.setState({ problem });
-    void keepProblem(`stopped the window: ${problem}`).then((log) => this.setState({ log }));
+    void keepProblem(t("errorScreen.stoppedTheWindowProblem", { problem })).then((log) => this.setState({ log }));
   }
 
   render() {
@@ -64,35 +65,34 @@ export function ErrorScreen({ problem, log }: { problem: string; log: string | n
   const [copied, setCopied] = useState(false);
   const [headline] = problem.split("\n");
   const copy = async () => {
-    await copyText(`Tributary stopped with an error:\n\n${problem}`);
+    await copyText(t("errorScreen.tributaryStoppedWithAnErrorProblem", { problem }));
     setCopied(true);
   };
   return (
     <div className="error-screen" role="alert">
       <div className="error-screen-card">
-        <h1>Something went wrong</h1>
-        <p>An error stopped the window. Your repositories and changes aren't affected: load the window again to carry on.</p>
+        <h1>{t("common.somethingWentWrong")}</h1>
+        <p>{t("errorScreen.anErrorStoppedTheWindowYour")}</p>
         <pre className="error-screen-details" tabIndex={0}>
           {headline}
         </pre>
         <p className="error-screen-note">
-          {log ? "It's been saved with the problem reports. " : ""}
-          Report on GitHub opens a bug report with it filled in, for you to read and send.
+          {t("errorScreen.valueReportOnGithubOpensA", { value: log ? t("errorScreen.itsBeenSavedWithTheProblem") : "" })}
         </p>
         <div className="error-screen-buttons">
           {log && (
             <Button kind="secondary" onClick={() => void revealItemInDir(log).catch(() => {})}>
-              Show Problem Reports
+              {t("errorScreen.showProblemReports")}
             </Button>
           )}
           <Button kind="secondary" onClick={() => void copy()}>
-            {copied ? "Copied" : "Copy Details"}
+            {copied ? t("common.copied") : t("errorScreen.copyDetails")}
           </Button>
-          <Button kind="secondary" onClick={() => void reportOnGitHub(problem)} title="A new bug report on GitHub, filled in, to read and send there">
-            Report on GitHub
+          <Button kind="secondary" onClick={() => void reportOnGitHub(problem)} title={t("errorScreen.aNewBugReportOnGithub")}>
+            {t("errorScreen.reportOnGithub")}
           </Button>
           <Button kind="primary" onClick={() => window.location.reload()} autoFocus>
-            Reload
+            {t("errorScreen.reload")}
           </Button>
         </div>
       </div>

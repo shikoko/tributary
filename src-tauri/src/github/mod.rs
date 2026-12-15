@@ -18,7 +18,6 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::error::{Error, Result};
-use crate::git::Git;
 use crate::links::Host;
 
 /// GitHub's host, for git's credential helper.
@@ -97,10 +96,12 @@ pub enum Forge {
     GitLab,
     /// Codeberg, or another Forgejo (or Gitea) server.
     Forgejo,
+    /// Bitbucket Cloud.
+    Bitbucket,
 }
 
-/// The open pull requests on GitHub or a Forgejo server, or merge requests on GitLab, of
-/// whichever the repository's remotes are on.
+/// The open pull requests on GitHub, a Forgejo server or Bitbucket, or merge requests on
+/// GitLab, of whichever the repository's remotes are on.
 pub async fn open_requests(path: &Path) -> Result<Vec<PullRequest>, Error> {
     let pulls = pull_requests(path).await?;
     if !pulls.is_empty() {
@@ -110,7 +111,11 @@ pub async fn open_requests(path: &Path) -> Result<Vec<PullRequest>, Error> {
     if !requests.is_empty() {
         return Ok(requests);
     }
-    crate::forgejo::pull_requests(path).await
+    let pulls = crate::forgejo::pull_requests(path).await?;
+    if !pulls.is_empty() {
+        return Ok(pulls);
+    }
+    crate::bitbucket::pull_requests(path).await
 }
 
 /// How a pull request's checks (GitHub Actions and others) went.
@@ -226,9 +231,8 @@ pub async fn pull_requests(path: &Path) -> Result<Vec<PullRequest>, Error> {
     let path = path.to_owned();
     let (found, token) = tauri::async_runtime::spawn_blocking(move || {
         let found = github_repository(&path)?;
-        let token = found.as_ref().and_then(|_| {
-            let git = Git::find(path.clone()).ok()?;
-            git.stored_password(HOST)
+        let token = found.as_ref().and_then(|(remote, _)| {
+            crate::accounts::repo_sign_in(&path, remote, HOST).map(|sign_in| sign_in.password)
         });
         Ok::<_, Error>((found, token))
     })

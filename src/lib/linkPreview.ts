@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
+import { t } from "../i18n";
 
 /** What opens a page in the browser: marked with the page (`data-url`), or a web link. */
-const LINKS = "[data-url], a[href]";
+const LINKS = t("linkPreview.dataUrlAHref");
 
 function urlOf(target: EventTarget | null): string | null {
   const link = target instanceof Element ? target.closest(LINKS) : null;

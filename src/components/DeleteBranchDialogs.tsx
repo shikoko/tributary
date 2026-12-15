@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { Action, AppError } from "../api";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { LostCommitsNote } from "./Safety";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 /** Delete a local branch, saying first exactly which commits would be lost. */
 export function DeleteBranchDialog({
@@ -22,9 +24,9 @@ export function DeleteBranchDialog({
   return (
     <ConfirmDialog
       repoPath={repoPath}
-      title={`Delete ${branch}?`}
-      confirmLabel="Delete branch"
-      busyLabel="Deleting…"
+      title={t("deleteBranchDialogs.deleteBranch", { branch })}
+      confirmLabel={t("deleteBranchDialogs.deleteBranch2")}
+      busyLabel={t("deleteBranchDialogs.deleting")}
       danger
       action={{ kind: "deleteBranch", name: branch, force: checked }}
       retryFor={retryFor}
@@ -61,16 +63,16 @@ export function DeleteRemoteBranchDialog({
   return (
     <ConfirmDialog
       repoPath={repoPath}
-      title={`Delete ${branch} from ${remote}?`}
-      confirmLabel="Delete from remote"
-      busyLabel="Deleting…"
+      title={t("deleteBranchDialogs.deleteBranchFromRemote", { branch, remote })}
+      confirmLabel={t("deleteBranchDialogs.deleteFromRemote")}
+      busyLabel={t("deleteBranchDialogs.deleting")}
       danger
       action={{ kind: "deleteRemoteBranch", name }}
       onCancel={onCancel}
       onDone={onDone}
     >
       <p>
-        <strong>{name}</strong> will be removed from the remote, for everyone who uses it. Local branches are kept.
+        {tx("deleteBranchDialogs.nameWillBeRemovedFromThe", { name: <strong>{name}</strong> })}
       </p>
       <LostCommitsNote repoPath={repoPath} reference={`refs/remotes/${name}`} name={name} />
     </ConfirmDialog>

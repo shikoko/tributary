@@ -95,6 +95,22 @@
   color: var(--notice-text);
 }
 
+/* The scopes a site's token needs, two to a line. */
+.token-scopes {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: var(--space-2) var(--space-16);
+  margin: var(--space-6) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.token-scopes code {
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  color: var(--text-secondary);
+}
+
 .diagnostics-text {
   max-height: 46vh;
   margin: var(--space-12) 0 0;

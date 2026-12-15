@@ -1,5 +1,6 @@
 import { EyeOffIcon, SearchIcon } from "../Icons";
 import { Button } from "../ui/Button";
+import { t } from "../../i18n";
 
 /** The box that narrows the sidebar to what matches. Esc empties it. */
 export function SidebarFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -15,9 +16,9 @@ export function SidebarFilter({ value, onChange }: { value: string; onChange: (v
             onChange("");
           }
         }}
-        placeholder="Filter the sidebar"
+        placeholder={t("sidebarTop.filterTheSidebar")}
         spellCheck={false}
-        aria-label="Filter the sidebar"
+        aria-label={t("sidebarTop.filterTheSidebar")}
       />
     </div>
   );
@@ -28,9 +29,9 @@ export function VisibilityBar({ count, soloing, onShowAll }: { count: number; so
   return (
     <div className="sidebar-visibility">
       <EyeOffIcon size={13} />
-      <span>{soloing ? `Showing only ${count === 1 ? "one branch" : `${count} branches`}` : `${count} hidden`}</span>
+      <span>{soloing ? t("sidebarTop.showingOnlyCountBranches", { count: count }) : t("sidebarTop.countHidden", { count })}</span>
       <Button kind="link" onClick={onShowAll}>
-        Show all
+        {t("sidebarTop.showAll")}
       </Button>
     </div>
   );

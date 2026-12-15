@@ -570,3 +570,16 @@
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* The account the repository signs in as, with its picture; the identity it commits as. */
+.status-account,
+.status-identity {
+  gap: var(--space-6);
+}
+
+.status-account-picture {
+  flex: none;
+  display: block;
+  border-radius: 50%;
+  object-fit: cover;
+}

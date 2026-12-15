@@ -14,6 +14,7 @@ import {
   PullRequestIcon } from "../components/Icons";
 import { MergeHint } from "../components/MergeHint";
 import { pillRefNames, splitRemoteBranch, type MenuContext } from "./context";
+import { t } from "../i18n";
 
 /** Hide, solo and pin entries for a label. */
 export function visibilityItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
@@ -24,20 +25,20 @@ export function visibilityItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
   const pinned = ctx.pins.includes(own);
   return [
     {
-      label: soloing ? `Also show only ${pill.name}` : `Show only ${pill.name}`,
+      label: soloing ? t("shared.alsoShowOnlyPillname", { pillName: pill.name }) : t("shared.showOnlyPillname", { pillName: pill.name }),
       icon: <EyeIcon />,
       separated: true,
       disabled: names.every((name) => ctx.visibility.solo.includes(name)),
       onSelect: () => ctx.solo(names),
     },
     {
-      label: `Hide ${pill.name}`,
+      label: t("shared.hidePillname", { pillName: pill.name }),
       icon: <EyeOffIcon />,
       disabled: pill.current,
       onSelect: () => ctx.setHidden(names, true),
     },
     {
-      label: pinned ? `Unpin ${pill.name}` : `Pin ${pill.name} in the sidebar`,
+      label: pinned ? t("shared.unpinPillname", { pillName: pill.name }) : t("shared.pinPillnameInTheSidebar", { pillName: pill.name }),
       icon: <PinIcon />,
       onSelect: () => ctx.togglePin(own),
     },
@@ -50,7 +51,7 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
   if (pill.kind === "tag") {
     const remote = webRemote(snapshot);
     const url = remote && branchUrl(remote, pill.name);
-    return url && remote ? [{ label: `Open ${pill.name} on ${siteName(remote)}`, icon: <ExternalLinkIcon />, separated: true, url, onSelect: () => ctx.openUrl(url) }] : [];
+    return url && remote ? [{ label: t("shared.openPillnameOnSite", { pillName: pill.name, site: siteName(remote) }), icon: <ExternalLinkIcon />, separated: true, url, onSelect: () => ctx.openUrl(url) }] : [];
   }
   if (pill.kind !== "branch") return [];
   // The remote copy of the branch: the one it tracks, or one with the same name.
@@ -77,12 +78,12 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
   const items: MenuItem[] = [];
   const onRemote = !pill.local || Boolean(upstream) || pill.remotes.length > 0;
   const page = own && onRemote ? branchUrl(own, branch) : null;
-  if (page) items.push({ label: `Open ${branch} on ${siteName(remote)}`, icon: <ExternalLinkIcon />, separated: true, url: page, onSelect: () => ctx.openUrl(page) });
+  if (page) items.push({ label: t("shared.openBranchOnSite", { branch, site: siteName(remote) }), icon: <ExternalLinkIcon />, separated: true, url: page, onSelect: () => ctx.openUrl(page) });
   const existing = ctx.requests?.find(pill.name, pill.local, pill.remotes, upstream);
-  const noun = remote.host === "gitlab" ? "merge request" : "pull request";
+  const noun = remote.host === "gitlab" ? t("shared.mergeRequest") : t("shared.pullRequest");
   if (existing) {
     items.push({
-      label: `Show ${noun} ${requestNumber(existing)}`,
+      label: t("shared.showNounRequestnumber", { noun, requestNumber: requestNumber(existing) }),
       icon: <PullRequestIcon />,
       separated: !page,
       onSelect: () => ctx.showRequest(existing),
@@ -90,7 +91,7 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
   } else if (remote.host === "github" || remote.host === "gitlab" || remote.host === "gitea") {
     const url = newPullRequestUrl(remote, branch);
     items.push({
-      label: `Create ${noun}…`,
+      label: t("shared.createNoun", { noun }),
       icon: <PullRequestIcon />,
       separated: !page,
       disabled: snapshot.bare,
@@ -113,7 +114,7 @@ export function mergeItems(ctx: MenuContext, revision: string, label: string, ta
   const hint = (kind: "merge" | "rebase") => (disabled || !snapshot.headCommit ? undefined : <MergeHint repo={snapshot.path} from={revision} at={at} kind={kind} />);
   return [
     {
-      label: `Merge ${label} into ${branch ?? "HEAD"}`,
+      label: t("shared.mergeLabelIntoValue", { label, value: branch ?? "HEAD" }),
       icon: <MergeIcon />,
       separated: true,
       disabled,
@@ -121,19 +122,19 @@ export function mergeItems(ctx: MenuContext, revision: string, label: string, ta
       onSelect: () => ctx.run({ kind: "merge", target: revision }),
     },
     {
-      label: `Merge ${label} with a merge commit`,
+      label: t("shared.mergeLabelWithAMergeCommit", { label }),
       icon: <MergeIcon />,
       disabled,
       onSelect: () => ctx.run({ kind: "merge", target: revision, mode: "noFastForward" }),
     },
     {
-      label: `Squash ${label} into ${branch ?? "HEAD"}`,
+      label: t("shared.squashLabelIntoValue", { label, value: branch ?? "HEAD" }),
       icon: <SquashIcon />,
       disabled,
       onSelect: () => ctx.run({ kind: "merge", target: revision, mode: "squash" }),
     },
     {
-      label: `Rebase ${branch ?? "HEAD"} onto ${label}`,
+      label: t("shared.rebaseValueOntoLabel", { value: branch ?? "HEAD", label }),
       icon: <RebaseIcon />,
       disabled,
       detail: hint("rebase"),

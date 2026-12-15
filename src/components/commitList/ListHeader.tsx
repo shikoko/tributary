@@ -3,7 +3,8 @@ import { ViewIcon } from "../Icons";
 import { ResizeHandle } from "../ResizeHandle";
 import { Button } from "../ui/Button";
 import { isMac } from "../../lib/platform";
-import { clamp, MAX_DRAGGED_GRAPH_WIDTH, MAX_REFS_WIDTH, MIN_GRAPH_WIDTH, MIN_REFS_WIDTH, type ColumnOptions, type ColumnWidths, type VisibleColumns } from "./layout";
+import { clamp, labelsBesideMessage, MAX_DRAGGED_GRAPH_WIDTH, MAX_REFS_WIDTH, MIN_GRAPH_WIDTH, MIN_REFS_WIDTH, type ColumnOptions, type ColumnWidths, type VisibleColumns } from "./layout";
+import { t } from "../../i18n";
 
 interface Props {
   columns: string;
@@ -26,7 +27,8 @@ interface Props {
 
 /**
  * The column headings, where the branch and graph columns can be dragged wider (double-click
- * resets them), and at their end the View button: how the list and its graph look.
+ * resets them), and at their end the View button: how the list and its graph look. With the
+ * labels beside the messages there's no branch column, so no heading for it.
  */
 export function ListHeader({ columns, visible, options, narrow, refsWidth, graphWidth, columnWidths, onColumnWidths, scrollbar, onContextMenu, viewButton, onViewMenu }: Props) {
   /** Column widths when a drag started. */
@@ -42,16 +44,18 @@ export function ListHeader({ columns, visible, options, narrow, refsWidth, graph
         onContextMenu(event.clientX, event.clientY);
       }}
     >
-      <div className="refs-heading">
-        <span className="list-heading-text">Branch / Tag</span>
-        <ResizeHandle
-          onResizeStart={startDrag}
-          onResize={(delta) => onColumnWidths({ ...columnWidths, refs: clamp(dragStart.current.refs + delta, MIN_REFS_WIDTH, MAX_REFS_WIDTH) })}
-          onReset={() => onColumnWidths({ ...columnWidths, refs: null })}
-        />
-      </div>
+      {!labelsBesideMessage(options) && (
+        <div className="refs-heading">
+          <span className="list-heading-text">{t("listHeader.branchTag")}</span>
+          <ResizeHandle
+            onResizeStart={startDrag}
+            onResize={(delta) => onColumnWidths({ ...columnWidths, refs: clamp(dragStart.current.refs + delta, MIN_REFS_WIDTH, MAX_REFS_WIDTH) })}
+            onReset={() => onColumnWidths({ ...columnWidths, refs: null })}
+          />
+        </div>
+      )}
       <div className="graph-heading">
-        <span className="list-heading-text">Graph</span>
+        <span className="list-heading-text">{t("common.graph")}</span>
         <ResizeHandle
           onResizeStart={startDrag}
           onResize={(delta) =>
@@ -61,16 +65,16 @@ export function ListHeader({ columns, visible, options, narrow, refsWidth, graph
         />
       </div>
       <div className="message-heading">
-        <span className="list-heading-text">Message</span>
+        <span className="list-heading-text">{t("listHeader.message")}</span>
       </div>
       {visible.author && (
         <div className="author-heading">
-          <span className="list-heading-text">{narrow ? "" : "Author"}</span>
+          <span className="list-heading-text">{narrow ? "" : t("common.author")}</span>
         </div>
       )}
       {visible.date && (
         <div className="date-heading">
-          <span className="list-heading-text">{options.dateKind === "committed" ? "Committed" : "Date"}</span>
+          <span className="list-heading-text">{options.dateKind === "committed" ? t("listHeader.committed") : t("common.date")}</span>
         </div>
       )}
       {visible.sha && (
@@ -78,7 +82,7 @@ export function ListHeader({ columns, visible, options, narrow, refsWidth, graph
           <span className="list-heading-text">SHA</span>
         </div>
       )}
-      <Button ref={viewButton} kind="icon" className="list-header-view" style={{ right: scrollbar }} onClick={onViewMenu} title={`View options (${isMac ? "⇧⌘O" : "Ctrl+Shift+O"})`} aria-label="View options">
+      <Button ref={viewButton} kind="icon" className="list-header-view" style={{ right: scrollbar }} onClick={onViewMenu} title={t("listHeader.viewOptionsValue", { value: isMac ? "⇧⌘O" : "Ctrl+Shift+O" })} aria-label={t("listHeader.viewOptions")}>
         <ViewIcon size={14} />
       </Button>
     </div>

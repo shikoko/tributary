@@ -3,6 +3,8 @@ import { upstreamChoices, type Action, type UpstreamChoices } from "../api";
 import { relativeTime } from "../lib/format";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   repoPath: string;
@@ -45,43 +47,43 @@ export function ChooseUpstreamDialog({ repoPath, branch, localBranches, onCancel
     };
   }, [repoPath, branch]);
 
-  const remote = choices?.remote ?? "the remote";
+  const remote = choices?.remote ?? t("common.theRemote");
   const newName = chosen && choices ? shortName(chosen, choices.remote) : null;
   // The box shows when the chosen one has another name, and that name isn't taken here.
   const canRename = newName !== null && newName !== branch && !localBranches.includes(newName);
 
   return (
     <Dialog
-      title={`Which branch on ${remote} does ${branch} go with?`}
+      title={t("chooseUpstreamDialog.whichBranchOnRemoteDoesBranch", { remote, branch })}
       error={error}
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button
             kind="primary"
             disabled={!chosen}
             onClick={() => chosen && onChoose({ kind: "setUpstream", branch, upstream: chosen, renameTo: canRename && rename ? newName : null })}
           >
-            {chosen ? `Use ${chosen}` : "Use it"}
+            {chosen ? t("chooseUpstreamDialog.useChosen", { chosen }) : t("chooseUpstreamDialog.useIt")}
           </Button>
         </>
       }
     >
       <p>
-        Pull and Sync take commits from it, and Push sends {branch}'s to it. {choices && <>{choices.gone} was renamed or deleted on {remote}.</>}
+        {tx("chooseUpstreamDialog.pullAndSyncTakeCommitsFrom", { branch, value: choices && <>{t("chooseUpstreamDialog.goneWasRenamedOrDeletedOn", { gone: choices.gone, remote })}</> })}
       </p>
-      {choices && choices.branches.length === 0 && <p className="hint">{remote} has no branches to choose from. Push {branch} to put it back there.</p>}
+      {choices && choices.branches.length === 0 && <p className="hint">{t("chooseUpstreamDialog.remoteHasNoBranchesToChoose", { remote, branch })}</p>}
       {choices && choices.branches.length > 0 && (
-        <div className="merge-methods upstream-choices" role="radiogroup" aria-label={`${remote}'s branches`}>
+        <div className="merge-methods upstream-choices" role="radiogroup" aria-label={t("chooseUpstreamDialog.remoteSBranches", { remote })}>
           {choices.branches.map((choice) => (
             <label key={choice.name} className={`merge-method${chosen === choice.name ? " selected" : ""}`}>
               <input type="radio" name="upstream" checked={chosen === choice.name} onChange={() => setChosen(choice.name)} />
               <span className="merge-method-label">
                 <span className="mono">{choice.name}</span>
-                {choice.name === choices.defaultBranch && <span className="upstream-choice-tag">{remote}'s main branch</span>}
+                {choice.name === choices.defaultBranch && <span className="upstream-choice-tag">{t("chooseUpstreamDialog.remoteSMainBranch", { remote })}</span>}
               </span>
               <span className="merge-method-hint">
                 {choice.summary} · {choice.author}, {relativeTime(choice.time)}
@@ -94,7 +96,7 @@ export function ChooseUpstreamDialog({ repoPath, branch, localBranches, onCancel
         <label className="checkbox upstream-rename">
           <input type="checkbox" checked={rename} onChange={(event) => setRename(event.target.checked)} />
           <span>
-            Also rename {branch} to <strong>{newName}</strong>, so it has the same name here as on {remote}.
+            {tx("chooseUpstreamDialog.alsoRenameBranchToNewnameSo", { branch, newName: <strong>{newName}</strong>, remote })}
           </span>
         </label>
       )}

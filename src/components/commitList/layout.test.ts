@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ciOffset, DEFAULT_COLUMNS, fitColumns, rowRange } from "./layout";
+import { ciOffset, DEFAULT_COLUMNS, fitColumns, labelsBesideMessage, rowRange } from "./layout";
 
 const fit = (width: number, lanes: number, extra: Partial<Parameters<typeof fitColumns>[0]> = {}) =>
   fitColumns({
@@ -59,6 +59,41 @@ describe("fitting the graph's lanes", () => {
 
   it("leaves a branch column width chosen by dragging as it is", () => {
     expect(fit(500, 6, { columnWidths: { refs: 200, graph: null } }).refsWidth).toBe(200);
+  });
+});
+
+describe("labels beside the message", () => {
+  const beside = { ...DEFAULT_COLUMNS, labels: "message" as const };
+
+  it("are off at first, and in settings saved before the choice", () => {
+    expect(labelsBesideMessage(DEFAULT_COLUMNS)).toBe(false);
+    expect(labelsBesideMessage({ ...DEFAULT_COLUMNS, labels: undefined })).toBe(false);
+    expect(fit(1200, 3, { show: { ...DEFAULT_COLUMNS, labels: undefined } }).refsWidth).toBe(180);
+    expect(labelsBesideMessage(beside)).toBe(true);
+  });
+
+  it("leave no branch and tag column, so the message has its width", () => {
+    const column = fit(1200, 3);
+    const message = fit(1200, 3, { show: beside });
+    expect(message.refsWidth).toBe(0);
+    // The graph and the other columns are as they were: only the message is wider.
+    expect(message).toMatchObject({ graphWidth: column.graphWidth, authorWidth: column.authorWidth, dateWidth: column.dateWidth, shaWidth: column.shaWidth });
+  });
+
+  it("leave no column even when its width was chosen by dragging", () => {
+    expect(fit(1200, 3, { show: beside, columnWidths: { refs: 300, graph: null } }).refsWidth).toBe(0);
+    // The graph's chosen width still counts.
+    expect(fit(1200, 2, { show: beside, columnWidths: { refs: 300, graph: 200 } })).toMatchObject({ refsWidth: 0, graphWidth: 200 });
+  });
+
+  it("keep the dates in a narrow list where the column would have made them go", () => {
+    // 5 lanes in a 500 px list: with the column the dates make way; without it there's room.
+    expect(fit(500, 5)).toMatchObject({ refsWidth: 140, dateWidth: 0 });
+    expect(fit(500, 5, { show: beside })).toMatchObject({ refsWidth: 0, dateWidth: 116, graphWidth: 160 });
+    // Many lanes: the graph gets what the message can give, and the dates go as before.
+    const many = fit(395, 12, { show: beside });
+    expect(many).toMatchObject({ refsWidth: 0, dateWidth: 0 });
+    expect(many.graphWidth).toBe(395 - 120);
   });
 });
 

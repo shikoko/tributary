@@ -10,6 +10,7 @@ import { withCoAuthor } from "../lib/commitMessage";
 import type { LfsLocks } from "../lib/locks";
 import { useLaneHover } from "../lib/lanes";
 import { labelledRows, type RefEntry } from "../lib/refs";
+import { squashable } from "../lib/squash";
 import { checkoutFor, commitMenu, dropMenu, pillForEntry, pillMenu, pillRefNames, selectionMenu, type OpenDialog } from "../menus";
 import { ActivityPanel } from "../components/ActivityPanel";
 import { SimpleView } from "../components/SimpleView";
@@ -60,7 +61,7 @@ import type { Highlight } from "./useHighlight";
 import type { LfsHealthState } from "./useLfsHealth";
 import type { LockRelease } from "./useLockRelease";
 import type { ContextMenuState } from "./useMenus";
-import type { Preferences } from "./usePreferences";
+import { CHANGES_WIDTH, DETAILS_WIDTH, type Preferences } from "./usePreferences";
 import type { Repository } from "./useRepository";
 import type { RepositorySettings } from "./useRepositorySettings";
 import type { Search } from "./useSearch";
@@ -73,6 +74,13 @@ import { useSinceLastHere } from "./useSinceLastHere";
 import { GraphColoursContext, useGraphColours } from "./useGraphColours";
 import type { GraphColours } from "../lib/branchColours";
 import { ViewPanel } from "../components/ViewPanel";
+import { RepoAccountChip } from "../components/RepoAccountChip";
+import { IdentityChip } from "../components/IdentityChip";
+import type { RepoAccountControl } from "./useRepoAccount";
+import type { RepoIdentityControl } from "./useIdentities";
+import { accountOn, type Identity } from "../lib/identities";
+import type { SignedInAccount } from "./useAccounts";
+import { t } from "../i18n";
 
 const REMOTE_ACTIONS: Record<RemoteAction, Action> = {
   fetch: { kind: "fetch" },
@@ -122,6 +130,10 @@ interface Props {
   onToggleTeam: () => void;
   /** Your forks (the toolbar's Forks button, when Settings shows them). */
   forks: ForksControl;
+  /** The account the repository signs in as on its site (in the status bar, to switch). */
+  account: { control: RepoAccountControl; signedIn: SignedInAccount[]; onSignInAnother: () => void };
+  /** The identity the repository commits as (in the status bar and its settings, to change). */
+  identity: { control: RepoIdentityControl; list: Identity[]; onNew: () => void; onManage: () => void };
   /** The View panel (from the View button, the View menu or the keyboard). */
   viewOpen: boolean;
   onToggleView: () => void;
@@ -157,6 +169,10 @@ export function RepositoryView(props: Props) {
   const strip = useSidebarStrip();
   const canChange = !snapshot.bare && running === null;
   const run = (action: Action) => act(action);
+  // The identity says which account pushes, and it's the one in use: no need for the account's own chip.
+  const usedAccount = props.account.control.account;
+  const identityAccount = props.identity.control.current ? accountOn(props.identity.control.current, usedAccount?.host) : null;
+  const identitySaysAccount = Boolean(identityAccount && usedAccount?.user && identityAccount.user.toLowerCase() === usedAccount.user.toLowerCase());
   // Guided tours: Getting started for someone new, others offered as you reach their features.
   // Each commit's colours and its lines', for the graph, the labels and the details.
   const graphColours = useGraphColours(snapshot.commits);
@@ -195,6 +211,12 @@ export function RepositoryView(props: Props) {
   // commits after it are made again; it ends when another commit is shown.
   const [editingMessage, setEditingMessage] = useState<{ id: string; later: number } | null>(null);
   if (editingMessage && selection.selectedId !== editingMessage.id) setEditingMessage(null);
+  // The selected commits squashed into one, with its message written in the details panel;
+  // it ends when the selection changes.
+  const squashKey = selectedCommits.map((commit) => commit.id).join(" ");
+  const [squashing, setSquashing] = useState<string | null>(null);
+  if (squashing !== null && squashing !== squashKey) setSquashing(null);
+  const squash = useMemo(() => squashable(selectedCommits, snapshot, counts.headHistory, byId), [selectedCommits, snapshot, counts.headHistory, byId]);
   // The failed check whose log is shown (CheckWhy), from wherever it was asked for.
   const [why, setWhy] = useState<WhyCheck | null>(null);
   const shownIn = useRef(snapshot.path);
@@ -217,10 +239,11 @@ export function RepositoryView(props: Props) {
   const requestDetails = requestLoaded && requestLoaded.key === requestKey ? requestLoaded.details : null;
   // Asked again after each reload while its commits aren't here, as after fetching them.
   const requestFiles = useRequestFiles(snapshot.path, requestDetails, snapshot);
-  // Fetching the pull request's own commits, from the remote it's on: a fork's too.
+  // Fetching the pull request's own commits, from the remote it's on: a fork's too (Bitbucket
+  // keeps no ref for them, so its branch is fetched).
   const requestFetch: Action | null =
     props.request && requestDetails
-      ? { kind: "fetchRequest", remote: props.request.remote, number: props.request.number, forge: props.request.forge, base: requestDetails.base }
+      ? { kind: "fetchRequest", remote: props.request.remote, number: props.request.number, forge: props.request.forge, base: requestDetails.base, branch: requestDetails.branch }
       : null;
   // Its conversation, as last read: its comments on lines show in its files' changes, and how many each file has.
   const [requestTalk, setRequestTalk] = useState<{ key: string; conversation: RequestConversation; onReplied: (message: string) => void } | null>(null);
@@ -290,6 +313,12 @@ export function RepositoryView(props: Props) {
       select(commit.id);
       setEditingMessage({ id: commit.id, later });
     },
+    squash: () => {
+      // In the details panel, in place of the selected commits' buttons.
+      if (props.request) props.onCloseRequest();
+      if (comparing.request) comparing.compare(null);
+      setSquashing(squashKey);
+    },
     stacks,
     highlight,
     settings,
@@ -335,9 +364,9 @@ export function RepositoryView(props: Props) {
       // A hidden branch: its commit may not even be loaded.
       if (!name) return;
       menu.show(x, y, [
-        { label: `Show ${entry.name}`, icon: <EyeIcon />, onSelect: () => settings.setHidden(pillRefNames(pillForEntry(entry)), false) },
+        { label: t("repositoryView.showEntryname", { entryName: entry.name }), icon: <EyeIcon />, onSelect: () => settings.setHidden(pillRefNames(pillForEntry(entry)), false) },
         {
-          label: settings.pins.includes(name) ? `Unpin ${entry.name}` : `Pin ${entry.name} in the sidebar`,
+          label: settings.pins.includes(name) ? t("repositoryView.unpinEntryname", { entryName: entry.name }) : t("repositoryView.pinEntrynameInTheSidebar", { entryName: entry.name }),
           icon: <PlusIcon />,
           onSelect: () => settings.togglePin(name),
         },
@@ -346,19 +375,33 @@ export function RepositoryView(props: Props) {
     }
     menu.show(x, y, pillMenu(ctx, pillForEntry(entry), commit));
   };
+  // A commit's Changes tab, every file's changes, has a wider panel of its own.
+  const changesShown =
+    preferences.detailsTab === "changes" &&
+    !props.request &&
+    !comparing.request &&
+    !selection.multi &&
+    selection.selected !== undefined &&
+    selection.selected.kind !== "worktree" &&
+    editingMessage?.id !== selection.selected.id;
+  const panelWidth = changesShown ? preferences.changesWidth : detailsWidth;
+  /** The widest the Changes tab gets: as in changes.css, so the commit list keeps some room. */
+  const widestChanges = () => Math.min(1200, Math.round(window.innerWidth * 0.6));
   const panelResize = (panel: "sidebar" | "details") => ({
-    onResizeStart: () => (resizeStart.current = { sidebar: sidebarWidth, details: detailsWidth }),
+    onResizeStart: () => (resizeStart.current = { sidebar: sidebarWidth, details: changesShown ? Math.min(panelWidth, widestChanges()) : panelWidth }),
     onResize: (delta: number) =>
       panel === "sidebar"
         ? setSidebarWidth(Math.round(Math.min(480, Math.max(160, resizeStart.current.sidebar + delta))))
-        : setDetailsWidth(Math.round(Math.min(720, Math.max(300, resizeStart.current.details - delta)))),
-    onReset: () => (panel === "sidebar" ? setSidebarWidth(220) : setDetailsWidth(380)),
+        : changesShown
+          ? preferences.setChangesWidth(Math.round(Math.min(widestChanges(), Math.max(360, resizeStart.current.details - delta))))
+          : setDetailsWidth(Math.round(Math.min(720, Math.max(300, resizeStart.current.details - delta)))),
+    onReset: () => (panel === "sidebar" ? setSidebarWidth(220) : changesShown ? preferences.setChangesWidth(CHANGES_WIDTH) : setDetailsWidth(DETAILS_WIDTH)),
   });
 
   const myLocks = lfs.locks?.locks.filter((lock) => lock.mine) ?? [];
   // What arrived since you were last here, said in a banner and marked beside the scrollbar.
   const sinceHere = useSinceLastHere(snapshot, myLocks.map((lock) => lock.path));
-  const notLoaded = () => props.notify({ text: "That commit isn't loaded: load more commits, or fetch" });
+  const notLoaded = () => props.notify({ text: t("repositoryView.thatCommitIsntLoadedLoadMore") });
   // Go to Commit, and links to commits that aren't loaded yet (a parent, a commit a message
   // mentions): older history loads until they are.
   const { goTo } = useGoToCommit({
@@ -369,10 +412,10 @@ export function RepositoryView(props: Props) {
       props.notify({
         text:
           reason === "far"
-            ? "That commit is too far back to load here"
+            ? t("repositoryView.thatCommitIsTooFarBack")
             : snapshot.paths.length
-              ? `That commit didn't change this ${highlight.focus?.kind === "path" && highlight.focus.folder ? "folder" : "file"}: turn off "Only these commits" to see it`
-              : "That commit isn't in the graph as it's shown: its branch may be hidden, or it may only be in a stash or the reflog",
+              ? t(highlight.focus?.kind === "path" && highlight.focus.folder ? "repositoryView.thatCommitDidntChangeThisFolder" : "repositoryView.thatCommitDidntChangeThisFile")
+              : t("repositoryView.thatCommitIsntInTheGraph"),
       }),
   });
   /** The status bar's "changed elsewhere": the branches, and your files on each. */
@@ -470,13 +513,13 @@ export function RepositoryView(props: Props) {
   const stashCount = useMemo(() => sidebarLists(labelled, snapshot.hiddenRefs).stashes.length, [labelled, snapshot.hiddenRefs]);
   const locks = lfs.locks?.locks ?? null;
   const stripSections: StripSection[] = [
-    ...(settings.pins.length > 0 ? [{ id: "pinned", label: "Pinned", icon: <PinIcon size={16} /> }] : []),
-    { id: "branches", label: "Branches", icon: <BranchIcon size={16} /> },
-    { id: "tags", label: "Tags", icon: <TagIcon size={16} /> },
-    { id: "stashes", label: "Stashes", icon: <StashIcon size={16} />, count: stashCount },
-    ...(props.worktrees.length > 1 ? [{ id: "worktrees", label: "Worktrees", icon: <FolderIcon size={16} /> }] : []),
-    ...(props.submodules.list.length > 0 ? [{ id: "submodules", label: "Submodules", icon: <SubmoduleIcon size={16} /> }] : []),
-    ...(locks ? [{ id: "locks", label: "Locked files", icon: <LockIcon size={16} />, count: locks.length }] : []),
+    ...(settings.pins.length > 0 ? [{ id: "pinned", label: t("repositoryView.pinned"), icon: <PinIcon size={16} /> }] : []),
+    { id: "branches", label: t("common.branches"), icon: <BranchIcon size={16} /> },
+    { id: "tags", label: t("common.tags"), icon: <TagIcon size={16} /> },
+    { id: "stashes", label: t("common.stashes"), icon: <StashIcon size={16} />, count: stashCount },
+    ...(props.worktrees.length > 1 ? [{ id: "worktrees", label: t("common.worktrees"), icon: <FolderIcon size={16} /> }] : []),
+    ...(props.submodules.list.length > 0 ? [{ id: "submodules", label: t("common.submodules"), icon: <SubmoduleIcon size={16} /> }] : []),
+    ...(locks ? [{ id: "locks", label: t("common.lockedFiles"), icon: <LockIcon size={16} />, count: locks.length }] : []),
   ];
   const detailsOpen = !props.forks.open && Boolean(props.request || comparing.request || selection.selected || selection.multi);
   const detailsPanel = usePresence(
@@ -507,6 +550,12 @@ export function RepositoryView(props: Props) {
         onShowChecks={setChecksOf}
         editingMessage={editingMessage}
         onStopEditing={() => setEditingMessage(null)}
+        squash={squash}
+        squashing={squashing === squashKey}
+        onSquash={() => setSquashing(squashKey)}
+        onStopSquashing={() => setSquashing(null)}
+        tab={preferences.detailsTab}
+        onTab={preferences.setDetailsTab}
         snapshot={snapshot}
         selection={selection}
         actions={actions}
@@ -770,7 +819,10 @@ export function RepositoryView(props: Props) {
           {detailsPanel.shown && (
             <>
               <ResizeHandle className="panel-handle" {...panelResize("details")} />
-              <div className={`details-frame${detailsPanel.closing ? " closing" : ""}`} style={{ width: detailsWidth, ["--panel-width" as string]: `${detailsWidth}px` }}>
+              <div
+                className={`details-frame${changesShown ? " changes-frame" : ""}${detailsPanel.closing ? " closing" : ""}`}
+                style={{ width: panelWidth, ["--panel-width" as string]: `${panelWidth}px` }}
+              >
                 {detailsPanel.content}
               </div>
             </>
@@ -796,7 +848,7 @@ export function RepositoryView(props: Props) {
         snapshot={snapshot}
         ahead={counts.ahead}
         behind={counts.behind}
-        running={running === null ? null : (runningLabel ?? "Working")}
+        running={running === null ? null : (runningLabel ?? t("repositoryView.working"))}
         hiddenCount={settings.hiddenCount}
         soloing={settings.soloing}
         onShowAll={settings.showAllBranches}
@@ -813,6 +865,18 @@ export function RepositoryView(props: Props) {
         onDismissPruneHint={settings.dismissPruneHint}
         elsewhere={props.overlaps.length > 0 ? { count: props.overlaps.length, assets: props.overlaps.some((overlap) => overlap.unmergeable) } : null}
         onElsewhere={(anchor) => setElsewhereAt(elsewhereAt ? null : anchor)}
+        account={
+          <>
+            <IdentityChip
+              control={props.identity.control}
+              identities={props.identity.list}
+              account={props.account.control}
+              onNew={props.identity.onNew}
+              onManage={props.identity.onManage}
+            />
+            {!identitySaysAccount && <RepoAccountChip control={props.account.control} signedIn={props.account.signedIn} onSignInAnother={props.account.onSignInAnother} />}
+          </>
+        }
       />
       {props.dialog?.kind === "repoSettings" && (
         <RepoSettingsDialog
@@ -822,6 +886,7 @@ export function RepositoryView(props: Props) {
           protectedBranches={settings.protectedBranches}
           setProtectedBranches={settings.setProtectedBranches}
           run={(action) => act(action)}
+          identity={props.identity}
           onCleanUpLfs={() => openDialog({ kind: "pruneLfs" })}
           onClose={() => openDialog(null)}
           section={props.dialog.section}

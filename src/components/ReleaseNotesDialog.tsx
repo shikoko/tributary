@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { publishRelease, releaseNotes, type ReleaseNotes } from "../api";
 import { copyText } from "../lib/clipboard";
-import { plural } from "../lib/format";
 import { issueKeys, issueUrl, useIssueTracker } from "../lib/issues";
 import { releaseMarkdown } from "../lib/releaseNotes";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
+import { t } from "../i18n";
 
 /**
  * Release notes for a tag: the changes since an earlier tag (pull requests by title, and
@@ -60,7 +60,7 @@ export function ReleaseNotesDialog({
     try {
       const url = await publishRelease(repoPath, tag, tag, text);
       setPublished(url || null);
-      notify(`Published ${tag} on ${site}`);
+      notify(t("releaseNotesDialog.publishedTagOnSite", { tag, site }));
     } catch (e) {
       setError(String(e));
     }
@@ -69,7 +69,7 @@ export function ReleaseNotesDialog({
 
   return (
     <Dialog
-      title={`Release notes for ${tag}`}
+      title={t("releaseNotesDialog.releaseNotesForTag", { tag })}
       error={error}
       busy={publishing}
       wide
@@ -77,7 +77,7 @@ export function ReleaseNotesDialog({
       buttons={
         <>
           <Button kind="secondary" onClick={onClose}>
-            Close
+            {t("common.close")}
           </Button>
           <span className="spacer" />
           <Button
@@ -85,45 +85,45 @@ export function ReleaseNotesDialog({
             disabled={!notes}
             onClick={() => {
               void copyText(text);
-              notify("Copied the release notes");
+              notify(t("releaseNotesDialog.copiedTheReleaseNotes"));
             }}
           >
-            <span className="button-label">Copy as Markdown</span>
+            <span className="button-label">{t("releaseNotesDialog.copyAsMarkdown")}</span>
           </Button>
           {site &&
             (published ? (
               <Button kind="primary" onClick={() => openUrl(published)} data-url={published}>
-                Open on {site}
+                {t("common.openOnSite", { site })}
               </Button>
             ) : (
-              <Button kind="primary" disabled={!notes || publishing} onClick={() => void publish()} title={`Publish ${tag} as a release on ${site} (push the tag first)`}>
-                {publishing ? "Publishing…" : `Publish on ${site}`}
+              <Button kind="primary" disabled={!notes || publishing} onClick={() => void publish()} title={t("releaseNotesDialog.publishTagAsAReleaseOn", { tag, site })}>
+                {publishing ? t("releaseNotesDialog.publishing") : t("releaseNotesDialog.publishOnSite", { site })}
               </Button>
             ))}
         </>
       }
     >
       {!notes ? (
-        !error && <p className="muted">Reading the history…</p>
+        !error && <p className="muted">{t("releaseNotesDialog.readingTheHistory")}</p>
       ) : (
         <div className="dialog-form">
           <div className="release-range">
-            <span>Since</span>
+            <span>{t("releaseNotesDialog.since")}</span>
             <select
               className="text-input mono"
               value={from === undefined ? (notes.from ?? "") : (from ?? "")}
               onChange={(event) => setFrom(event.target.value || null)}
-              aria-label="Since"
+              aria-label={t("releaseNotesDialog.since")}
             >
               {notes.earlier.map((name) => (
                 <option key={name} value={name}>
                   {name}
                 </option>
               ))}
-              <option value="">the first commit</option>
+              <option value="">{t("releaseNotesDialog.theFirstCommit")}</option>
             </select>
             <span className="muted">
-              {plural(notes.items.length, "change")} from {plural(notes.commits, "commit")}
+              {t("releaseNotesDialog.changesFromCommits", { changes: t("count.change", { count: notes.items.length }), commits: t("count.commit", { count: notes.commits }) })}
             </span>
           </div>
           <textarea className="text-input mono release-text" rows={14} value={text} onChange={(event) => setText(event.target.value)} spellCheck />

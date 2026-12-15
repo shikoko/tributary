@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { runAction, type FileChange, type WorktreeStatus } from "../api";
-import { plural } from "../lib/format";
 import { baseName, folderOf } from "../lib/paths";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n";
 
 interface Props {
   repoPath: string;
@@ -62,25 +62,25 @@ export function StashDialog({ repoPath, status, paths, onCancel, onDone }: Props
 
   return (
     <Dialog
-      title="Stash changes"
+      title={t("stashDialog.stashChanges")}
       error={error}
       busy={running}
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="link" className="dialog-note" onClick={() => setChosen(new Set(chosen.size === files.length ? [] : files.map((f) => f.path)))}>
-            {chosen.size === files.length ? "Select none" : "Select all"}
+            {chosen.size === files.length ? t("common.selectNone") : t("common.selectAll")}
           </Button>
           <Button kind="secondary" onClick={onCancel} disabled={running}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="primary" onClick={stash} disabled={running || picked.length === 0}>
-            {running ? "Stashing…" : everything ? "Stash" : `Stash ${plural(picked.length, "file")}`}
+            {running ? t("stashDialog.stashing") : everything ? t("stashDialog.stash") : t("stashDialog.stashFiles", { files: t("count.file", { count: picked.length }) })}
           </Button>
         </>
       }
     >
-      <p>The changes you pick are saved and removed from the working tree. Apply the stash to get them back.</p>
+      <p>{t("stashDialog.theChangesYouPickAreSaved")}</p>
       <form
         className="dialog-form"
         onSubmit={(event) => {
@@ -88,12 +88,12 @@ export function StashDialog({ repoPath, status, paths, onCancel, onDone }: Props
           stash();
         }}
       >
-        <Field label="Message (optional)">
+        <Field label={t("stashDialog.messageOptional")}>
           <input
             className="text-input"
             value={message}
             onChange={(event) => setMessage(event.target.value)}
-            placeholder="What were you working on?"
+            placeholder={t("stashDialog.whatWereYouWorkingOn")}
             autoFocus
           />
         </Field>
@@ -103,7 +103,7 @@ export function StashDialog({ repoPath, status, paths, onCancel, onDone }: Props
               <label className="checkbox">
                 <input type="checkbox" checked={chosen.has(file.path)} onChange={() => toggle(file.path)} />
                 <span className="stash-file-name">{baseName(file.path)}</span>
-                <span className="stash-file-dir">{file.status === "untracked" ? "new" : folderOf(file.path)}</span>
+                <span className="stash-file-dir">{file.status === "untracked" ? t("common.newFile") : folderOf(file.path)}</span>
               </label>
             </li>
           ))}

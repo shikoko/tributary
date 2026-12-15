@@ -320,6 +320,11 @@ textarea.text-input {
   color: var(--text-muted);
 }
 
+/* The commits being squashed, under the message: under their own heading. */
+.selected-commits.squash-commits {
+  margin-top: 0;
+}
+
 .selected-summary {
   min-width: 0;
   overflow: hidden;

@@ -1124,6 +1124,7 @@ export const STUDIO_PULL_REQUEST_CONVERSATIONS = {
     you: "maya-chen",
     mergeMethods: ["squash", "merge", "rebase"],
     canRequestChanges: true,
+    tasks: [],
   },
   14: {
     comments: [
@@ -1133,6 +1134,7 @@ export const STUDIO_PULL_REQUEST_CONVERSATIONS = {
     you: "maya-chen",
     mergeMethods: ["squash", "merge", "rebase"],
     canRequestChanges: true,
+    tasks: [],
   },
 };
 
@@ -1204,15 +1206,15 @@ export function demoForks() {
  * GitHub and Forgejo sync on their side when they can, GitLab's are synced with git.
  */
 export function demoFork(server, owner, name, parentOwner, branch = "main", pushedDaysAgo = 20) {
-  const forge = server === "github.com" ? "gitHub" : server.includes("gitlab") ? "gitLab" : "forgejo";
-  const site = forge === "gitHub" ? "GitHub" : forge === "gitLab" ? "GitLab" : server === "codeberg.org" ? "Codeberg" : server;
+  const forge = server === "github.com" ? "gitHub" : server.includes("gitlab") ? "gitLab" : server === "bitbucket.org" ? "bitbucket" : "forgejo";
+  const site = { gitHub: "GitHub", gitLab: "GitLab", bitbucket: "Bitbucket" }[forge] ?? (server === "codeberg.org" ? "Codeberg" : server);
   const url = `https://${server}/${owner}/${name}`;
   const parentUrl = `https://${server}/${parentOwner}/${name}`;
   return {
     forge,
     server,
     site,
-    id: name.length * 7 + owner.length,
+    id: forge === "bitbucket" ? 0 : name.length * 7 + owner.length,
     owner,
     name,
     branch,
@@ -1220,13 +1222,18 @@ export function demoFork(server, owner, name, parentOwner, branch = "main", push
     url,
     gitUrl: `${url}.git`,
     pushed: new Date(Date.now() - pushedDaysAgo * 86_400_000).toISOString(),
-    compareUrl: forge === "gitLab" ? `${parentUrl}/-/compare/${branch}...${branch}` : `${url}/compare/${branch}...${parentOwner}:${branch}`,
-    syncBy: forge === "gitLab" ? "git" : "server",
-    parent: { id: name.length * 7, owner: parentOwner, name, branch, url: parentUrl, gitUrl: `${parentUrl}.git` },
+    compareUrl:
+      forge === "gitLab"
+        ? `${parentUrl}/-/compare/${branch}...${branch}`
+        : forge === "bitbucket"
+          ? `${url}/branches/compare/${parentOwner}/${name}:${branch}%0D${owner}/${name}:${branch}#commits`
+          : `${url}/compare/${branch}...${parentOwner}:${branch}`,
+    syncBy: forge === "gitLab" || forge === "bitbucket" ? "git" : "server",
+    parent: { id: forge === "bitbucket" ? 0 : name.length * 7, owner: parentOwner, name, branch, url: parentUrl, gitUrl: `${parentUrl}.git` },
   };
 }
 
-/** Your forks on GitLab and Codeberg, beside demoForks' on GitHub: one behind, one with commits of its own, one up to date. */
+/** Your forks on GitLab, Codeberg and Bitbucket, beside demoForks' on GitHub: one behind, one with commits of its own, one up to date. */
 export function demoForksElsewhere() {
   const commit = (summary, author, email, daysAgo) => ({ id: summary.length.toString(16).padStart(40, "b"), summary, author, email, date: new Date(Date.now() - daysAgo * 86_400_000).toISOString() });
   return {
@@ -1246,6 +1253,12 @@ export function demoForksElsewhere() {
         status: { new: 1, own: 0, commits: [commit("Map the old runes to their glyphs", "Priya Nair", "priya@example.com", 1)] },
       },
       { fork: demoFork("codeberg.org", "maya", "quill-docs", "quillworks", "main", 3), status: { new: 0, own: 0, commits: [] } },
+    ],
+    bitbucket: [
+      {
+        fork: demoFork("bitbucket.org", "maya-chen", "lantern-pipes", "northwind", "main", 6),
+        status: { new: 3, own: 0, commits: [commit("Cache the build images between steps", "Lena Fischer", "lena@example.com", 1), commit("Run the asset checks in parallel", "Sam Okafor", "sam@example.com", 2), commit("Pin the deploy pipe", "Priya Nair", "priya@example.com", 4)] },
+      },
     ],
   };
 }

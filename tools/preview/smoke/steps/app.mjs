@@ -1,6 +1,6 @@
-// The smoke test: Worktrees, shortcuts, menus, the smallest window, signing in, who you commit as, signing, remotes, diagnostics, updates and WSL.
+// The smoke test: Worktrees, shortcuts, menus, the smallest window, signing in, who you commit as, signing, identities, remotes, diagnostics, updates and WSL.
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { crowded } from "../../fits.mjs";
 import { demoEnv } from "../../demo.mjs";
@@ -159,8 +159,23 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
       await fits("the sidebar over the list");
       await accessible("the sidebar's strip, open at Tags");
       // A tag's lane lights up from its label there too, and goes out with the sidebar when
-      // Esc closes it under the pointer.
-      await over.locator('[data-tour="section-tags"] .sidebar-item').first().hover();
+      // Esc closes it under the pointer. The pointer rests on a part of the tag's row with no
+      // label of the list under it: a label it's left on when the sidebar goes lights its own
+      // lane, as it should, and WebKit tells the page so straight away, without the pointer moving.
+      const tag = over.locator('[data-tour="section-tags"] .sidebar-item').first();
+      const spot = await tag.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const y = box.top + box.height / 2;
+        const middle = box.left + box.width / 2;
+        for (let step = 0; step < box.width / 2 - 8; step += 6) {
+          for (const x of [middle - step, middle + step]) {
+            if (!document.elementsFromPoint(x, y).some((under) => under.closest(".commit-list .ref-pill"))) return { x: x - box.left, y: y - box.top };
+          }
+        }
+        return null;
+      });
+      expect(spot !== null, "every part of the tag's row in the sidebar has a label of the list under it");
+      await tag.hover({ position: spot });
       await page.locator(".commit-list.lane-lit").waitFor({ timeout: 5000 });
       await page.keyboard.press("Escape");
       await over.waitFor({ state: "detached", timeout: 5000 });
@@ -310,6 +325,111 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     await dismissToast();
   });
 
+  await step("signs in to Bitbucket with an email and an API token, and out of it", async () => {
+    await page.evaluate(() => (window.__PREVIEW__.bitbucket = { account: null }));
+    await page.keyboard.press("Control+Comma");
+    await page.getByRole("tab", { name: "Accounts" }).click();
+    const overview = page.locator(".settings-page-row", { hasText: "Bitbucket" });
+    await overview.getByText("Not signed in.").waitFor({ timeout: 5000 });
+    await overview.click();
+    const row = page.locator(".settings-row", { hasText: "Bitbucket" });
+    await row.getByRole("button", { name: "Sign in…" }).click();
+    let dialog = page.locator(".dialog", { hasText: "Sign in to Bitbucket" });
+    // Where to make a token, and the scopes it needs.
+    const make = dialog.getByRole("button", { name: "Make an API token" });
+    expect((await make.getAttribute("data-url")) === "https://id.atlassian.com/manage-profile/security/api-tokens", `the token page is ${await make.getAttribute("data-url")}`);
+    expect((await dialog.locator(".token-scopes li").count()) === 8, "the scopes aren't all listed");
+    // Running a pipeline again needs its own scope.
+    await dialog.locator(".token-scopes li", { hasText: "write:pipeline:bitbucket" }).waitFor({ timeout: 5000 });
+    await dialog.getByLabel("Atlassian account email").fill("maya@example.com");
+    await dialog.getByLabel("API token").fill("bad");
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    await dialog.getByText("Bitbucket didn't accept that email and token.").waitFor({ timeout: 5000 });
+    await accessible("the Bitbucket sign-in");
+    // Git Credential Manager didn't keep it for git: that stays on screen until read.
+    await dialog.getByLabel("API token").fill("ATATT3x-example-gcm");
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    dialog = page.locator(".dialog", { hasText: "Signed in to Bitbucket as maya-chen" });
+    await dialog.getByText("credential.bitbucketValidateStoredCredentials false").waitFor({ timeout: 5000 });
+    await dialog.getByRole("button", { name: "Done" }).click();
+    let text = await toast();
+    expect(text.includes("Signed in to Bitbucket as maya-chen"), `toast "${text}"`);
+    await row.getByText("Signed in as maya-chen (Maya Chen).").waitFor({ timeout: 5000 });
+    await dismissToast();
+    await row.getByRole("button", { name: "Sign out" }).click();
+    text = await toast();
+    expect(text.includes("Signed out of Bitbucket"), `toast "${text}"`);
+    await row.getByRole("button", { name: "Sign in…" }).waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await dismissToast();
+  });
+
+  await step("signs in to a second GitHub account, and switches the repository's from the status bar", async () => {
+    await page.evaluate(() => {
+      window.__PREVIEW__.github = { account: { login: "maya-chen", name: "Maya Chen" } };
+      // Only the work account can see the repository.
+      window.__PREVIEW__.repoAccount = {
+        forge: "github",
+        site: "GitHub",
+        host: "github.com",
+        name: "acme-studio/notebook",
+        user: "maya-chen",
+        chosenBy: "default",
+        access: { "maya-chen": "none", "maya-acme": "push" },
+      };
+    });
+    await page.keyboard.press("Control+Comma");
+    await page.getByRole("tab", { name: "GitHub", exact: true }).click();
+    await page.getByText("Signed in as maya-chen (Maya Chen).").waitFor({ timeout: 5000 });
+    // One account: nothing about it in the status bar.
+    expect((await page.locator(".status-bar .status-account").count()) === 0, "the status bar shows the only account");
+    await page.locator(".settings-row", { hasText: "Another account" }).getByRole("button", { name: "Add…" }).click();
+    const dialog = page.locator(".dialog", { hasText: "Sign in to another GitHub account" });
+    await dialog.getByText("Your other GitHub account stays signed in.").waitFor({ timeout: 5000 });
+    await dialog.getByPlaceholder(/ghp_/).fill("ghp_work");
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    let text = await toast();
+    expect(text.includes("Signed in to GitHub as maya-acme"), `toast "${text}"`);
+    // Both are listed, the first still the one git uses by default.
+    await page.getByText(/^Signed in as maya-chen \(Maya Chen\)\. Git uses it unless a repository chooses another\./).waitFor({ timeout: 5000 });
+    await page.getByText(/^Also signed in as maya-acme/).waitFor({ timeout: 5000 });
+    await accessible("Settings → GitHub with two accounts");
+    await page.keyboard.press("Escape");
+    await dismissToast();
+
+    // The repository's account, in the status bar: a click says what each may do there.
+    const chip = page.locator(".status-bar .status-account");
+    await chip.filter({ hasText: "maya-chen" }).waitFor({ timeout: 5000 });
+    await chip.click();
+    const menu = page.locator(".context-menu");
+    await menu.locator(".menu-item", { hasText: "maya-acme" }).getByText("Can push to acme-studio/notebook").waitFor({ timeout: 5000 });
+    await menu.locator(".menu-item", { hasText: "maya-chen" }).getByText("Can't see this repository").waitFor();
+    await menu.locator(".menu-item", { hasText: "Sign in to another GitHub account…" }).waitFor();
+    await accessible("the account menu", page, { within: ".context-menu" });
+    await menu.locator(".menu-item", { hasText: "maya-acme" }).click();
+    text = await toast();
+    expect(text.includes("acme-studio/notebook now uses your GitHub account maya-acme"), `toast "${text}"`);
+    await chip.filter({ hasText: "maya-acme" }).waitFor({ timeout: 5000 });
+    await dismissToast();
+
+    // Signed out of the work account, which the repository still uses: the chip stays, to
+    // switch back. With the one account left, it goes.
+    await page.keyboard.press("Control+Comma");
+    await page.getByRole("tab", { name: "GitHub", exact: true }).click();
+    await page.getByRole("button", { name: "Sign out of maya-acme" }).click();
+    text = await toast();
+    expect(text.includes("Signed out of GitHub as maya-acme"), `toast "${text}"`);
+    await page.getByText(/^Also signed in as maya-acme/).waitFor({ state: "detached", timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await dismissToast();
+    await chip.filter({ hasText: "maya-acme" }).click();
+    await menu.locator(".menu-item", { hasText: "maya-acme" }).getByText(/^Not signed in here/).waitFor({ timeout: 5000 });
+    await menu.locator(".menu-item", { hasText: "maya-chen" }).click();
+    await chip.waitFor({ state: "detached", timeout: 5000 });
+    await dismissToast();
+    await page.evaluate(() => delete window.__PREVIEW__.repoAccount);
+  });
+
   await step("lists your SSH keys in Settings, the public key shown only when asked", async () => {
     await page.keyboard.press("Control+,");
     await page.locator(".settings-nav [role=tab]", { hasText: "SSH keys" }).click();
@@ -416,6 +536,172 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
       spawnSync("gpgconf", ["--kill", "gpg-agent"], { env: { ...process.env, GNUPGHOME: home } });
       removeFolder(home);
       await page.keyboard.press("F5");
+    }
+  });
+
+  await step("makes Work and Personal identities in Settings, and changes the repository's from the status bar", async () => {
+    const git = (...args) => spawnSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8", env: { ...process.env, ...demoEnv(demos) } }).stdout.trim();
+    const before = { name: git("config", "--local", "user.name"), email: git("config", "--local", "user.email") };
+    git("config", "--local", "user.name", "Maya Chen");
+    git("config", "--local", "user.email", "maya@work.example.com");
+    // A second SSH key, for work (its private half a stand-in: nothing connects with it).
+    const acme = join(demos.sshDir, "id_ed25519_acme");
+    writeFileSync(acme, "stand-in private key\n");
+    writeFileSync(`${acme}.pub`, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGxQ4oTTN0iSGKNPhlrkKZHzrqLmVp7HmVi2cQ6HTFxa maya@acme\n");
+    const settings = page.locator(".settings-window");
+    const editor = page.locator(".identity-dialog");
+    const chip = page.locator(".status-bar .status-identity");
+    const menu = page.locator(".context-menu");
+    try {
+      await page.locator(".tab", { hasText: /^notebook$/ }).dispatchEvent("mousedown", { button: 0 });
+      await row("Prepare the 0.3 release notes").waitFor({ timeout: 10_000 });
+      // No identities yet: nothing about them in the status bar.
+      expect((await chip.count()) === 0, "the status bar shows an identity before there are any");
+
+      // Accounts says what identities are, and opens them.
+      await page.keyboard.press("Control+Comma");
+      await page.getByRole("tab", { name: "Accounts" }).click();
+      await page.getByRole("button", { name: /^Identities Who you commit and push as/ }).click();
+      await settings.getByText(/^An identity is the name and email on your commits/).waitFor({ timeout: 5000 });
+
+      // Saving asks for what's missing.
+      await settings.getByRole("button", { name: "Add an identity" }).click();
+      await editor.getByRole("heading", { name: "New identity" }).waitFor({ timeout: 5000 });
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.getByText("Give the identity a name, like Work.").waitFor({ timeout: 5000 });
+      await editor.getByLabel("Identity name").fill("Work");
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.getByText("Enter the name to put on commits.").waitFor({ timeout: 5000 });
+      await editor.getByLabel("Name on commits").fill("Maya Chen");
+      await editor.getByLabel("Email on commits").fill("maya at work");
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.getByText(`"maya at work" doesn't look like an email address.`).waitFor({ timeout: 5000 });
+      // Work: the address notebook commits with already, signed and pushed with the work key.
+      await editor.getByLabel("Email on commits").fill("maya@work.example.com");
+      await editor.getByLabel("Sign commits").selectOption({ label: "With the SSH key id_ed25519_acme" });
+      await editor.getByLabel("SSH key for pushing").selectOption({ label: "id_ed25519_acme (maya@acme)" });
+      await accessible("the identity window", page, { within: ".identity-dialog" });
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.waitFor({ state: "detached", timeout: 5000 });
+      let text = await toast();
+      expect(text.includes("Added the identity Work"), `toast "${text}"`);
+      await settings
+        .locator(".settings-row", { hasText: "Work" })
+        .getByText("Commits as Maya Chen <maya@work.example.com>, signed with the SSH key id_ed25519_acme. Pushes over SSH with the key id_ed25519_acme.")
+        .waitFor({ timeout: 5000 });
+      await dismissToast();
+
+      // Personal, never signed. No two identities have the same name.
+      await settings.getByRole("button", { name: "Add an identity" }).click();
+      await editor.getByLabel("Identity name").fill("work");
+      await editor.getByLabel("Name on commits").fill("Maya Chen");
+      await editor.getByLabel("Email on commits").fill("maya.chen@example.com");
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.getByText("You already have an identity called work.").waitFor({ timeout: 5000 });
+      await editor.getByLabel("Identity name").fill("Personal");
+      await editor.getByLabel("Sign commits").selectOption({ label: "Don't sign them" });
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.waitFor({ state: "detached", timeout: 5000 });
+      await settings.locator(".settings-row", { hasText: "Personal" }).getByText("Commits as Maya Chen <maya.chen@example.com>, not signed.").waitFor({ timeout: 5000 });
+      await page.locator(".settings-panel-parent", { hasText: "Accounts" }).click();
+      await page.getByRole("button", { name: /^Identities 2 identities: Work, Personal\./ }).waitFor({ timeout: 5000 });
+      await page.getByRole("tab", { name: "Identities" }).click();
+      await accessible("Settings → Identities");
+      await page.keyboard.press("Escape");
+      await settings.waitFor({ state: "detached", timeout: 5000 });
+      await dismissToast();
+
+      // The status bar knows notebook commits as Work (its email), and changes it.
+      await chip.filter({ hasText: "Work" }).waitFor({ timeout: 5000 });
+      expect((await chip.getAttribute("title")).startsWith("This repository uses your Work identity"), await chip.getAttribute("title"));
+      await chip.click();
+      await menu.locator(".menu-item", { hasText: "Work" }).getByText("maya@work.example.com").waitFor({ timeout: 5000 });
+      await menu.locator(".menu-item", { hasText: "Personal" }).getByText("maya.chen@example.com").waitFor();
+      await menu.locator(".menu-item", { hasText: "New identity…" }).waitFor();
+      await menu.locator(".menu-item", { hasText: "Manage identities…" }).waitFor();
+      await accessible("the identity menu", page, { within: ".context-menu" });
+      await menu.locator(".menu-item", { hasText: "Personal" }).click();
+      text = await toast();
+      expect(text === "Commits here are made as Personal (maya.chen@example.com)", `toast "${text}"`);
+      await chip.filter({ hasText: "Personal" }).waitFor({ timeout: 5000 });
+      expect(git("config", "--local", "user.email") === "maya.chen@example.com", "notebook's email didn't change");
+      expect(git("config", "--local", "commit.gpgsign") === "false", "notebook's commits are still signed");
+      expect(git("config", "--local", "core.sshCommand") === "", "notebook still pushes with the work key");
+      await dismissToast();
+
+      // Back to Work: its key signs and pushes.
+      await chip.click();
+      await menu.locator(".menu-item", { hasText: "Work" }).click();
+      await chip.filter({ hasText: "Work" }).waitFor({ timeout: 5000 });
+      expect(git("config", "--local", "gpg.format") === "ssh", "notebook doesn't sign with SSH");
+      expect(git("config", "--local", "user.signingkey") === `${acme}.pub`, `notebook signs with ${git("config", "--local", "user.signingkey")}`);
+      const ssh = git("config", "--local", "core.sshCommand");
+      expect(ssh === `ssh -i '${acme.replaceAll("\\", "/")}' -o IdentitiesOnly=yes`, `notebook pushes with "${ssh}"`);
+      await dismissToast();
+
+      // Repository settings say which, and change it too.
+      await page.getByRole("button", { name: "Repository settings" }).click();
+      const dialog = page.locator(".dialog", { hasText: "Settings for notebook" });
+      await dialog.getByText("This repository uses your Work identity").waitFor({ timeout: 10_000 });
+      await dialog.getByLabel("Identity for this repository").selectOption({ label: "Personal" });
+      await dialog.getByText("This repository uses your Personal identity").waitFor({ timeout: 10_000 });
+      await dialog.getByRole("tab", { name: "Signing" }).click();
+      await dialog.getByText("Commits here aren't signed").waitFor({ timeout: 10_000 });
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached", timeout: 5000 });
+      await chip.filter({ hasText: "Personal" }).waitFor({ timeout: 5000 });
+      await dismissToast();
+
+      // A change to an identity reaches the repositories that use it.
+      await chip.click();
+      await menu.locator(".menu-item", { hasText: "Manage identities…" }).click();
+      await settings.getByText(/^An identity is the name and email on your commits/).waitFor({ timeout: 5000 });
+      await settings.getByRole("button", { name: "Edit the identity Personal" }).click();
+      await editor.getByRole("heading", { name: "Edit identity" }).waitFor({ timeout: 5000 });
+      await editor.getByLabel("Email on commits").fill("maya@home.example.com");
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      text = await toast();
+      expect(text === "Saved Personal. 1 repository using it was updated too.", `toast "${text}"`);
+      expect(git("config", "--local", "user.email") === "maya@home.example.com", "notebook's email didn't follow the identity");
+      await page.keyboard.press("Escape");
+      await settings.waitFor({ state: "detached", timeout: 5000 });
+      await chip.filter({ hasText: "Personal" }).waitFor({ timeout: 5000 });
+      await dismissToast();
+
+      // A new identity from the status bar starts from what notebook commits as, and is used there.
+      await chip.click();
+      await menu.locator(".menu-item", { hasText: "New identity…" }).click();
+      await editor.getByRole("heading", { name: "New identity" }).waitFor({ timeout: 5000 });
+      expect((await editor.getByLabel("Email on commits").inputValue()) === "maya@home.example.com", "the new identity didn't start from notebook's email");
+      await editor.getByLabel("Identity name").fill("Client");
+      await editor.getByLabel("Email on commits").fill("maya@client.example.com");
+      await editor.getByRole("button", { name: "Save and use in notebook" }).click();
+      await chip.filter({ hasText: "Client" }).waitFor({ timeout: 5000 });
+      expect(git("config", "--local", "user.email") === "maya@client.example.com", "notebook doesn't use the new identity");
+      await dismissToast();
+
+      // Removing identities leaves the repository's settings as they are; with none left, the chip goes.
+      await page.keyboard.press("Control+Comma");
+      await page.getByRole("tab", { name: "Identities" }).click();
+      for (const label of ["Client", "Personal", "Work"]) {
+        await settings.getByRole("button", { name: `Edit the identity ${label}` }).click();
+        await editor.getByRole("button", { name: "Remove" }).click();
+        await editor.waitFor({ state: "detached", timeout: 5000 });
+        await settings.getByRole("button", { name: `Edit the identity ${label}` }).waitFor({ state: "detached", timeout: 5000 });
+      }
+      await page.keyboard.press("Escape");
+      await chip.waitFor({ state: "detached", timeout: 5000 });
+      expect(git("config", "--local", "user.email") === "maya@client.example.com", "removing the identity changed notebook");
+      await dismissToast();
+    } finally {
+      // As it was, for the steps after this one.
+      for (const key of ["commit.gpgsign", "gpg.format", "user.signingkey", "core.sshCommand"]) git("config", "--local", "--unset", key);
+      for (const [key, value] of [["user.name", before.name], ["user.email", before.email]]) {
+        if (value) git("config", "--local", key, value);
+        else git("config", "--local", "--unset", key);
+      }
+      rmSync(acme, { force: true });
+      rmSync(`${acme}.pub`, { force: true });
     }
   });
 
@@ -547,5 +833,49 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     await page.reload();
     await page.waitForSelector(".commit-row", { timeout: 15_000 });
     expect((await page.locator(".status-bar .wsl-chip").count()) === 0, "the WSL chip stayed");
+  });
+
+  await step("shows its words in English, also for a language it has none for, and switches language in Settings", async () => {
+    expect((await page.evaluate(() => document.documentElement.lang)) === "en", "the page isn't marked as English");
+    // A language chosen that has no file (one taken out since, say) leaves it in English.
+    await page.evaluate(() => localStorage.setItem("tributary.language", JSON.stringify("xx")));
+    await page.reload();
+    await page.waitForSelector(".commit-row", { timeout: 15_000 });
+    const lang = await page.evaluate(() => document.documentElement.lang);
+    expect(lang === "en", `the page is marked as ${lang}`);
+    await page.locator(".menu-bar-item", { hasText: "Repository" }).waitFor({ timeout: 5000 });
+    // The languages there are files for besides English (src/i18n/languages.ts).
+    const others = [...readFileSync(new URL("../../../../src/i18n/languages.ts", import.meta.url), "utf8").matchAll(/code: "([^"]+)"/g)].map((match) => match[1]).filter((code) => code !== "en");
+    // The Language row's picker, whatever language the page is in: its first choice is the system's.
+    const picker = page.locator("select.settings-select:has(option[value='system'])");
+    const general = async () => {
+      await page.keyboard.press("Control+Comma");
+      await page.locator("#settings-tab-General").click();
+      await page.locator(".settings-row").first().waitFor({ timeout: 5000 });
+    };
+    await general();
+    if (others.length === 0) {
+      // With English alone there's nothing to choose: no Language row in Settings.
+      expect((await picker.count()) === 0, "Settings offers a language with only English");
+      await page.keyboard.press("Escape");
+    } else {
+      // The language with no file shows as the system's, which is English here.
+      expect((await picker.inputValue()) === "system", `the picker shows "${await picker.inputValue()}"`);
+      // Choosing another one reloads the window in it, with its words.
+      const code = others[0];
+      const words = JSON.parse(readFileSync(new URL(`../../../../src/i18n/locales/${code}.json`, import.meta.url), "utf8"));
+      await picker.selectOption(code);
+      await page.waitForFunction((code) => document.documentElement.lang === code, code, { timeout: 15_000 });
+      await page.waitForSelector(".commit-row", { timeout: 15_000 });
+      await page.locator(".menu-bar-item", { hasText: words["common.repository"] }).waitFor({ timeout: 5000 });
+      // And Same as the system puts English back.
+      await general();
+      expect((await picker.inputValue()) === code, `the picker shows "${await picker.inputValue()}"`);
+      await picker.selectOption("system");
+      await page.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 15_000 });
+      await page.waitForSelector(".commit-row", { timeout: 15_000 });
+      await page.locator(".menu-bar-item", { hasText: "Repository" }).waitFor({ timeout: 5000 });
+    }
+    await page.evaluate(() => localStorage.removeItem("tributary.language"));
   });
 }

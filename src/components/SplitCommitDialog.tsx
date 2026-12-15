@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import type { CommitDetails, CommitRow } from "../api";
-import { plural, shortId } from "../lib/format";
+import { shortId } from "../lib/format";
 import { baseName } from "../lib/paths";
 import { Dialog } from "./Dialog";
 import { FileKindIcon } from "./FileKindIcon";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
+import { t } from "../i18n";
 
 /**
  * Split a commit in two: choose the files that move into a new commit right after it, and
@@ -62,30 +63,29 @@ export function SplitCommitDialog({
   const paths = files.filter((file) => moving.has(file.path)).flatMap((file) => (file.oldPath ? [file.oldPath, file.path] : [file.path]));
   return (
     <Dialog
-      title={`Split ${shortId(commit.id)} in two`}
+      title={t("splitCommitDialog.splitShaInTwo", { sha: shortId(commit.id) })}
       error={error}
       wide
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="secondary" onClick={onCancel}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button kind="primary" disabled={!ready} onClick={() => onSplit(paths, first, second)}>
-            Split it
+            {t("splitCommitDialog.splitIt")}
           </Button>
         </>
       }
     >
       {!details ? (
-        !error && <Loader size={56} title="Reading the commit" />
+        !error && <Loader size={56} title={t("common.readingTheCommit")} />
       ) : files.length < 2 ? (
-        <p>It changes only one file: there's nothing to split.</p>
+        <p>{t("splitCommitDialog.itChangesOnlyOneFileTheres")}</p>
       ) : (
         <div className="dialog-form split-commit">
           <p className="dialog-note-line">
-            Tick the files that move into a new commit right after it. They end up just as they are now
-            {later > 0 ? `; the ${plural(later, "commit")} after it ${later === 1 ? "is" : "are"} made again on top` : ""}.
+            {t("splitCommitDialog.tickTheFilesThatMoveInto", { value: later > 0 ? t("splitCommitDialog.theCountCommitsAfterItAre", { count: later }) : "" })}
           </p>
           <ul className="split-files">
             {files.map((file) => (
@@ -99,16 +99,16 @@ export function SplitCommitDialog({
               </li>
             ))}
           </ul>
-          <Field label={<>First commit: {plural(keeping, "file")}</>}>
+          <Field label={<>{t("splitCommitDialog.firstCommitFiles", { files: t("count.file", { count: keeping }) })}</>}>
             <textarea className="text-input" rows={2} value={first} onChange={(event) => setFirst(event.target.value)} spellCheck />
           </Field>
-          <Field label={<>New commit: {plural(moving.size, "file")}</>}>
+          <Field label={<>{t("splitCommitDialog.newCommitFiles", { files: t("count.file", { count: moving.size }) })}</>}>
             <textarea
               className="text-input"
               rows={2}
               value={second}
               onChange={(event) => setSecond(event.target.value)}
-              placeholder="What these files change"
+              placeholder={t("splitCommitDialog.whatTheseFilesChange")}
               spellCheck
             />
           </Field>

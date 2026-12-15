@@ -1,9 +1,11 @@
 import { useState } from "react";
 import type { RebasedCommit, RebasedUpstream } from "../api";
-import { plural, shortId } from "../lib/format";
+import { shortId } from "../lib/format";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
+import { t } from "../i18n";
+import { tx } from "../i18n/rich";
 
 interface Props {
   found: RebasedUpstream;
@@ -33,7 +35,7 @@ export function TakeUpstreamDialog({ found, onCancel, onKeepMine, onTake, onShow
       <span className="rebased-id">{shortId(commit.id)}</span>
       {commit.now && (
         <>
-          <span className="rebased-arrow" aria-label="is now">
+          <span className="rebased-arrow" aria-label={t("takeUpstreamDialog.isNow")}>
             →
           </span>
           <span className="rebased-id">{commit.now}</span>
@@ -43,16 +45,16 @@ export function TakeUpstreamDialog({ found, onCancel, onKeepMine, onTake, onShow
         {commit.summary}
       </span>
       {!commit.now ? (
-        <Chip className="prune-tag gone" title={`${remote}'s version hasn't got this commit`}>
-          Only here
+        <Chip className="prune-tag gone" title={t("takeUpstreamDialog.remoteSVersionHasntGotThis", { remote })}>
+          {t("takeUpstreamDialog.onlyHere")}
         </Chip>
       ) : commit.changed ? (
-        <Chip className="prune-tag idle" title="Its changes differ a little there, as when the rebase had to fit it to the commits under it">
-          Changed there
+        <Chip className="prune-tag idle" title={t("takeUpstreamDialog.itsChangesDifferALittleThere")}>
+          {t("takeUpstreamDialog.changedThere")}
         </Chip>
       ) : (
-        <Chip className="prune-tag merged" title={`The same changes, in ${remote}'s version`}>
-          {`In ${remote}'s`}
+        <Chip className="prune-tag merged" title={t("takeUpstreamDialog.theSameChangesInRemoteS", { remote })}>
+          {t("takeUpstreamDialog.inRemoteS", { remote })}
         </Chip>
       )}
     </li>
@@ -61,34 +63,32 @@ export function TakeUpstreamDialog({ found, onCancel, onKeepMine, onTake, onShow
     <Dialog
       title={
         all
-          ? `Use ${remote}'s ${found.branch}?`
-          : `${onlyHere.length} of your commits ${onlyHere.length === 1 ? "isn't" : "aren't"} in ${remote}'s version`
+          ? t("takeUpstreamDialog.useRemoteSBranch", { remote, branch: found.branch })
+          : t("takeUpstreamDialog.countOfYourCommitsArentIn", { count: onlyHere.length, remote })
       }
       wide
       onCancel={onCancel}
       buttons={
         <>
           <Button kind="link" className="dialog-note" onClick={onShowChanges}>
-            See what changed
+            {t("takeUpstreamDialog.seeWhatChanged")}
           </Button>
           <Button kind="secondary" onClick={onKeepMine}>
-            Keep mine
+            {t("takeUpstreamDialog.keepMine")}
           </Button>
           <Button kind="primary" onClick={() => onTake(onlyHere.map((commit) => commit.id))}>
-            {all ? `Use ${remote}'s version` : `Put ${plural(onlyHere.length, "commit")} on top`}
+            {all ? t("takeUpstreamDialog.useRemoteSVersion", { remote }) : t("takeUpstreamDialog.putCommitsOnTop", { commits: t("count.commit", { count: onlyHere.length }) })}
           </Button>
         </>
       }
     >
       {all ? (
         <p>
-          <strong>{found.branch}</strong> was rebased on {remote}.{" "}
-          {there.length === 1 ? "Your commit is" : `All ${there.length} of your commits are`} in its version, so nothing is lost by taking it:
+          {tx("takeUpstreamDialog.branchWasRebasedOnRemoteAll", { count: there.length, branch: <strong>{found.branch}</strong>, remote })}
         </p>
       ) : (
         <p>
-          <strong>{found.branch}</strong> was rebased on {remote}. It has {there.length} of your commits, but not{" "}
-          {onlyHere.length === 1 ? "this one" : `these ${onlyHere.length}`}:
+          {tx("takeUpstreamDialog.branchWasRebasedOnRemoteIt", { count: onlyHere.length, branch: <strong>{found.branch}</strong>, remote, thereCount: there.length })}
         </p>
       )}
       <ul className="prune-list rebased-list">
@@ -101,9 +101,9 @@ export function TakeUpstreamDialog({ found, onCancel, onKeepMine, onTake, onShow
               there.map(row)
             ) : (
               <li className="rebased-row rebased-more">
-                <span>{`And ${plural(there.length, "commit")} that ${there.length === 1 ? "is" : "are"} in ${remote}'s version.`}</span>
+                <span>{t("takeUpstreamDialog.andCountCommitsThatAreIn", { count: there.length, remote })}</span>
                 <Button kind="link" onClick={() => setShowThere(true)}>
-                  Show
+                  {t("common.show")}
                 </Button>
               </li>
             )}
@@ -112,10 +112,10 @@ export function TakeUpstreamDialog({ found, onCancel, onKeepMine, onTake, onShow
       </ul>
       {!all && (
         <p>
-          {`Put ${onlyHere.length === 1 ? "it" : "them"} on top of ${remote}'s version, and ${found.branch} will be its commits and then yours, ready to push.`}
+          {t("takeUpstreamDialog.putThemOnTopOfRemote", { count: onlyHere.length, remote, branch: found.branch })}
         </p>
       )}
-      <p className="safe-note">Your version is kept: Undo puts it back, or find it in Restore for 30 days.</p>
+      <p className="safe-note">{t("takeUpstreamDialog.yourVersionIsKeptUndoPuts")}</p>
     </Dialog>
   );
 }

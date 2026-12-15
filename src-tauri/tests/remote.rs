@@ -65,7 +65,14 @@ fn pushes_fetches_and_pulls() {
     .unwrap();
     assert_eq!(remote.git(&["rev-parse", "main"]), second);
 
-    run(&bob, Action::Fetch { background: false }).unwrap();
+    run(
+        &bob,
+        Action::Fetch {
+            background: false,
+            update_others: false,
+        },
+    )
+    .unwrap();
     assert_eq!(bob.git(&["rev-parse", "origin/main"]), second);
     assert_eq!(
         bob.git(&["rev-parse", "main"]),
@@ -130,6 +137,7 @@ fn fetches_a_pull_requests_own_commits_from_a_fork() {
         number,
         forge,
         base: base.into(),
+        branch: None,
     };
     let kept = |bob: &TempRepo| {
         bob.git(&[
@@ -167,6 +175,7 @@ fn fetches_a_pull_requests_own_commits_from_a_fork() {
             number: 7,
             forge: Forge::GitHub,
             base: "main".into(),
+            branch: None,
         },
     );
     assert_eq!(message, "This repository has no remote called upstream.");
@@ -175,6 +184,29 @@ fn fetches_a_pull_requests_own_commits_from_a_fork() {
     // One the site doesn't have.
     assert!(run(&bob, request(99, Forge::GitHub, "main")).is_err());
     assert_eq!(kept(&bob).len(), 2);
+
+    // Bitbucket keeps no ref for a pull request: its branch is fetched by name.
+    let bitbucket = |branch: Option<&str>| Action::FetchRequest {
+        remote: "origin".into(),
+        number: 12,
+        forge: Forge::Bitbucket,
+        base: "main".into(),
+        branch: branch.map(Into::into),
+    };
+    let (message, _) = failure(&bob, bitbucket(None));
+    assert_eq!(
+        message,
+        "Which branch the pull request is from wasn't said."
+    );
+    let (message, _) = failure(&bob, bitbucket(Some("--upload-pack=touch")));
+    assert_eq!(message, "--upload-pack=touch isn't a branch's name.");
+    alice.git(&["push", "--quiet", "origin", "feature"]);
+    assert_eq!(
+        run(&bob, bitbucket(Some("feature"))).unwrap(),
+        "Fetched #12 from origin"
+    );
+    assert_eq!(kept(&bob).len(), 3);
+    assert!(kept(&bob).contains(&head));
 }
 
 #[test]
@@ -196,7 +228,13 @@ fn fetch_latest_only_fast_forwards() {
 
     // Nothing new: fetched, and nothing moves.
     assert_eq!(
-        run(&bob, Action::FetchLatest).unwrap(),
+        run(
+            &bob,
+            Action::FetchLatest {
+                update_others: false
+            }
+        )
+        .unwrap(),
         "Fetched: main is up to date"
     );
 
@@ -204,7 +242,13 @@ fn fetch_latest_only_fast_forwards() {
     let second = alice.commit("b.txt", "Second");
     run(&alice, push()).unwrap();
     assert_eq!(
-        run(&bob, Action::FetchLatest).unwrap(),
+        run(
+            &bob,
+            Action::FetchLatest {
+                update_others: false
+            }
+        )
+        .unwrap(),
         "Brought main up to date"
     );
     assert_eq!(bob.git(&["rev-parse", "main"]), second);
@@ -214,9 +258,14 @@ fn fetch_latest_only_fast_forwards() {
     let third = alice.commit("c.txt", "Third");
     run(&alice, push()).unwrap();
     assert!(
-        run(&bob, Action::FetchLatest)
-            .unwrap()
-            .contains("has commits of its own")
+        run(
+            &bob,
+            Action::FetchLatest {
+                update_others: false
+            }
+        )
+        .unwrap()
+        .contains("has commits of its own")
     );
     assert_eq!(bob.git(&["rev-parse", "main"]), own);
     assert_eq!(bob.git(&["rev-parse", "origin/main"]), third);
@@ -226,7 +275,15 @@ fn fetch_latest_only_fast_forwards() {
     alice.commit("c.txt", "Fourth");
     run(&alice, push()).unwrap();
     std::fs::write(bob.path().join("c.txt"), "Bob's unsaved work\n").unwrap();
-    assert!(run(&bob, Action::FetchLatest).is_err());
+    assert!(
+        run(
+            &bob,
+            Action::FetchLatest {
+                update_others: false
+            }
+        )
+        .is_err()
+    );
     assert_eq!(bob.git(&["rev-parse", "main"]), third);
     assert_eq!(
         std::fs::read_to_string(bob.path().join("c.txt")).unwrap(),
@@ -630,9 +687,15 @@ fn pull_and_push_need_a_branch() {
         .contains("detached")
     );
     assert!(
-        run(&repo, Action::Fetch { background: false })
-            .unwrap_err()
-            .contains("no remotes")
+        run(
+            &repo,
+            Action::Fetch {
+                background: false,
+                update_others: false
+            }
+        )
+        .unwrap_err()
+        .contains("no remotes")
     );
 }
 
@@ -689,8 +752,15 @@ fn cancels_a_slow_fetch() {
     let path = alice.path().to_owned();
     let repo = path.clone();
     let started = std::time::Instant::now();
-    let fetch =
-        std::thread::spawn(move || actions::run(&path, Action::Fetch { background: false }));
+    let fetch = std::thread::spawn(move || {
+        actions::run(
+            &path,
+            Action::Fetch {
+                background: false,
+                update_others: false,
+            },
+        )
+    });
     std::thread::sleep(std::time::Duration::from_millis(500));
     assert!(git::cancel(Some(&repo)), "a fetch was running");
     let result = fetch.join().unwrap();

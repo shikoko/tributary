@@ -2,7 +2,14 @@
 //! GitLab (GitHub's sign-in is in [`crate::github::account`]). As there, the token is
 //! git's: checked with the server, then kept by git's credential helper, so cloning and
 //! pushing use it too. Tributary never stores it itself.
+//!
+//! You can be signed in to more than one account on a site (your own and your work's, say):
+//! git's credential helper keeps each one's sign-in under its user name. Which one git uses
+//! is git's own setting, `credential.https://{host}.username`: in a repository's settings
+//! for that repository (see [`crate::repo_account`]), and in your git settings for the rest,
+//! which [`keep_sign_in`] sets to the account you signed in to first once there's a second.
 
+use std::path::Path;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -40,16 +47,75 @@ pub(crate) fn git() -> Result<Git> {
     Ok(Git::find(std::env::temp_dir())?.in_background())
 }
 
-/// The token git keeps for `https://{host}`, if it keeps one.
-pub(crate) async fn stored_token(host: &str) -> Result<Option<String>> {
+/// The token git keeps for `https://{host}`, if it keeps one: `user`'s, or without one,
+/// the one git uses when nothing else says.
+pub(crate) async fn stored_token(host: &str, user: Option<&str>) -> Result<Option<String>> {
     let host = host.to_owned();
+    let user = user.map(str::to_owned);
     tauri::async_runtime::spawn_blocking(move || {
         Ok(git()?
-            .fill_credential(&host, false, LOOKUP)
+            .fill_credential_as(&host, user.as_deref(), false, LOOKUP)
             .map(|credential| credential.password))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The sign-in git uses for `host` in the repository at `path`, as it would to push to its
+/// remote `remote`: the account named in the remote's address (`https://maya@github.com/…`),
+/// else the one the repository's settings choose, else the one git uses when nothing else
+/// says. None when git keeps none. `host` can be another than the remote's (Bitbucket's API
+/// has its own); the address only counts when it's on `host`.
+pub(crate) fn repo_sign_in(path: &Path, remote: &str, host: &str) -> Option<Credential> {
+    let git = Git::find(path.to_owned()).ok()?;
+    let url = crate::repo::remote_https_url(path, remote)
+        .filter(|url| crate::repo::url_host(url).is_some_and(|on| on.eq_ignore_ascii_case(host)));
+    git.repo_credential(host, url.as_deref())
+}
+
+/// What git can't keep a token without.
+pub(crate) const NOWHERE_TO_KEEP: &str = "Git has nowhere safe to keep the token: set up a credential helper, like Git Credential Manager (https://gh.io/gcm), and try again.";
+
+/// Keep `credential` as git's sign-in for `https://{host}`, beside those of your other
+/// accounts there: one kept before for the same account is replaced. When it's a second
+/// account, the one git used until now stays the one it uses when nothing else says (in
+/// your git settings), so repositories that don't choose go on as before. Fails when git
+/// has nowhere to keep it.
+pub(crate) fn keep_sign_in(git: &Git, host: &str, credential: &Credential) -> Result<()> {
+    if credential.username.is_empty() {
+        return Err("A sign-in needs the account's name.".into());
+    }
+    if git.default_user(host).is_none()
+        && let Some(before) = git.fill_credential(host, false, LOOKUP)
+        && !before.username.is_empty()
+        && before.username != credential.username
+    {
+        git.set_default_user(host, Some(&before.username))?;
+    }
+    // This account's sign-in from before would be found first: forget it.
+    git.reject_credential_as(host, &credential.username)?;
+    git.approve_credential(host, credential)?;
+    // Without a credential helper, git keeps nothing, and says nothing about it.
+    let kept = git.fill_credential_as(host, Some(&credential.username), false, LOOKUP);
+    if kept.is_none_or(|kept| kept.password != credential.password) {
+        return Err(Error::Message(NOWHERE_TO_KEEP.into()));
+    }
+    Ok(())
+}
+
+/// Forget git's sign-in for `https://{host}` as `user`, leaving your other accounts there.
+/// When git used it when nothing else says, another one it keeps takes its place.
+pub(crate) fn forget_sign_in(git: &Git, host: &str, user: &str) -> Result<()> {
+    git.reject_credential_as(host, user)?;
+    if git.default_user(host).as_deref() == Some(user) {
+        git.set_default_user(host, None)?;
+        if let Some(other) = git.fill_credential(host, false, LOOKUP)
+            && !other.username.is_empty()
+        {
+            git.set_default_user(host, Some(&other.username))?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -69,9 +135,10 @@ struct RawGitHubOwner {
 }
 
 /// Your repositories on GitHub (yours, your organizations' and those you collaborate on),
-/// the most recently pushed first. Empty when you aren't signed in.
-pub async fn github_repositories() -> Result<Vec<AccountRepo>> {
-    let Some(token) = stored_token(github::HOST).await? else {
+/// the most recently pushed first: `user`'s, or the account git uses when nothing else says.
+/// Empty when you aren't signed in.
+pub async fn github_repositories(user: Option<&str>) -> Result<Vec<AccountRepo>> {
+    let Some(token) = stored_token(github::HOST, user).await? else {
         return Ok(Vec::new());
     };
     let client = github::client()?;
@@ -218,14 +285,16 @@ pub(crate) async fn gitlab_user(
     Ok(None)
 }
 
-/// Who's signed in to the GitLab server `host`, going by the token git keeps for it.
-pub async fn gitlab_status(host: &str) -> Result<GitLabStatus> {
+/// Who's signed in to the GitLab server `host` as `user` (or, without one, as the account
+/// git uses when nothing else says), going by the token git keeps for it.
+pub async fn gitlab_status(host: &str, user: Option<&str>) -> Result<GitLabStatus> {
     let host = gitlab_host(host)?;
     let lookup = host.clone();
+    let user = user.map(str::to_owned);
     let (stored, helpers) = tauri::async_runtime::spawn_blocking(move || {
         let git = git()?;
         Ok::<_, Error>((
-            git.fill_credential(&lookup, false, LOOKUP),
+            git.fill_credential_as(&lookup, user.as_deref(), false, LOOKUP),
             git.credential_helpers(),
         ))
     })
@@ -254,7 +323,8 @@ pub async fn gitlab_status(host: &str) -> Result<GitLabStatus> {
     })
 }
 
-/// Sign in to the GitLab server `host` with a personal access token: check it, then keep it.
+/// Sign in to the GitLab server `host` with a personal access token: check it, then keep it,
+/// beside your other accounts there.
 pub async fn gitlab_sign_in(host: &str, token: &str) -> Result<GitLabAccount> {
     let host = gitlab_host(host)?;
     let token = token.trim().to_owned();
@@ -268,22 +338,11 @@ pub async fn gitlab_sign_in(host: &str, token: &str) -> Result<GitLabAccount> {
         )?;
     let username = account.username.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let git = git()?;
         let credential = Credential {
             username,
-            password: token.clone(),
+            password: token,
         };
-        // A token kept from before would be found first: forget it.
-        git.reject_credential(&host)?;
-        git.approve_credential(&host, &credential)?;
-        // Without a credential helper, git keeps nothing, and says nothing about it.
-        let kept = git.fill_credential(&host, false, LOOKUP);
-        if kept.is_none_or(|kept| kept.password != token) {
-            return Err(Error::Message(
-                "Git has nowhere safe to keep the token: set up a credential helper, like Git Credential Manager (https://gh.io/gcm), and try again.".into(),
-            ));
-        }
-        Ok(())
+        keep_sign_in(&git()?, &host, &credential)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -311,9 +370,10 @@ pub async fn gitlab_sign_in_with_browser(host: &str) -> Result<GitLabAccount> {
     Ok(account)
 }
 
-/// Forget the token git keeps for the GitLab server `host`.
-pub fn gitlab_sign_out(host: &str) -> Result<()> {
-    git()?.reject_credential(&gitlab_host(host)?)
+/// Forget the token git keeps for the GitLab server `host` as `user`, leaving your other
+/// accounts there.
+pub fn gitlab_sign_out(host: &str, user: &str) -> Result<()> {
+    forget_sign_in(&git()?, &gitlab_host(host)?, user)
 }
 
 #[derive(Deserialize)]
@@ -333,10 +393,11 @@ struct RawGitLabNamespace {
 }
 
 /// Your projects on the GitLab server `host` (those you're a member of), the most recently
-/// active first. Empty when you aren't signed in there.
-pub async fn gitlab_repositories(host: &str) -> Result<Vec<AccountRepo>> {
+/// active first: `user`'s, or the account git uses when nothing else says. Empty when you
+/// aren't signed in there.
+pub async fn gitlab_repositories(host: &str, user: Option<&str>) -> Result<Vec<AccountRepo>> {
     let host = gitlab_host(host)?;
-    let Some(token) = stored_token(&host).await? else {
+    let Some(token) = stored_token(&host, user).await? else {
         return Ok(Vec::new());
     };
     let client = github::client()?;
