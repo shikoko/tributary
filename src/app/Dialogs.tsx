@@ -364,7 +364,12 @@ function ProtectedAction({ dialog }: Shown<"protectedAction">) {
     <ProtectedActionDialog
       branch={dialog.branch}
       title={t("dialogs.rewriteBranch", { branch: dialog.branch })}
-      explanation={t("dialogs.whatRewritesBranchSHistoryHow", { what: dialog.rewrite.what, branch: dialog.branch, how: dialog.rewrite.how })}
+      explanation={
+        // Amending replaces one commit, which the general words, about commits, don't fit.
+        dialog.action.kind === "commit"
+          ? t("dialogs.amendingRewritesBranch", { branch: dialog.branch })
+          : t("dialogs.whatRewritesBranchSHistoryHow", { what: dialog.rewrite.what, branch: dialog.branch, how: dialog.rewrite.how })
+      }
       confirmLabel={dialog.rewrite.confirm}
       onCancel={() => closeDialog()}
       onConfirm={() => {

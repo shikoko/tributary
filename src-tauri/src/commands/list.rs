@@ -165,6 +165,7 @@ commands! {
         shelves(path: String, fetch: bool) -> Vec<actions::Shelf>;
         project_setup(path: String) -> actions::ProjectSetup;
         commit_template(path: String) -> actions::CommitTemplate;
+        pushed_to(path: String, id: String) -> Option<String>;
         repo_summary(path: String) -> repo::RepoSummary;
         remotes(path: String) -> Vec<actions::RemoteInfo>;
         patch_info(path: String, file: String) -> actions::PatchInfo;

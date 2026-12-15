@@ -761,6 +761,7 @@ export type Commands = {
   shelves: { args: { path: string; fetch: boolean }; returns: Array<Shelf> };
   project_setup: { args: { path: string }; returns: ProjectSetup };
   commit_template: { args: { path: string }; returns: CommitTemplate };
+  pushed_to: { args: { path: string; id: string }; returns: string | null };
   repo_summary: { args: { path: string }; returns: RepoSummary };
   remotes: { args: { path: string }; returns: Array<RemoteInfo> };
   patch_info: { args: { path: string; file: string }; returns: PatchInfo };

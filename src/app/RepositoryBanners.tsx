@@ -122,7 +122,8 @@ export function RepositoryBanners(props: Props) {
               disabled={running !== null}
               title={hook.stopped === "commit" ? t("repositoryBanners.runItAgainWithoutCommitHooks") : t("repositoryBanners.runItAgainWithoutPushHook")}
               onClick={() =>
-                act(error.skipHooks!).then((done) => {
+                // It already ran once (asked about first, if it had to be): no need to ask again.
+                act(error.skipHooks!, { confirmed: true }).then((done) => {
                   if (done && error.skipHooks?.kind === "commit") props.onCommitted();
                 })
               }

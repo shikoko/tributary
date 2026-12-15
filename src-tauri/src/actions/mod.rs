@@ -76,6 +76,7 @@ pub use backups::{BACKUP_DAYS, Backup, BackupEvent, backups};
 pub use bisect::Verdict;
 pub use blame::{Blame, BlameCommit, BlameLine, blame};
 pub use branches::{RemoteBranchChoice, UpstreamChoices, upstream_choices};
+pub use changes::pushed_to;
 pub use clone::{CloneOptions, clone_repository, init_repository};
 pub use conflicts::{ConflictText, conflict_text};
 pub use describe::{ActionInfo, Rewrite, Running};
@@ -919,7 +920,7 @@ fn perform(
             message,
             amend,
             no_verify,
-        } => changes::commit(&git, message, amend, no_verify),
+        } => changes::commit(&repo, &git, message, amend, no_verify),
         Action::ResetSoft { id } => branches::reset_soft(&repo, &git, id),
         Action::DeleteBranch { name, force } => branches::delete_branch(&repo, &git, name, force),
         Action::DeleteRemoteBranch { name } => branches::delete_remote_branch(&repo, &git, name),
