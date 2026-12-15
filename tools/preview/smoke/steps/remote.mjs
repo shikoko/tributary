@@ -348,11 +348,11 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
     await dialog.getByRole("button", { name: "Cancel" }).click();
     expect(git("rev-parse", "origin/main") !== git("rev-parse", "main"), "something was pushed");
     // Force pushed, the dialog goes and the push shows its progress, like any push. A slow
-    // pre-push hook gives it time to show.
+    // pre-push hook gives it time to show, and to be checked.
     const theirTip = git("rev-parse", "origin/main");
     const hook = join(demos.notebook, git("rev-parse", "--git-path", "hooks/pre-push"));
     mkdirSync(dirname(hook), { recursive: true });
-    writeFileSync(hook, "#!/bin/sh\nsleep 2\n");
+    writeFileSync(hook, "#!/bin/sh\nsleep 4\n");
     chmodSync(hook, 0o755);
     await sync.click();
     await dialog.getByText("Sync stopped.", { exact: false }).waitFor({ timeout: 20_000 });
@@ -360,7 +360,13 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
     await dialog.getByLabel("Type main to confirm").fill("main");
     await dialog.getByRole("button", { name: "Force push", exact: true }).click();
     await dialog.waitFor({ state: "detached", timeout: 5000 });
-    await page.locator(".progress-strip", { hasText: "Force pushing" }).waitFor({ timeout: 5000 });
+    const strip = page.locator(".progress-strip", { hasText: "Force pushing" });
+    await strip.waitFor({ timeout: 5000 });
+    // Its bar is a progress bar named for what's running, and its Cancel button is beside it,
+    // not inside it.
+    await strip.getByRole("progressbar", { name: "Force pushing" }).waitFor({ timeout: 2000 });
+    await strip.getByRole("button", { name: "Cancel" }).waitFor({ timeout: 2000 });
+    await accessible("a push's progress, with its Cancel button", page, { within: ".progress-strip" });
     await page.locator(".toast", { hasText: "Force pushed main to origin" }).waitFor({ timeout: 20_000 });
     expect(git("rev-parse", "origin/main") === git("rev-parse", "main"), "main wasn't force pushed");
     await dismissToast();

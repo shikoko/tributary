@@ -238,7 +238,7 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
         {running && (
           <div className="clone-progress">
             <ProgressText label={t("cloneDialog.cloning")} progress={progress} />
-            <ProgressBars progress={progress} />
+            <ProgressBars label={t("cloneDialog.cloning")} progress={progress} />
           </div>
         )}
         <button type="submit" hidden />
