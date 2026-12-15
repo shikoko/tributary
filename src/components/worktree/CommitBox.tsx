@@ -1,12 +1,12 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { commitDetails, commitTemplate, type Action, type LargeFile, type NameProblem, type RepoSnapshot } from "../../api";
+import { commitDetails, commitTemplate, pushedTo, type Action, type LargeFile, type NameProblem, type RepoSnapshot } from "../../api";
 import { OpenRepositoryContext } from "../../app/OpenRepository";
 import { branchIssueKey, branchNameFromSummary, fromTemplate, useIssueTracker, withIssueKey } from "../../lib/issues";
 import { describeMeta, type MetaWarning } from "../../lib/unityMeta";
 import { baseName } from "../../lib/paths";
 import { modKey } from "../../lib/platform";
-import { ContextMenu } from "../ContextMenu";
-import { BranchIcon, ChevronDownIcon, WarningIcon } from "../Icons";
+import { ContextMenu, type MenuItem } from "../ContextMenu";
+import { BranchIcon, ChevronDownIcon, PencilIcon, WarningIcon } from "../Icons";
 import { Button } from "../ui/Button";
 import { useAiMessage } from "./AiMessage";
 import { t } from "../../i18n";
@@ -41,8 +41,8 @@ interface Props {
   /** Staged Unity assets whose .meta is wrong or not staged: committing them asks first too. */
   metasStaged: MetaWarning[];
   busy: boolean;
-  /** Runs a git action; resolves to true when it worked. */
-  run: (action: Action) => Promise<boolean>;
+  /** Runs a git action; resolves to true when it worked. `confirmed`: don't ask first, even on a protected branch. */
+  run: (action: Action, options?: { confirmed?: boolean }) => Promise<boolean>;
   /** Help writing the message: recent messages and co-authors. */
   messageTools?: ReactNode;
 }
@@ -55,6 +55,9 @@ interface Props {
  * The Commit button says which branch the commit goes to, and its menu can send it to a new
  * branch instead: one made from where you are, named from the summary, which your changes
  * move to before they're committed. On a protected branch, it suggests that.
+ *
+ * Amending is in that menu too, out of the way of everyday commits: while it's on, a note
+ * above the button says so, with a way back, and warns when the commit is already pushed.
  */
 export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, namesStaged, metasStaged, busy, run, messageTools }: Props) {
   const [confirmLarge, setConfirmLarge] = useState(false);
@@ -80,8 +83,11 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
   useEffect(() => {
     if (!canBranch) setNewBranch(null);
   }, [canBranch]);
+  // From the menu, a new branch can be chosen while amending: that makes a new commit after all.
+  const canBranchFromMenu = !snapshot.operation && snapshot.headCommit !== null;
   const toNewBranch = () => {
-    setNewBranch(branchNameFromSummary(draft.summary));
+    const summary = draft.amend ? toggleAmend(false) : draft.summary;
+    setNewBranch(branchNameFromSummary(summary));
     requestAnimationFrame(() => nameInput.current?.select());
   };
   const target = newBranch === null ? null : newBranch.trim();
@@ -91,6 +97,25 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
   const editing = snapshot.operation?.editing ?? null;
   // During a merge, cherry-pick or revert, or after a squash merge, start from the message git prepared.
   const prepared = editing?.message ?? snapshot.operation?.message ?? snapshot.squashMessage ?? null;
+
+  // The remote branch that already has the last commit (null when none does), asked while the
+  // menu is open or while amending: amending it means force pushing it. Undefined until known.
+  const head = snapshot.headCommit;
+  const [pushed, setPushed] = useState<{ id: string; to: string | null } | null>(null);
+  const wantPushed = (menu !== null || draft.amend) && head !== null && !editing;
+  useEffect(() => {
+    if (!wantPushed || !head) return;
+    let live = true;
+    pushedTo(snapshot.path, head).then(
+      (to) => live && setPushed({ id: head, to }),
+      () => live && setPushed(null),
+    );
+    return () => {
+      live = false;
+    };
+    // Asked again when a push or a fetch may have changed the answer.
+  }, [wantPushed, snapshot.path, head, snapshot.upstream?.commit, snapshot.lastFetched]);
+  const lastPushedTo = pushed !== null && pushed.id === head ? pushed.to : undefined;
   useEffect(() => {
     if (!prepared || draft.summary || draft.description) return;
     const [summary, ...rest] = prepared.split("\n");
@@ -185,7 +210,9 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
       setCommitting(false);
       return;
     }
-    const done = await run({ kind: "commit", message, amend: draft.amend });
+    // Amending a commit no remote has changes nothing anyone else has: no need to ask first,
+    // even on a protected branch. Until that's known, it's asked (useActions).
+    const done = await run({ kind: "commit", message, amend: draft.amend }, draft.amend && lastPushedTo === null ? { confirmed: true } : undefined);
     setCommitting(false);
     if (done) {
       // The next message starts from the template again.
@@ -193,10 +220,15 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
       onDraft({ summary: "", description: "", amend: false });
     }
   };
-  const toggleAmend = (amend: boolean) => {
+  /** Turns amending on or off; returns the summary that's left. */
+  const toggleAmend = (amend: boolean): string => {
     // Turning amend off again clears the message it filled in.
-    if (!amend && draft.summary === lastMessage) onDraft({ summary: "", description: "", amend });
-    else onDraft({ ...draft, amend });
+    if (!amend && draft.summary === lastMessage) {
+      onDraft({ summary: "", description: "", amend });
+      return "";
+    }
+    onDraft({ ...draft, amend });
+    return draft.summary;
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -344,15 +376,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
         </div>
       ) : (
       <div className="commit-row-controls">
-        <label className="checkbox" title={t("commitBox.replaceTheLastCommitWithThese")}>
-          <input
-            type="checkbox"
-            checked={draft.amend}
-            disabled={!snapshot.headCommit}
-            onChange={(event) => toggleAmend(event.target.checked)}
-          />
-          {t("commitBox.amendLastCommit")}
-        </label>
+        {draft.amend && <AmendNote pushed={lastPushedTo} onCancel={() => toggleAmend(false)} />}
         <div className="commit-split">
           <Button
             kind="primary"
@@ -366,7 +390,9 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
                   ? t("commitBox.fillInTheTemplateFirst")
                   : target === ""
                     ? t("commitBox.nameTheNewBranchFirst")
-                    : t("commitBox.commitValueValue2ModkeyEnter", { value: summary !== draft.summary.trim() ? t("commitBox.asSummary", { summary }) : "", value2: target !== null ? t("commitBox.toANewBranchTarget", { target }) : branch && !draft.amend ? t("commitBox.toBranch", { branch }) : "", modKey })
+                    : draft.amend
+                      ? t("commitBox.amendTheLastCommitModkeyEnter", { modKey })
+                      : t("commitBox.commitValueValue2ModkeyEnter", { value: summary !== draft.summary.trim() ? t("commitBox.asSummary", { summary }) : "", value2: target !== null ? t("commitBox.toANewBranchTarget", { target }) : branch && !draft.amend ? t("commitBox.toBranch", { branch }) : "", modKey })
             }
           >
             <CommitLabel
@@ -405,23 +431,73 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
           y={menu.y}
           above={menu.above}
           onClose={() => setMenu(null)}
-          items={[
+          items={commitChoices(
+            { branch, newBranch: newBranch !== null, amend: draft.amend, canBranch: canBranchFromMenu, canAmend: head !== null, pushed: lastPushedTo },
             {
-              label: branch ? t("commitBox.commitToBranch", { branch }) : t("commitBox.commitHereWithoutABranch"),
-              detail: branch ? t("commitBox.theBranchYoureOn") : undefined,
-              checked: newBranch === null,
-              onSelect: () => setNewBranch(null),
+              here: () => {
+                setNewBranch(null);
+                if (draft.amend) toggleAmend(false);
+              },
+              newBranch: toNewBranch,
+              amend: () => toggleAmend(true),
             },
-            {
-              label: t("commitBox.commitToANewBranch2"),
-              detail: branch ? t("commitBox.yourChangesMoveToItBranch", { branch }) : t("commitBox.yourChangesMoveToIt"),
-              checked: newBranch !== null,
-              disabled: !canBranch,
-              onSelect: toNewBranch,
-            },
-          ]}
+          )}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * The Commit button's menu: where the commit goes (the branch you're on, or a new branch),
+ * or into the last commit instead. `pushed`: the remote branch that already has the last
+ * commit, when one does.
+ */
+export function commitChoices(
+  state: { branch: string | null; newBranch: boolean; amend: boolean; canBranch: boolean; canAmend: boolean; pushed?: string | null },
+  on: { here: () => void; newBranch: () => void; amend: () => void },
+): MenuItem[] {
+  const { branch, pushed } = state;
+  return [
+    {
+      label: branch ? t("commitBox.commitToBranch", { branch }) : t("commitBox.commitHereWithoutABranch"),
+      detail: branch ? t("commitBox.theBranchYoureOn") : undefined,
+      checked: !state.newBranch && !state.amend,
+      onSelect: on.here,
+    },
+    {
+      label: t("commitBox.commitToANewBranch2"),
+      detail: branch ? t("commitBox.yourChangesMoveToItBranch", { branch }) : t("commitBox.yourChangesMoveToIt"),
+      checked: state.newBranch && !state.amend,
+      disabled: !state.canBranch,
+      onSelect: on.newBranch,
+    },
+    {
+      label: t("commitBox.amendTheLastCommit"),
+      detail: pushed ? <span className="bad">{t("commitBox.alreadyPushedToRemote", { remote: pushed })}</span> : t("commitBox.addTheseChangesToTheLastCommit"),
+      checked: state.amend,
+      disabled: !state.canAmend,
+      separated: true,
+      onSelect: on.amend,
+    },
+  ];
+}
+
+/**
+ * Above the Commit button while amending: says so, with Cancel to make a new commit instead,
+ * and warns when the commit is already on a remote (`pushed`), as it then needs a force push.
+ */
+export function AmendNote({ pushed, onCancel }: { pushed: string | null | undefined; onCancel: () => void }) {
+  return (
+    <div className={`commit-amend${pushed ? " pushed" : ""}`} role="status">
+      <span className="commit-amend-title">
+        {pushed ? <WarningIcon size={13} /> : <PencilIcon size={13} />}
+        <span className="commit-amend-words">{t("commitBox.amendingTheLastCommit")}</span>
+        <Button kind="link" onClick={onCancel} title={t("commitBox.makeANewCommitInstead")}>
+          {t("common.cancel")}
+        </Button>
+      </span>
+      <span className="commit-amend-hint">{pushed ? t("commitBox.itsAlreadyPushedToRemote", { remote: pushed }) : t("commitBox.yourStagedChangesGoIntoIt")}</span>
     </div>
   );
 }

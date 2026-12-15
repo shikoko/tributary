@@ -22,7 +22,7 @@ export { lfsPattern } from "./worktree/ChangeWarnings";
 interface Props {
   snapshot: RepoSnapshot;
   /** Runs a git action; resolves to true when it worked. */
-  run: (action: Action, options?: { quiet?: boolean }) => Promise<boolean>;
+  run: (action: Action, options?: { quiet?: boolean; confirmed?: boolean }) => Promise<boolean>;
   /** Something is already running. */
   busy: boolean;
   draft: CommitDraft;

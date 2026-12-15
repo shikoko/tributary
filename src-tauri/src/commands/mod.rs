@@ -359,6 +359,12 @@ pub async fn commit_template(path: String) -> Result<actions::CommitTemplate> {
     blocking(move || actions::commit_template(&PathBuf::from(path))).await
 }
 
+/// The remote branch that already has a commit, if one does (the upstream first).
+#[tauri::command]
+pub async fn pushed_to(path: String, id: String) -> Result<Option<String>> {
+    blocking(move || actions::pushed_to(&PathBuf::from(path), &id)).await
+}
+
 /// Where a recent repository stands: its branch, ahead and behind, uncommitted changes.
 #[tauri::command]
 pub async fn repo_summary(path: String) -> Result<repo::RepoSummary> {

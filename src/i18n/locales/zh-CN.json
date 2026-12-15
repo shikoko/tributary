@@ -2097,8 +2097,6 @@
   "commitBox.andMakeTheCommitsAfterIt": "，并在此基础上重新创建后续的 {commits}",
   "commitBox.saving": "正在保存…",
   "commitBox.saveCommit": "保存提交",
-  "commitBox.amendLastCommit": "修补上次提交",
-  "commitBox.replaceTheLastCommitWithThese": "用这些更改和这条消息替换上次提交",
   "commitBox.stageTheFilesYouWantTo": "请先暂存要提交的文件",
   "commitBox.fillInTheTemplateFirst": "请先填写模板",
   "commitBox.nameTheNewBranchFirst": "请先为新分支命名",

@@ -3,7 +3,7 @@
 mod common;
 
 use common::{TempRepo, outcome, read, run, stash_count, with_identity};
-use tributary_lib::actions::Action;
+use tributary_lib::actions::{self, Action};
 
 #[test]
 fn stashes_apply_pop_and_drop() {
@@ -208,6 +208,110 @@ fn stages_unstages_commits_and_undoes() {
     run(&repo, Action::ResetSoft { id: first.clone() }).unwrap();
     assert_eq!(repo.git(&["rev-parse", "HEAD"]), first);
     assert_eq!(staged(&repo), "a.txt\nb.txt");
+}
+
+#[test]
+fn amending_keeps_a_backup_of_where_the_branch_was() {
+    let mut repo = TempRepo::new("amend-backup");
+    with_identity(&repo);
+    repo.commit("a.txt", "First");
+    let second = repo.commit("b.txt", "Second");
+    std::fs::write(repo.path().join("b.txt"), "Second, fixed").unwrap();
+    repo.git(&["add", "b.txt"]);
+    let message = run(
+        &repo,
+        Action::Commit {
+            message: "Second, amended".into(),
+            amend: true,
+            no_verify: false,
+        },
+    )
+    .unwrap();
+    assert!(message.starts_with("Amended "), "{message}");
+    assert_ne!(repo.git(&["rev-parse", "HEAD"]), second);
+    let backups = actions::backups(repo.path()).unwrap();
+    assert_eq!(backups.len(), 1, "{backups:?}");
+    assert_eq!(backups[0].name, "main");
+    assert_eq!(
+        backups[0].id, second,
+        "the backup isn't the commit it replaced"
+    );
+    assert_eq!(backups[0].summary, "Second");
+
+    // A new commit isn't a rewrite: no backup.
+    repo.commit("c.txt", "Third");
+    std::fs::write(repo.path().join("d.txt"), "Fourth").unwrap();
+    repo.git(&["add", "d.txt"]);
+    run(
+        &repo,
+        Action::Commit {
+            message: "Fourth".into(),
+            amend: false,
+            no_verify: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(actions::backups(repo.path()).unwrap().len(), 1);
+
+    // Without a branch checked out, the amend still works, with nothing to back up.
+    repo.git(&["checkout", "--quiet", "--detach"]);
+    run(
+        &repo,
+        Action::Commit {
+            message: "Fourth, amended".into(),
+            amend: true,
+            no_verify: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "Fourth, amended");
+    assert_eq!(actions::backups(repo.path()).unwrap().len(), 1);
+}
+
+#[test]
+fn says_which_remote_branch_already_has_a_commit() {
+    let origin = TempRepo::bare("pushed-to-origin");
+    let mut repo = TempRepo::clone_of("pushed-to", &origin);
+    let first = repo.commit("a.txt", "First");
+    repo.git(&["push", "--quiet", "-u", "origin", "main"]);
+    // origin/HEAD points at main too, and isn't a branch of its own.
+    repo.git(&["remote", "set-head", "origin", "main"]);
+    assert_eq!(
+        actions::pushed_to(repo.path(), &first).unwrap().as_deref(),
+        Some("origin/main")
+    );
+
+    // Not pushed yet: no remote branch has it, though its parent is pushed.
+    let second = repo.commit("b.txt", "Second");
+    assert_eq!(actions::pushed_to(repo.path(), &second).unwrap(), None);
+    assert_eq!(
+        actions::pushed_to(repo.path(), &first).unwrap().as_deref(),
+        Some("origin/main")
+    );
+
+    // Pushed to another branch than the upstream: that one has it.
+    repo.git(&["push", "--quiet", "origin", "HEAD:refs/heads/backup"]);
+    assert_eq!(
+        actions::pushed_to(repo.path(), &second).unwrap().as_deref(),
+        Some("origin/backup")
+    );
+
+    // When the upstream has it too, the upstream is the one named, even after others by name.
+    repo.git(&["push", "--quiet", "origin", "HEAD:refs/heads/a-copy"]);
+    repo.git(&["push", "--quiet", "origin", "main"]);
+    assert_eq!(
+        actions::pushed_to(repo.path(), &second).unwrap().as_deref(),
+        Some("origin/main")
+    );
+
+    // It takes a commit's whole id: anything else, a branch's name included, is refused.
+    assert!(actions::pushed_to(repo.path(), "main").is_err());
+    assert!(actions::pushed_to(repo.path(), &second[..7]).is_err());
+
+    // A repository without remotes has nothing pushed.
+    let mut alone = TempRepo::new("pushed-to-alone");
+    let only = alone.commit("a.txt", "Only");
+    assert_eq!(actions::pushed_to(alone.path(), &only).unwrap(), None);
 }
 
 #[test]

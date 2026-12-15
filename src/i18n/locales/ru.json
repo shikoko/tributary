@@ -2337,8 +2337,6 @@
   "commitBox.andMakeTheCommitsAfterIt": ", затем заново создать поверх него последующие коммиты ({commits})",
   "commitBox.saving": "Сохранение…",
   "commitBox.saveCommit": "Сохранить коммит",
-  "commitBox.amendLastCommit": "Исправить последний коммит",
-  "commitBox.replaceTheLastCommitWithThese": "Заменить последний коммит этими изменениями и сообщением",
   "commitBox.stageTheFilesYouWantTo": "Сначала добавьте в индекс файлы для коммита",
   "commitBox.fillInTheTemplateFirst": "Сначала заполните шаблон",
   "commitBox.nameTheNewBranchFirst": "Сначала укажите имя новой ветки",

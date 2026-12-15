@@ -1,11 +1,13 @@
 //! Staging, committing, discarding and ignoring changes in the working tree.
 
+use std::path::Path;
+
 use super::Extra;
-use super::backups::{DISCARDED, forget_old_discards};
+use super::backups::{DISCARDED, back_up_rewrite, forget_old_discards};
 use super::stash::stash_top;
 use super::support::{LITERAL, count, describe_files, in_batches, now_millis, ref_id};
-use super::validate::{check_file_paths, check_paths, check_patterns};
-use crate::error::Result;
+use super::validate::{check_file_paths, check_paths, check_patterns, commit_id, current_branch};
+use crate::error::{Error, Result};
 use crate::git::Git;
 
 /// Stage files (`git add`).
@@ -66,7 +68,16 @@ pub(super) fn unstage_all(repo: &gix::Repository, git: &Git) -> Result<String> {
 }
 
 /// Commit the staged changes, or amend the last commit.
-pub(super) fn commit(git: &Git, message: String, amend: bool, no_verify: bool) -> Result<String> {
+///
+/// Amending keeps a backup of where the branch was, as editing the newest commit's message
+/// does: the commit it replaces may already be on a remote.
+pub(super) fn commit(
+    repo: &gix::Repository,
+    git: &Git,
+    message: String,
+    amend: bool,
+    no_verify: bool,
+) -> Result<String> {
     let message = message.trim();
     if message.is_empty() {
         return Err("Write a commit message first.".into());
@@ -79,8 +90,15 @@ pub(super) fn commit(git: &Git, message: String, amend: bool, no_verify: bool) -
     if no_verify {
         args.push("--no-verify");
     }
+    let branch = amend.then(|| current_branch(repo).ok()).flatten();
+    let before = branch
+        .as_ref()
+        .and_then(|branch| ref_id(repo, &format!("refs/heads/{branch}")));
     git.run(&args)
         .map_err(|error| super::hooks::explain(git, error, false))?;
+    if let Some(branch) = branch {
+        back_up_rewrite(repo, git, &branch, before);
+    }
     let id = git.run(&["rev-parse", "--short", "HEAD"])?;
     let summary = message.lines().next().unwrap_or_default();
     Ok(format!(
@@ -88,6 +106,35 @@ pub(super) fn commit(git: &Git, message: String, amend: bool, no_verify: bool) -
         if amend { "Amended" } else { "Committed" },
         id.trim()
     ))
+}
+
+/// The remote branch that already has commit `id`, if one does: the checked-out branch's
+/// upstream when it has it, or else the first other one by name (`origin/HEAD` aside).
+/// Amending a commit a remote has means force pushing it afterwards.
+pub fn pushed_to(path: &Path, id: &str) -> Result<Option<String>> {
+    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
+    let git = Git::find(folder)?.in_background();
+    let id = commit_id(&repo, id)?.to_string();
+    let containing = git.run(&[
+        "for-each-ref",
+        "--contains",
+        &id,
+        "--format=%(refname)",
+        "refs/remotes/",
+    ])?;
+    let remotes: Vec<&str> = containing
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("refs/remotes/"))
+        .filter(|name| !name.is_empty() && !name.ends_with("/HEAD"))
+        .collect();
+    let upstream = git
+        .run(&["rev-parse", "--symbolic-full-name", "@{upstream}"])
+        .ok()
+        .and_then(|name| name.trim().strip_prefix("refs/remotes/").map(str::to_owned));
+    Ok(upstream
+        .filter(|upstream| remotes.contains(&upstream.as_str()))
+        .or_else(|| remotes.first().map(|name| (*name).to_owned())))
 }
 
 /// Throw away the changes to files (untracked ones are deleted). What they were is

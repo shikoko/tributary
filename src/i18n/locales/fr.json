@@ -2257,8 +2257,6 @@
   "commitBox.andMakeTheCommitsAfterIt": ", puis recréer les {commits} suivants sur cette base",
   "commitBox.saving": "Enregistrement…",
   "commitBox.saveCommit": "Enregistrer le commit",
-  "commitBox.amendLastCommit": "Modifier le dernier commit",
-  "commitBox.replaceTheLastCommitWithThese": "Remplacer le dernier commit par ces modifications et ce message",
   "commitBox.stageTheFilesYouWantTo": "Indexez d’abord les fichiers à inclure dans le commit",
   "commitBox.fillInTheTemplateFirst": "Remplissez d’abord le modèle",
   "commitBox.nameTheNewBranchFirst": "Nommez d’abord la nouvelle branche",
