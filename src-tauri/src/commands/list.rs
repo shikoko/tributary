@@ -279,6 +279,7 @@ commands! {
         action_info(action: Action) -> actions::ActionInfo;
         cancel_action(path: Option<String>) -> bool;
         activity_log() -> Vec<git::LogEntry>;
+        answer_git_prompt(id: u64, answer: Option<git::askpass::GitPromptAnswer>) -> ();
     }
     // Need the app itself: its window, its events, or the files it's installed with.
     app {

@@ -121,6 +121,8 @@ pub fn clone_repository(
     options: &CloneOptions,
     on_progress: &dyn Fn(Progress),
 ) -> Result<PathBuf, Error> {
+    // git may ask for a password more than once in it (Git LFS's files): it's asked for once.
+    let _asking = crate::git::askpass::OneAction::start();
     let url = url.trim();
     if url.is_empty() {
         return Err("Enter the address of the repository to clone.".into());

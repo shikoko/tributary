@@ -2,11 +2,12 @@
 # git, in Tributary's Flatpak: the computer's own, so its settings, credentials, SSH keys,
 # hooks and Git LFS are the ones it has outside the sandbox. It runs there in the same
 # folder, with the git settings Tributary gave it (GIT_INDEX_FILE and the like), and ends
-# when Tributary does.
+# when Tributary does. When it needs a password, it asks Tributary (SSH_ASKPASS, through a
+# script that runs Tributary in the sandbox: src-tauri/src/git/askpass.rs).
 env=()
 while IFS= read -r -d '' entry; do
   case $entry in
-    GIT_* | LANG=* | LC_*=*) env+=("--env=$entry") ;;
+    GIT_* | LANG=* | LC_*=* | SSH_ASKPASS=* | SSH_ASKPASS_REQUIRE=* | TRIBUTARY_ASKPASS=*) env+=("--env=$entry") ;;
   esac
 done </proc/self/environ
 exec flatpak-spawn --host --watch-bus --directory="$PWD" "${env[@]}" git "$@"
