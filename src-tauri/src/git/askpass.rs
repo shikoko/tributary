@@ -147,10 +147,8 @@ struct Session {
     /// The questions asked so far, in git's or ssh's words, and the program that asked
     /// each (its process id, when known).
     asked: Vec<(String, Option<u32>)>,
-    /// Where its answers are kept until the action ends: the action's, or its own.
+    /// The action it's part of, whose answers it shares until the action ends.
     memory: u64,
-    /// The memory is its own, to forget when it ends.
-    own_memory: bool,
     /// The password typed with a user name, for the site's (`.0`) password question that
     /// git asks next. Kept only until then.
     password: Option<(String, String)>,
@@ -395,13 +393,15 @@ pub(crate) struct Prompts {
 }
 
 impl Prompts {
-    /// For `git` running `args`: None for background work, or when nothing can ask (no
-    /// window listens, or the helper can't be started), or when something of the person's
-    /// own asks instead.
+    /// For `git` running `args`: None for background work, outside an action someone
+    /// started (a lookup a dialog makes, say, which fails as before rather than ask), when
+    /// nothing can ask (no window listens, or the helper can't be started), or when
+    /// something of the person's own asks instead.
     pub(crate) fn start(git: &Git, args: &[&str]) -> Option<Prompts> {
         if git.background || LISTENER.get().is_none() {
             return None;
         }
+        let action = ACTION.get()?;
         let own = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
         if own("SSH_ASKPASS") {
             return None;
@@ -419,15 +419,13 @@ impl Prompts {
         if cfg!(windows) && git.wsl.is_none() && std::env::var_os("DISPLAY").is_none() {
             variables.push(("DISPLAY", ".".to_owned()));
         }
-        let action = ACTION.get();
         SESSIONS.lock().unwrap_or_else(|e| e.into_inner()).insert(
             key.clone(),
             Session {
                 folder: git.workdir.display().to_string(),
                 command: command_name(args),
                 asked: Vec::new(),
-                memory: action.unwrap_or_else(|| NEXT_ID.fetch_add(1, Ordering::SeqCst)),
-                own_memory: action.is_none(),
+                memory: action,
                 password: None,
                 cancelled: false,
                 open: Vec::new(),
@@ -462,12 +460,6 @@ impl Drop for Prompts {
         else {
             return;
         };
-        if session.own_memory {
-            MEMORY
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(&session.memory);
-        }
         let open = session.open;
         let waiting = WAITING.lock().unwrap_or_else(|e| e.into_inner());
         for id in open {

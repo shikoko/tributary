@@ -189,6 +189,30 @@ fn background_fetches_never_ask() {
 }
 
 #[test]
+fn only_actions_someone_started_ask() {
+    let _turn = remote_turn();
+    let window = window();
+    let (address, _site) = refusing_site();
+    let mut repo = TempRepo::new("askpass-lookup");
+    repo.commit("notes.md", "First");
+    repo.git(&[
+        "remote",
+        "add",
+        "origin",
+        &format!("http://{address}/team/notebook.git"),
+    ]);
+    repo.git(&["config", "remote.origin.proxy", ""]);
+    // What the Push tags window looks up as it opens: it fails, as before, rather than ask.
+    let path = repo.path().to_owned();
+    let looking = std::thread::spawn(move || actions::tags_to_push(&path, None).is_err());
+    nothing_more(&window);
+    assert!(
+        looking.join().unwrap(),
+        "the lookup worked without a password"
+    );
+}
+
+#[test]
 fn a_remote_fetch_all_leaves_out_is_never_asked() {
     let _turn = remote_turn();
     let window = window();
