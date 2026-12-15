@@ -32,6 +32,8 @@ interface Props {
   onOpenFile?: (file: FileChange) => void;
   /** Right-click on a file's name. */
   onFileMenu?: (file: FileChange, x: number, y: number) => void;
+  /** Says what was copied from a file's changes, like "Copied 3 lines". */
+  notify?: (text: string) => void;
 }
 
 /** The folds chosen for one commit: another one starts afresh. */
@@ -44,7 +46,7 @@ type FoldsOf = { id: string; folds: Folds; long: ReadonlySet<string>; drawn: num
  * are read when it comes near the view, so a big commit shows quickly. [ and ] go to the
  * previous and next file.
  */
-export function CommitChanges({ repoPath, commit, files, total, error, filter, onOpenFile, onFileMenu }: Props) {
+export function CommitChanges({ repoPath, commit, files, total, error, filter, onOpenFile, onFileMenu, notify }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<FoldsOf>({ id: commit.id, folds: NO_FOLDS, long: new Set(), drawn: FIRST_FILES });
   const current = state.id === commit.id ? state : { id: commit.id, folds: NO_FOLDS, long: new Set<string>(), drawn: FIRST_FILES };
@@ -129,6 +131,7 @@ export function CommitChanges({ repoPath, commit, files, total, error, filter, o
               onShowLong={() => update({ long: new Set([...current.long, target.file.path]) })}
               onOpen={onOpenFile && (() => onOpenFile(target.file))}
               onMenu={onFileMenu && ((x, y) => onFileMenu(target.file, x, y))}
+              notify={notify}
             />
           ))}
           {targets.length > shown.length && (
@@ -159,6 +162,7 @@ function FileChanges(props: {
   onShowLong: () => void;
   onOpen?: () => void;
   onMenu?: (x: number, y: number) => void;
+  notify?: (text: string) => void;
 }) {
   const { repoPath, target, root, open } = props;
   const { file } = target;
@@ -257,7 +261,7 @@ function FileChanges(props: {
               </Button>
             </div>
           ) : (
-            <DiffLines hunks={diff.hunks} language={languageFor(file.path)} wrap pictures={pictures} />
+            <DiffLines hunks={diff.hunks} language={languageFor(file.path)} wrap pictures={pictures} notify={props.notify} />
           )}
         </div>
       )}

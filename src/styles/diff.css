@@ -426,6 +426,26 @@
   tab-size: 4;
 }
 
+/* The code can be selected and copied (the numbers and signs can't: see diffSelection.ts). */
+.diff-lines .diff-text {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+/* Selected code in the accent colour, over the colours of the changed lines and words. */
+.diff-lines .diff-text::selection,
+.diff-lines .diff-text *::selection {
+  background: rgb(var(--accent-rgb) / 0.34);
+}
+
+/* Side by side, a selection stays on the side it started on. */
+.diff-lines.split[data-selecting="left"] .diff-half[data-side="right"] .diff-text,
+.diff-lines.split[data-selecting="right"] .diff-half[data-side="left"] .diff-text {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* Long lines wrapped to the width of the changes (Wrap lines), instead of scrolled to. A
    wrapped line keeps its numbers and sign on its first row, and its colour on all of them. */
 .diff-lines.wrap {
