@@ -1,6 +1,6 @@
 ## What this changes
 
-<!-- What it does, and why. Link the issue it fixes, like "Fixes #12". -->
+<!-- What it does, and why. Link the issue it is for, like "Refs #12". -->
 
 ## Screenshots
 
