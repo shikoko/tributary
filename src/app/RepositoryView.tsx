@@ -415,7 +415,9 @@ export function RepositoryView(props: Props) {
             ? t("repositoryView.thatCommitIsTooFarBack")
             : snapshot.paths.length
               ? t(highlight.focus?.kind === "path" && highlight.focus.folder ? "repositoryView.thatCommitDidntChangeThisFolder" : "repositoryView.thatCommitDidntChangeThisFile")
-              : t("repositoryView.thatCommitIsntInTheGraph"),
+              : snapshot.only.length
+                ? t("repositoryView.thatCommitDoesntMatchTheSearch")
+                : t("repositoryView.thatCommitIsntInTheGraph"),
       }),
   });
   /** The status bar's "changed elsewhere": the branches, and your files on each. */
@@ -667,6 +669,7 @@ export function RepositoryView(props: Props) {
         actions={actions}
         selection={selection}
         highlight={highlight}
+        search={search}
         settings={settings}
         lfsHealth={props.lfsHealth}
         lockRelease={props.lockRelease}

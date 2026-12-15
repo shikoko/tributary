@@ -1,7 +1,7 @@
 // Right-click menus of commit rows: a commit, several selected commits, the uncommitted changes and a stash.
 import type { CommitRow } from "../api";
 import { copyText } from "../lib/clipboard";
-import { NEEDS_ALL_COMMITS } from "../lib/graph";
+import { needsAllCommits } from "../lib/graph";
 import { copyPatch, savePatch } from "../lib/patches";
 import { labelledRows, stashIndexOf } from "../lib/refs";
 import { commitUrl, siteName, webRemote } from "../lib/weblinks";
@@ -247,7 +247,7 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
       { label: t("commitMenus.bisectSkipThisOne"), icon: <SkipIcon />, disabled: !ctx.canChange, onSelect: mark("skip") },
     );
   } else {
-    const bisectBlocked = snapshot.paths.length ? NEEDS_ALL_COMMITS : ctx.beforeHead(commit) ? null : t("commitMenus.onlyForCommitsBeforeTheChecked");
+    const bisectBlocked = needsAllCommits(snapshot) ?? (ctx.beforeHead(commit) ? null : t("commitMenus.onlyForCommitsBeforeTheChecked"));
     items.push({
       label: bisectBlocked ? t("commitMenus.bisectBisectblocked", { bisectBlocked }) : t("commitMenus.findWhatBrokeSinceThisCommit"),
       icon: <TargetIcon />,

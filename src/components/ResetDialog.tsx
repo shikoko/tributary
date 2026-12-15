@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { commitsBetween, runAction, type CommitRow, type RepoSnapshot } from "../api";
-import { ancestors, countMissing } from "../lib/graph";
+import { ancestors, countMissing, showsSome } from "../lib/graph";
 import { shortId } from "../lib/format";
 import { labelledRows } from "../lib/refs";
 import { Dialog } from "./Dialog";
@@ -37,8 +37,9 @@ export function ResetDialog({ snapshot, target, protectedName, onCancel, onDone,
   // That's discarding them all, new files too, to put back later; not in a merge or a rebase.
   const discardAll = discardOnly && !snapshot.operation;
 
-  // While a file's history is shown on its own, the commits in between aren't loaded: git counts them.
-  const filtered = snapshot.paths.length > 0;
+  // While a file's history or a search's matches are shown on their own, the commits in
+  // between aren't loaded: git counts them.
+  const filtered = showsSome(snapshot);
   const [counted, setCounted] = useState<number | null>(null);
   useEffect(() => {
     if (!filtered || !snapshot.headCommit || discardOnly) return;

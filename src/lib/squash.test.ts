@@ -32,6 +32,8 @@ describe("squashable", () => {
   it("says why it can't", () => {
     expect(squashable(pick("c5", "c4"), { ...snapshot, headBranch: null }, history, byId)).toBe("check out a branch first");
     expect(squashable(pick("c5", "c4"), { ...snapshot, paths: ["a.txt"] }, history, byId)).toContain("Only these commits");
+    // Only a search's matches are loaded: the commits between them may be missing.
+    expect(squashable(pick("c5", "c4"), { ...snapshot, only: ["c5", "c4"] }, history, byId)).toBe('turn off "Only these commits" first');
     expect(squashable(pick("c5"), snapshot, history, byId)).toBe("select two or more commits");
     expect(squashable(pick("x1", "c1"), snapshot, history, byId)).toBe("“Commit x1” isn't on main");
     expect(squashable([commit("wt", [], "Maya Chen", "worktree"), ...pick("c5")], snapshot, history, byId)).toBe("they include a stash or the uncommitted changes");
