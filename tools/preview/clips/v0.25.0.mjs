@@ -1,4 +1,6 @@
 // What's new in 0.25.0, for What's New and the release page (see clips.mjs).
+import { execFileSync } from "node:child_process";
+import { DEMO_IDENTITY, demoEnv } from "../demo.mjs";
 
 /** Clicks what the pointer is on. */
 const click = (page, options) => page.mouse.click(page.pointerAt.x, page.pointerAt.y, options);
@@ -104,6 +106,67 @@ export default {
       );
     } finally {
       await page.close();
+    }
+  },
+
+  /**
+   * The notebook on a branch whose last commit is already pushed: the Commit button's menu
+   * has Amend the last commit, which says it's pushed. Chosen, the note above the button says
+   * it's amending and that it will need a force push, and Cancel makes a new commit again.
+   */
+  async "amend-from-the-menu"({ open, point, pause, demos, record }) {
+    const env = { ...process.env, ...demoEnv(demos), ...DEMO_IDENTITY };
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8", env }).trim();
+    const was = git("branch", "--show-current");
+    // A branch of its own, with the tour's first step committed and pushed, and the welcome
+    // screen staged to commit next.
+    git("switch", "-q", "-c", "feature/welcome-tour");
+    git("reset", "-q", "src/ui/onboarding/welcome.tsx");
+    git("add", "src/ui/onboarding/tour.tsx");
+    git("commit", "-q", "-m", "Add the first step of the welcome tour");
+    git("add", "src/ui/onboarding/welcome.tsx");
+    git("push", "-q", "-u", "origin", "feature/welcome-tour");
+    const page = await open(demos.notebook, WINDOW);
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const changes = page.locator(".commit-row", { has: page.locator(".summary.wip") });
+      await changes.waitFor({ timeout: 15_000 });
+      await changes.click();
+      const box = page.locator(".commit-box");
+      const arrow = box.getByRole("button", { name: "Where to commit" });
+      await arrow.waitFor({ timeout: 10_000 });
+      const amend = page.locator(".menu-item", { hasText: "Amend the last commit" });
+      const note = box.locator(".commit-amend");
+      await page.waitForTimeout(900);
+      await rest(page, CORNER);
+      await record(
+        page,
+        // The bottom right, where the commit box is, close up.
+        { x: WINDOW.width - 720, y: WINDOW.height - 450, width: 720, height: 450 },
+        async () => {
+          await pause(page, 700);
+          await press(page, point, pause, arrow, 0, { pace: BRISK });
+          await amend.locator(".menu-detail .bad", { hasText: "Already pushed to origin/feature/welcome-tour" }).waitFor({ timeout: 5000 });
+          await point(page, amend, { pace: BRISK });
+          await pause(page, 1500);
+          await press(page, point, pause, amend, 0, { pace: BRISK });
+          await note.locator(".commit-amend-hint", { hasText: "need to force push" }).waitFor({ timeout: 5000 });
+          await pause(page, 2400);
+          // Cancel: a new commit again, as it started.
+          await press(page, point, pause, note.getByRole("button", { name: "Cancel" }), 0, { pace: BRISK });
+          await note.waitFor({ state: "detached", timeout: 5000 });
+          await point(page, CORNER, { pace: BRISK });
+          await pause(page, 900);
+        },
+      );
+    } finally {
+      await page.close();
+      // As it was: the tour's first step uncommitted again, and the branch gone.
+      git("reset", "-q", "--soft", "HEAD~1");
+      git("reset", "-q", "src/ui/onboarding/tour.tsx");
+      git("switch", "-q", was);
+      git("branch", "-q", "-D", "feature/welcome-tour");
+      git("push", "-q", "origin", "--delete", "feature/welcome-tour");
     }
   },
 };
