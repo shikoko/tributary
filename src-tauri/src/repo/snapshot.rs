@@ -2,7 +2,7 @@
 //! uncommitted changes, as one snapshot for the frontend.
 
 use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use std::path::Path;
 
 use gix::ObjectId;
@@ -44,6 +44,9 @@ pub struct RepoSnapshot {
     pub upstream: Option<Upstream>,
     /// Names of the configured remotes, like `origin`.
     pub remotes: Vec<String>,
+    /// The local branches that push to another remote than the one they pull from, with
+    /// that remote: `{ "feature/tour": "fork" }`.
+    pub push_remotes: BTreeMap<String, String>,
     /// A merge, rebase, cherry-pick or revert that stopped, usually because of conflicts.
     pub operation: Option<Operation>,
     /// A bisect under way.
@@ -538,6 +541,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
             .iter()
             .map(|name| name.to_str_lossy().into_owned())
             .collect(),
+        push_remotes: super::refs::push_remotes(&repo),
         head_branch,
         head_commit: head_commit.map(|id| id.to_string()),
         commits,

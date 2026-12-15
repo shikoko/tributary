@@ -72,6 +72,8 @@ export type Action =
   }
   | { kind: "sync" }
   | { kind: "push"; force: boolean; noVerify?: boolean; overwrite?: boolean }
+  | { kind: "pushTo"; branch: string; remote: string; noVerify?: boolean }
+  | { kind: "setPushRemote"; branch: string; remote: string }
   | { kind: "shelve"; paths?: Array<string>; description: string; keep?: boolean }
   | { kind: "restoreFromHistory"; reference: string; paths?: Array<string> }
   | { kind: "openShelf"; reference: string }
@@ -3100,6 +3102,11 @@ export type RepoSnapshot = {
    * Names of the configured remotes, like `origin`.
    */
   remotes: Array<string>;
+  /**
+   * The local branches that push to another remote than the one they pull from, with
+   * that remote: `{ "feature/tour": "fork" }`.
+   */
+  pushRemotes: { [key in string]: string };
   /**
    * A merge, rebase, cherry-pick or revert that stopped, usually because of conflicts.
    */

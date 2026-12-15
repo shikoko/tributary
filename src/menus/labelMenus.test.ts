@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { CommitRow, RepoSnapshot } from "../api";
+import type { Action, CommitRow, RepoSnapshot } from "../api";
 import type { MenuItem } from "../components/ContextMenu";
+import type { PushDestination } from "../lib/pushDestinations";
 import type { RefPill } from "../lib/refs";
 import type { MenuContext, OpenDialog } from "./context";
 import { pillMenu } from "./labelMenus";
@@ -35,6 +36,7 @@ function context(options: { canChange?: boolean } = {}) {
     canChange: options.canChange ?? true,
     localBranches: new Set(["main", "feature/offline-mode"]),
     branchSyncs: new Map(),
+    pushDestinations: () => [],
     run: () => {},
     open: (dialog: OpenDialog) => opened.push(dialog),
     requests: null,
@@ -120,5 +122,57 @@ describe("a label's New branch item", () => {
     const { ctx } = context();
     const head = pillMenu(ctx, pill("HEAD", "head", false), commit).map((item) => item.label);
     expect(head.some((label) => label.startsWith("New branch"))).toBe(false);
+  });
+});
+
+describe("a branch's Push to", () => {
+  const destinations: PushDestination[] = [
+    { remote: "origin", usual: true, copy: { kind: "apart", ahead: 2, behind: 0 } },
+    { remote: "fork", usual: false, copy: { kind: "missing" } },
+    { remote: "gitlab", usual: false, copy: { kind: "same" } },
+  ];
+  const withRemotes = (list: PushDestination[], options: { canChange?: boolean } = {}) => {
+    const { ctx } = context(options);
+    const ran: Action[] = [];
+    const asked: [string, string][] = [];
+    Object.assign(ctx, {
+      run: (action: Action) => ran.push(action),
+      pushDestinations: (branch: string, tip: string) => {
+        asked.push([branch, tip]);
+        return list;
+      },
+    });
+    return { ctx, ran, asked };
+  };
+
+  it("lists every remote, saying what each has, and pushes the branch to the one picked", () => {
+    const { ctx, ran, asked } = withRemotes(destinations);
+    const labels = pillMenu(ctx, pill("main", "branch", true, ["origin"]), commit).map((item) => item.label);
+    expect(labels.indexOf("Push main to")).toBe(labels.indexOf("New branch from main…") + 1);
+    const item = find(pillMenu(ctx, pill("main", "branch", true, ["origin"]), commit), "Push main to")!;
+    expect(asked[0]).toEqual(["main", commit.id]);
+    expect(item.submenu?.map((entry) => [entry.label, entry.detail])).toEqual([
+      ["origin", "Where it usually goes · 2 commits to push"],
+      ["fork", "Doesn't have it yet"],
+      ["gitlab", "Already has it"],
+    ]);
+    item.submenu![1].onSelect();
+    expect(ran).toEqual([{ kind: "pushTo", branch: "main", remote: "fork" }]);
+  });
+
+  it("is a single item with one remote", () => {
+    const { ctx, ran } = withRemotes([destinations[0]]);
+    const item = find(pillMenu(ctx, pill("main", "branch", true, ["origin"]), commit), "Push main to origin")!;
+    expect(item.submenu).toBeUndefined();
+    expect(item.detail).toBe("2 commits to push");
+    item.onSelect();
+    expect(ran).toEqual([{ kind: "pushTo", branch: "main", remote: "origin" }]);
+  });
+
+  it("isn't there without remotes, nor on a remote branch, and waits while something runs", () => {
+    expect(find(pillMenu(withRemotes([]).ctx, pill("main", "branch", true), commit), "Push main to")).toBeUndefined();
+    const remote = pillMenu(withRemotes(destinations).ctx, pill("origin/feature/onboarding", "branch", false), commit);
+    expect(remote.some((item) => item.label.startsWith("Push "))).toBe(false);
+    expect(find(pillMenu(withRemotes(destinations, { canChange: false }).ctx, pill("main", "branch", true), commit), "Push main to")?.disabled).toBe(true);
   });
 });

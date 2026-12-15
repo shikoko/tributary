@@ -227,6 +227,18 @@ pub enum Action {
         #[serde(default)]
         overwrite: bool,
     },
+    /// Push a local branch (checked out or not) to `remote`, once: the remote it usually
+    /// goes to gets it as Push sends it, another one by its own name. One that tracks
+    /// nothing yet starts tracking it there. `no_verify` skips the pre-push hook.
+    PushTo {
+        branch: String,
+        remote: String,
+        #[ts(as = "Option<_>", optional)]
+        #[serde(default, rename = "noVerify")]
+        no_verify: bool,
+    },
+    /// Have Push send `branch` to `remote` from now on, while it pulls from where it did.
+    SetPushRemote { branch: String, remote: String },
     /// Shelve the working copy's versions of `paths` (every change, when empty) for the
     /// team, as `description`; unless `keep`, take them out of the working copy after.
     Shelve {
@@ -852,6 +864,14 @@ fn perform(
                 (true, true) => Force::Overwrite,
             };
             remote::push(&repo, &git, force, no_verify, on_progress, extra)
+        }
+        Action::PushTo {
+            branch,
+            remote: to,
+            no_verify,
+        } => remote::push_to(&repo, &git, branch, to, no_verify, on_progress, extra),
+        Action::SetPushRemote { branch, remote: to } => {
+            remote::set_push_remote(&repo, &git, branch, to)
         }
         Action::Shelve {
             paths,

@@ -46,6 +46,7 @@ import { RepositoryDialogs } from "./Dialogs";
 import { OpenRepositoryContext, type OpenRepository } from "./OpenRepository";
 import { fileMenuItems, lockMenuItems } from "./fileMenus";
 import { columnMenuItems, detailsActionsFor, pushMenuItems, submoduleMenuItems, worktreeMenuItems } from "./listMenus";
+import { pushDestinations } from "../lib/pushDestinations";
 import { RepositoryBanners } from "./RepositoryBanners";
 import { effectiveTracker, IssueTrackerContext, type TrackerSetting } from "../lib/issues";
 import { useRepoSetting } from "../lib/repoPrefs";
@@ -647,7 +648,12 @@ export function RepositoryView(props: Props) {
           }}
           onSearchMode={search.setMode}
           onRemote={(action) => act(REMOTE_ACTIONS[action])}
-          onPushMenu={(anchor) => menu.under(anchor, pushMenuItems(() => act({ kind: "push", force: false }), () => act({ kind: "sync" }), openDialog))}
+          onPushMenu={(anchor) => {
+            const branch = snapshot.headBranch;
+            const destinations = branch ? pushDestinations(snapshot, byId, branch, snapshot.headCommit) : [];
+            const pushTo = (remote: string) => branch && act({ kind: "pushTo", branch, remote });
+            menu.under(anchor, pushMenuItems(() => act({ kind: "push", force: false }), () => act({ kind: "sync" }), openDialog, destinations, pushTo));
+          }}
           lastFetch={snapshot.lastFetched ? snapshot.lastFetched * 1000 : null}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
