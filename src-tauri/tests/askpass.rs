@@ -188,6 +188,35 @@ fn background_fetches_never_ask() {
     nothing_more(&window);
 }
 
+#[test]
+fn a_remote_fetch_all_leaves_out_is_never_asked() {
+    let _turn = remote_turn();
+    let window = window();
+    let (address, _site) = refusing_site();
+    let mut origin = TempRepo::new("askpass-skipped-origin");
+    origin.commit("notes.md", "First");
+    let repo = TempRepo::new("askpass-skipped");
+    repo.git(&[
+        "remote",
+        "add",
+        "origin",
+        &origin.path().display().to_string(),
+    ]);
+    // An address kept for links only, never fetched from (as the demo's GitHub remote is).
+    repo.git(&[
+        "remote",
+        "add",
+        "github",
+        &format!("http://{address}/team/notebook.git"),
+    ]);
+    repo.git(&["config", "remote.github.skipFetchAll", "true"]);
+    repo.git(&["config", "remote.github.proxy", ""]);
+    let fetched = start(&repo, fetch());
+    nothing_more(&window);
+    let message = fetched.join().unwrap().unwrap();
+    assert!(message.starts_with("Fetched from"), "{message}");
+}
+
 /// A remote over SSH, through `ssh`: a script standing in for ssh, which asks the way ssh
 /// does, through `SSH_ASKPASS`, then serves the repository from this computer.
 #[cfg(unix)]
