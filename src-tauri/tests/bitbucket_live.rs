@@ -449,7 +449,21 @@ fn pipeline_checks(sandbox: &Sandbox, repo: &TempRepo, head: &str, branch: &str,
         assert!(Instant::now() < deadline, "no finished pipeline: {runs:?}");
         std::thread::sleep(Duration::from_secs(10));
     };
-    assert_eq!(run.state, Some(CheckState::Failure), "{run:?}");
+    if run.state != Some(CheckState::Failure) {
+        // What Bitbucket says of it now, beside what the app made of it then.
+        let number = run.url.as_deref().and_then(|url| url.rsplit('/').next());
+        let path = format!(
+            "/repositories/{}/pipelines/{}",
+            sandbox.repo,
+            number.unwrap_or_default()
+        );
+        let now = as_sandbox(sandbox, reqwest::Method::GET, &path, None);
+        panic!(
+            "{run:?}\nnot failed; Bitbucket now says its state is {}",
+            now.map(|pipeline| pipeline["state"].to_string())
+                .unwrap_or_default()
+        );
+    }
     assert_eq!(
         run.trigger.as_deref(),
         Some(format!("on push to {branch}").as_str())

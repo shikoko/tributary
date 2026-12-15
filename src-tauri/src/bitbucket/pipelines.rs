@@ -50,7 +50,8 @@ pub(crate) struct RawPipeline {
 pub(crate) struct RawState {
     /// "PENDING", "IN_PROGRESS" or "COMPLETED".
     name: String,
-    /// When completed: "SUCCESSFUL", "FAILED", "ERROR", "STOPPED", "EXPIRED" or "NOT_RUN".
+    /// When completed: "SUCCESSFUL", "FAILED", "ERROR", "STOPPED", "EXPIRED" or "NOT_RUN";
+    /// none yet for a moment after a pipeline is marked completed.
     #[serde(default)]
     result: Option<RawName>,
 }
@@ -91,18 +92,56 @@ impl RawState {
         self.result.as_ref().map(|result| result.name.as_str())
     }
 
-    /// How it went, as a check's state: None when it didn't run.
+    /// How it went, as a check's state: None when it didn't run. Completed without a result
+    /// yet, it's still Pending; with one that isn't known here, Cancelled.
     fn check_state(&self) -> Option<CheckState> {
         match self.name.as_str() {
             "COMPLETED" => match self.result() {
                 Some("SUCCESSFUL") => Some(CheckState::Success),
                 Some("FAILED" | "ERROR") => Some(CheckState::Failure),
                 Some("NOT_RUN") => None,
-                _ => Some(CheckState::Cancelled),
+                Some(_) => Some(CheckState::Cancelled),
+                None => Some(CheckState::Pending),
             },
             _ => Some(CheckState::Pending),
         }
     }
+
+    /// Whether it's completed without a result yet.
+    fn ending(&self) -> bool {
+        self.name == "COMPLETED" && self.result.is_none()
+    }
+
+    /// Whether it says how it went: false when it's completed without a result, or with one
+    /// that isn't known here.
+    fn said(&self) -> bool {
+        self.name != "COMPLETED"
+            || matches!(
+                self.result(),
+                Some("SUCCESSFUL" | "FAILED" | "ERROR" | "STOPPED" | "EXPIRED" | "NOT_RUN")
+            )
+    }
+}
+
+/// How `pipeline` went, as a check's state: by its own result, or by its `steps` when that
+/// doesn't say. Bitbucket marks a pipeline completed a moment before it gives the result,
+/// and a pipeline read then isn't one that was stopped: a step that failed made it fail.
+fn pipeline_state(pipeline: &RawPipeline, steps: &[RawStep]) -> Option<CheckState> {
+    if pipeline.state.said() {
+        return pipeline.state.check_state();
+    }
+    // As `ci::summary` puts a list of checks: failed if any did, running if any are.
+    let states: Vec<Option<CheckState>> =
+        steps.iter().map(|step| step.state.check_state()).collect();
+    [
+        CheckState::Failure,
+        CheckState::Pending,
+        CheckState::Cancelled,
+        CheckState::Success,
+    ]
+    .into_iter()
+    .find(|state| states.contains(&Some(*state)))
+    .or(Some(CheckState::Pending))
 }
 
 impl RawStep {
@@ -374,9 +413,9 @@ pub(crate) fn file_sizes(yml: &str, selector: &(String, String)) -> Option<Vec<u
     Some(sizes)
 }
 
-/// A pipeline as a run of the graph, with its steps in `groups`.
-fn run(repo: &Repo, pipeline: &RawPipeline, groups: Vec<JobGroup>) -> Run {
-    let state = pipeline.state.check_state();
+/// A pipeline as a run of the graph, with its `steps` in `groups`.
+fn run(repo: &Repo, pipeline: &RawPipeline, steps: &[RawStep], groups: Vec<JobGroup>) -> Run {
+    let state = pipeline_state(pipeline, steps);
     Run {
         name: run_name(pipeline),
         trigger: trigger(pipeline),
@@ -428,7 +467,8 @@ async fn pipelines_file(
     text
 }
 
-/// The steps of each finished pipeline, by its uuid: they don't change any more.
+/// The steps of each finished pipeline, by its uuid: they don't change any more, once the
+/// pipeline and each of them has said how it went.
 static FINISHED_STEPS: LazyLock<Mutex<HashMap<String, Vec<RawStep>>>> =
     LazyLock::new(Default::default);
 
@@ -453,7 +493,10 @@ async fn steps(
     );
     let steps: Vec<RawStep> =
         all_pages(client, &url, sign_in, 2, "list the pipeline's steps").await?;
-    if pipeline.state.name == "COMPLETED" {
+    let finished = pipeline.state.name == "COMPLETED"
+        && pipeline.state.said()
+        && steps.iter().all(|step| !step.state.ending());
+    if finished {
         FINISHED_STEPS
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -520,7 +563,7 @@ pub(crate) async fn commit_runs(
             .as_deref()
             .and_then(|file| file_sizes(file, &selector(&pipeline.target)));
         let groups = groups(repo, pipeline.build_number, &steps, sizes);
-        runs.push(run(repo, pipeline, groups));
+        runs.push(run(repo, pipeline, &steps, groups));
     }
     runs
 }
@@ -708,7 +751,12 @@ pub(crate) async fn rerun_failed(repo: &Repo, sign_in: &Credential, id: &str) ->
     let pipelines = latest(commit_pipelines(&client, repo, Some(sign_in), id).await?);
     let mut rerun = Rerun::default();
     for pipeline in &pipelines {
-        let (failed, cancelled) = failed_and_cancelled([pipeline.state.check_state()]);
+        let steps = if pipeline.state.said() {
+            Vec::new()
+        } else {
+            steps(&client, repo, Some(sign_in), pipeline).await?
+        };
+        let (failed, cancelled) = failed_and_cancelled([pipeline_state(pipeline, &steps)]);
         if failed || cancelled {
             run_again(repo, sign_in, pipeline).await?;
             rerun.add(failed, cancelled);
@@ -795,7 +843,7 @@ mod tests {
             )
         );
         assert_eq!((test.steps_done, test.steps), (3, 3));
-        let run = run(&repo(), newest, groups);
+        let run = run(&repo(), newest, &steps, groups);
         assert_eq!(run.name, "Pipeline #189");
         assert_eq!(run.trigger.as_deref(), Some("on push to master"));
         assert_eq!(run.state, Some(CheckState::Success));
@@ -846,7 +894,7 @@ mod tests {
             last.why.as_deref(),
             Some("Runs when someone starts it on Bitbucket")
         );
-        let run = run(&repo(), paused, groups);
+        let run = run(&repo(), paused, &steps, groups);
         assert_eq!(run.finished_at, None);
     }
 
@@ -875,6 +923,170 @@ mod tests {
         assert_eq!(stopped.state.check_state(), Some(CheckState::Cancelled));
         let skipped = pipeline(8, "default", "", "NOT_RUN");
         assert_eq!(skipped.state.check_state(), None);
+    }
+
+    fn ended(result: Option<&str>) -> RawState {
+        let state = match result {
+            Some(result) => json!({"name": "COMPLETED", "result": {"name": result}}),
+            None => json!({"name": "COMPLETED", "type": "pipeline_state_completed"}),
+        };
+        serde_json::from_value(state).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// Pipeline #22 of the live test's: one step, that fails on purpose.
+    fn pipeline_22(state: RawState) -> RawPipeline {
+        let mut pipeline: RawPipeline = serde_json::from_value(json!({
+            "uuid": "{0d6d2f7c-5a54-4b8e-9d8e-3f1c2b7a9e10}", "build_number": 22,
+            "state": {"name": "PENDING"},
+            "created_on": "2026-12-15T12:15:37.259153981Z",
+            "completed_on": "2026-12-15T12:16:01.740648345Z",
+            "target": {"type": "pipeline_ref_target", "ref_type": "branch",
+                       "ref_name": "tributary-test/1797336931",
+                       "selector": {"type": "branches", "pattern": "tributary-test/**"}},
+            "trigger": {"name": "PUSH"}
+        }))
+        .unwrap_or_else(|e| panic!("{e}"));
+        pipeline.state = state;
+        pipeline
+    }
+
+    fn step(name: &str, state: RawState) -> RawStep {
+        let mut step: RawStep = serde_json::from_value(json!({
+            "uuid": format!("{{{name}}}"), "name": name, "state": {"name": "PENDING"},
+            "started_on": "2026-12-15T12:15:52.582325631Z",
+            "completed_on": "2026-12-15T12:16:01.662567429Z",
+            "script_commands": [{"name": "echo \"Tributary's test\""}, {"name": "test -f no-such-file"}]
+        }))
+        .unwrap_or_else(|e| panic!("{e}"));
+        step.state = state;
+        step
+    }
+
+    #[test]
+    fn goes_by_its_steps_until_a_pipeline_says_how_it_went() {
+        // Read a moment after it ended: completed, but with no result yet, and its step
+        // failed. It failed; it wasn't stopped.
+        let failed = step("Fails on purpose", ended(Some("FAILED")));
+        let without_result = pipeline_22(ended(None));
+        assert!(!without_result.state.said());
+        let steps = [failed.clone()];
+        let drawn = run(
+            &repo(),
+            &without_result,
+            &steps,
+            groups(&repo(), 22, &steps, None),
+        );
+        assert_eq!(drawn.state, Some(CheckState::Failure));
+        assert_eq!(drawn.groups[0].jobs[0].state, Some(CheckState::Failure));
+        assert_eq!(
+            drawn.finished_at.as_deref(),
+            Some("2026-12-15T12:16:01.740648345Z")
+        );
+        // So with a result that isn't known here.
+        let new_result = pipeline_22(ended(Some("SOMETHING_NEW")));
+        assert_eq!(
+            pipeline_state(&new_result, &steps),
+            Some(CheckState::Failure)
+        );
+
+        // By the steps: any that failed, else any still going, else any stopped, else passed.
+        let passed = step("Build", ended(Some("SUCCESSFUL")));
+        let stopped = step("Deploy", ended(Some("STOPPED")));
+        assert_eq!(
+            pipeline_state(&without_result, &[passed.clone(), stopped.clone()]),
+            Some(CheckState::Cancelled)
+        );
+        assert_eq!(
+            pipeline_state(&without_result, &[passed.clone(), stopped, failed.clone()]),
+            Some(CheckState::Failure)
+        );
+        assert_eq!(
+            pipeline_state(&without_result, std::slice::from_ref(&passed)),
+            Some(CheckState::Success)
+        );
+        // A step can be read without its result too: it isn't done as far as anyone can tell,
+        // and nor is the pipeline.
+        let finishing = step("Fails on purpose", ended(None));
+        assert_eq!(finishing.state.check_state(), Some(CheckState::Pending));
+        let stopped = step("Deploy", ended(Some("STOPPED")));
+        assert_eq!(
+            pipeline_state(&without_result, &[stopped, finishing.clone()]),
+            Some(CheckState::Pending)
+        );
+        let steps = [passed, finishing];
+        let drawn = run(
+            &repo(),
+            &without_result,
+            &steps,
+            groups(&repo(), 22, &steps, None),
+        );
+        assert_eq!(drawn.state, Some(CheckState::Pending));
+        assert_eq!(drawn.finished_at, None);
+        let job = drawn.groups.iter().flat_map(|group| &group.jobs).last();
+        assert_eq!(
+            job.map(|job| (job.state, job.steps_done)),
+            Some((Some(CheckState::Pending), 0))
+        );
+        assert_eq!(
+            pipeline_state(&without_result, &[]),
+            Some(CheckState::Pending)
+        );
+
+        // Once it says, that's how it went: stopped after a step failed is stopped.
+        for (result, state) in [
+            ("SUCCESSFUL", Some(CheckState::Success)),
+            ("FAILED", Some(CheckState::Failure)),
+            ("ERROR", Some(CheckState::Failure)),
+            ("STOPPED", Some(CheckState::Cancelled)),
+            ("EXPIRED", Some(CheckState::Cancelled)),
+            ("NOT_RUN", None),
+        ] {
+            let pipeline = pipeline_22(ended(Some(result)));
+            assert!(pipeline.state.said(), "{result}");
+            assert_eq!(
+                pipeline_state(&pipeline, std::slice::from_ref(&failed)),
+                state,
+                "{result}"
+            );
+        }
+        let running: RawState = serde_json::from_value(json!({
+            "name": "IN_PROGRESS", "stage": {"name": "RUNNING"}
+        }))
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert!(running.said());
+        assert_eq!(
+            pipeline_state(&pipeline_22(running), &[failed]),
+            Some(CheckState::Pending)
+        );
+    }
+
+    #[test]
+    fn runs_again_a_pipeline_read_before_it_says_how_it_went() {
+        // What Run again offers, and runs, for a pipeline read before its result: as for the
+        // result it then gets.
+        let without_result = pipeline_22(ended(None));
+        let failed = [step("Fails on purpose", ended(Some("FAILED")))];
+        assert_eq!(
+            failed_and_cancelled([pipeline_state(&without_result, &failed)]),
+            (true, false)
+        );
+        let stopped = [step("Fails on purpose", ended(Some("STOPPED")))];
+        assert_eq!(
+            failed_and_cancelled([pipeline_state(&without_result, &stopped)]),
+            (false, true)
+        );
+        // A stopped pipeline is still run again as a cancelled one.
+        let was_stopped = pipeline_22(ended(Some("STOPPED")));
+        assert_eq!(
+            failed_and_cancelled([pipeline_state(&was_stopped, &[])]),
+            (false, true)
+        );
+        // One still finishing isn't run again yet.
+        let finishing = [step("Fails on purpose", ended(None))];
+        assert_eq!(
+            failed_and_cancelled([pipeline_state(&without_result, &finishing)]),
+            (false, false)
+        );
     }
 
     #[test]
