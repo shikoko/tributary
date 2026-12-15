@@ -140,7 +140,18 @@ export function stashIndexOf(commit: CommitRow): number | null {
   return label ? stashNumber(label.name) : null;
 }
 
-/** The rows that carry branch, tag and stash labels: the loaded commits and, while a file's history is shown on its own, the commits the others point to (which aren't rows). */
+/**
+ * The commit a sidebar entry stands for: a loaded row, or, for a stash that isn't drawn (in
+ * the first-parent view, or made from a commit too far back), its row among the unlisted, so
+ * its menu still works. A branch or tag whose commit isn't loaded has none.
+ */
+export function entryCommit(entry: RefEntry, byId: Map<string, CommitRow>, labelled: CommitRow[]): CommitRow | undefined {
+  const row = byId.get(entry.commitId);
+  if (row || entry.kind !== "stash") return row;
+  return labelled.find((commit) => commit.id === entry.commitId);
+}
+
+/** The rows that carry branch, tag and stash labels: the loaded commits and, while a file's history is shown on its own, the commits the others point to (which aren't rows), and the stashes that aren't drawn. */
 export function labelledRows(snapshot: { commits: CommitRow[]; unlisted: CommitRow[] }): CommitRow[] {
   return snapshot.unlisted.length ? [...snapshot.commits, ...snapshot.unlisted] : snapshot.commits;
 }

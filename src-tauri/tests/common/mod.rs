@@ -152,6 +152,15 @@ impl TempRepo {
         self.git(&["rev-parse", "HEAD"])
     }
 
+    /// Change `file` and stash the change with `message` a minute on, returning the
+    /// stash's id.
+    pub fn stash(&mut self, file: &str, message: &str) -> String {
+        self.clock += 60;
+        std::fs::write(self.dir.join(file), format!("{message}, half done")).unwrap();
+        self.git(&["stash", "push", "--quiet", "-m", message]);
+        self.git(&["rev-parse", "stash@{0}"])
+    }
+
     pub fn path(&self) -> &Path {
         &self.dir
     }

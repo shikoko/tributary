@@ -9,7 +9,7 @@ import { isShown } from "../lib/diffTargets";
 import { withCoAuthor } from "../lib/commitMessage";
 import type { LfsLocks } from "../lib/locks";
 import { useLaneHover } from "../lib/lanes";
-import { labelledRows, type RefEntry } from "../lib/refs";
+import { entryCommit, labelledRows, type RefEntry } from "../lib/refs";
 import { squashable } from "../lib/squash";
 import { checkoutFor, commitMenu, dropMenu, pillForEntry, pillMenu, pillRefNames, selectionMenu, type OpenDialog } from "../menus";
 import { ActivityPanel } from "../components/ActivityPanel";
@@ -360,7 +360,7 @@ export function RepositoryView(props: Props) {
   };
   const sidebarMenu = (entry: RefEntry, x: number, y: number) => {
     const name = fullRefName(entry);
-    const commit = byId.get(entry.commitId);
+    const commit = entryCommit(entry, byId, labelled);
     if (entry.hidden || !commit) {
       // A hidden branch: its commit may not even be loaded.
       if (!name) return;
