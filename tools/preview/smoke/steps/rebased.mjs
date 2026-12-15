@@ -48,6 +48,13 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
 
   const remoteLabel = page.locator('.commit-row .ref-pill[data-hint^="Branch origin/upstairs-rooms"]').first();
   const dialog = page.locator(".dialog", { hasText: "origin's" });
+  // For a while after the dialog comes up over the label: no lane lit behind it. WebKit says
+  // the pointer left the label only a moment later, so it could still light up, or stay lit.
+  const noLaneBehind = async () => {
+    for (const started = Date.now(); Date.now() - started < 400; await page.waitForTimeout(25)) {
+      expect((await page.locator(".commit-list.lane-lit").count()) === 0, "the label's lane is lit behind the dialog");
+    }
+  };
 
   await step("marks a branch whose remote branch was rebased with its commits", async () => {
     const mark = page.locator(".sidebar-item", { hasText: "upstairs-rooms" }).locator(".sidebar-counts.rebased");
@@ -60,8 +67,17 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
   });
 
   await step("offers the rebased version on a double-click, takes it, and undoes it", async () => {
+    // Resting on the label first, as someone would, until its lane lights up (pointing at it
+    // again if it doesn't): it's lit when the dialog comes up over it, and goes out with it.
+    for (let tries = 0; (await page.locator(".commit-list.lane-lit").count()) === 0; tries++) {
+      expect(tries < 3, "the label's lane doesn't light up");
+      await page.mouse.move(0, 0);
+      await remoteLabel.hover();
+      await page.locator(".commit-list.lane-lit").waitFor({ timeout: 2000 }).catch(() => {});
+    }
     await remoteLabel.dblclick();
     await dialog.getByRole("heading", { name: "Use origin's upstairs-rooms?" }).waitFor({ timeout: 10_000 });
+    await noLaneBehind();
     expect((await dialog.locator(".rebased-row").count()) === 2, "it doesn't list both commits");
     expect((await dialog.locator(".prune-tag", { hasText: "In origin's" }).count()) === 2, "they aren't both in origin's version");
     await accessible("Use origin's version");
@@ -82,8 +98,10 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
     notebook("commit", "-q", "-m", "Add a bath by the window", "--", "rooms/bath.md");
     await page.keyboard.press("F5");
     await page.locator(".sidebar-item", { hasText: "upstairs-rooms" }).locator(".sidebar-counts.rebased").waitFor({ timeout: 15_000 });
+    // Straight to it this time: the lane doesn't light up behind the dialog either.
     await remoteLabel.dblclick();
     await dialog.getByRole("heading", { name: "1 of your commits isn't in origin's version" }).waitFor({ timeout: 10_000 });
+    await noLaneBehind();
     const onlyHere = dialog.locator(".rebased-row.only-here");
     expect((await onlyHere.count()) === 1, "it doesn't list one commit only here");
     expect((await onlyHere.innerText()).includes("Add a bath by the window"), "the commit only here isn't the bath");

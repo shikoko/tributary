@@ -99,7 +99,18 @@ export function AccountChips({ accounts, onSignIn }: Props) {
             disabled={chip.checking}
           >
             {chip.rejected ? <WarningIcon size={13} /> : <UserIcon size={13} />}
-            <span>{chip.checking ? `${chip.name}…` : chip.rejected ? t("accountChips.signInToChipnameAgain", { chipName: chip.name }) : t("accountChips.signInToChipname", { chipName: chip.name })}</span>
+            {chip.checking ? (
+              // While the site is checked: as wide as the chip is once it says "Sign in to
+              // GitHub", as it usually does next, so the chips don't wrap into a second row
+              // then. That moved the start screen's centred card, buttons and all, under the
+              // pointer.
+              <span className="account-chip-checking">
+                <span>{`${chip.name}…`}</span>
+                <span aria-hidden="true">{t("accountChips.signInToChipname", { chipName: chip.name })}</span>
+              </span>
+            ) : (
+              <span>{chip.rejected ? t("accountChips.signInToChipnameAgain", { chipName: chip.name }) : t("accountChips.signInToChipname", { chipName: chip.name })}</span>
+            )}
           </button>
         ),
       )}
