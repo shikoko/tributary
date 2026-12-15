@@ -439,6 +439,9 @@ fn signs_a_commit_with_an_ssh_key_that_has_a_passphrase() {
         return;
     }
     repo.commit("notes.md", "First");
+    // Who commits: the app's git has no identity of its own here.
+    repo.git(&["config", "user.name", "Maya Chen"]);
+    repo.git(&["config", "user.email", "maya@example.com"]);
     repo.git(&["config", "gpg.format", "ssh"]);
     repo.git(&["config", "user.signingkey", &key.display().to_string()]);
     repo.git(&["config", "commit.gpgsign", "true"]);
@@ -453,7 +456,14 @@ fn signs_a_commit_with_an_ssh_key_that_has_a_passphrase() {
             no_verify: false,
         },
     );
-    let prompt = asked(&window);
+    let prompt = match window.recv_timeout(Duration::from_secs(30)) {
+        Ok(PromptEvent::Ask(prompt)) => prompt,
+        // Say why: the commit may have failed before it signed.
+        other => panic!(
+            "expected the passphrase question, got {other:?}; the commit: {:?}",
+            committing.join()
+        ),
+    };
     assert!(
         matches!(prompt.question, Question::Passphrase { .. }),
         "{:?}",
