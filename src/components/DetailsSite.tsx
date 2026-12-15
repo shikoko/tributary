@@ -1,16 +1,25 @@
 import type { ReactNode } from "react";
-import { GitHubIcon } from "./Icons";
+import { openInBrowser } from "../lib/weblinks";
+import { ExternalLinkIcon, GitHubIcon } from "./Icons";
 
 /**
  * Which site a section of a commit's details comes from, beside its heading: GitHub (with its
- * mark) or GitLab.
+ * mark) or GitLab. Given `url`, the section's page there, it's a button that opens it in the
+ * browser, saying where in `title`; an arrow shows it goes there on hover and focus.
  */
-export function SiteChip({ site }: { site: string }) {
-  return (
-    <span className="site-chip">
+export function SiteChip({ site, url, title, openUrl = openInBrowser }: { site: string; url?: string | null; title?: string; openUrl?: (url: string) => void }) {
+  const content = (
+    <>
       {site === "GitHub" && <GitHubIcon size={11} />}
       <span className="chip-text">{site}</span>
-    </span>
+    </>
+  );
+  if (!url) return <span className="site-chip">{content}</span>;
+  return (
+    <button type="button" className="site-chip opens" onClick={() => openUrl(url)} title={title} aria-label={title} data-url={url}>
+      {content}
+      <ExternalLinkIcon size={10} className="site-chip-arrow" />
+    </button>
   );
 }
 

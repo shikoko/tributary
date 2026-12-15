@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RequestCheck, RequestDetails } from "../api";
-import { anyRunning, byStart, forgeSite, opensWhy, rerunHint, rerunLabel, requestNoun, requestNumber, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch, whyHint, whyTitle } from "./pullRequests";
+import { anyRunning, byStart, forgeSite, opensWhy, requestChecksUrl, rerunHint, rerunLabel, requestNoun, requestNumber, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch, whyHint, whyTitle } from "./pullRequests";
 
 describe("suggestRequest", () => {
   it("uses a single commit's message", () => {
@@ -313,6 +313,23 @@ describe("forgeSite", () => {
     expect(requestNumber({ forge: "forgejo", number: 12 })).toBe("#12");
     expect(requestNumber({ forge: "gitlab", number: 12 })).toBe("!12");
     expect(requestNoun("forgejo")).toBe("pull request");
+  });
+});
+
+describe("requestChecksUrl", () => {
+  it("goes to a request's checks on its site", () => {
+    expect(requestChecksUrl("github", "https://github.com/acme/notebook/pull/12")).toBe("https://github.com/acme/notebook/pull/12/checks");
+    expect(requestChecksUrl("gitlab", "https://gitlab.example.org/acme/notebook/-/merge_requests/12")).toBe("https://gitlab.example.org/acme/notebook/-/merge_requests/12/pipelines");
+  });
+
+  it("goes to the request's own page on Bitbucket and Forgejo, which list its checks there", () => {
+    expect(requestChecksUrl("bitbucket", "https://bitbucket.org/northwind/atlas-ui/pull-requests/5647")).toBe("https://bitbucket.org/northwind/atlas-ui/pull-requests/5647");
+    expect(requestChecksUrl("forgejo", "https://codeberg.org/acme/notebook/pulls/12")).toBe("https://codeberg.org/acme/notebook/pulls/12");
+  });
+
+  it("doesn't double the slash when the address ends in one", () => {
+    expect(requestChecksUrl("github", "https://github.com/acme/notebook/pull/12/")).toBe("https://github.com/acme/notebook/pull/12/checks");
+    expect(requestChecksUrl("forgejo", "https://git.example.org/acme/notebook/pulls/12/")).toBe("https://git.example.org/acme/notebook/pulls/12");
   });
 });
 

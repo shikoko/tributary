@@ -279,7 +279,7 @@ export default async function ({ browserName, page, demos, folder, preview, brow
       const runs = studioCommitRuns();
       runs.runs = runs.runs.filter((run) => run.name === "Smoke tests");
       await page.evaluate((runs) => Object.assign(window.__PREVIEW__, { commitRuns: runs }), runs);
-      await checks.getByRole("button", { name: "Open" }).click();
+      await checks.getByRole("button", { name: "Open", exact: true }).click();
       const view = page.locator(".checks-view");
       const rerun = view.getByRole("button", { name: "Re-run cancelled" });
       await rerun.waitFor({ timeout: 10_000 });
@@ -313,7 +313,7 @@ export default async function ({ browserName, page, demos, folder, preview, brow
   await step("shows a commit's checks as a graph of each run, and opens a job's page", async () => {
     await page.evaluate((runs) => Object.assign(window.__PREVIEW__, { commitRuns: runs }), studioCommitRuns());
     const current = page.locator(".commit-row", { has: page.locator(".ref-pill.current") }).first();
-    await page.locator(".details .commit-checks").getByRole("button", { name: "Open" }).click();
+    await page.locator(".details .commit-checks").getByRole("button", { name: "Open", exact: true }).click();
     const view = page.locator(".checks-view");
     const build = view.locator(".run-card", { hasText: "Build" }).first();
     // The platforms in one box, the one still running at its step, and the jobs still waiting.
@@ -401,7 +401,7 @@ export default async function ({ browserName, page, demos, folder, preview, brow
       let found = await github(details);
       expect(found.length === 0, `a Bitbucket commit's checks say ${JSON.stringify(found)}`);
       // Its pipelines as graphs: a parallel block counts its steps.
-      await details.getByRole("button", { name: "Open" }).click();
+      await details.getByRole("button", { name: "Open", exact: true }).click();
       const view = page.locator(".checks-view");
       await view.locator(".run-card", { hasText: "Pipeline #41" }).locator(".run-group-count", { hasText: "3 steps" }).waitFor({ timeout: 10_000 });
       await view.getByRole("button", { name: "Open on Bitbucket" }).waitFor({ timeout: 5000 });
@@ -664,6 +664,105 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     // Not cut short: the chosen kind's name fits.
     expect(await menu.evaluate((element) => element.scrollWidth <= element.clientWidth), "the kind's name is cut short");
     await page.keyboard.press("Escape");
+  });
+
+  await step("lines up Checks with its site's label, which opens the checks on the site by mouse or keyboard, on each site", async () => {
+    // The middle of an element's capitals: its baseline, less half their height.
+    const capitalsMiddle = (locator) =>
+      locator.evaluate((element) => {
+        const probe = document.createElement("span");
+        probe.style.cssText = "display: inline-block; width: 0; height: 0; vertical-align: baseline";
+        element.append(probe);
+        const baseline = probe.getBoundingClientRect().top;
+        probe.style.height = "1cap";
+        const cap = probe.getBoundingClientRect().height;
+        probe.remove();
+        return baseline - cap / 2;
+      });
+    const opened = () => page.evaluate(() => window.__PREVIEW__.opened.slice());
+    await page.locator(".pr-badge", { hasText: "#12" }).first().click();
+    const view = page.locator(".request-view");
+    const head = view.locator(".request-checks-head");
+    const chip = head.locator("button.site-chip", { hasText: "GitHub" });
+    await chip.waitFor({ timeout: 10_000 });
+    // "Checks" and the chip's words share a middle: placed by the font's line box, "Checks"
+    // sat 0.8px higher here, and two screen pixels higher on Windows.
+    const [title, words] = [await capitalsMiddle(head.locator(".request-checks-title")), await capitalsMiddle(chip.locator(".chip-text"))];
+    expect(Math.abs(title - words) < 0.5, `"Checks" is ${(words - title).toFixed(2)}px above the middle of its site's label`);
+    // It says where it goes, to screen readers too, and the Open button is still there.
+    const url = "https://github.com/example/feast/pull/12/checks";
+    expect((await chip.getAttribute("title")) === "Open the checks on GitHub", `its tooltip says "${await chip.getAttribute("title")}"`);
+    expect((await chip.getAttribute("aria-label")) === "Open the checks on GitHub", `its name is "${await chip.getAttribute("aria-label")}"`);
+    expect((await chip.getAttribute("data-url")) === url, `it opens ${await chip.getAttribute("data-url")}`);
+    expect(await head.getByRole("button", { name: "Open", exact: true }).isVisible(), "the Open button is gone");
+    // The arrow shows on hover, as the chip lights up like Open.
+    const arrow = chip.locator(".site-chip-arrow");
+    const background = () => chip.evaluate((element) => getComputedStyle(element).backgroundColor);
+    const resting = await background();
+    expect(!(await arrow.isVisible()), "the arrow shows before the chip is hovered");
+    await chip.hover();
+    await arrow.waitFor({ timeout: 2000 });
+    expect((await background()) !== resting, "the chip doesn't light up on hover");
+    const before = (await opened()).length;
+    await chip.click();
+    expect((await opened()).slice(before).join() === url, `clicking it opened ${(await opened()).slice(before).join() || "nothing"}`);
+    // By keyboard: focused with Tab, the arrow shows, and Enter opens it. (Tab reaches buttons
+    // in WebKit only with the Mac's keyboard navigation on, so there it's focused directly.)
+    await page.mouse.move(5, 5);
+    await chip.focus();
+    if (browserName === "chromium") {
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      expect(await chip.evaluate((element) => element === document.activeElement && element.matches(":focus-visible")), "Tab doesn't reach the chip");
+      expect(await arrow.isVisible(), "the arrow doesn't show when the chip has the keyboard's focus");
+    }
+    await page.keyboard.press("Enter");
+    expect((await opened()).slice(before).join() === `${url},${url}`, `Enter opened ${(await opened()).slice(before + 1).join() || "nothing"}`);
+    await page.keyboard.press("Escape");
+    await view.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+
+    // The same on each site, to its own page for them.
+    const sites = [
+      { forge: "gitlab", site: "GitLab", page: "https://gitlab.com/example/feast/-/merge_requests/12", checks: "https://gitlab.com/example/feast/-/merge_requests/12/pipelines" },
+      { forge: "bitbucket", site: "Bitbucket", page: "https://bitbucket.org/northwind/feast/pull-requests/12", checks: "https://bitbucket.org/northwind/feast/pull-requests/12" },
+      { forge: "forgejo", site: "Codeberg", page: "https://codeberg.org/example/feast/pulls/12", checks: "https://codeberg.org/example/feast/pulls/12" },
+    ];
+    try {
+      for (const { forge, site, page: address, checks } of sites) {
+        const on = (pr) => (pr.number === 12 ? { ...pr, forge, url: address } : pr);
+        await page.evaluate(({ list, details }) => Object.assign(window.__PREVIEW__, { pullRequests: list, pullRequestDetails: details }), { list: STUDIO_PULL_REQUESTS.map(on), details: { 12: on(STUDIO_PULL_REQUEST_DETAILS[12]) } });
+        await page.keyboard.press("F5");
+        await page.locator(".pr-badge", { hasText: /[#!]12\b/ }).first().click();
+        const there = view.locator(".request-checks-head button.site-chip", { hasText: site });
+        await there.waitFor({ timeout: 10_000 });
+        expect((await there.getAttribute("data-url")) === checks, `${site}'s chip opens ${await there.getAttribute("data-url")}`);
+        expect((await there.getAttribute("title")) === `Open the checks on ${site}`, `${site}'s chip says "${await there.getAttribute("title")}"`);
+        const was = (await opened()).length;
+        await there.click();
+        expect((await opened()).slice(was).join() === checks, `${site}'s chip opened ${(await opened()).slice(was).join() || "nothing"}`);
+        await page.keyboard.press("Escape");
+        await view.waitFor({ state: "detached", timeout: 5000 });
+      }
+    } finally {
+      // As it was, for the steps after this one.
+      await page.evaluate(({ list, details }) => Object.assign(window.__PREVIEW__, { pullRequests: list, pullRequestDetails: details }), { list: STUDIO_PULL_REQUESTS, details: STUDIO_PULL_REQUEST_DETAILS });
+      await page.keyboard.press("F5");
+      await page.locator(".pr-badge", { hasText: "#12" }).first().waitFor({ timeout: 10_000 });
+    }
+  });
+
+  await step("opens a commit's checks on the site from the label beside its Checks heading", async () => {
+    await row("Add a tavern chair").click();
+    const chip = page.locator(".details .commit-checks button.site-chip", { hasText: "GitHub" });
+    await chip.waitFor({ timeout: 10_000 });
+    const url = await page.evaluate(() => window.__PREVIEW__.commitChecks.url);
+    expect((await chip.getAttribute("data-url")) === url, `it opens ${await chip.getAttribute("data-url")}, not ${url}`);
+    expect((await chip.getAttribute("title")) === "Open the checks on GitHub", `its tooltip says "${await chip.getAttribute("title")}"`);
+    const was = (await page.evaluate(() => window.__PREVIEW__.opened.slice())).length;
+    await chip.click();
+    const now = await page.evaluate(() => window.__PREVIEW__.opened.slice());
+    expect(now.slice(was).join() === url, `clicking it opened ${now.slice(was).join() || "nothing"}`);
+    await page.mouse.move(5, 5);
   });
 
   await step("comments on, approves and merges a pull request", async () => {
