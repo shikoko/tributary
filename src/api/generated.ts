@@ -3180,7 +3180,9 @@ export type RepoSnapshot = {
   only: Array<string>;
   /**
    * With `paths` or `only`: the commits that branches, tags and stashes point to that
-   * aren't rows, so they can still be listed. They're not drawn.
+   * aren't rows, so they can still be listed. Otherwise, the stashes that aren't rows:
+   * all of them in the first-parent view, and any made from a commit too far back to
+   * be loaded. They're not drawn.
    */
   unlisted: Array<CommitRow>;
 };

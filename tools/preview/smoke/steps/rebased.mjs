@@ -1,6 +1,7 @@
 // The smoke test: a branch whose remote branch was rebased elsewhere (on another computer, or
 // by an AI working on it) while it still has the old commits: the mark on it, and taking the
-// remote branch's version by double-clicking it, with a commit made since put on top.
+// remote branch's version by double-clicking it, with a commit made since put on top. And a
+// stash made on a branch that's rebased since: still shown, listed and usable.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -112,5 +113,35 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
     expect(notebook("rev-parse", "upstairs-rooms^") === rebased, "the commit isn't on top of origin's version");
     expect(notebook("log", "-1", "--format=%s", "upstairs-rooms") === "Add a bath by the window", "the bath isn't on top");
     await dismissToast();
+  });
+
+  await step("still shows a stash made on a branch that's rebased since", async () => {
+    // A stash on porch, then porch rebased onto main: the commit it was made from is on no
+    // branch anymore.
+    const porch = join(folder, "porch-worktree");
+    notebook("worktree", "add", "-q", "-b", "porch", porch, "main~1");
+    write(porch, "rooms/porch.md", "A porch.\n");
+    git(porch, "add", "rooms/porch.md");
+    git(porch, "commit", "-q", "-m", "Add a porch");
+    const made = git(porch, "rev-parse", "HEAD");
+    write(porch, "rooms/porch.md", "A porch with a swing.\n");
+    git(porch, "stash", "push", "-q", "-m", "A swing on the porch");
+    git(porch, "rebase", "-q", "main");
+    notebook("worktree", "remove", "--force", porch);
+    await page.keyboard.press("F5");
+
+    // In the graph, joined to where porch started, and still made from its old commit.
+    const row = page.locator(".commit-row", { hasText: "On porch: A swing on the porch" });
+    await row.waitFor({ timeout: 15_000 });
+    await row.click();
+    const parent = page.locator(".parents .sha-link", { hasText: made.slice(0, 7) });
+    await parent.waitFor({ timeout: 5000 });
+    expect(await parent.isDisabled(), "the commit it was made from is shown as loaded");
+    // Under Stashes, with its menu.
+    const entry = page.locator(".sidebar .sidebar-item", { hasText: "A swing on the porch" });
+    await entry.waitFor({ timeout: 5000 });
+    await entry.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Apply stash" }).waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
   });
 }
