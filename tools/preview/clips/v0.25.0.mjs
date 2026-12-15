@@ -6,13 +6,15 @@ import { DEMO_IDENTITY, demoEnv } from "../demo.mjs";
 const click = (page, options) => page.mouse.click(page.pointerAt.x, page.pointerAt.y, options);
 
 /**
- * Points at `target`, then clicks it (with `options`: the button, or the pointer's pace), and
- * waits `ms`.
+ * Points at `target`, then clicks it (with `options`: modifiers, the button, or the pointer's
+ * pace), and waits `ms`.
  */
 async function press(page, point, pause, target, ms, options = {}) {
   await point(page, target, { pace: options.pace });
   await pause(page, 250);
+  if (options.modifiers) for (const key of options.modifiers) await page.keyboard.down(key);
   await click(page, { button: options.button });
+  if (options.modifiers) for (const key of options.modifiers) await page.keyboard.up(key);
   await pause(page, ms);
 }
 
@@ -167,6 +169,65 @@ export default {
       git("switch", "-q", was);
       git("branch", "-q", "-D", "feature/welcome-tour");
       git("push", "-q", "origin", "--delete", "feature/welcome-tour");
+    }
+  },
+
+  /**
+   * A search for "sync": the bar over the history says how many commits match, and Only these
+   * commits lists just them, joined by their own lines. Shift-click picks a range of matches,
+   * and the right-click menu offers to cherry-pick them. Then the search closed. With the
+   * sidebar, which what the search found takes the place of, so the graph stays in sight.
+   */
+  async "only-these-commits"({ open, point, pause, demos, record }) {
+    const size = { width: WINDOW.width, height: WINDOW.height };
+    const page = await open(demos.notebook, size);
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.locator(".commit-row").first().waitFor({ timeout: 15_000 });
+      const box = page.getByLabel("Search commits");
+      const bar = page.locator(".search-banner");
+      const only = bar.getByRole("switch", { name: "Only these commits" });
+      const row = (text) => page.locator(".commit-row", { hasText: text }).first().locator(".summary");
+      const menu = page.locator(".context-menu");
+      await page.waitForTimeout(900);
+      await rest(page, { x: size.width - 1, y: size.height - 1 });
+      await record(
+        page,
+        // Down to the right-click menu, without the status bar.
+        { x: 0, y: 0, width: size.width, height: 700 },
+        async () => {
+          await pause(page, 300);
+          await press(page, point, pause, box, 100, { pace: BRISK });
+          await page.keyboard.type("sync", { delay: 40 });
+          await bar.getByText(/commits match/).waitFor({ timeout: 10_000 });
+          await pause(page, 900);
+          // Only these commits: the others go, and the matches close up.
+          await press(page, point, pause, only, 0, { pace: BRISK });
+          await bar.getByText(/Showing the/).waitFor({ timeout: 10_000 });
+          await row("Add a sync client skeleton").waitFor({ timeout: 10_000 });
+          await pause(page, 1000);
+          // A range of matches, and nothing in between.
+          await press(page, point, pause, row("Sync deleted notes"), 200, { pace: BRISK });
+          await press(page, point, pause, row("Add a sync client skeleton"), 600, { modifiers: ["Shift"], pace: BRISK });
+          await press(page, point, pause, row("Retry failed sync requests"), 0, { button: "right", pace: BRISK });
+          const pick = menu.getByRole("menuitem", { name: /Cherry-pick 4 commits/ });
+          await pick.waitFor({ timeout: 5000 });
+          await pause(page, 300);
+          await point(page, pick, { pace: BRISK });
+          await pause(page, 1100);
+          await page.keyboard.press("Escape");
+          await pause(page, 300);
+          // Closed: every commit again.
+          await press(page, point, pause, bar.getByRole("button", { name: "Close (Esc)" }), 0, { pace: BRISK });
+          await bar.waitFor({ state: "detached", timeout: 5000 });
+          await point(page, { x: size.width - 1, y: size.height - 1 }, { pace: BRISK });
+          await pause(page, 700);
+        },
+        // The commits stay selected: the end fades back to the start.
+        { fadeBack: true },
+      );
+    } finally {
+      await page.close();
     }
   },
 };
