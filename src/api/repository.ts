@@ -32,6 +32,8 @@ export const PAGE_SIZE = 10_000;
 /**
  * Load a repository. Reading uncommitted changes (`includeStatus`) can take a while in
  * large working trees, so the app loads without them first and then again with them.
+ * With `paths`, only the commits that changed them are loaded; with `only`, only those
+ * commits (a search's matches), each joined to the nearest of them before it.
  */
 export function openRepository(
   path: string,
@@ -40,6 +42,7 @@ export function openRepository(
   firstParent = false,
   visibility: Visibility = { hidden: [], solo: [] },
   paths: string[] = [],
+  only: string[] = [],
 ): Promise<RepoSnapshot> {
   return invoke("open_repository", {
     path,
@@ -49,6 +52,7 @@ export function openRepository(
     hidden: visibility.hidden,
     solo: visibility.solo,
     paths,
+    only,
   });
 }
 

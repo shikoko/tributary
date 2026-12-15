@@ -257,4 +257,60 @@ export default async function ({ page, demos, folder, locks, step, accessible, e
     await box.press("Escape");
     await box.press("Escape");
   });
+
+  await step("shows only a search's matches, and Shift-click picks a range of them", async () => {
+    const box = page.getByLabel("Search commits");
+    const rows = page.locator(".commit-row");
+    const bar = page.locator(".search-banner");
+    const only = bar.getByRole("switch", { name: "Only these commits" });
+    const texts = () => rows.evaluateAll((list) => list.map((each) => each.textContent ?? ""));
+    await page.getByLabel("Search in").selectOption("messages");
+    await box.fill("sync");
+    await page.waitForFunction(() => /of \d|\d match/.test(document.querySelector(".search-count")?.textContent ?? ""), null, { timeout: 10_000 });
+    const total = Number(/(\d+)(?: match|$)/.exec((await page.locator(".search-count").innerText()).trim())?.[1]);
+    expect(total >= 5, `"sync" matched ${total} commits`);
+    expect((await rows.count()) > total, "every commit is listed before the switch is on");
+    expect((await bar.innerText()).includes(`${total} commits match sync`), `the bar says "${await bar.innerText()}"`);
+    expect((await only.getAttribute("aria-checked")) === "false", "the switch started on");
+
+    await only.click();
+    await page.waitForFunction((total) => document.querySelectorAll(".commit-row").length === total, total, { timeout: 10_000 }).catch(() => {});
+    const shown = await texts();
+    expect(shown.length === total, `with the switch on, ${shown.length} rows are listed for ${total} matches`);
+    expect(shown.every((text) => /sync/i.test(text)), `a row that doesn't match is listed: ${shown.find((text) => !/sync/i.test(text))}`);
+    expect((await only.getAttribute("aria-checked")) === "true", "the switch didn't stay on");
+    await bar.getByText(`Showing the ${total} commits that match sync`).waitFor({ timeout: 5000 });
+    expect(!(await page.locator(".commit-row", { hasText: "Uncommitted changes" }).count()), "the uncommitted changes are listed");
+
+    // Shift-click: a range of matches, and nothing in between.
+    await row("Add a sync client skeleton").click();
+    await row("Sync deleted notes").click({ modifiers: ["Shift"] });
+    await page.getByText(/\d commits selected/i).first().waitFor({ timeout: 5000 });
+    const selected = await page.locator(".commit-row.selected").evaluateAll((list) => list.map((each) => each.textContent ?? ""));
+    expect(selected.length >= 2 && selected.every((text) => /sync/i.test(text)), `selected: ${selected.join(" | ")}`);
+    await row("Retry failed sync requests").click({ button: "right" });
+    await page.locator(".menu-item", { hasText: `Cherry-pick ${selected.length} commits` }).waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+
+    // Another search keeps the switch on: its matches replace them.
+    await box.fill("export");
+    await page.waitForFunction(() => {
+      const list = [...document.querySelectorAll(".commit-row")];
+      return list.length > 0 && list.every((each) => /export/i.test(each.textContent ?? ""));
+    }, null, { timeout: 10_000 });
+
+    // The bar's Close (Esc) lists everything again; the switch stays on for the next search,
+    // until it's turned off.
+    await bar.getByRole("button", { name: "Close (Esc)" }).click();
+    await bar.waitFor({ state: "detached", timeout: 5000 });
+    await page.locator(".commit-row", { hasText: "Uncommitted changes" }).waitFor({ timeout: 10_000 });
+    await box.fill("sync");
+    await bar.getByText(/Showing the \d+ commits/).waitFor({ timeout: 10_000 });
+    await only.click();
+    expect((await only.getAttribute("aria-checked")) === "false", "the switch didn't turn off");
+    await page.locator(".commit-row", { hasText: "Uncommitted changes" }).waitFor({ timeout: 10_000 });
+    await page.getByLabel("Search in").selectOption("everything");
+    await box.press("Escape");
+    await box.press("Escape");
+  });
 }

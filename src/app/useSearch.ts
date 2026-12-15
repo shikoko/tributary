@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { searchCommits, searchOverview, type CommitRow } from "../api";
 import type { SearchOverview, SearchResult } from "../api/generated";
-import { findMatches, findRefMatches, searchPrefix, stepThrough } from "../lib/search";
+import { findMatches, findRefMatches, idsToLoad, matchingIds, searchPrefix, stepThrough, type SearchMode } from "../lib/search";
+import { useStoredState } from "../lib/settings";
 
-/**
- * What the search box looks in: everything at once (with the results by kind beside the
- * history), or one kind: messages, authors, branches and tags, commit ids, files' paths, or
- * code.
- */
-export type SearchMode = "everything" | "messages" | "authors" | "refs" | "hashes" | "files" | "code";
+export type { SearchMode };
 
 /** How long typing has to pause before git is asked. */
 const DEBOUNCE = 350;
@@ -25,8 +21,17 @@ export interface EverythingFound {
  * Branches and tags are searched among the loaded commits as you type; the other kinds in
  * every branch's whole history by git, and the loaded commits among them highlighted.
  * Everything searches all of them, and lists what it found by kind (SearchResults).
+ *
+ * With "Only these commits" on (remembered), the matches are loaded on their own instead
+ * (`onlyIds`, which App loads, and `loadedOnly` says were): the others are hidden, not dimmed.
  */
-export function useSearch(commits: CommitRow[] | undefined, select: (id: string) => void, selectedIndex: number | undefined, repoPath: string | null) {
+export function useSearch(
+  commits: CommitRow[] | undefined,
+  select: (id: string) => void,
+  selectedIndex: number | undefined,
+  repoPath: string | null,
+  loadedOnly: string[] = [],
+) {
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<SearchMode>("everything");
   const input = useRef<HTMLInputElement>(null);
@@ -77,30 +82,53 @@ export function useSearch(commits: CommitRow[] | undefined, select: (id: string)
     return new Set([...(overview?.messages.ids ?? []), ...(overview?.fileCommits.ids ?? []), ...(overview?.hashes.ids ?? []), ...(all.code?.ids ?? [])]);
   }, [all]);
 
-  const matches = useMemo(() => {
-    if (!commits) return [];
-    if (mode === "refs") return findRefMatches(commits, query);
-    if (mode === "everything") {
-      // The loaded commits that match by their summary, author, branches, tags or id, as you
-      // type, and the ones git found in their messages, files or code once it answers.
-      const quick = new Set(findMatches(commits, query));
-      return commits.flatMap((commit, index) => (quick.has(index) || allIds?.has(commit.id) ? [index] : []));
-    }
-    if (!current) return [];
-    return commits.flatMap((commit, index) => (current.ids.has(commit.id) ? [index] : []));
-  }, [commits, query, mode, current, allIds]);
-  // Nothing is dimmed while git is still looking for one kind.
-  const waiting = remote && mode !== "everything" && !current;
-  const matchIds = useMemo(
-    () => (query.trim() && commits && !waiting ? new Set(matches.map((index) => commits[index].id)) : null),
-    [matches, query, commits, waiting],
+  const [onlyMatches, storeOnlyMatches] = useStoredState("search.onlyMatches", false);
+  /** The switch was just turned on: its matches load straight away, not once typing pauses. */
+  const switched = useRef(false);
+  const setOnlyMatches = (on: boolean) => {
+    switched.current = on;
+    storeOnlyMatches(on);
+  };
+  /** The list has only a search's matches in it. */
+  const showingOnly = loadedOnly.length > 0;
+  // What's matched as you type (summaries, authors, branches and tags) is looked for in the
+  // commits loaded with the whole history: while only matches are listed, the ones before.
+  const [wholeHistory, setWholeHistory] = useState(commits);
+  if (!showingOnly && commits !== wholeHistory) setWholeHistory(commits);
+  const typedIn = showingOnly ? wholeHistory : commits;
+
+  /** Every commit that matches, loaded or not; null while git is still looking for one kind. */
+  const matching = useMemo(() => matchingIds(mode, query, typedIn, current?.ids ?? null, allIds), [typedIn, query, mode, current, allIds]);
+  const matches = useMemo(
+    () => (commits && matching ? commits.flatMap((commit, index) => (matching.has(commit.id) ? [index] : [])) : []),
+    [commits, matching],
   );
+  // Nothing is dimmed while git is still looking for one kind.
+  const matchIds = useMemo(() => (matching && commits ? new Set(matches.map((index) => commits[index].id)) : null), [matches, matching, commits]);
+
+  // The matches to load on their own: they follow the search once typing pauses, and stay
+  // while git looks for the next ones, so the list doesn't flash back to everything.
+  const [onlyIds, setOnlyIds] = useState<string[]>([]);
+  const wanted = onlyMatches && query.trim() !== "";
+  const known = matching !== null;
+  const matchingKey = idsToLoad(matching).join("\n");
+  useEffect(() => {
+    if (!wanted) return setOnlyIds((was) => (was.length ? [] : was));
+    if (!known) return;
+    const wait = switched.current ? 0 : DEBOUNCE;
+    switched.current = false;
+    const timer = window.setTimeout(() => setOnlyIds(matchingKey ? matchingKey.split("\n") : []), wait);
+    return () => window.clearTimeout(timer);
+  }, [wanted, known, matchingKey]);
 
   useEffect(() => {
     if (!current || !jump.current || !commits) return;
     jump.current = false;
-    if (matches[0] !== undefined) select(commits[matches[0]].id);
-  }, [current, matches, commits, select]);
+    // While only matches are listed, the new ones may not be loaded yet: the newest, which
+    // stays selected once they are.
+    const first = matches[0] !== undefined ? commits[matches[0]].id : showingOnly ? current.ids.values().next().value : undefined;
+    if (first) select(first);
+  }, [current, matches, commits, select, showingOnly]);
 
   /**
    * Search for `text`, jumping to the first match as you type (or when git answers). A
@@ -119,8 +147,9 @@ export function useSearch(commits: CommitRow[] | undefined, select: (id: string)
       jump.current = true;
       return;
     }
-    const first = commits ? (next === "refs" ? findRefMatches(commits, text) : findMatches(commits, text))[0] : undefined;
-    if (commits && first !== undefined) select(commits[first].id);
+    // Among the whole history's commits, while only the last search's matches are listed.
+    const first = typedIn ? (next === "refs" ? findRefMatches(typedIn, text) : findMatches(typedIn, text))[0] : undefined;
+    if (typedIn && first !== undefined) select(typedIn[first].id);
   };
 
   const changeMode = (next: SearchMode) => {
@@ -150,6 +179,14 @@ export function useSearch(commits: CommitRow[] | undefined, select: (id: string)
     input,
     matches,
     matchIds,
+    /** How many commits match, loaded or not; null while git is still looking (or there's no search). */
+    found: matching?.size ?? null,
+    /** "Only these commits": hide the commits that don't match, instead of dimming them. */
+    onlyMatches,
+    setOnlyMatches,
+    /** The commits to load on their own, while only matches are shown (none otherwise). */
+    onlyIds,
+    showingOnly,
     search,
     setMode: changeMode,
     /** Search `text` in one kind: Show all, an author or a file from Everything's results. */

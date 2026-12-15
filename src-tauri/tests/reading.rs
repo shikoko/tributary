@@ -427,6 +427,106 @@ fn loads_only_the_commits_that_changed_a_file() {
 }
 
 #[test]
+fn loads_only_the_commits_a_search_found() {
+    let mut repo = TempRepo::new("only-matches");
+    with_identity(&repo);
+    std::fs::create_dir(repo.path().join("sync")).unwrap();
+    repo.commit("a.txt", "base");
+    let client = repo.commit("sync/client.txt", "sync client");
+    repo.git(&["switch", "--quiet", "--create", "feature"]);
+    let retry = repo.commit("sync/retry.txt", "sync retry");
+    repo.commit("docs.txt", "docs");
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.commit("readme.txt", "readme");
+    let deletes = repo.commit("sync/deletes.txt", "sync deletes");
+    repo.git(&["merge", "--quiet", "--no-ff", "--no-edit", "feature"]);
+    repo.git(&["tag", "v1"]);
+    std::fs::write(repo.path().join("readme.txt"), "stashed").unwrap();
+    repo.git(&["stash", "--quiet"]);
+    std::fs::write(repo.path().join("a.txt"), "uncommitted").unwrap();
+
+    let load = |only: &[&str], change: fn(&mut LoadOptions)| {
+        let mut options = LoadOptions {
+            include_status: true,
+            only: only.iter().map(|id| (*id).to_owned()).collect(),
+            ..options(100)
+        };
+        change(&mut options);
+        repo::load_with(repo.path(), options).unwrap()
+    };
+    fn ids(snapshot: &repo::RepoSnapshot) -> Vec<&str> {
+        snapshot.commits.iter().map(|c| c.id.as_str()).collect()
+    }
+
+    let found = [deletes.as_str(), retry.as_str(), client.as_str()];
+    let snapshot = load(&found, |_| {});
+    assert_eq!(
+        ids(&snapshot),
+        vec![&deletes, &retry, &client],
+        "only them, newest first"
+    );
+    assert_eq!(snapshot.only, found, "what was asked for, as it was asked");
+    assert!(
+        snapshot.commits.iter().all(|c| c.kind == RowKind::Commit),
+        "no stash or uncommitted changes rows"
+    );
+    assert!(
+        snapshot.worktree.is_some(),
+        "the uncommitted changes are still read"
+    );
+    assert_eq!(
+        snapshot.lane_count, 2,
+        "both join the one before them: one line from each"
+    );
+    assert_eq!(
+        snapshot.commits[0].parents.len(),
+        1,
+        "its real parent is kept"
+    );
+    assert!(!snapshot.truncated);
+    // What isn't a row is still listed, where it really points.
+    let unlisted: Vec<String> = snapshot
+        .unlisted
+        .iter()
+        .flat_map(|row| row.refs.iter().map(|r| r.name.clone()))
+        .collect();
+    for name in ["main", "feature", "v1", "stash@{0}"] {
+        assert!(unlisted.contains(&name.to_owned()), "{name}: {unlisted:?}");
+    }
+
+    // In the order git found them, or any other: the same.
+    let reordered = load(&[client.as_str(), deletes.as_str(), retry.as_str()], |_| {});
+    assert_eq!(ids(&reordered), ids(&snapshot));
+
+    // Ids that aren't commits here are left out.
+    let unknown = "0123456789012345678901234567890123456789";
+    let some = load(&[client.as_str(), unknown, "not an id"], |_| {});
+    assert_eq!(ids(&some), vec![&client]);
+
+    // At most the limit, newest first.
+    let limited = load(&found, |options| options.limit = 2);
+    assert_eq!(ids(&limited), vec![&deletes, &retry]);
+    assert!(limited.truncated);
+
+    // Only the checked-out branch's own history: retry is on the branch merged in.
+    let own = load(&found, |options| options.first_parent = true);
+    assert_eq!(ids(&own), vec![&deletes, &client]);
+    assert_eq!(own.lane_count, 1, "a straight line");
+
+    // With a folder's history too: the matches among the commits that changed it.
+    let folder = load(&[deletes.as_str(), retry.as_str()], |options| {
+        options.paths = vec!["sync".into()]
+    });
+    assert_eq!(ids(&folder), vec![&deletes, &retry]);
+    assert_eq!(folder.paths, vec!["sync"]);
+
+    // Without them, everything as before.
+    let all = load(&[], |_| {});
+    assert!(all.only.is_empty() && all.unlisted.is_empty());
+    assert_eq!(all.commits[0].kind, RowKind::Worktree);
+}
+
+#[test]
 fn hides_and_solos_branches() {
     let mut repo = TempRepo::new("hide");
     repo.commit("a.txt", "base");

@@ -10,6 +10,7 @@ import type { SinceLastHere } from "./useSinceLastHere";
 import { OperationBar } from "../components/OperationBar";
 import { BisectBar } from "../components/BisectBar";
 import { ProgressStrip } from "../components/ProgressStrip";
+import { SearchBanner } from "../components/SearchBanner";
 import { ViewBanner } from "../components/ViewBanner";
 import { conflictSides } from "../components/WorktreeDetails";
 import type { Actions } from "./useActions";
@@ -18,6 +19,7 @@ import type { LfsHealthState } from "./useLfsHealth";
 import type { LockRelease } from "./useLockRelease";
 import type { Repository } from "./useRepository";
 import type { RepositorySettings } from "./useRepositorySettings";
+import type { Search } from "./useSearch";
 import type { Selection } from "./useSelection";
 import type { Submodules } from "./useSubmodules";
 import type { OpenDialog } from "../menus";
@@ -31,6 +33,7 @@ interface Props {
   actions: Actions;
   selection: Selection;
   highlight: Highlight;
+  search: Search;
   settings: RepositorySettings;
   lfsHealth: LfsHealthState;
   lockRelease: LockRelease;
@@ -52,10 +55,10 @@ interface Props {
 
 /**
  * The bars between the toolbar and the commit list: progress, a merge or rebase that
- * stopped, the last error, Git LFS trouble, and what part of the history is shown.
+ * stopped, the last error, Git LFS trouble, what part of the history is shown, and a search.
  */
 export function RepositoryBanners(props: Props) {
-  const { snapshot, repo, actions, selection, highlight, settings, lfsHealth, lockRelease, showWholeHistory } = props;
+  const { snapshot, repo, actions, selection, highlight, search, settings, lfsHealth, lockRelease, showWholeHistory } = props;
   const { act, running } = actions;
   // An action's progress shows in the repository it runs in (its tab shows it too).
   const progress = actions.progress;
@@ -191,6 +194,17 @@ export function RepositoryBanners(props: Props) {
           selectedIndex={selection.selectedIndex}
           onStep={highlight.stepHistory}
           onShowEverything={() => (focus ? highlight.clear() : snapshot.firstParent ? showWholeHistory() : settings.showAllBranches())}
+        />
+      )}
+      {search.query.trim() && (
+        <SearchBanner
+          query={search.query}
+          found={search.found}
+          more={search.position.truncated}
+          onlyMatches={search.onlyMatches}
+          showingOnly={search.showingOnly}
+          onOnlyMatches={search.setOnlyMatches}
+          onClose={search.clear}
         />
       )}
     </>

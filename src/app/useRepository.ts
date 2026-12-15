@@ -52,6 +52,8 @@ interface Options {
   firstParentOnly: boolean;
   /** Load only the commits that changed these paths (a file's history on its own), when refreshing. */
   onlyPaths: { readonly current: string[] };
+  /** Load only these commits (a search's matches on their own), when refreshing. */
+  onlyIds: { readonly current: string[] };
   events: RepositoryEvents;
 }
 
@@ -59,7 +61,7 @@ interface Options {
  * The open repository: loading it (graph first, then uncommitted changes), refreshing it,
  * opening, creating and closing repositories, and reopening the last one on launch.
  */
-export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPaths, events }: Options) {
+export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPaths, onlyIds, events }: Options) {
   const [snapshot, setSnapshot] = useState<RepoSnapshot | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<RepoError | null>(null);
@@ -71,13 +73,14 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
   /** True while something loads or a file picker is open: refreshing on focus waits. */
   const blockFocusRefresh = useRef(false);
   // The latest options, so `load` stays the same function.
-  const latest = useRef({ firstParentOnly, onlyPaths, events, setTabs, setActiveTab });
-  latest.current = { firstParentOnly, onlyPaths, events, setTabs, setActiveTab };
+  const latest = useRef({ firstParentOnly, onlyPaths, onlyIds, events, setTabs, setActiveTab });
+  latest.current = { firstParentOnly, onlyPaths, onlyIds, events, setTabs, setActiveTab };
 
   const load = useCallback(async (path: string, mode: LoadMode, limit = PAGE_SIZE) => {
-    const { firstParentOnly: firstParent, onlyPaths, events, setTabs, setActiveTab } = latest.current;
-    // A repository opens with all of its history: a file's history starts again in it.
+    const { firstParentOnly: firstParent, onlyPaths, onlyIds, events, setTabs, setActiveTab } = latest.current;
+    // A repository opens with all of its history: a file's history or a search starts again in it.
     const paths = mode === "open" ? [] : onlyPaths.current;
+    const only = mode === "open" ? [] : onlyIds.current;
     const request = ++loadCount.current;
     blockFocusRefresh.current = true;
     setBusy(mode === "open" ? { kind: "open", path } : { kind: mode });
@@ -111,7 +114,7 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
         if (current() && full?.worktree) setSnapshot(full);
       } else {
         // The graph is already on screen, so load everything at once to avoid flicker.
-        const next = await openRepository(path, limit, true, firstParent, readVisibility(path), paths);
+        const next = await openRepository(path, limit, true, firstParent, readVisibility(path), paths, only);
         if (current()) show(next);
       }
     } catch (e) {

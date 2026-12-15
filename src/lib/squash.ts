@@ -1,6 +1,6 @@
 // Squashing selected commits into one: which selections can be, and the message it starts with.
 import type { CommitRow } from "../api";
-import { NEEDS_ALL_COMMITS, rewritable } from "./graph";
+import { needsAllCommits, rewritable } from "./graph";
 import { coAuthors } from "./weblinks";
 import { t } from "../i18n";
 
@@ -19,13 +19,14 @@ export interface SquashPlan {
  */
 export function squashable(
   commits: CommitRow[],
-  snapshot: { headBranch: string | null; headCommit: string | null; commits: CommitRow[]; paths?: string[] },
+  snapshot: { headBranch: string | null; headCommit: string | null; commits: CommitRow[]; paths?: string[]; only?: string[] },
   headHistory: Set<string>,
   byId: Map<string, CommitRow>,
 ): SquashPlan | string {
   const branch = snapshot.headBranch;
   if (!branch) return t("squash.checkOutABranchFirst");
-  if (snapshot.paths?.length) return NEEDS_ALL_COMMITS;
+  const needed = needsAllCommits(snapshot);
+  if (needed) return needed;
   if (commits.some((commit) => commit.kind !== "commit")) return t("squash.theyIncludeAStashOrThe");
   if (commits.length < 2) return t("squash.selectTwoOrMoreCommits");
   const elsewhere = commits.filter((commit) => !headHistory.has(commit.id));

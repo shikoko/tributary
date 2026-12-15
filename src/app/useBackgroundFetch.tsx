@@ -3,6 +3,7 @@ import { commitsBetween, remoteState, runAction, type RepoSnapshot } from "../ap
 import { BellIcon } from "../components/Icons";
 import type { Tab } from "../components/TabBar";
 import type { ToastMessage } from "../components/Toast";
+import { showsSome } from "../lib/graph";
 import { describeNews, findNews, remoteTips, watchedBranches, watchedFor, type News } from "../lib/news";
 import { notifySystem } from "../lib/notify";
 import { FIRST_AUTO_FETCH_DELAY } from "./constants";
@@ -64,7 +65,7 @@ export function useBackgroundFetch(options: Options): Record<string, string> {
       try {
         await runAction(repoPath, { kind: "fetch", background: true });
         if (stopped) return;
-        pending.current = { path: repoPath, before, known, filtered: snapshot.paths.length > 0 };
+        pending.current = { path: repoPath, before, known, filtered: showsSome(snapshot) };
         afterFetch();
       } catch {
         // Usually missing credentials or no network. Fetching by hand shows the reason;
@@ -109,8 +110,9 @@ export function useBackgroundFetch(options: Options): Record<string, string> {
         for (const item of news) notifySystem(snapshot.name, describeNews(item));
       }
     };
-    if (!waiting.filtered && snapshot.paths.length === 0) return tell(findNews(waiting.before, waiting.known, snapshot));
-    // Only a file's commits are loaded: git counts what arrived, as for the other tabs.
+    if (!waiting.filtered && !showsSome(snapshot)) return tell(findNews(waiting.before, waiting.known, snapshot));
+    // Only a file's commits or a search's matches are loaded: git counts what arrived, as
+    // for the other tabs.
     const after = remoteTips(snapshot);
     void Promise.all(
       watchedBranches(snapshot).map(async (branch): Promise<News | null> => {

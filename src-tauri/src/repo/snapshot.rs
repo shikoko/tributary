@@ -24,6 +24,7 @@ use crate::graph;
 use crate::graph::{GraphRow, Node};
 use crate::links::WebRemote;
 
+mod only;
 mod paths;
 
 /// Upper bound for a single load, to keep the UI responsive on huge repositories.
@@ -76,8 +77,10 @@ pub struct RepoSnapshot {
     pub wsl: Option<WslRepository>,
     /// Only the commits that changed these paths were loaded (a file's history on its own).
     pub paths: Vec<String>,
-    /// With `paths`: the commits that branches, tags and stashes point to that aren't
-    /// rows, so they can still be listed. They're not drawn.
+    /// Only these commits were loaded (a search's matches on their own), as asked for.
+    pub only: Vec<String>,
+    /// With `paths` or `only`: the commits that branches, tags and stashes point to that
+    /// aren't rows, so they can still be listed. They're not drawn.
     pub unlisted: Vec<CommitRow>,
 }
 
@@ -152,6 +155,9 @@ pub struct LoadOptions {
     /// When not empty, only the commits that changed these paths (relative to the
     /// working tree), drawn with git's simplified history.
     pub paths: Vec<String>,
+    /// When not empty, only these commits (by id), each joined to the nearest ones among
+    /// them before it. With `paths` too, only those of them that changed the paths.
+    pub only: Vec<String>,
 }
 
 /// Load up to `limit` of the most recent commits reachable from any branch, tag or HEAD,
@@ -175,6 +181,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
         hidden,
         solo,
         paths,
+        only,
     } = options;
     let repo = open(path)?;
     let limit = limit.clamp(1, MAX_LIMIT);
@@ -273,13 +280,58 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
 
     let mut walked = Vec::new();
     let mut truncated = false;
-    // With paths: the parents each row is drawn with, from git's simplified history.
+    // With paths, or only some commits: the parents each row is drawn with, from git's
+    // simplified history, or the nearest of the commits wanted.
     let mut drawn: HashMap<ObjectId, Vec<ObjectId>> = HashMap::new();
+    // Some commits on their own (a search's matches), or a file's or folder's history.
+    let filtered = !paths.is_empty() || !only.is_empty();
+    let wanted: HashSet<ObjectId> = only
+        .iter()
+        .filter_map(|id| ObjectId::from_hex(id.as_bytes()).ok())
+        .collect();
     if !paths.is_empty() {
         let history = paths::path_history(&repo, location, &tips, &paths, first_parent, limit)?;
         walked = history.walked;
         drawn = history.drawn;
         truncated = history.truncated;
+        if !only.is_empty() {
+            // The wanted ones among them, joined through the others.
+            let mut joiner = only::Joiner::new(wanted);
+            walked.retain(|commit| joiner.visit(commit.id, &drawn[&commit.id]));
+            drawn = joiner.drawn;
+        }
+    } else if !only.is_empty() {
+        if !tips.is_empty() {
+            let mut platform = repo
+                .rev_walk(tips)
+                .sorting(Sorting::ByCommitTime(CommitTimeOrder::NewestFirst));
+            if first_parent {
+                platform = platform.first_parent_only();
+            }
+            let walk = platform
+                .all()
+                .map_err(|e| format!("Could not read history: {e}"))?;
+            let mut joiner = only::Joiner::new(wanted);
+            // Only the commits wanted are read, and the walk stops once they're all found.
+            for info in walk {
+                if joiner.done() {
+                    break;
+                }
+                let info = info.map_err(|e| format!("Could not read history: {e}"))?;
+                if !joiner.visit(info.id, &info.parent_ids) {
+                    continue;
+                }
+                if walked.len() == limit {
+                    truncated = true;
+                    break;
+                }
+                let commit = info
+                    .object()
+                    .map_err(|e| format!("Could not read commit {}: {e}", info.id))?;
+                walked.push(Walked::read(info.id, &commit, RowKind::Commit));
+            }
+            drawn = joiner.drawn;
+        }
     } else if !tips.is_empty() {
         let mut platform = repo
             .rev_walk(tips)
@@ -326,12 +378,12 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
     }
 
     // Stashes and uncommitted changes are drawn as extra rows on top of the commit
-    // they belong to, as long as that commit is loaded. A file's history on its own has
-    // no stash rows: they're listed (as unlisted) instead.
+    // they belong to, as long as that commit is loaded. A file's history on its own, or
+    // a search's matches, have no stash rows: they're listed (as unlisted) instead.
     let loaded: HashSet<ObjectId> = walked.iter().map(|c| c.id).collect();
     let mut unlisted_stashes = Vec::new();
     for (index, stash) in stashes(&repo).into_iter().filter(|_| !first_parent) {
-        let row = paths.is_empty();
+        let row = !filtered;
         if !row || loaded.contains(&stash.parents[0]) {
             refs.entry(stash.id).or_default().push(RefLabel {
                 name: format!("stash@{{{index}}}"),
@@ -358,15 +410,16 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
         None
     };
     // A file's history on its own has the row only when the file has uncommitted
-    // changes, joined to the newest commit that changed it.
-    let worktree_row = worktree.as_ref().is_some_and(|status| {
-        paths.is_empty()
-            || status
-                .staged
-                .iter()
-                .chain(&status.unstaged)
-                .any(|change| paths::touches(change, &paths))
-    });
+    // changes, joined to the newest commit that changed it. A search's matches don't.
+    let worktree_row = only.is_empty()
+        && worktree.as_ref().is_some_and(|status| {
+            paths.is_empty()
+                || status
+                    .staged
+                    .iter()
+                    .chain(&status.unstaged)
+                    .any(|change| paths::touches(change, &paths))
+        });
     if worktree_row && !paths.is_empty() {
         let null = ObjectId::null(repo.object_hash());
         let newest = head_commit
@@ -414,9 +467,10 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
             c.into_row(labels, graph)
         })
         .collect();
-    // A file's history on its own: what the other branches, tags and stashes point to.
+    // A file's history or a search's matches on their own: what the other branches, tags
+    // and stashes point to.
     let mut unlisted = Vec::new();
-    if !paths.is_empty() {
+    if filtered {
         for (id, labels) in refs.drain() {
             let walked = match unlisted_stashes.iter().position(|stash| stash.id == id) {
                 Some(index) => unlisted_stashes.swap_remove(index),
@@ -498,6 +552,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
         squash_message,
         wsl,
         paths,
+        only,
         unlisted,
     })
 }

@@ -707,6 +707,7 @@ export type Commands = {
       hidden?: Array<string> | null;
       solo?: Array<string> | null;
       paths?: Array<string> | null;
+      only?: Array<string> | null;
     };
     returns: RepoSnapshot;
   };
@@ -3102,8 +3103,12 @@ export type RepoSnapshot = {
    */
   paths: Array<string>;
   /**
-   * With `paths`: the commits that branches, tags and stashes point to that aren't
-   * rows, so they can still be listed. They're not drawn.
+   * Only these commits were loaded (a search's matches on their own), as asked for.
+   */
+  only: Array<string>;
+  /**
+   * With `paths` or `only`: the commits that branches, tags and stashes point to that
+   * aren't rows, so they can still be listed. They're not drawn.
    */
   unlisted: Array<CommitRow>;
 };
