@@ -70,6 +70,7 @@ fn generate() -> String {
     c.visit::<crate::error::Failure>();
     // The events' payloads.
     c.visit::<git::Progress>();
+    c.visit::<git::askpass::GitPrompt>();
     c.visit::<updates::DownloadProgress>();
 
     let commands = commands(&collect.config);

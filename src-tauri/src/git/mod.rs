@@ -2,6 +2,7 @@
 //! command line (line endings, LFS, hooks, credentials, …).
 
 mod activity;
+pub mod askpass;
 mod credentials;
 pub mod install;
 pub mod lfs_progress;
@@ -207,9 +208,12 @@ impl Git {
         self.wait_for_index();
         let _working = Working::start();
         let (started, took) = (SystemTime::now(), Instant::now());
-        let env: Vec<(&str, &str)> = env
+        // What someone asked for may ask them for a password (`env` can say otherwise).
+        let prompts = askpass::Prompts::start(self, args);
+        let env: Vec<(&str, &str)> = prompts
             .iter()
-            .copied()
+            .flat_map(askpass::Prompts::variables)
+            .chain(env.iter().copied())
             .chain(self.quiet().iter().copied())
             // Nobody can answer a prompt or edit a message here: fail or accept the default.
             .chain([
@@ -225,6 +229,10 @@ impl Git {
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         let printed = format!("{}\n{}", stdout.trim_end(), stderr.trim_end());
+        if !output.status.success() && askpass::cancelled(&prompts) {
+            record(self, args, started, took, false, "Cancelled.");
+            return Err(Error::Cancelled);
+        }
         record(self, args, started, took, output.status.success(), &printed);
         if output.status.success() {
             return Ok(stdout.into_owned());
@@ -377,8 +385,7 @@ pub(super) fn error_message(
     if message.contains("terminal prompts disabled") || message.contains("could not read Username")
     {
         return format!(
-            "Git needs your credentials for this remote. Sign in once with git in a terminal \
-             (or set up a credential helper), then try again.\n\n{message}"
+            "Git needs your credentials for this remote, and couldn't ask for them.\n\n{message}"
         );
     }
     let message = if message.is_empty() {

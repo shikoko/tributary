@@ -22,8 +22,18 @@ export function countMissing(a: Set<string>, b: Set<string>): number {
   return count;
 }
 
-/** Why an action that needs every commit loaded isn't offered while a file's history is shown on its own. */
-export const NEEDS_ALL_COMMITS = t("graph.turnOffOnlyTheseCommitsFirst");
+/** Only some commits are loaded: a file's history, or a search's matches, on their own. */
+export function showsSome(snapshot: { paths?: string[]; only?: string[] }): boolean {
+  return Boolean(snapshot.paths?.length || snapshot.only?.length);
+}
+
+/**
+ * Why an action that needs every commit loaded isn't offered while only some are shown (a
+ * file's history or a search's matches on their own), or null when they're all there.
+ */
+export function needsAllCommits(snapshot: { paths?: string[]; only?: string[] }): string | null {
+  return showsSome(snapshot) ? t("graph.turnOffOnlyTheseCommitsFirst") : null;
+}
 
 /**
  * The commits after `commit` on the checked-out branch (newest first), which an
@@ -31,14 +41,15 @@ export const NEEDS_ALL_COMMITS = t("graph.turnOffOnlyTheseCommitsFirst");
  */
 export function rewritable(
   commit: CommitRow,
-  snapshot: { headBranch: string | null; headCommit: string | null; commits: CommitRow[]; paths?: string[] },
+  snapshot: { headBranch: string | null; headCommit: string | null; commits: CommitRow[]; paths?: string[]; only?: string[] },
   headHistory: Set<string>,
   byId: Map<string, CommitRow>,
 ): CommitRow[] | string {
   const branch = snapshot.headBranch;
   if (!branch) return t("graph.checkOutABranchFirst");
   if (commit.id === snapshot.headCommit) return t("graph.branchHasNothingAfterThisCommit", { branch });
-  if (snapshot.paths?.length) return NEEDS_ALL_COMMITS;
+  const needed = needsAllCommits(snapshot);
+  if (needed) return needed;
   if (!headHistory.has(commit.id)) return t("graph.notPartOfBranch", { branch });
   const before = ancestors(commit.id, byId);
   const after = snapshot.commits.filter((c) => headHistory.has(c.id) && !before.has(c.id));

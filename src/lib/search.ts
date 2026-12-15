@@ -1,6 +1,13 @@
 import type { CommitRow } from "../api";
 
 /**
+ * What the search box looks in: everything at once (with the results by kind beside the
+ * history), or one kind: messages, authors, branches and tags, commit ids, files' paths, or
+ * code.
+ */
+export type SearchMode = "everything" | "messages" | "authors" | "refs" | "hashes" | "files" | "code";
+
+/**
  * Indexes of the commits matching `query`: in the first line of the message, the
  * author's name or email, a branch or tag name, or (for hex queries) the start of the SHA.
  */
@@ -20,6 +27,38 @@ export function findMatches(commits: CommitRow[], query: string): number[] {
     if (hit) matches.push(index);
   });
   return matches;
+}
+
+/** The ids of the commits at `indexes`. */
+function idsAt(commits: CommitRow[], indexes: number[]): Set<string> {
+  return new Set(indexes.map((index) => commits[index].id));
+}
+
+/**
+ * The ids of every commit a search matches, loaded or not, or null while there's nothing to
+ * show yet: no search, or git hasn't answered for one kind. Branches and tags (and for
+ * everything, summaries, authors and ids too) are matched in `typed`, the loaded commits,
+ * as you type; the rest are what git found: `found` for one kind, `everything` for all.
+ */
+export function matchingIds(
+  mode: SearchMode,
+  query: string,
+  typed: CommitRow[] | undefined,
+  found: Set<string> | null,
+  everything: Set<string> | null,
+): Set<string> | null {
+  if (!typed || !query.trim()) return null;
+  if (mode === "refs") return idsAt(typed, findRefMatches(typed, query));
+  if (mode === "everything") {
+    const quick = idsAt(typed, findMatches(typed, query));
+    return everything ? new Set([...quick, ...everything]) : quick;
+  }
+  return found;
+}
+
+/** The commits to load for "Only these commits": the matches, in an order that stays the same. */
+export function idsToLoad(matching: Set<string> | null): string[] {
+  return matching ? [...matching].sort() : [];
 }
 
 /**

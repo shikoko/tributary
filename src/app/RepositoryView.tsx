@@ -1,6 +1,6 @@
 import type { ForksControl } from "./ListOverlays";
 import { useEditingDraft } from "./useEditingDraft";
-import { useContext, useEffect, useRef, useState, useMemo, type ComponentProps, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useMemo, type ComponentProps, type ReactNode } from "react";
 import { onCommitDrop } from "../lib/drag";
 import { usePresence } from "../lib/usePresence";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -9,7 +9,7 @@ import { isShown } from "../lib/diffTargets";
 import { withCoAuthor } from "../lib/commitMessage";
 import type { LfsLocks } from "../lib/locks";
 import { useLaneHover } from "../lib/lanes";
-import { labelledRows, type RefEntry } from "../lib/refs";
+import { entryCommit, labelledRows, type RefEntry } from "../lib/refs";
 import { squashable } from "../lib/squash";
 import { checkoutFor, commitMenu, dropMenu, pillForEntry, pillMenu, pillRefNames, selectionMenu, type OpenDialog } from "../menus";
 import { ActivityPanel } from "../components/ActivityPanel";
@@ -46,6 +46,7 @@ import { RepositoryDialogs } from "./Dialogs";
 import { OpenRepositoryContext, type OpenRepository } from "./OpenRepository";
 import { fileMenuItems, lockMenuItems } from "./fileMenus";
 import { columnMenuItems, detailsActionsFor, pushMenuItems, submoduleMenuItems, worktreeMenuItems } from "./listMenus";
+import { pushDestinations } from "../lib/pushDestinations";
 import { RepositoryBanners } from "./RepositoryBanners";
 import { effectiveTracker, IssueTrackerContext, type TrackerSetting } from "../lib/issues";
 import { useRepoSetting } from "../lib/repoPrefs";
@@ -359,7 +360,7 @@ export function RepositoryView(props: Props) {
   };
   const sidebarMenu = (entry: RefEntry, x: number, y: number) => {
     const name = fullRefName(entry);
-    const commit = byId.get(entry.commitId);
+    const commit = entryCommit(entry, byId, labelled);
     if (entry.hidden || !commit) {
       // A hidden branch: its commit may not even be loaded.
       if (!name) return;
@@ -415,7 +416,9 @@ export function RepositoryView(props: Props) {
             ? t("repositoryView.thatCommitIsTooFarBack")
             : snapshot.paths.length
               ? t(highlight.focus?.kind === "path" && highlight.focus.folder ? "repositoryView.thatCommitDidntChangeThisFolder" : "repositoryView.thatCommitDidntChangeThisFile")
-              : t("repositoryView.thatCommitIsntInTheGraph"),
+              : snapshot.only.length
+                ? t("repositoryView.thatCommitDoesntMatchTheSearch")
+                : t("repositoryView.thatCommitIsntInTheGraph"),
       }),
   });
   /** The status bar's "changed elsewhere": the branches, and your files on each. */
@@ -424,7 +427,14 @@ export function RepositoryView(props: Props) {
   const viewButton = useRef<HTMLButtonElement>(null);
   const { theme } = useContext(ThemeContext);
   // The branch or tag label the pointer is on: its lanes light up in the graph.
-  const [laneLabel, hoverLane] = useLaneHover();
+  const [laneLabel, hoverLane, putOutLanes] = useLaneHover();
+  // A dialog (one a label's double-click opened, say) covers the label the pointer was on:
+  // its lane goes out as the dialog comes up. The browser says the pointer left the label only
+  // when it next looks at what's under it, which WebKit does a moment later: until then, the
+  // lane would light up or stay lit behind the dialog. Before paint, so they come up together.
+  useLayoutEffect(() => {
+    if (props.dialog) putOutLanes();
+  }, [props.dialog, putOutLanes]);
   // A commit dragged onto a local branch's label is cherry-picked onto it (with Undo). The
   // label moves to the new commit's row, so the pointer never leaves it: its lane goes out here.
   const dropCommit = useRef<(id: string, branch: string) => void>(() => {});
@@ -645,7 +655,12 @@ export function RepositoryView(props: Props) {
           }}
           onSearchMode={search.setMode}
           onRemote={(action) => act(REMOTE_ACTIONS[action])}
-          onPushMenu={(anchor) => menu.under(anchor, pushMenuItems(() => act({ kind: "push", force: false }), () => act({ kind: "sync" }), openDialog))}
+          onPushMenu={(anchor) => {
+            const branch = snapshot.headBranch;
+            const destinations = branch ? pushDestinations(snapshot, byId, branch, snapshot.headCommit) : [];
+            const pushTo = (remote: string) => branch && act({ kind: "pushTo", branch, remote });
+            menu.under(anchor, pushMenuItems(() => act({ kind: "push", force: false }), () => act({ kind: "sync" }), openDialog, destinations, pushTo));
+          }}
           lastFetch={snapshot.lastFetched ? snapshot.lastFetched * 1000 : null}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
@@ -667,6 +682,7 @@ export function RepositoryView(props: Props) {
         actions={actions}
         selection={selection}
         highlight={highlight}
+        search={search}
         settings={settings}
         lfsHealth={props.lfsHealth}
         lockRelease={props.lockRelease}

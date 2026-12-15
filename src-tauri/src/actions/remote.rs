@@ -9,7 +9,7 @@ use ts_rs::TS;
 use super::Extra;
 use super::backups::{BackupEvent, back_up};
 use super::support::{count, now_millis, ref_id};
-use super::validate::current_branch;
+use super::validate::{current_branch, known_remote, require_ref};
 use crate::error::{Error, ErrorKind, Result};
 use crate::git::{Git, Progress};
 use crate::github::Forge;
@@ -500,7 +500,17 @@ pub(super) fn push(
             remote
         }
         None => {
-            let remote = default_remote(repo)?;
+            let remote = match push_remote(repo, &branch) {
+                Some(remote) => remote,
+                // Several remotes and none called origin: which one is chosen in the menu.
+                None if repo.remote_names().len() > 1 => default_remote(repo).map_err(|_| {
+                    Error::from(format!(
+                        "{branch} has never been pushed, and there are several remotes. Choose \
+                         one with Push to, in the menu next to Push."
+                    ))
+                })?,
+                None => default_remote(repo)?,
+            };
             args.extend(["--set-upstream".into(), remote.clone(), "HEAD".into()]);
             remote
         }
@@ -633,21 +643,122 @@ fn files_not_on(git: &Git, remote: &str) -> Vec<String> {
     files
 }
 
-/// Where the checked-out `branch` pushes to: its remote and the remote branch it
-/// tracks, from the branch's configuration.
+/// Where `branch` pushes to, for a branch with an upstream: its remote and the remote
+/// branch there. That's the remote branch it tracks, unless it pushes to another remote
+/// (`branch.<name>.pushRemote` or `remote.pushDefault`): there it goes by its own name, as
+/// git pushes it.
 pub(super) fn push_target(repo: &gix::Repository, branch: &str) -> Option<(String, String)> {
-    let remote = repo
-        .branch_remote_name(branch, gix::remote::Direction::Push)?
-        .as_bstr()
-        .to_str()
-        .ok()?
-        .to_owned();
+    let remote = remote_name(repo, branch, gix::remote::Direction::Push)?;
     let full_name: gix::refs::FullName = format!("refs/heads/{branch}").try_into().ok()?;
     let merge = repo
         .branch_remote_ref_name(full_name.as_ref(), gix::remote::Direction::Fetch)?
         .ok()?;
     let merge = merge.as_bstr().to_str().ok()?.to_owned();
-    (!remote.starts_with('-') && merge.starts_with("refs/")).then_some((remote, merge))
+    if !merge.starts_with("refs/") {
+        return None;
+    }
+    if remote_name(repo, branch, gix::remote::Direction::Fetch).as_deref() != Some(&remote) {
+        return Some((remote, format!("refs/heads/{branch}")));
+    }
+    Some((remote, merge))
+}
+
+/// The remote `branch` is set to go with, for `direction`, by name: `None` when it has none,
+/// or it's an address instead.
+fn remote_name(
+    repo: &gix::Repository,
+    branch: &str,
+    direction: gix::remote::Direction,
+) -> Option<String> {
+    let name = repo.branch_remote_name(branch, direction)?;
+    let name = name.as_bstr().to_str().ok()?;
+    (!name.starts_with('-')).then(|| name.to_owned())
+}
+
+/// The remote `branch` is set to push to, when that's one of the repository's remotes:
+/// its own (`branch.<name>.pushRemote`), the default (`remote.pushDefault`), or the one it
+/// pulls from.
+pub(super) fn push_remote(repo: &gix::Repository, branch: &str) -> Option<String> {
+    let remote = remote_name(repo, branch, gix::remote::Direction::Push)?;
+    repo.remote_names()
+        .iter()
+        .any(|name| name.to_str_lossy() == remote)
+        .then_some(remote)
+}
+
+/// The remote `branch` pushes to now, if any: where Push sends it.
+fn usual_remote(repo: &gix::Repository, branch: &str) -> Option<String> {
+    push_remote(repo, branch).or_else(|| default_remote(repo).ok())
+}
+
+/// Push a local branch, checked out or not, to `remote`. The remote it usually goes to
+/// gets it as Push sends it; another one gets it by its own name, and the branch keeps
+/// going where it went. A branch that tracks nothing yet starts tracking it there.
+pub(super) fn push_to(
+    repo: &gix::Repository,
+    git: &Git,
+    branch: String,
+    remote: String,
+    no_verify: bool,
+    on_progress: &dyn Fn(Progress),
+    extra: &mut Extra,
+) -> Result<String> {
+    require_ref(repo, &format!("refs/heads/{branch}"), &branch)?;
+    let remote = known_remote(repo, &remote)?;
+    let mut args = vec!["push".to_owned(), "--progress".to_owned()];
+    if no_verify {
+        args.push("--no-verify".into());
+    }
+    let target = match push_target(repo, &branch) {
+        Some((usual, remote_branch)) if usual == remote => remote_branch,
+        Some(_) => format!("refs/heads/{branch}"),
+        None => {
+            args.push("--set-upstream".into());
+            format!("refs/heads/{branch}")
+        }
+    };
+    args.extend([remote.clone(), format!("refs/heads/{branch}:{target}")]);
+    // The checked-out branch's pushed files: after the push, locks on them can be released.
+    let current = current_branch(repo).ok().as_deref() == Some(branch.as_str());
+    let pushed_files = if current {
+        files_not_on(git, &remote)
+    } else {
+        Vec::new()
+    };
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let output = git
+        .run_progress(&args, on_progress)
+        .map_err(|error| super::hooks::explain(git, error, true))?;
+    extra.pushed_files = pushed_files;
+    extra.pull_request = links::pull_request_url(&output.messages);
+    Ok(format!("Pushed {branch} to {remote}"))
+}
+
+/// Have Push send `branch` to `remote` from now on (`branch.<name>.pushRemote`), while it
+/// still pulls from where it did. The remote it would go to anyway needs no setting of its
+/// own, so choosing that takes the setting away.
+pub(super) fn set_push_remote(
+    repo: &gix::Repository,
+    git: &Git,
+    branch: String,
+    remote: String,
+) -> Result<String> {
+    require_ref(repo, &format!("refs/heads/{branch}"), &branch)?;
+    let remote = known_remote(repo, &remote)?;
+    let key = format!("branch.{branch}.pushRemote");
+    let own = git
+        .run(&["config", "--get", &key])
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    if own.is_some() {
+        git.run(&["config", "--unset-all", &key])?;
+    }
+    // Where it goes without a setting of its own, now that it has none.
+    let fresh = gix::open(repo.git_dir()).map_err(|error| Error::from(error.to_string()))?;
+    if usual_remote(&fresh, &branch).as_deref() != Some(remote.as_str()) {
+        git.run(&["config", &key, &remote])?;
+    }
+    Ok(format!("{branch} pushes to {remote} from now on"))
 }
 
 /// The remote to push a branch without an upstream to: the configured default,

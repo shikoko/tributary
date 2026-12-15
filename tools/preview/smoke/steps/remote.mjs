@@ -1,4 +1,4 @@
-// The smoke test: Pushing tags and branches, updating a branch you're not on, syncing and force pushing, a remote branch renamed, and settings in a repository.
+// The smoke test: Pushing tags and branches, updating a branch you're not on, syncing and force pushing, a remote branch renamed, asking for an SSH key's passphrase, and settings in a repository.
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -90,6 +90,71 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
       // As it was, for the steps after.
       git("push", "-q", "origin", ":refs/heads/ready");
       git("branch", "-q", "-D", "ready", "try-sharing");
+    }
+  });
+
+  await step("pushes a branch to another remote from the Push menu and a branch's menu, and keeps pushing there", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const fork = join(dirname(git("remote", "get-url", "origin")), "notebook-fork.git");
+    const at = (ref) => execFileSync("git", ["-C", fork, "rev-parse", ref], { encoding: "utf8" }).trim();
+    const head = git("branch", "--show-current");
+    const toast = (text) => page.locator(".toast", { hasText: text });
+    const push = page.locator(".split-button .tool-button").first();
+    execFileSync("git", ["init", "-q", "--bare", fork]);
+    git("remote", "add", "fork", fork);
+    try {
+      await page.evaluate((path) => window.__PREVIEW__.emit("repo-changed", path), demos.notebook);
+      // The menu next to Push says where Push goes, and offers the other remote.
+      const pushToFork = page.locator(".menu-item", { hasText: "Push to fork" });
+      // Once the repository has been read again with the new remote.
+      for (let tries = 0; ; tries++) {
+        await page.getByRole("button", { name: "More push options" }).click();
+        if (await pushToFork.count()) break;
+        await page.keyboard.press("Escape");
+        expect(tries < 20, "the menu next to Push doesn't offer the fork");
+        await page.waitForTimeout(250);
+      }
+      await page.locator(".menu-item", { hasText: "To origin, where it usually goes" }).waitFor({ timeout: 2000 });
+      await pushToFork.locator(".menu-detail", { hasText: "Doesn't have it yet" }).waitFor({ timeout: 2000 });
+      await accessible("Push menu with another remote");
+      await pushToFork.click();
+      await toast(`Pushed ${head} to fork`).waitFor({ timeout: 15_000 });
+      expect(at(head) === git("rev-parse", head), `the fork's ${head} isn't the commit pushed`);
+      expect(git("rev-parse", "--abbrev-ref", `${head}@{upstream}`) === `origin/${head}`, "pushing to the fork changed where it pulls from");
+      // From now on, Push sends it to the fork.
+      await toast(`Pushed ${head} to fork`).getByRole("button", { name: "Push there from now on" }).click();
+      await toast(`${head} pushes to fork from now on`).waitFor({ timeout: 10_000 });
+      expect(git("config", `branch.${head}.pushRemote`) === "fork", "Push there from now on didn't set pushRemote");
+      for (let tries = 0; !(await push.getAttribute("title"))?.includes(`fork/${head}`); tries++) {
+        expect(tries < 20, "the Push button doesn't say it goes to the fork");
+        await page.waitForTimeout(250);
+      }
+      await dismissToast();
+      // A branch that isn't checked out, from its own menu: it never went anywhere, so it
+      // starts tracking the fork.
+      await page.locator('.sidebar-item[data-drop-branch="fix/search-crash"]').click({ button: "right" });
+      await page.locator(".menu-item", { hasText: "Push fix/search-crash to" }).click();
+      const choice = page.locator(".menu-item", { hasText: "fork" }).filter({ hasText: "Doesn't have it yet" });
+      await choice.waitFor({ timeout: 5000 });
+      await page.locator(".menu-item", { hasText: "Where it usually goes" }).waitFor({ timeout: 2000 });
+      await choice.click();
+      await toast("Pushed fix/search-crash to fork").waitFor({ timeout: 15_000 });
+      expect(at("fix/search-crash") === git("rev-parse", "fix/search-crash"), "the fork's fix/search-crash isn't the commit pushed");
+      expect(git("rev-parse", "--abbrev-ref", "fix/search-crash@{upstream}") === "fork/fix/search-crash", "fix/search-crash doesn't track the fork");
+      expect((await toast("Pushed fix/search-crash to fork").getByRole("button").count()) === 0, "offered to keep pushing where it now goes anyway");
+      await dismissToast();
+    } finally {
+      // As it was, for the steps after.
+      for (const args of [["config", "--unset-all", `branch.${head}.pushRemote`], ["branch", "--unset-upstream", "fix/search-crash"]]) {
+        try {
+          execFileSync("git", ["-C", demos.notebook, ...args], { stdio: "ignore" });
+        } catch {
+          // It didn't get that far.
+        }
+      }
+      git("remote", "remove", "fork");
+      rmSync(fork, { recursive: true, force: true });
+      await page.evaluate((path) => window.__PREVIEW__.emit("repo-changed", path), demos.notebook);
     }
   });
 
@@ -283,11 +348,11 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
     await dialog.getByRole("button", { name: "Cancel" }).click();
     expect(git("rev-parse", "origin/main") !== git("rev-parse", "main"), "something was pushed");
     // Force pushed, the dialog goes and the push shows its progress, like any push. A slow
-    // pre-push hook gives it time to show.
+    // pre-push hook gives it time to show, and to be checked.
     const theirTip = git("rev-parse", "origin/main");
     const hook = join(demos.notebook, git("rev-parse", "--git-path", "hooks/pre-push"));
     mkdirSync(dirname(hook), { recursive: true });
-    writeFileSync(hook, "#!/bin/sh\nsleep 2\n");
+    writeFileSync(hook, "#!/bin/sh\nsleep 4\n");
     chmodSync(hook, 0o755);
     await sync.click();
     await dialog.getByText("Sync stopped.", { exact: false }).waitFor({ timeout: 20_000 });
@@ -295,7 +360,13 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
     await dialog.getByLabel("Type main to confirm").fill("main");
     await dialog.getByRole("button", { name: "Force push", exact: true }).click();
     await dialog.waitFor({ state: "detached", timeout: 5000 });
-    await page.locator(".progress-strip", { hasText: "Force pushing" }).waitFor({ timeout: 5000 });
+    const strip = page.locator(".progress-strip", { hasText: "Force pushing" });
+    await strip.waitFor({ timeout: 5000 });
+    // Its bar is a progress bar named for what's running, and its Cancel button is beside it,
+    // not inside it.
+    await strip.getByRole("progressbar", { name: "Force pushing" }).waitFor({ timeout: 2000 });
+    await strip.getByRole("button", { name: "Cancel" }).waitFor({ timeout: 2000 });
+    await accessible("a push's progress, with its Cancel button", page, { within: ".progress-strip" });
     await page.locator(".toast", { hasText: "Force pushed main to origin" }).waitFor({ timeout: 20_000 });
     expect(git("rev-parse", "origin/main") === git("rev-parse", "main"), "main wasn't force pushed");
     await dismissToast();
@@ -394,6 +465,104 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
     await page.locator(".tabs > .tab[data-path]").filter({ hasText: new RegExp(`^${was}$`) }).dispatchEvent("mousedown", { button: 0 });
     await page.locator('.tabs > .tab[aria-selected="true"]', { hasText: was }).waitFor({ timeout: 10_000 });
     await page.locator(".commit-row").first().waitFor({ timeout: 10_000 });
+  });
+
+  await step("asks for an SSH key's passphrase when a fetch needs it, again when it's wrong, stops when cancelled, and offers the SSH keys when the key is refused", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const was = git("remote", "get-url", "origin");
+    // origin's branches as remembered here, put back afterwards for the steps after.
+    const remembered = git("for-each-ref", "--format=%(refname) %(objectname) %(symref)", "refs/remotes/origin/")
+      .split("\n")
+      .filter((line) => line && !line.split(" ")[2]);
+    // Like ssh with a key that has a passphrase ("rosa"): it asks through SSH_ASKPASS, as ssh
+    // does, three times before it gives up.
+    const ssh = join(folder, "ssh-with-a-passphrase.sh");
+    writeFileSync(
+      ssh,
+      `#!/bin/sh
+for arg; do last=$arg; done
+tries=0
+while [ $tries -lt 3 ]; do
+  answer=$("$SSH_ASKPASS" "Enter passphrase for key '$HOME/.ssh/id_ed25519': ") || exit 255
+  [ "$answer" = "rosa" ] && exec sh -c "$last"
+  tries=$((tries + 1))
+done
+echo "git@gitlab.com: Permission denied (publickey)." >&2
+exit 255
+`,
+    );
+    chmodSync(ssh, 0o755);
+    git("config", "core.sshCommand", ssh);
+    git("config", "ssh.variant", "simple");
+    git("remote", "set-url", "origin", `ssh://git@gitlab.com${was}`);
+    const dialog = page.getByRole("alertdialog", { name: "Unlock your SSH key" });
+    const field = dialog.getByLabel("Passphrase", { exact: true });
+    const wrong = dialog.getByText("That passphrase didn't work. Try again.");
+    const fetch = () => page.getByRole("button", { name: "Fetch", exact: true }).click();
+    const banner = page.locator(".error-explained", { hasText: "gitlab.com didn't accept your SSH key" });
+    try {
+      await fetch();
+      await dialog.waitFor({ timeout: 20_000 });
+      await dialog.getByText("Git needs the passphrase for your SSH key id_ed25519.").waitFor({ timeout: 2000 });
+      expect(await field.evaluate((element) => element === document.activeElement), "the passphrase field doesn't have the focus");
+      expect((await field.getAttribute("type")) === "password", "the passphrase shows as it's typed");
+      await accessible("Unlock an SSH key");
+      await page.keyboard.type("tulip");
+      await page.keyboard.press("Enter");
+      // Wrong: asked again, with the field emptied.
+      await wrong.waitFor({ timeout: 20_000 });
+      expect((await field.inputValue()) === "", "the wrong passphrase is still in the field");
+      await page.keyboard.type("rosa");
+      await dialog.getByRole("button", { name: "Show what's typed" }).click();
+      expect((await field.getAttribute("type")) === "text", "Show what's typed doesn't show it");
+      await dialog.getByRole("button", { name: "Unlock" }).click();
+      // The fetch, and what it runs after (ls-remote), use it without asking again.
+      await page.locator(".toast", { hasText: "Fetched from origin" }).waitFor({ timeout: 20_000 });
+      expect((await page.getByRole("alertdialog").count()) === 0, "the window stayed, or asked again, once the passphrase was right");
+      await dismissToast();
+
+      // Asked again for the next fetch, since it isn't kept. Cancelled: stopped, with no error.
+      await fetch();
+      await dialog.waitFor({ timeout: 20_000 });
+      expect((await field.inputValue()) === "" && !(await wrong.isVisible()), "the window remembers the last fetch's passphrase");
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await page.locator(".toast", { hasText: "Cancelled" }).waitFor({ timeout: 20_000 });
+      await dialog.waitFor({ state: "detached", timeout: 5000 });
+      expect(!(await page.locator(".error-explained").isVisible()), "cancelling showed an error");
+      await dismissToast();
+
+      // Wrong three times: ssh gives up, and the error says what to check, with the keys a click away.
+      await fetch();
+      for (let tries = 0; tries < 3; tries++) {
+        await dialog.waitFor({ timeout: 20_000 });
+        if (tries > 0) await wrong.waitFor({ timeout: 20_000 });
+        await field.fill("tulip");
+        await page.keyboard.press("Enter");
+        if (tries < 2) await wrong.waitFor({ timeout: 20_000 });
+      }
+      await banner.waitFor({ timeout: 20_000 });
+      await banner.getByText("Check that the key is added to your account on gitlab.com.", { exact: false }).waitFor({ timeout: 2000 });
+      await dismissToast();
+      await banner.getByRole("button", { name: "SSH keys" }).click();
+      const settings = page.locator(".settings-window");
+      await settings.getByRole("tab", { name: "SSH keys", selected: true }).waitFor({ timeout: 10_000 });
+      await page.keyboard.press("Escape");
+      await settings.waitFor({ state: "detached", timeout: 5000 });
+    } finally {
+      // As it was, for the steps after.
+      for (let tries = 0; tries < 3 && (await page.locator(".dialog").count()) > 0; tries++) await page.keyboard.press("Escape");
+      git("remote", "set-url", "origin", was);
+      git("config", "--unset", "core.sshCommand");
+      git("config", "--unset", "ssh.variant");
+      git("config", "tributary.origin.fetchedfrom", was);
+      for (const line of remembered) {
+        const [reference, id] = line.split(" ");
+        git("update-ref", reference, id);
+      }
+      rmSync(ssh, { force: true });
+      await page.keyboard.press("F5");
+      await page.locator(".commit-row").first().waitFor({ timeout: 10_000 });
+    }
   });
 
   await step("exports the settings to a git repository, and imports them back", async () => {

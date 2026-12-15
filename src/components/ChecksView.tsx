@@ -114,7 +114,7 @@ export function ChecksView({ repoPath, commit, onClose, openUrl, notify }: Props
           </Button>
         )}
         {runs?.url && (
-          <Button kind="outline" onClick={() => openUrl(runs.url!)} title={t("checksView.openItsChecksOnSite", { site })} data-url={runs.url}>
+          <Button kind="outline" onClick={() => openUrl(runs.url!)} title={t("common.openTheChecksOnSite", { site })} data-url={runs.url}>
             <ExternalLinkIcon size={13} />
             <span className="button-label">{t("common.openOnSite", { site })}</span>
           </Button>

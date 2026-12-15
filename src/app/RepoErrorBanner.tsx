@@ -6,6 +6,7 @@ import { relativeTime, shortId } from "../lib/format";
 import type { Running } from "./constants";
 import type { RepoError } from "./useRepository";
 import { useOpenRepository } from "./OpenRepository";
+import { SSH_KEYS_SECTION } from "./settingsSections";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
 
@@ -17,14 +18,21 @@ interface Props {
   onDismiss: () => void;
 }
 
+/** What's done about an error to the checked-out branch's own remote branch. */
+const HEAD_UPSTREAM_FIXES: ErrorFix[] = ["sync", "forcePush", "forcePushAnyway", "showUnseen", "push", "useUpstream", "chooseUpstream", "pushBack"];
+
 /**
  * The last error, in plain words when it's one git often gives, with what can be done about
  * it. A force push that stopped for someone else's commits lists them.
  */
 export function RepoErrorBanner({ error, head, running, onDismiss }: Props) {
-  const { snapshot, act, openDialog, openTab: openWorktree, goTo, notify } = useOpenRepository();
-  const branch = snapshot.headBranch ?? "HEAD";
-  const upstream = snapshot.upstream?.name ?? null;
+  const { snapshot, act, openDialog, openSettings, openTab: openWorktree, goTo, notify } = useOpenRepository();
+  // A branch pushed to a remote chosen for it, which may not be the checked-out one, nor go
+  // there usually: the words are about it there, and what's offered for the checked-out
+  // branch's own remote branch (sync, force push) isn't.
+  const pushedTo = error.action?.kind === "pushTo" ? error.action : null;
+  const branch = pushedTo?.branch ?? snapshot.headBranch ?? "HEAD";
+  const upstream = pushedTo ? `${pushedTo.remote}/${pushedTo.branch}` : (snapshot.upstream?.name ?? null);
   // A safe force push stopped for commits someone else pushed: the push fetched them, to
   // be listed here.
   const stale = error.kind?.kind === "staleLease";
@@ -148,6 +156,14 @@ export function RepoErrorBanner({ error, head, running, onDismiss }: Props) {
           run: () => act({ kind: "push", force: false }),
           disabled: busy,
         };
+      case "sshKeys": {
+        const host = error.kind?.kind === "signIn" ? error.kind.host : null;
+        return {
+          label: t("repoErrorBanner.sshKeys"),
+          says: host ? t("repoErrorBanner.seeYourKeysAndCopyOneToHost", { host }) : t("repoErrorBanner.seeYourKeysAndCopyOne"),
+          run: () => openSettings(SSH_KEYS_SECTION),
+        };
+      }
       case "moveToLfs":
         return { label: t("repoErrorBanner.moveIntoGitLfs"), says: t("repoErrorBanner.seeWhichFilesAreTooBig"), run: () => openDialog({ kind: "repoSize" }) };
       case "createRepository": {
@@ -175,7 +191,7 @@ export function RepoErrorBanner({ error, head, running, onDismiss }: Props) {
     disabled: busy,
   });
 
-  const fixes = explained?.fixes ?? [];
+  const fixes = (explained?.fixes ?? []).filter((fix) => !pushedTo || !HEAD_UPSTREAM_FIXES.includes(fix));
   const choices = fixes.map(choice).filter((found): found is ErrorChoice => found !== null);
   // What the error came with, beyond what the words above offer.
   if (error.retry && !fixes.includes("stash")) choices.push(stashChoice(error.retry));

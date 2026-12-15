@@ -36,6 +36,9 @@ async fn blocking<T: Send + 'static>(
 /// Load a repository's history and graph layout, and optionally its uncommitted changes.
 /// With `first_parent`, only the checked-out branch's own history is loaded. `hidden`
 /// refs (full names) are left out; when `solo` isn't empty, only those refs are shown.
+/// With `paths`, only the commits that changed them; with `only`, only those commits.
+// Each argument is one of the command's own, as the frontend sends them.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn open_repository(
     path: String,
@@ -45,6 +48,7 @@ pub async fn open_repository(
     hidden: Option<Vec<String>>,
     solo: Option<Vec<String>>,
     paths: Option<Vec<String>>,
+    only: Option<Vec<String>>,
 ) -> Result<repo::RepoSnapshot> {
     let options = repo::LoadOptions {
         limit: limit.unwrap_or(DEFAULT_LIMIT),
@@ -53,6 +57,7 @@ pub async fn open_repository(
         hidden: hidden.unwrap_or_default(),
         solo: solo.unwrap_or_default(),
         paths: paths.unwrap_or_default(),
+        only: only.unwrap_or_default(),
     };
     blocking(move || repo::load_with(&PathBuf::from(path), options)).await
 }
@@ -357,6 +362,12 @@ pub async fn project_setup(path: String) -> Result<actions::ProjectSetup> {
 #[tauri::command]
 pub async fn commit_template(path: String) -> Result<actions::CommitTemplate> {
     blocking(move || actions::commit_template(&PathBuf::from(path))).await
+}
+
+/// The remote branch that already has a commit, if one does (the upstream first).
+#[tauri::command]
+pub async fn pushed_to(path: String, id: String) -> Result<Option<String>> {
+    blocking(move || actions::pushed_to(&PathBuf::from(path), &id)).await
 }
 
 /// Where a recent repository stands: its branch, ahead and behind, uncommitted changes.
@@ -1311,6 +1322,13 @@ pub fn action_info(action: Action) -> actions::ActionInfo {
 #[tauri::command]
 pub fn cancel_action(path: Option<String>) -> bool {
     git::cancel(path.as_deref().map(std::path::Path::new))
+}
+
+/// Answer a question git asked (a `git-prompt` event): with what was typed, or None when it
+/// was cancelled.
+#[tauri::command]
+pub fn answer_git_prompt(id: u64, answer: Option<git::askpass::GitPromptAnswer>) {
+    git::askpass::answer(id, answer);
 }
 
 /// The git commands Tributary ran recently, oldest first. New ones arrive as `activity`

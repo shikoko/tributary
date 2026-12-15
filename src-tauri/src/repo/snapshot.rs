@@ -2,7 +2,7 @@
 //! uncommitted changes, as one snapshot for the frontend.
 
 use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use std::path::Path;
 
 use gix::ObjectId;
@@ -24,6 +24,7 @@ use crate::graph;
 use crate::graph::{GraphRow, Node};
 use crate::links::WebRemote;
 
+mod only;
 mod paths;
 
 /// Upper bound for a single load, to keep the UI responsive on huge repositories.
@@ -43,6 +44,9 @@ pub struct RepoSnapshot {
     pub upstream: Option<Upstream>,
     /// Names of the configured remotes, like `origin`.
     pub remotes: Vec<String>,
+    /// The local branches that push to another remote than the one they pull from, with
+    /// that remote: `{ "feature/tour": "fork" }`.
+    pub push_remotes: BTreeMap<String, String>,
     /// A merge, rebase, cherry-pick or revert that stopped, usually because of conflicts.
     pub operation: Option<Operation>,
     /// A bisect under way.
@@ -76,8 +80,12 @@ pub struct RepoSnapshot {
     pub wsl: Option<WslRepository>,
     /// Only the commits that changed these paths were loaded (a file's history on its own).
     pub paths: Vec<String>,
-    /// With `paths`: the commits that branches, tags and stashes point to that aren't
-    /// rows, so they can still be listed. They're not drawn.
+    /// Only these commits were loaded (a search's matches on their own), as asked for.
+    pub only: Vec<String>,
+    /// With `paths` or `only`: the commits that branches, tags and stashes point to that
+    /// aren't rows, so they can still be listed. Otherwise, the stashes that aren't rows:
+    /// all of them in the first-parent view, and any made from a commit too far back to
+    /// be loaded. They're not drawn.
     pub unlisted: Vec<CommitRow>,
 }
 
@@ -129,7 +137,9 @@ pub const WORKTREE_ID: &str = "worktree";
 #[serde(rename_all = "lowercase")]
 pub enum RowKind {
     Commit,
-    /// A stash entry, drawn on top of the commit it was made from.
+    /// A stash entry, drawn on top of the commit it was made from. When that commit is on
+    /// no branch anymore (rebased, or its branch deleted), it's drawn joined to the newest
+    /// commit before it that is.
     Stash,
     /// Uncommitted changes in the working tree, drawn on top of `HEAD`.
     Worktree,
@@ -152,6 +162,9 @@ pub struct LoadOptions {
     /// When not empty, only the commits that changed these paths (relative to the
     /// working tree), drawn with git's simplified history.
     pub paths: Vec<String>,
+    /// When not empty, only these commits (by id), each joined to the nearest ones among
+    /// them before it. With `paths` too, only those of them that changed the paths.
+    pub only: Vec<String>,
 }
 
 /// Load up to `limit` of the most recent commits reachable from any branch, tag or HEAD,
@@ -175,6 +188,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
         hidden,
         solo,
         paths,
+        only,
     } = options;
     let repo = open(path)?;
     let limit = limit.clamp(1, MAX_LIMIT);
@@ -273,13 +287,58 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
 
     let mut walked = Vec::new();
     let mut truncated = false;
-    // With paths: the parents each row is drawn with, from git's simplified history.
+    // With paths, or only some commits: the parents each row is drawn with, from git's
+    // simplified history, or the nearest of the commits wanted.
     let mut drawn: HashMap<ObjectId, Vec<ObjectId>> = HashMap::new();
+    // Some commits on their own (a search's matches), or a file's or folder's history.
+    let filtered = !paths.is_empty() || !only.is_empty();
+    let wanted: HashSet<ObjectId> = only
+        .iter()
+        .filter_map(|id| ObjectId::from_hex(id.as_bytes()).ok())
+        .collect();
     if !paths.is_empty() {
         let history = paths::path_history(&repo, location, &tips, &paths, first_parent, limit)?;
         walked = history.walked;
         drawn = history.drawn;
         truncated = history.truncated;
+        if !only.is_empty() {
+            // The wanted ones among them, joined through the others.
+            let mut joiner = only::Joiner::new(wanted);
+            walked.retain(|commit| joiner.visit(commit.id, &drawn[&commit.id]));
+            drawn = joiner.drawn;
+        }
+    } else if !only.is_empty() {
+        if !tips.is_empty() {
+            let mut platform = repo
+                .rev_walk(tips)
+                .sorting(Sorting::ByCommitTime(CommitTimeOrder::NewestFirst));
+            if first_parent {
+                platform = platform.first_parent_only();
+            }
+            let walk = platform
+                .all()
+                .map_err(|e| format!("Could not read history: {e}"))?;
+            let mut joiner = only::Joiner::new(wanted);
+            // Only the commits wanted are read, and the walk stops once they're all found.
+            for info in walk {
+                if joiner.done() {
+                    break;
+                }
+                let info = info.map_err(|e| format!("Could not read history: {e}"))?;
+                if !joiner.visit(info.id, &info.parent_ids) {
+                    continue;
+                }
+                if walked.len() == limit {
+                    truncated = true;
+                    break;
+                }
+                let commit = info
+                    .object()
+                    .map_err(|e| format!("Could not read commit {}: {e}", info.id))?;
+                walked.push(Walked::read(info.id, &commit, RowKind::Commit));
+            }
+            drawn = joiner.drawn;
+        }
     } else if !tips.is_empty() {
         let mut platform = repo
             .rev_walk(tips)
@@ -326,30 +385,46 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
     }
 
     // Stashes and uncommitted changes are drawn as extra rows on top of the commit
-    // they belong to, as long as that commit is loaded. A file's history on its own has
-    // no stash rows: they're listed (as unlisted) instead.
+    // they belong to. A stash whose commit isn't loaded because it's on no branch anymore
+    // (the branch was rebased or deleted) is drawn joined to the newest commit before it
+    // that is. A file's history on its own, a search's matches and the first-parent view
+    // have no stash rows, and a stash too far back has none either: they're listed (as
+    // unlisted) instead, so every stash can still be found.
     let loaded: HashSet<ObjectId> = walked.iter().map(|c| c.id).collect();
+    let oldest_loaded = walked.iter().map(|c| c.commit_time).min();
     let mut unlisted_stashes = Vec::new();
-    for (index, stash) in stashes(&repo).into_iter().filter(|_| !first_parent) {
-        let row = paths.is_empty();
-        if !row || loaded.contains(&stash.parents[0]) {
-            refs.entry(stash.id).or_default().push(RefLabel {
-                name: format!("stash@{{{index}}}"),
-                kind: RefKind::Stash,
-                current: false,
-                upstream: None,
-                target: None,
-                ahead: None,
-                behind: None,
-                ahead_commits: None,
-                behind_commits: None,
-                rebased: None,
-            });
-            if row {
+    // The stashes drawn joined to another commit: the one each was made from.
+    let mut made_from: HashMap<ObjectId, ObjectId> = HashMap::new();
+    for (index, mut stash) in stashes(&repo) {
+        refs.entry(stash.id).or_default().push(RefLabel {
+            name: format!("stash@{{{index}}}"),
+            kind: RefKind::Stash,
+            current: false,
+            upstream: None,
+            target: None,
+            ahead: None,
+            behind: None,
+            ahead_commits: None,
+            behind_commits: None,
+            rebased: None,
+        });
+        let base = stash.parents[0];
+        let drawn_on = if filtered || first_parent {
+            None
+        } else if loaded.contains(&base) {
+            Some(base)
+        } else {
+            nearest_loaded(&repo, base, &loaded, oldest_loaded)
+        };
+        match drawn_on {
+            Some(parent) => {
+                if parent != base {
+                    made_from.insert(stash.id, base);
+                    stash.parents = vec![parent];
+                }
                 walked.push(stash);
-            } else {
-                unlisted_stashes.push(stash);
             }
+            None => unlisted_stashes.push(stash),
         }
     }
     let worktree = if include_status {
@@ -358,15 +433,16 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
         None
     };
     // A file's history on its own has the row only when the file has uncommitted
-    // changes, joined to the newest commit that changed it.
-    let worktree_row = worktree.as_ref().is_some_and(|status| {
-        paths.is_empty()
-            || status
-                .staged
-                .iter()
-                .chain(&status.unstaged)
-                .any(|change| paths::touches(change, &paths))
-    });
+    // changes, joined to the newest commit that changed it. A search's matches don't.
+    let worktree_row = only.is_empty()
+        && worktree.as_ref().is_some_and(|status| {
+            paths.is_empty()
+                || status
+                    .staged
+                    .iter()
+                    .chain(&status.unstaged)
+                    .any(|change| paths::touches(change, &paths))
+        });
     if worktree_row && !paths.is_empty() {
         let null = ObjectId::null(repo.object_hash());
         let newest = head_commit
@@ -409,14 +485,23 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
     let commits = walked
         .into_iter()
         .zip(layout.rows)
-        .map(|(c, graph)| {
+        .map(|(mut c, graph)| {
+            // Drawn joined to another commit, but made from this one.
+            if let Some(base) = made_from.remove(&c.id) {
+                c.parents = vec![base];
+            }
             let labels = refs.remove(&c.id).unwrap_or_default();
             c.into_row(labels, graph)
         })
         .collect();
-    // A file's history on its own: what the other branches, tags and stashes point to.
+    // A file's history or a search's matches on their own: what the other branches, tags
+    // and stashes point to. Otherwise: the stashes that aren't rows.
     let mut unlisted = Vec::new();
-    if !paths.is_empty() {
+    let nowhere = || GraphRow {
+        column: 0,
+        lines: Vec::new(),
+    };
+    if filtered {
         for (id, labels) in refs.drain() {
             let walked = match unlisted_stashes.iter().position(|stash| stash.id == id) {
                 Some(index) => unlisted_stashes.swap_remove(index),
@@ -425,14 +510,15 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
                     Err(_) => continue,
                 },
             };
-            let nowhere = GraphRow {
-                column: 0,
-                lines: Vec::new(),
-            };
-            unlisted.push(walked.into_row(labels, nowhere));
+            unlisted.push(walked.into_row(labels, nowhere()));
         }
-        unlisted.sort_by_key(|row: &CommitRow| std::cmp::Reverse(row.commit_time));
+    } else {
+        for stash in unlisted_stashes {
+            let labels = refs.remove(&stash.id).unwrap_or_default();
+            unlisted.push(stash.into_row(labels, nowhere()));
+        }
     }
+    unlisted.sort_by_key(|row: &CommitRow| std::cmp::Reverse(row.commit_time));
 
     let operation = operation(&repo);
     let bisect = super::bisect::bisect(&repo, location);
@@ -484,6 +570,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
             .iter()
             .map(|name| name.to_str_lossy().into_owned())
             .collect(),
+        push_remotes: super::refs::push_remotes(&repo),
         head_branch,
         head_commit: head_commit.map(|id| id.to_string()),
         commits,
@@ -498,6 +585,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
         squash_message,
         wsl,
         paths,
+        only,
         unlisted,
     })
 }
@@ -605,6 +693,28 @@ pub(crate) fn stashes(repo: &gix::Repository) -> Vec<(usize, Walked)> {
             ))
         })
         .collect()
+}
+
+/// The newest commit loaded that `id` comes from (itself included): where a stash made
+/// from a commit that's on no branch anymore is drawn joined to. Only commits as new as the
+/// oldest one loaded are looked at, so a stash too far back finds none.
+fn nearest_loaded(
+    repo: &gix::Repository,
+    id: ObjectId,
+    loaded: &HashSet<ObjectId>,
+    oldest: Option<i64>,
+) -> Option<ObjectId> {
+    let walk = repo
+        .rev_walk([id])
+        .sorting(Sorting::ByCommitTimeCutoff {
+            order: CommitTimeOrder::NewestFirst,
+            seconds: oldest?,
+        })
+        .all()
+        .ok()?;
+    walk.map_while(Result::ok)
+        .map(|info| info.id)
+        .find(|id| loaded.contains(id))
 }
 
 /// Order commits so that every commit comes before its parents, preferring newer

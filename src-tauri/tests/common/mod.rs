@@ -40,6 +40,11 @@ fn keep_this_computers_git_config_out() {
         unsafe {
             std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
             std::env::set_var("GIT_CONFIG_GLOBAL", &global);
+            // Nor does a password window of this computer's own open for the app's git: the
+            // app asks itself (`git::askpass`), when a test sets that up.
+            for name in ["GIT_ASKPASS", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE"] {
+                std::env::remove_var(name);
+            }
         }
     });
 }
@@ -145,6 +150,15 @@ impl TempRepo {
         self.git(&["add", file]);
         self.git(&["commit", "--quiet", "-m", message]);
         self.git(&["rev-parse", "HEAD"])
+    }
+
+    /// Change `file` and stash the change with `message` a minute on, returning the
+    /// stash's id.
+    pub fn stash(&mut self, file: &str, message: &str) -> String {
+        self.clock += 60;
+        std::fs::write(self.dir.join(file), format!("{message}, half done")).unwrap();
+        self.git(&["stash", "push", "--quiet", "-m", message]);
+        self.git(&["rev-parse", "stash@{0}"])
     }
 
     pub fn path(&self) -> &Path {

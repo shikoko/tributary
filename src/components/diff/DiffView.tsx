@@ -16,6 +16,7 @@ import { describeOwners, useCodeOwners } from "../../lib/codeOwners";
 import { FileKindIcon } from "../FileKindIcon";
 import { ConflictEditor } from "./ConflictEditor";
 import { DiffLines, type LineNotes, type LinePicking } from "./DiffLines";
+import { selectAllCode } from "./diffSelection";
 import { ReviewThreads, type ReviewNotes } from "./ReviewThreads";
 import { placeThreads, threadsOn, type ReviewThread } from "../../lib/reviewThreads";
 import { DiffSubmodule } from "./DiffSubmodule";
@@ -49,6 +50,8 @@ interface Props {
   commits?: CommitSteps | null;
   /** Other files to get ready, besides the previous and next ones: the same file in the next commit. */
   nearby?: DiffTarget[];
+  /** Says what was copied from the changes, like "Copied 3 lines". */
+  notify?: (text: string) => void;
 }
 
 /** The narrowest the changes can be to show side by side. */
@@ -59,7 +62,7 @@ const SPLIT_MIN_WIDTH = 640;
  * files by their size. Esc closes, [ and ] go to the previous and next file, and for a
  * commit's file, Alt+↑ and Alt+↓ to the same file in the newer and older commit.
  */
-export function DiffView({ repoPath, targets, index, onIndex, onClose, run, version, onChooseTool, sides, onBlame, back, review, commits, nearby }: Props) {
+export function DiffView({ repoPath, targets, index, onIndex, onClose, run, version, onChooseTool, sides, onBlame, back, review, commits, nearby, notify }: Props) {
   const view = useRef<HTMLElement>(null);
   const target = targets[index];
   const [ignoreWhitespace, setIgnoreWhitespace] = useStoredState("diff.ignoreWhitespace", false);
@@ -117,7 +120,17 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
       // Menus and dialogs over this one close first.
       const above = document.querySelector('[role="menu"], [role="dialog"], [aria-modal="true"]');
       // A view opened over these changes (a pull request) has the keys.
-      if (typing || above || event.metaKey || event.ctrlKey || !isTopView(view.current)) return;
+      if (typing || above || !isTopView(view.current)) return;
+      // Ctrl+A (⌘A) here: all of the code, rather than every bit of text in the window.
+      const mine = view.current?.contains(document.activeElement) || document.activeElement === document.body;
+      const lines = view.current?.querySelector<HTMLElement>(".diff-lines");
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "a" && mine && lines) {
+        selectAllCode(lines);
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (event.metaKey || event.ctrlKey) return;
       // Alt+↑ and Alt+↓: the same file in the newer or older commit.
       const commitStep = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
       if (event.altKey) {
@@ -356,7 +369,7 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
         ) : diff.hunks.length === 0 ? (
           <div className="diff-message muted">{ignoreWhitespace ? t("diffView.onlyWhitespaceChanged") : t("diffView.noChangesToShowOnlyThe")}</div>
         ) : (
-          <DiffLines hunks={diff.hunks} picking={picking} language={languageFor(path)} split={split && roomy} wrap={wrap} pictures={pictures} notes={notes} />
+          <DiffLines hunks={diff.hunks} picking={picking} language={languageFor(path)} split={split && roomy} wrap={wrap} pictures={pictures} notes={notes} notify={notify} />
         )}
       </div>
         {picking && selected.size > 0 && (

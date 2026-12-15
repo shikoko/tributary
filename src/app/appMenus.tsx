@@ -2,6 +2,7 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import type { Action, CommitRow, InstalledApp, RepoSnapshot } from "../api";
 import { WORKTREE_ID } from "../api";
 import { BranchIcon, BroomIcon, CheckIcon, CloneIcon, CloseIcon, CodeIcon, CommitIcon, CopyIcon, DownloadIcon, ExternalLinkIcon, FetchIcon, FileHistoryIcon, FolderIcon, GearIcon, HistoryIcon, IgnoreIcon, InfoIcon, KeyboardIcon, LockIcon, NewRepoIcon, NotesIcon, PlusIcon, PullIcon, PullRequestIcon, PushIcon, RecoverIcon, RefreshIcon, SearchIcon, ShelfIcon, StashIcon, SyncIcon, TagIcon, TargetIcon, TerminalIcon, ViewIcon } from "../components/Icons";
+import { showsSome } from "../lib/graph";
 import type { NativeMenu } from "../lib/nativeMenu";
 import { isMac } from "../lib/platform";
 import { newPullRequestUrl, openInBrowser, siteName, webRemote } from "../lib/weblinks";
@@ -251,7 +252,7 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
                 label: t("appMenus.findWhatBrokeBisect"),
                 icon: <TargetIcon />,
                 keywords: t("appMenus.bisectBugRegressionGoodBad"),
-                enabled: canChange && Boolean(snapshot.headCommit) && !snapshot.bisect && snapshot.paths.length === 0,
+                enabled: canChange && Boolean(snapshot.headCommit) && !snapshot.bisect && !showsSome(snapshot),
                 run: () => run.dialog({ kind: "bisect" }),
               },
               {

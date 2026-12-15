@@ -345,4 +345,84 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     await button.locator(".commit-branch", { hasText: "welcome-tour" }).waitFor({ timeout: 5000 });
     await dismissToast();
   });
+
+  await step("amends the last commit from the Commit button's menu, and warns when it's pushed", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const last = git("rev-parse", "HEAD");
+    expect(git("log", "-1", "--format=%s") === "Welcome tour for new notebooks", `the last commit is ${git("log", "-1", "--format=%s")}`);
+    // welcome-tour is protected here, to see that amending a commit no remote has doesn't ask.
+    await page.locator(".sidebar .sidebar-item .sidebar-name").filter({ hasText: /^welcome-tour$/ }).first().click({ button: "right" });
+    await page.locator(".menu-item", { hasText: "Protect welcome-tour" }).click();
+    await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
+    const box = page.locator(".commit-box");
+    const button = box.locator(".commit-button");
+    const summary = box.getByPlaceholder("Commit summary");
+    const note = box.locator(".commit-amend");
+    const menu = page.getByRole("button", { name: "Where to commit" });
+    const amend = page.locator(".menu-item", { hasText: "Amend the last commit" });
+    // No checkbox beside the button to tick by mistake: amending is in its menu.
+    await button.waitFor({ timeout: 10_000 });
+    expect((await box.getByRole("checkbox").count()) === 0, "a checkbox is still beside the Commit button");
+    await menu.click();
+    await amend.locator(".menu-detail", { hasText: "Add these changes to the last commit" }).waitFor({ timeout: 5000 });
+    await amend.click();
+    // The message starts from the last commit's, and the note says it's amending.
+    await note.getByText("Amending the last commit").waitFor({ timeout: 5000 });
+    for (let tries = 0; (await summary.inputValue()) === "" && tries < 50; tries++) await page.waitForTimeout(100);
+    expect((await summary.inputValue()) === "Welcome tour for new notebooks", `the summary is "${await summary.inputValue()}"`);
+    expect(!(await note.getAttribute("class")).includes("pushed"), "it says the commit is pushed");
+    expect((await button.innerText()).trim() === "Amend commit", `the button says "${(await button.innerText()).trim()}"`);
+    // The menu ticks it, and choosing the branch again makes a new commit after all.
+    await menu.click();
+    await amend.and(page.locator('[aria-checked="true"]')).waitFor({ timeout: 5000 });
+    await page.locator(".menu-item", { hasText: "Commit to welcome-tour" }).click();
+    await note.waitFor({ state: "detached", timeout: 5000 });
+    expect((await summary.inputValue()) === "", "the message amending filled in stayed");
+    // Cancel in the note does the same.
+    await menu.click();
+    await amend.click();
+    await note.getByText("Amending the last commit").waitFor({ timeout: 5000 });
+    await note.getByRole("button", { name: "Cancel" }).click();
+    await note.waitFor({ state: "detached", timeout: 5000 });
+    // Amended for real: the same parent, a new message, and a backup of the commit it replaced.
+    await menu.click();
+    await amend.click();
+    await note.waitFor({ timeout: 5000 });
+    for (let tries = 0; (await summary.inputValue()) === "" && tries < 50; tries++) await page.waitForTimeout(100);
+    await summary.fill("Welcome tour for new notebooks, with a skip button");
+    await accessible("amending the last commit");
+    await button.click();
+    await row("Welcome tour for new notebooks, with a skip button").waitFor({ timeout: 15_000 });
+    expect((await page.getByRole("alertdialog").count()) === 0, "amending a commit no remote has asked first");
+    expect(git("rev-parse", "HEAD~1") === git("rev-parse", `${last}~1`), "the amended commit has another parent");
+    expect(git("for-each-ref", "--format=%(objectname)", "refs/tributary/backups/").split("\n").includes(last), "no backup of the commit it replaced");
+    await note.waitFor({ state: "detached", timeout: 5000 });
+    await dismissToast();
+    // Pushed: the menu and the note warn that it will need a force push.
+    git("push", "-q", "-u", "origin", "welcome-tour");
+    await page.getByRole("button", { name: "Fetch", exact: true }).click();
+    await page.locator(".toast", { hasText: "Fetched" }).waitFor({ timeout: 15_000 });
+    await dismissToast();
+    await menu.click();
+    await amend.locator(".menu-detail .bad", { hasText: "Already pushed to origin/welcome-tour" }).waitFor({ timeout: 5000 });
+    await amend.click();
+    await note.locator(".commit-amend-hint", { hasText: "It's already pushed to origin/welcome-tour" }).waitFor({ timeout: 5000 });
+    expect((await note.getAttribute("class")).includes("pushed"), "the note isn't amber");
+    await accessible("amending a pushed commit");
+    // On a protected branch, a pushed commit's name is typed first.
+    const pushed = git("rev-parse", "HEAD");
+    await button.click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByText("Amending the last commit rewrites welcome-tour's history", { exact: false }).waitFor({ timeout: 5000 });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.waitFor({ state: "detached", timeout: 5000 });
+    expect(git("rev-parse", "HEAD") === pushed, "it amended without asking");
+    await note.getByRole("button", { name: "Cancel" }).click();
+    await note.waitFor({ state: "detached", timeout: 5000 });
+    // As it was: not pushed, not protected.
+    git("push", "-q", "origin", "--delete", "welcome-tour");
+    git("branch", "-q", "--unset-upstream");
+    await page.locator(".sidebar .sidebar-item .sidebar-name").filter({ hasText: /^welcome-tour$/ }).first().click({ button: "right" });
+    await page.locator(".menu-item", { hasText: "Unprotect welcome-tour" }).click();
+  });
 }

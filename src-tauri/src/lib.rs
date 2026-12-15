@@ -90,6 +90,23 @@ pub fn run() {
             git::on_activity(move |entry| {
                 let _ = handle.emit("activity", entry);
             });
+            // A password git needs for something someone asked for: the window asks for it.
+            let handle = app.handle().clone();
+            git::askpass::on_prompt(move |event| match event {
+                git::askpass::PromptEvent::Ask(prompt) => {
+                    let _ = handle.emit("git-prompt", prompt);
+                    // Pushing, they may have gone to another window meanwhile.
+                    if let Some(window) = tauri::Manager::get_webview_window(&handle, "main")
+                        && !window.is_focused().unwrap_or(true)
+                    {
+                        let _ = window
+                            .request_user_attention(Some(tauri::UserAttentionType::Informational));
+                    }
+                }
+                git::askpass::PromptEvent::Closed(id) => {
+                    let _ = handle.emit("git-prompt-closed", id);
+                }
+            });
             app_icon::restore(app.handle());
             spelling::turn_on(app.handle());
             // The version it was built as (a release's, not Cargo.toml's), for the log and

@@ -72,6 +72,8 @@ export type Action =
   }
   | { kind: "sync" }
   | { kind: "push"; force: boolean; noVerify?: boolean; overwrite?: boolean }
+  | { kind: "pushTo"; branch: string; remote: string; noVerify?: boolean }
+  | { kind: "setPushRemote"; branch: string; remote: string }
   | { kind: "shelve"; paths?: Array<string>; description: string; keep?: boolean }
   | { kind: "restoreFromHistory"; reference: string; paths?: Array<string> }
   | { kind: "openShelf"; reference: string }
@@ -707,6 +709,7 @@ export type Commands = {
       hidden?: Array<string> | null;
       solo?: Array<string> | null;
       paths?: Array<string> | null;
+      only?: Array<string> | null;
     };
     returns: RepoSnapshot;
   };
@@ -761,6 +764,7 @@ export type Commands = {
   shelves: { args: { path: string; fetch: boolean }; returns: Array<Shelf> };
   project_setup: { args: { path: string }; returns: ProjectSetup };
   commit_template: { args: { path: string }; returns: CommitTemplate };
+  pushed_to: { args: { path: string; id: string }; returns: string | null };
   repo_summary: { args: { path: string }; returns: RepoSummary };
   remotes: { args: { path: string }; returns: Array<RemoteInfo> };
   patch_info: { args: { path: string; file: string }; returns: PatchInfo };
@@ -940,6 +944,7 @@ export type Commands = {
   action_info: { args: { action: Action }; returns: ActionInfo };
   cancel_action: { args: { path?: string | null }; returns: boolean };
   activity_log: { args: Record<string, never>; returns: Array<LogEntry> };
+  answer_git_prompt: { args: { id: number; answer?: GitPromptAnswer | null }; returns: void };
   watch_repository: { args: { path: string }; returns: void };
   stop_watching: { args: Record<string, never>; returns: void };
   run_action: { args: { path: string; action: Action }; returns: Outcome };
@@ -970,6 +975,10 @@ export type CommitChecks = {
    * "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
    */
   site: string;
+  /**
+   * The commit's checks on the site.
+   */
+  url: string | null;
 };
 
 export type CommitDetails = {
@@ -1271,7 +1280,7 @@ export type ErrorKind =
   | { kind: "notFastForward" }
   | { kind: "tooLarge"; file: string | null; host: string | null }
   | { kind: "protected"; host: string | null }
-  | { kind: "signIn"; host: string | null }
+  | { kind: "signIn"; host: string | null; ssh: boolean }
   | { kind: "repositoryNotFound"; host: string | null }
   | { kind: "unreachable"; host: string | null }
   | { kind: "connectionDropped"; host: string | null }
@@ -1688,6 +1697,66 @@ export type GitLabStatus = {
    */
   browserSignIn: boolean;
 };
+
+/**
+ * A question for the window, about a command someone started.
+ */
+export type GitPrompt = {
+  /**
+   * What answers it.
+   */
+  id: number;
+  question: GitQuestion;
+  /**
+   * The folder the command runs in.
+   */
+  folder: string;
+  /**
+   * The git command asking: "push", "fetch", "pull", "clone", …
+   */
+  command: string;
+  /**
+   * The same question was asked before in this command: the answer didn't work.
+   */
+  again: boolean;
+};
+
+/**
+ * What the window says to git or ssh.
+ */
+export type GitPromptAnswer = {
+  /**
+   * The password or passphrase; the user name for a sign-in; "yes" to a yes or no.
+   */
+  text: string;
+  /**
+   * With a user name, its password, for git's next question.
+   */
+  password?: string;
+};
+
+/**
+ * What git or ssh asked, read from its wording.
+ */
+export type GitQuestion =
+  | { kind: "passphrase"; key: string | null }
+  | { kind: "signIn"; host: string }
+  | { kind: "password"; host: string; user: string | null }
+  | {
+    kind: "newHost";
+    host: string;
+    /**
+     * Like "ED25519".
+     */
+    keyType: string | null;
+    /**
+     * Like "SHA256:eUXGGm1YGsMAS7vkcx6JOJdOGHPem5gQp4taiCfCLB8".
+     */
+    fingerprint: string | null;
+  }
+  | { kind: "touch"; text: string }
+  | { kind: "confirm"; text: string }
+  | { kind: "other"; text: string };
 
 /**
  * One segment of a row's graph: `[kind, from, to, child]`, with a fifth `1` when
@@ -3038,6 +3107,11 @@ export type RepoSnapshot = {
    */
   remotes: Array<string>;
   /**
+   * The local branches that push to another remote than the one they pull from, with
+   * that remote: `{ "feature/tour": "fork" }`.
+   */
+  pushRemotes: { [key in string]: string };
+  /**
    * A merge, rebase, cherry-pick or revert that stopped, usually because of conflicts.
    */
   operation: Operation | null;
@@ -3101,8 +3175,14 @@ export type RepoSnapshot = {
    */
   paths: Array<string>;
   /**
-   * With `paths`: the commits that branches, tags and stashes point to that aren't
-   * rows, so they can still be listed. They're not drawn.
+   * Only these commits were loaded (a search's matches on their own), as asked for.
+   */
+  only: Array<string>;
+  /**
+   * With `paths` or `only`: the commits that branches, tags and stashes point to that
+   * aren't rows, so they can still be listed. Otherwise, the stashes that aren't rows:
+   * all of them in the first-parent view, and any made from a commit too far back to
+   * be loaded. They're not drawn.
    */
   unlisted: Array<CommitRow>;
 };

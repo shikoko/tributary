@@ -17,6 +17,7 @@ import { ProfilePictures } from "./components/Avatar";
 import { DownloadIcon, WorkspacesIcon } from "./components/Icons";
 import { TabBar } from "./components/TabBar";
 import { WorkspaceSwitcher, workspaceKeys } from "./components/WorkspaceSwitcher";
+import { GitPrompts } from "./components/GitPromptDialog";
 import { LinkPreview } from "./components/LinkPreview";
 import type { ToastMessage } from "./components/Toast";
 import { shortcutLabel } from "./app/appCommand";
@@ -138,13 +139,16 @@ export default function App() {
   const [settingsSection, setSettingsSection] = useState<string | undefined>(undefined);
 
   // The open repository. Opening one starts fresh, back where you were in it.
-  // A file's history shown on its own loads only its commits (set from the highlight, below).
+  // A file's history shown on its own loads only its commits (set from the highlight, below),
+  // and a search's matches shown on their own only them (from the search).
   const onlyPaths = useRef<string[]>([]);
+  const onlyIds = useRef<string[]>([]);
   const repo = useRepository({
     setTabs,
     setActiveTab,
     firstParentOnly,
     onlyPaths,
+    onlyIds,
     events: {
       shown: (next, mode) => selection.keep(next, mode),
       opened: (next, place) => {
@@ -215,7 +219,8 @@ export default function App() {
       240,
       "left",
     );
-  const search = useSearch(snapshot?.commits, selection.select, selection.selectedIndex, snapshot?.path ?? null);
+  const search = useSearch(snapshot?.commits, selection.select, selection.selectedIndex, snapshot?.path ?? null, snapshot?.only);
+  onlyIds.current = search.onlyIds;
   const highlight = useHighlight({
     repoPath,
     commits: snapshot?.commits,
@@ -448,12 +453,13 @@ export default function App() {
   useEffect(() => {
     if (firstParentLoaded !== undefined && firstParentLoaded !== firstParentOnly) latest.current.refresh();
   }, [firstParentOnly, firstParentLoaded]);
-  // A file's history shown on its own, another file's, or all of the history again: reload.
-  const pathsLoaded = snapshot?.paths.join("\n");
-  const pathsWanted = highlight.onlyPaths.join("\n");
+  // A file's history or a search's matches shown on their own, another file's or search's,
+  // or all of the history again: reload.
+  const partLoaded = snapshot && [...snapshot.paths, "", ...snapshot.only].join("\n");
+  const partWanted = [...highlight.onlyPaths, "", ...search.onlyIds].join("\n");
   useEffect(() => {
-    if (pathsLoaded !== undefined && pathsLoaded !== pathsWanted) latest.current.refresh();
-  }, [pathsLoaded, pathsWanted]);
+    if (partLoaded !== undefined && partLoaded !== partWanted) latest.current.refresh();
+  }, [partLoaded, partWanted]);
   const zoomBy = useZoom(preferences.zoom, preferences.setZoom);
 
   // Each recent commit's CI, for the dots in the list.
@@ -540,7 +546,8 @@ export default function App() {
     showShortcuts: () => overlays.show("shortcuts"),
     openMenuBar: menuBar.openFirst,
     // Stop highlighting first, then drop a multiple selection, then close the details.
-    escape: () => (highlight.focus ? highlight.clear() : selection.clearStep()),
+    // A file's history, a search, then the selection, as their bars' Close (Esc) say.
+    escape: () => (highlight.focus ? highlight.clear() : search.query.trim() ? search.clear() : selection.clearStep()),
   });
 
   /** The command palette: everything, with a repository open; otherwise opening one. */
@@ -744,6 +751,8 @@ export default function App() {
             hideToast={hideToast}
             dropping={dropping}
           />
+          {/* What git asks for something someone started (a passphrase): over everything. */}
+          <GitPrompts />
           {/* With a repository open, its status bar says where a link goes. */}
           {!snapshot && <LinkPreview />}
         </div>

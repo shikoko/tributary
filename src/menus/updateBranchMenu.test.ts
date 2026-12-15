@@ -35,6 +35,7 @@ function context(options: { canChange?: boolean; head?: string; worktrees?: Work
       ["main", { ahead: 0, behind: 3, upstream: "origin/main" }],
       ["feature/export", { ahead: 1, behind: 1, upstream: "origin/feature/export" }],
     ]),
+    pushDestinations: () => [],
     run: (action: Action) => ran.push(action),
     open: () => {},
     requests: null,

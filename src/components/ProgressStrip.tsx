@@ -35,14 +35,23 @@ export function ProgressText({ label, progress }: { label: string; progress: Pro
 /**
  * The bar: how far it is. When there are files to count (Git LFS getting them), a second,
  * thinner bar under it counts them, so a pull through thousands of small files shows how
- * many are left, not just that the one being downloaded is done.
+ * many are left, not just that the one being downloaded is done. Each bar is a progress bar
+ * of its own to screen readers, named by `label` (like "Pulling") and "Files".
  */
-export function ProgressBars({ progress }: { progress: Progress | null }) {
+export function ProgressBars({ label, progress }: { label: string; progress: Progress | null }) {
   const percent = progress?.percent ?? null;
   const files = progress?.files && progress.files.total > 1 ? progress.files : null;
   return (
     <div className={`progress-bars${files ? " with-files" : ""}`}>
-      <div className="progress-track" title={files && percent !== null ? `${progress?.phase} ${percent}%` : undefined}>
+      <div
+        className="progress-track"
+        role="progressbar"
+        aria-label={label}
+        aria-valuenow={percent ?? undefined}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        title={files && percent !== null ? `${progress?.phase} ${percent}%` : undefined}
+      >
         <div
           className={`progress-fill${percent === null ? " indeterminate" : ""}`}
           style={percent === null ? undefined : { width: `${percent}%` }}
@@ -156,7 +165,6 @@ function timeLeft(seconds: number): string {
 
 /** A thin bar under the toolbar while a fetch, pull, push or checkout runs. */
 export function ProgressStrip({ label, progress, onCancel }: Props) {
-  const percent = progress?.percent ?? null;
   // The transfer's speed and files over time, for the panel shown on hover.
   const history = useRef<History>({ rates: [], recent: [] });
   const [hovered, setHovered] = useState<DOMRect | null>(null);
@@ -177,18 +185,16 @@ export function ProgressStrip({ label, progress, onCancel }: Props) {
   }, [progress]);
   const detailed = Boolean(progress && (progress.rate !== undefined || progress.current));
 
+  // Not a progress bar itself: its bars are (ProgressBars), and a progress bar can't hold
+  // the Cancel button.
   return (
     <div
       className="progress-strip"
-      role="progressbar"
-      aria-valuenow={percent ?? undefined}
-      aria-valuemin={0}
-      aria-valuemax={100}
       onMouseEnter={(event) => setHovered(event.currentTarget.getBoundingClientRect())}
       onMouseLeave={() => setHovered(null)}
     >
       <ProgressText label={label} progress={progress} />
-      <ProgressBars progress={progress} />
+      <ProgressBars label={label} progress={progress} />
       {onCancel && (
         <Button kind="secondary" size="small" onClick={onCancel}>
           {t("common.cancel")}

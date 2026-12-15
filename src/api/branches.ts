@@ -59,6 +59,11 @@ export function lostCommits(path: string, reference: string): Promise<LostCommit
   return invoke("lost_commits", { path, reference });
 }
 
+/** The remote branch that already has commit `id` ("origin/main"), if one does: the upstream first. */
+export function pushedTo(path: string, id: string): Promise<string | null> {
+  return invoke("pushed_to", { path, id });
+}
+
 /**
  * What someone else pushed to `reference` (a remote branch: "origin/main") that the
  * checked-out branch doesn't have, leaving out what was on it at `since`.

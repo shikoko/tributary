@@ -1,10 +1,12 @@
 /* Welcome screen */
 
+/* Scrolls when it's taller than the window (a long Recent list, a short window): the card is
+   in the middle while it fits, and starts at the top when it doesn't, below the tab bar. */
 .welcome {
   height: 100%;
   display: flex;
-  align-items: center;
   justify-content: center;
+  overflow-y: auto;
   padding: var(--space-32);
   background:
     radial-gradient(circle at 20% 15%, rgb(var(--pink-rgb) / 0.09), transparent 40%),
@@ -14,8 +16,11 @@
     var(--bg);
 }
 
+/* Centred by its margins rather than by align-items: centred that way, a card taller than the
+   window would run past its top as far as past its bottom, out of reach. */
 .welcome-card {
   width: min(520px, 100%);
+  margin-block: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -146,6 +151,21 @@
   text-box: trim-both cap alphabetic;
   height: var(--cap-pixels);
   align-content: unsafe end;
+}
+
+/* While it's checked: the site's name, in the room that "Sign in to …" takes after it. */
+.account-chip > .account-chip-checking {
+  display: grid;
+}
+
+.account-chip-checking > span {
+  grid-area: 1 / 1;
+  justify-self: start;
+  text-box: trim-both cap alphabetic;
+}
+
+.account-chip-checking > span + span {
+  visibility: hidden;
 }
 
 .account-chip > svg {

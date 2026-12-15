@@ -19,6 +19,7 @@ import { removeFolder, tempFolder } from "./folders.mjs";
 export function studioFakes(demos) {
   const commitChecks = {
     site: "GitHub",
+    url: "https://github.com/example/feast/commit/4f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39/checks",
     canRerun: true,
     checks: [
       { name: "Build (Windows)", state: "success", url: "https://github.com/example/feast/actions/runs/31", detail: null, startedAt: null, finishedAt: null, workflow: "Checks", trigger: "on push to main" },

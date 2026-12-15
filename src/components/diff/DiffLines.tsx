@@ -8,6 +8,13 @@ import { foldPictures, pictureLabel, picturesIn, type EmbeddedPicture, type Fold
 import { formatBytes } from "../../lib/format";
 import { threadsAtLine, type ReviewThread } from "../../lib/reviewThreads";
 import { InlinePicture } from "./DiffPictures";
+import { selectionIn, startSelecting, useCopyableCode } from "./diffSelection";
+import { hasSide, hunkPatch, hunkSide, spansText, wholeLines, type LineSpan } from "../../lib/diffCopy";
+import { copyText } from "../../lib/clipboard";
+import { linesLabel } from "../../lib/lineSelection";
+import { shortcutLabel } from "../../app/appCommand";
+import { ContextMenu, type MenuItem } from "../ContextMenu";
+import { CodeIcon, CopyIcon } from "../Icons";
 import { t } from "../../i18n";
 
 const SIGNS = { added: "+", removed: "−", context: " " } as const;
@@ -61,25 +68,41 @@ function NoteMark({ threads, open, onToggle }: { threads: ReviewThread[]; open: 
   );
 }
 
-/** A picture's label in its line: what it is, and a click shows its letters instead. */
+/** A picture's label in its line: what it is, and a click shows its letters instead. Copied,
+ *  it's the letters (from `data-at` to `data-end` in the line, see diffSelection.ts). */
 function PictureChip({ picture, label, onUnfold }: { picture: EmbeddedPicture; label: string; onUnfold?: () => void }) {
   return (
-    <button type="button" className="diff-picture-chip" onClick={onUnfold} title={t("diffLines.labelWrittenOutInBase64Click", { label })}>
+    <button type="button" className="diff-picture-chip" onClick={onUnfold} title={t("diffLines.labelWrittenOutInBase64Click", { label })} data-at={picture.start} data-end={picture.end}>
       <img src={picture.url} alt="" draggable={false} />
       <span className="button-label">{label}</span>
     </button>
   );
 }
 
-/** A line's pieces: coloured by syntax, with the changed words marked (and pictures in it folded). */
+/** A line's pieces: coloured by syntax, with the changed words marked (and pictures in it folded).
+ *  Each says where it starts in the line's text (`data-at`), for copying part of it. */
 export function LineText({ parts, onUnfold }: { parts: Folded[]; onUnfold?: () => void }) {
   if (parts.length === 0) return <> </>;
+  let at = 0;
   return (
     <>
       {parts.map((part, index) => {
-        if (part.picture) return <PictureChip key={index} picture={part.picture} label={part.text} onUnfold={onUnfold} />;
+        if (part.picture) {
+          at = part.picture.end;
+          return <PictureChip key={index} picture={part.picture} label={part.text} onUnfold={onUnfold} />;
+        }
+        const start = at;
+        at += part.text.length;
         const text = part.className ? <span className={part.className}>{part.text}</span> : part.text;
-        return part.changed ? <mark key={index}>{text}</mark> : <span key={index}>{text}</span>;
+        return part.changed ? (
+          <mark key={index} data-at={start}>
+            {text}
+          </mark>
+        ) : (
+          <span key={index} data-at={start}>
+            {text}
+          </span>
+        );
       })}
     </>
   );
@@ -94,6 +117,7 @@ export function DiffLines({
   wrap = false,
   pictures,
   notes,
+  notify,
 }: {
   /** A pull request's review threads: each under its line, with a mark beside it that hides or shows it. */
   notes?: LineNotes;
@@ -106,6 +130,8 @@ export function DiffLines({
   split?: boolean;
   /** Long lines wrapped to the width there is, instead of scrolled to (side by side, they always are). */
   wrap?: boolean;
+  /** Says what the right-click menu copied, like "Copied 3 lines". */
+  notify?: (text: string) => void;
 }) {
   const segments = useMemo(() => hunks.map((hunk) => wordSegments(hunk.lines)), [hunks]);
   const syntax = useMemo(() => {
@@ -158,6 +184,51 @@ export function DiffLines({
       ),
     };
   };
+  // The code can be selected and copied, without the numbers and signs.
+  const root = useRef<HTMLDivElement>(null);
+  useCopyableCode(root, hunks);
+  // Right-click: copy what's selected, the whole lines, or these changes (the hunk).
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const copy = (text: string, said: string) => void copyText(text).then(() => notify?.(said));
+  const openMenu = (event: React.MouseEvent) => {
+    const target = event.target as Element;
+    // A review thread's own text, and buttons, keep the menus they have.
+    if (!root.current || target.closest(".diff-notes, button, a, input, textarea, .diff-inline-picture")) return;
+    const hunkElement = target.closest<HTMLElement>(".diff-hunk[data-hunk]");
+    if (!hunkElement) return;
+    event.preventDefault();
+    const hunk = hunks[Number(hunkElement.dataset.hunk)];
+    // The line right-clicked: its text, or its number or sign (side by side, on that side).
+    const cell = (target.closest(".diff-half, .diff-row") ?? target).querySelector<HTMLElement>(".diff-text[data-line]") ?? target.closest<HTMLElement>(".diff-text[data-line]");
+    const [hunkIndex, lineIndex] = (cell?.dataset.line ?? "").split(":").map(Number);
+    const here: LineSpan[] = cell ? [{ hunk: hunkIndex, line: lineIndex, from: 0, to: Number.MAX_SAFE_INTEGER }] : [];
+    const selected = selectionIn(root.current);
+    const text = selected.length > 0 ? spansText(hunks, selected) : null;
+    const lines = selected.length > 0 ? wholeLines(selected) : here;
+    const items: MenuItem[] = [
+      { label: t("diffLines.copy"), icon: <CopyIcon />, shortcut: shortcutLabel("CmdOrCtrl+C"), disabled: text === null, onSelect: () => text !== null && copy(text, t("common.copied")) },
+    ];
+    if (lines.length > 0) {
+      items.push({
+        label: selected.length > 0 ? t("diffLines.copyWholeLines") : t("diffLines.copyThisLine"),
+        onSelect: () => copy(spansText(hunks, lines), lines.length === 1 ? t("diffLines.copiedTheLine") : t("diffLines.copiedLineslabel", { linesLabel: linesLabel(lines.length) })),
+      });
+    }
+    if (hunk) {
+      items.push({
+        label: t("diffLines.copyTheseChanges"),
+        icon: <CodeIcon />,
+        separated: true,
+        onSelect: () => {},
+        submenu: [
+          { label: t("diffLines.asTheyAreNow"), disabled: !hasSide(hunk, "new"), onSelect: () => copy(hunkSide(hunk, "new"), t("diffLines.copiedTheseChangesAsTheyAreNow")) },
+          { label: t("diffLines.asTheyWere"), disabled: !hasSide(hunk, "old"), onSelect: () => copy(hunkSide(hunk, "old"), t("diffLines.copiedTheseChangesAsTheyWere")) },
+          { label: t("diffLines.asAPatchWithAnd"), onSelect: () => copy(hunkPatch(hunk), t("diffLines.copiedTheseChangesAsAPatch")) },
+        ],
+      });
+    }
+    setMenu({ x: event.clientX, y: event.clientY, items });
+  };
   /** Where a shift-click range starts: the line last clicked. */
   const anchor = useRef<string | null>(null);
   /** While dragging over the line numbers: whether lines are being chosen or let go. */
@@ -198,7 +269,16 @@ export function DiffLines({
   };
 
   return (
-    <div className={`diff-lines${picking ? " picking" : ""}${split ? " split" : ""}${wrap ? " wrap" : ""}${notes ? " noted" : ""}`} role="table" aria-label={t("diffLines.changedLines")}>
+    <>
+    <div
+      ref={root}
+      className={`diff-lines${picking ? " picking" : ""}${split ? " split" : ""}${wrap ? " wrap" : ""}${notes ? " noted" : ""}`}
+      role="table"
+      aria-label={t("diffLines.changedLines")}
+      // Side by side, a selection stays on the side it starts on.
+      onPointerDown={split ? (event) => root.current && startSelecting(root.current, event.target, event.button) : undefined}
+      onContextMenu={openMenu}
+    >
       {hunks.map((hunk, hunkIndex) => {
         const keys = picking ? hunkKeys(hunk) : [];
         const chosenHere = picking ? keys.filter((key) => picking.selected.has(key)) : [];
@@ -206,7 +286,7 @@ export function DiffLines({
         // Side by side, the pictures that changed in a run of rows go under its last row.
         const picturesBelow = split && pictures ? runEnds(rows, (indexes) => changedIn(hunkIndex, indexes)) : null;
         return (
-          <div key={hunkIndex} className="diff-hunk" role="rowgroup">
+          <div key={hunkIndex} className="diff-hunk" role="rowgroup" data-hunk={hunkIndex}>
             <div className="diff-hunk-header" role="row">
               <span className="diff-hunk-dots" role="cell">
                 ⋯
@@ -259,14 +339,14 @@ export function DiffLines({
                   const number = side === "left" ? line.old : line.new;
                   return (
                     // A cell of the row: whether its line is chosen is in its number's name.
-                    <div className={`diff-half ${line.kind}${key ? " pickable" : ""}${chosen ? " chosen" : ""}`} role="cell">
+                    <div className={`diff-half ${line.kind}${key ? " pickable" : ""}${chosen ? " chosen" : ""}`} role="cell" data-side={side}>
                       <span className="diff-number" aria-label={number ? t(side === "left" ? (chosen ? "diffLines.lineNumberBeforeChosen" : "diffLines.lineNumberBefore") : chosen ? "diffLines.lineNumberAfterChosen" : "diffLines.lineNumberAfter", { number }) : undefined} {...pick}>
                         {number ?? ""}
                       </span>
                       <span className="diff-sign" aria-hidden {...pick}>
                         {SIGNS[line.kind]}
                       </span>
-                      <span className="diff-text">
+                      <span className="diff-text" data-line={`${hunkIndex}:${index}`}>
                         <LineText {...lineParts(hunkIndex, index, pieces(line.text, syntax?.[hunkIndex][index] ?? null, segments[hunkIndex][index]))} />
                       </span>
                     </div>
@@ -312,7 +392,7 @@ export function DiffLines({
                     <span className="diff-sign" aria-hidden {...pick}>
                       {SIGNS[line.kind]}
                     </span>
-                    <span className="diff-text" role="cell">
+                    <span className="diff-text" role="cell" data-line={`${hunkIndex}:${lineIndex}`}>
                       <LineText {...shown} />
                     </span>
                     {note.mark}
@@ -328,5 +408,7 @@ export function DiffLines({
         );
       })}
     </div>
+    {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+    </>
   );
 }

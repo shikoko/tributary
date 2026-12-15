@@ -136,7 +136,7 @@ macro_rules! commands {
 commands! {
     // Run on a blocking thread, and can fail.
     async {
-        open_repository(path: String, limit: Option<usize>, include_status: Option<bool>, first_parent: Option<bool>, hidden: Option<Vec<String>>, solo: Option<Vec<String>>, paths: Option<Vec<String>>) -> repo::RepoSnapshot;
+        open_repository(path: String, limit: Option<usize>, include_status: Option<bool>, first_parent: Option<bool>, hidden: Option<Vec<String>>, solo: Option<Vec<String>>, paths: Option<Vec<String>>, only: Option<Vec<String>>) -> repo::RepoSnapshot;
         commit_details(path: String, id: String) -> repo::CommitDetails;
         compare_commits(path: String, from: String, to: String, split: bool) -> repo::Comparison;
         actor_names(path: String, at: Option<String>, fallback: Option<String>, files: Vec<String>) -> std::collections::HashMap<String, crate::unreal::ActorName>;
@@ -165,6 +165,7 @@ commands! {
         shelves(path: String, fetch: bool) -> Vec<actions::Shelf>;
         project_setup(path: String) -> actions::ProjectSetup;
         commit_template(path: String) -> actions::CommitTemplate;
+        pushed_to(path: String, id: String) -> Option<String>;
         repo_summary(path: String) -> repo::RepoSummary;
         remotes(path: String) -> Vec<actions::RemoteInfo>;
         patch_info(path: String, file: String) -> actions::PatchInfo;
@@ -278,6 +279,7 @@ commands! {
         action_info(action: Action) -> actions::ActionInfo;
         cancel_action(path: Option<String>) -> bool;
         activity_log() -> Vec<git::LogEntry>;
+        answer_git_prompt(id: u64, answer: Option<git::askpass::GitPromptAnswer>) -> ();
     }
     // Need the app itself: its window, its events, or the files it's installed with.
     app {

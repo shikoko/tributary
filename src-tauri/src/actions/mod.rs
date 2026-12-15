@@ -76,6 +76,7 @@ pub use backups::{BACKUP_DAYS, Backup, BackupEvent, backups};
 pub use bisect::Verdict;
 pub use blame::{Blame, BlameCommit, BlameLine, blame};
 pub use branches::{RemoteBranchChoice, UpstreamChoices, upstream_choices};
+pub use changes::pushed_to;
 pub use clone::{CloneOptions, clone_repository, init_repository};
 pub use conflicts::{ConflictText, conflict_text};
 pub use describe::{ActionInfo, Rewrite, Running};
@@ -226,6 +227,18 @@ pub enum Action {
         #[serde(default)]
         overwrite: bool,
     },
+    /// Push a local branch (checked out or not) to `remote`, once: the remote it usually
+    /// goes to gets it as Push sends it, another one by its own name. One that tracks
+    /// nothing yet starts tracking it there. `no_verify` skips the pre-push hook.
+    PushTo {
+        branch: String,
+        remote: String,
+        #[ts(as = "Option<_>", optional)]
+        #[serde(default, rename = "noVerify")]
+        no_verify: bool,
+    },
+    /// Have Push send `branch` to `remote` from now on, while it pulls from where it did.
+    SetPushRemote { branch: String, remote: String },
     /// Shelve the working copy's versions of `paths` (every change, when empty) for the
     /// team, as `description`; unless `keep`, take them out of the working copy after.
     Shelve {
@@ -737,6 +750,8 @@ pub fn run_with_progress(
     action: Action,
     on_progress: &dyn Fn(Progress),
 ) -> Result<Outcome, Error> {
+    // git may ask for a password more than once in it: it's asked for once.
+    let _asking = crate::git::askpass::OneAction::start();
     let before = where_head_is(path);
     let done = action.clone();
     let mut extra = Extra::default();
@@ -850,6 +865,14 @@ fn perform(
             };
             remote::push(&repo, &git, force, no_verify, on_progress, extra)
         }
+        Action::PushTo {
+            branch,
+            remote: to,
+            no_verify,
+        } => remote::push_to(&repo, &git, branch, to, no_verify, on_progress, extra),
+        Action::SetPushRemote { branch, remote: to } => {
+            remote::set_push_remote(&repo, &git, branch, to)
+        }
         Action::Shelve {
             paths,
             description,
@@ -919,7 +942,7 @@ fn perform(
             message,
             amend,
             no_verify,
-        } => changes::commit(&git, message, amend, no_verify),
+        } => changes::commit(&repo, &git, message, amend, no_verify),
         Action::ResetSoft { id } => branches::reset_soft(&repo, &git, id),
         Action::DeleteBranch { name, force } => branches::delete_branch(&repo, &git, name, force),
         Action::DeleteRemoteBranch { name } => branches::delete_remote_branch(&repo, &git, name),

@@ -126,6 +126,7 @@ impl Action {
             }
             Action::Pull => Some(Running::Pull),
             Action::Push { .. }
+            | Action::PushTo { .. }
             | Action::Shelve { .. }
             | Action::PushTags { .. }
             | Action::PushBranches { .. } => Some(Running::Push),
@@ -173,6 +174,7 @@ impl Action {
             | Action::RenameBranch { .. }
             | Action::UpdateBranch { .. }
             | Action::SetUpstream { .. }
+            | Action::SetPushRemote { .. }
             | Action::Merge { .. }
             | Action::Rebase { .. }
             | Action::CherryPick { .. }
@@ -277,6 +279,13 @@ impl Action {
             // Asked before editing starts, not when it's saved: the work is done by then.
             Action::EditContents { .. } => ("Editing a commit's contents", NEW_IDS, "Edit it"),
             Action::SplitCommit { .. } => ("Splitting a commit", NEW_IDS, "Split it"),
+            // The commit box asks only when the last commit is already on a remote: amending
+            // one that isn't changes nothing anyone else has.
+            Action::Commit { amend: true, .. } => (
+                "Amending the last commit",
+                "it's replaced by a new commit",
+                "Amend it",
+            ),
             Action::Restack { .. } => ("Moving it onto the new branch below", NEW_IDS, "Move it"),
             Action::MigrateToLfs { .. } => ("Moving files into Git LFS", NEW_IDS, "Rewrite it"),
             // An undo runs without asking (a commit's undo is one), so only a soft reset
@@ -456,6 +465,21 @@ mod tests {
             overwrite: false,
         };
         assert_eq!(forced.info().label.as_deref(), Some("Force pushing"));
+        let elsewhere = Action::PushTo {
+            branch: "main".into(),
+            remote: "fork".into(),
+            no_verify: false,
+        }
+        .info();
+        assert_eq!(elsewhere.running, Some(Running::Push));
+        assert_eq!(elsewhere.label.as_deref(), Some("Pushing"));
+        assert!(elsewhere.cancellable && elsewhere.remote && elsewhere.rewrites.is_none());
+        let from_now_on = Action::SetPushRemote {
+            branch: "main".into(),
+            remote: "fork".into(),
+        }
+        .info();
+        assert!(from_now_on.running.is_none() && from_now_on.rewrites.is_none());
         let checkout = Action::CheckoutRemoteBranch {
             name: "origin/art/barber".into(),
         };
@@ -512,6 +536,22 @@ mod tests {
             Some("Rebase".into())
         );
         assert_eq!(Action::Pull.info().rewrites, None);
+        // Amending replaces the last commit; a new commit only adds one.
+        let commit = |amend| Action::Commit {
+            message: "Fix the door".into(),
+            amend,
+            no_verify: false,
+        };
+        assert_eq!(
+            commit(true).info().rewrites.map(|r| r.confirm),
+            Some("Amend it".into())
+        );
+        assert_eq!(commit(false).info().rewrites, None);
+        // Either way, moving the branch back undoes it, keeping the changes staged.
+        assert_eq!(
+            undo(&commit(true), &on_branch(), None),
+            Some(Action::ResetSoft { id: "c3".into() })
+        );
         let soft = Action::ResetSoft { id: "c1".into() }
             .info()
             .rewrites

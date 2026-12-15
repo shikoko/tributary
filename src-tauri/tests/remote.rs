@@ -667,6 +667,181 @@ fn checks_out_remote_branches_as_tracking_branches() {
     assert_eq!(bob.git(&["rev-parse", "HEAD"]), mine);
 }
 
+fn push() -> Action {
+    Action::Push {
+        force: false,
+        no_verify: false,
+        overwrite: false,
+    }
+}
+
+fn push_to(branch: &str, remote: &str) -> Action {
+    Action::PushTo {
+        branch: branch.into(),
+        remote: remote.into(),
+        no_verify: false,
+    }
+}
+
+fn set_push_remote(branch: &str, remote: &str) -> Action {
+    Action::SetPushRemote {
+        branch: branch.into(),
+        remote: remote.into(),
+    }
+}
+
+#[test]
+fn pushes_a_branch_to_another_remote_once_or_from_then_on() {
+    let _turn = remote_turn();
+    let origin = TempRepo::bare("push-to-origin.git");
+    let fork = TempRepo::bare("push-to-fork.git");
+    let mut alice = TempRepo::new("push-to-alice");
+    alice.git(&["remote", "add", "origin", origin.url()]);
+    alice.git(&["remote", "add", "fork", fork.url()]);
+    let first = alice.commit("a.txt", "First");
+    assert_eq!(run(&alice, push()).unwrap(), "Pushed main to origin");
+
+    // Once: the other remote gets it, and main still goes with origin.
+    let second = alice.commit("b.txt", "Second");
+    assert_eq!(
+        run(&alice, push_to("main", "fork")).unwrap(),
+        "Pushed main to fork"
+    );
+    assert_eq!(fork.git(&["rev-parse", "main"]), second);
+    assert_eq!(origin.git(&["rev-parse", "main"]), first);
+    assert_eq!(
+        alice.git(&["rev-parse", "--abbrev-ref", "main@{upstream}"]),
+        "origin/main"
+    );
+    assert!(
+        !alice
+            .git(&["config", "--list"])
+            .contains("branch.main.pushremote")
+    );
+    let snapshot = repo::load(alice.path(), 100, false).unwrap();
+    assert!(snapshot.push_remotes.is_empty());
+
+    // A branch that isn't checked out, and tracks nothing yet, starts tracking it there.
+    alice.git(&["branch", "topic", &first]);
+    assert_eq!(
+        run(&alice, push_to("topic", "fork")).unwrap(),
+        "Pushed topic to fork"
+    );
+    assert_eq!(fork.git(&["rev-parse", "topic"]), first);
+    assert_eq!(
+        alice.git(&["rev-parse", "--abbrev-ref", "topic@{upstream}"]),
+        "fork/topic"
+    );
+
+    // From then on: Push sends main to the fork, and it still pulls from origin.
+    assert_eq!(
+        run(&alice, set_push_remote("main", "fork")).unwrap(),
+        "main pushes to fork from now on"
+    );
+    assert_eq!(alice.git(&["config", "branch.main.pushRemote"]), "fork");
+    let snapshot = repo::load(alice.path(), 100, false).unwrap();
+    assert_eq!(
+        snapshot.push_remotes.get("main").map(String::as_str),
+        Some("fork")
+    );
+    assert_eq!(snapshot.upstream.unwrap().name, "origin/main");
+    let third = alice.commit("c.txt", "Third");
+    assert_eq!(run(&alice, push()).unwrap(), "Pushed main to fork");
+    assert_eq!(fork.git(&["rev-parse", "main"]), third);
+    assert_eq!(origin.git(&["rev-parse", "main"]), first);
+
+    // Choosing where it would go anyway takes the setting away.
+    assert_eq!(
+        run(&alice, set_push_remote("main", "origin")).unwrap(),
+        "main pushes to origin from now on"
+    );
+    assert!(
+        !alice
+            .git(&["config", "--list"])
+            .contains("branch.main.pushremote")
+    );
+    assert!(
+        repo::load(alice.path(), 100, false)
+            .unwrap()
+            .push_remotes
+            .is_empty()
+    );
+    assert_eq!(run(&alice, push()).unwrap(), "Pushed main to origin");
+    assert_eq!(origin.git(&["rev-parse", "main"]), third);
+
+    // A branch that tracks one with another name: Push still updates that one on its own
+    // remote, and takes its own name to the other remote.
+    alice.git(&[
+        "switch",
+        "--quiet",
+        "--create",
+        "work",
+        "--track",
+        "origin/main",
+    ]);
+    let fourth = alice.commit("d.txt", "Fourth");
+    assert_eq!(
+        run(&alice, push_to("work", "origin")).unwrap(),
+        "Pushed work to origin"
+    );
+    assert_eq!(origin.git(&["rev-parse", "main"]), fourth);
+    run(&alice, set_push_remote("work", "fork")).unwrap();
+    assert_eq!(run(&alice, push()).unwrap(), "Pushed work to fork");
+    assert_eq!(fork.git(&["rev-parse", "work"]), fourth);
+    assert_eq!(fork.git(&["rev-parse", "main"]), third);
+
+    // Only remotes and branches there are.
+    assert!(
+        run(&alice, push_to("work", "nowhere"))
+            .unwrap_err()
+            .contains("no remote called nowhere")
+    );
+    assert!(
+        run(&alice, push_to("gone", "fork"))
+            .unwrap_err()
+            .contains("no branch called gone")
+    );
+    assert!(
+        run(&alice, set_push_remote("work", "nowhere"))
+            .unwrap_err()
+            .contains("no remote called nowhere")
+    );
+}
+
+#[test]
+fn a_branch_never_pushed_with_several_remotes_is_pushed_where_chosen() {
+    let _turn = remote_turn();
+    let github = TempRepo::bare("choose-github.git");
+    let gitlab = TempRepo::bare("choose-gitlab.git");
+    let mut repo = TempRepo::new("choose-remote");
+    repo.git(&["remote", "add", "github", github.url()]);
+    repo.git(&["remote", "add", "gitlab", gitlab.url()]);
+    let first = repo.commit("a.txt", "First");
+
+    // Neither is called origin, so Push can't tell which: it says where to choose.
+    assert!(
+        run(&repo, push())
+            .unwrap_err()
+            .contains("Choose one with Push to, in the menu next to Push")
+    );
+    assert_eq!(
+        run(&repo, push_to("main", "gitlab")).unwrap(),
+        "Pushed main to gitlab"
+    );
+    assert_eq!(gitlab.git(&["rev-parse", "main"]), first);
+    assert_eq!(
+        repo.git(&["rev-parse", "--abbrev-ref", "main@{upstream}"]),
+        "gitlab/main"
+    );
+
+    // A branch set to push to one, but never pushed, goes there.
+    repo.git(&["switch", "--quiet", "--create", "topic"]);
+    let second = repo.commit("b.txt", "Second");
+    repo.git(&["config", "branch.topic.pushRemote", "github"]);
+    assert_eq!(run(&repo, push()).unwrap(), "Pushed topic to github");
+    assert_eq!(github.git(&["rev-parse", "topic"]), second);
+}
+
 #[test]
 fn pull_and_push_need_a_branch() {
     let _turn = remote_turn();

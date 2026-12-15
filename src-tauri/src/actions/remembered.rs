@@ -158,6 +158,11 @@ fn main_branch(git: &Git, remote: &str, theirs: &HashMap<String, String>) -> Opt
 pub(super) fn tidy_gone(git: &Git, remotes: &[String]) -> SetAside {
     let mut set_aside = SetAside::default();
     for remote in remotes {
+        // Left out of `fetch --all`, so not fetched: nothing to tidy, and asking it could ask
+        // for a sign-in nobody expects.
+        if skips_fetch_all(git, remote) {
+            continue;
+        }
         let (Ok(theirs), Ok(ours)) = (heads_at(git, remote), remembered(git, remote)) else {
             continue;
         };
@@ -206,6 +211,17 @@ pub(super) fn tidy_gone(git: &Git, remotes: &[String]) -> SetAside {
         remember_address(git, remote);
     }
     set_aside
+}
+
+/// Whether `remote.<remote>.skipFetchAll` is set: `fetch --all` leaves it out.
+fn skips_fetch_all(git: &Git, remote: &str) -> bool {
+    git.run(&[
+        "config",
+        "--type=bool",
+        "--get",
+        &format!("remote.{remote}.skipFetchAll"),
+    ])
+    .is_ok_and(|value| value.trim() == "true")
 }
 
 /// What a fetch set aside (see [`tidy_gone`]).

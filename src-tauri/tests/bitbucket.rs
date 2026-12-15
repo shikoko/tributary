@@ -85,8 +85,22 @@ struct Switches {
     refuse_all: bool,
     /// Answer the next request with "429 Too Many Requests".
     too_many: bool,
-    /// Pipeline #189 was stopped while its tests ran, instead of failing.
-    stopped: bool,
+    /// How pipeline #189 ended.
+    ended: Ended,
+}
+
+/// How pipeline #189 ended, as the stand-in tells it.
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Ended {
+    /// Its tests failed.
+    #[default]
+    Failed,
+    /// It was stopped while its tests ran.
+    Stopped,
+    /// Its tests failed, and it's read a moment after: completed, without a result yet.
+    NoResultYet,
+    /// Read the moment its tests failed: neither it nor their step has a result yet.
+    StepNoResultYet,
 }
 
 const MAYA: &str = "{8f3d2c1a-6b7e-4d5f-9a0b-1c2d3e4f5a6b}";
@@ -158,25 +172,37 @@ fn answer(asked: &Asked, switches: &mut Switches, root: &str) -> Reply {
                 { "type": "workspace_membership", "user": person("Sam Okafor", "sam", SAM) },
             ] }),
         ),
-        (_, _, _, Some(own)) => repository(asked, own, token, root, switches.stopped),
+        (_, _, _, Some(own)) => repository(asked, own, token, root, switches.ended),
         _ => error(404, "Nothing here in the stand-in", &[]),
     }
 }
 
 /// The recorded pipelines (names changed), as a commit's: #189, made to have failed (or to
-/// have been stopped).
-fn commit_pipelines(query: &str, stopped: bool) -> Value {
+/// have been stopped, or read before it said how it went).
+fn commit_pipelines(query: &str, ended: Ended) -> Value {
     let mut page: Value = serde_json::from_str(include_str!("bitbucket/pipelines.json")).unwrap();
     let values = page["values"].as_array_mut().unwrap();
     values
         .retain(|pipeline| query.contains(pipeline["target"]["commit"]["hash"].as_str().unwrap()));
     for pipeline in values.iter_mut() {
         if pipeline["build_number"] == 189 {
-            pipeline["state"] =
-                json!({ "name": "COMPLETED", "result": { "name": ended(stopped) } });
+            pipeline["state"] = match ended {
+                Ended::Failed | Ended::Stopped => {
+                    json!({ "name": "COMPLETED", "result": { "name": result(ended) } })
+                }
+                Ended::NoResultYet | Ended::StepNoResultYet => {
+                    json!({ "name": "COMPLETED", "type": "pipeline_state_completed" })
+                }
+            };
             // Another pipeline to Tributary, which keeps a finished pipeline's steps.
-            if stopped {
-                pipeline["uuid"] = json!("{6c1e9a42-3b7d-4f08-a5e2-9d4c7b1f0e63}");
+            match ended {
+                Ended::Failed => {}
+                Ended::Stopped => {
+                    pipeline["uuid"] = json!("{6c1e9a42-3b7d-4f08-a5e2-9d4c7b1f0e63}")
+                }
+                Ended::NoResultYet | Ended::StepNoResultYet => {
+                    pipeline["uuid"] = json!("{a3f08d6e-52c1-4b9a-8e7d-1f4c6b2a9d05}")
+                }
             }
         }
     }
@@ -184,18 +210,26 @@ fn commit_pipelines(query: &str, stopped: bool) -> Value {
 }
 
 /// How #189 and its tests ended, as Bitbucket says it.
-fn ended(stopped: bool) -> &'static str {
-    if stopped { "STOPPED" } else { "FAILED" }
+fn result(ended: Ended) -> &'static str {
+    if ended == Ended::Stopped {
+        "STOPPED"
+    } else {
+        "FAILED"
+    }
 }
 
 /// #189's steps: its tests failed (or were stopped), so the last step didn't run.
-fn failed_steps(stopped: bool) -> Value {
+fn failed_steps(ended: Ended) -> Value {
     let mut page: Value =
         serde_json::from_str(include_str!("bitbucket/pipeline-steps.json")).unwrap();
     for step in page["values"].as_array_mut().unwrap() {
         match step["name"].as_str().unwrap() {
+            "Test" if ended == Ended::StepNoResultYet => {
+                step["state"] =
+                    json!({ "name": "COMPLETED", "type": "pipeline_step_state_completed" })
+            }
             "Test" => {
-                step["state"] = json!({ "name": "COMPLETED", "result": { "name": ended(stopped) } })
+                step["state"] = json!({ "name": "COMPLETED", "result": { "name": result(ended) } })
             }
             "Push and Tag" => {
                 step["state"] = json!({ "name": "COMPLETED", "result": { "name": "NOT_RUN" } })
@@ -207,7 +241,7 @@ fn failed_steps(stopped: bool) -> Value {
 }
 
 /// The repository northwind/atlas-ui's part of the API: `own` is the path after it.
-fn repository(asked: &Asked, own: &str, token: Option<&str>, root: &str, stopped: bool) -> Reply {
+fn repository(asked: &Asked, own: &str, token: Option<&str>, root: &str, ended: Ended) -> Reply {
     let get = asked.method == "GET";
     let post = asked.method == "POST";
     let put = asked.method == "PUT";
@@ -238,17 +272,17 @@ fn repository(asked: &Asked, own: &str, token: Option<&str>, root: &str, stopped
                 }),
             )
         }
-        "/pipelines/" if get => reply(200, commit_pipelines(&asked.query, stopped)),
+        "/pipelines/" if get => reply(200, commit_pipelines(&asked.query, ended)),
         "/pipelines/" if post => reply(
             201,
             json!({ "type": "pipeline", "uuid": "{0b6f3c2e-1d4a-4e8b-9c7f-2a5d6e8f1b3c}", "build_number": 190 }),
         ),
         "/pipelines/189" if get => {
-            let page = commit_pipelines(PIPELINE_COMMIT, stopped);
+            let page = commit_pipelines(PIPELINE_COMMIT, ended);
             reply(200, page["values"][0].clone())
         }
         _ if get && own.starts_with("/pipelines/%7B") && own.ends_with("/steps/") => {
-            reply(200, failed_steps(stopped))
+            reply(200, failed_steps(ended))
         }
         // A step's log is a file (application/octet-stream), not JSON: Bitbucket answers a
         // request that takes only JSON back with 406 Not Acceptable.
@@ -1055,7 +1089,7 @@ fn from_a_clone_to_merging() {
 
     // The same pipeline stopped while its tests ran: cancelled, not failed, and it can be
     // run again all the same.
-    bitbucket.switch(|switches| switches.stopped = true);
+    bitbucket.switch(|switches| switches.ended = Ended::Stopped);
     let runs = wait(tributary_lib::ci::commit_runs(
         repo.path(),
         PIPELINE_COMMIT.into(),
@@ -1104,7 +1138,53 @@ fn from_a_clone_to_merging() {
         .unwrap();
     assert_eq!(sent.path, "/repositories/northwind/atlas-ui/pipelines/");
     assert_eq!(sent.body["target"]["commit"]["hash"], PIPELINE_COMMIT);
-    bitbucket.switch(|switches| switches.stopped = false);
+
+    // Read the moment its tests failed, before Bitbucket says how they or the pipeline went:
+    // still running, as far as anyone can tell, so their steps are asked for again next time.
+    bitbucket.switch(|switches| switches.ended = Ended::StepNoResultYet);
+    let runs = wait(tributary_lib::ci::commit_runs(
+        repo.path(),
+        PIPELINE_COMMIT.into(),
+    ))
+    .unwrap();
+    let run = &runs.runs[0];
+    assert_eq!(run.state, Some(CheckState::Pending));
+    assert_eq!(run.finished_at, None);
+    // A moment later the step says it failed, though the pipeline doesn't yet: it failed,
+    // not stopped, and running it again runs a failed pipeline again.
+    bitbucket.switch(|switches| switches.ended = Ended::NoResultYet);
+    let runs = wait(tributary_lib::ci::commit_runs(
+        repo.path(),
+        PIPELINE_COMMIT.into(),
+    ))
+    .unwrap();
+    assert!(runs.can_rerun);
+    let run = &runs.runs[0];
+    assert_eq!(run.state, Some(CheckState::Failure));
+    assert!(run.finished_at.is_some());
+    let test = run.groups[1]
+        .jobs
+        .iter()
+        .find(|job| job.name == "Test")
+        .unwrap();
+    assert_eq!(test.state, Some(CheckState::Failure));
+    bitbucket.asked();
+    let again = wait(tributary_lib::ci::rerun_failed(
+        repo.path(),
+        PIPELINE_COMMIT.into(),
+    ))
+    .unwrap();
+    assert_eq!(again, "Running the failed pipeline again");
+    assert_eq!(
+        bitbucket
+            .asked()
+            .into_iter()
+            .filter(|asked| asked.method == "POST")
+            .map(|asked| asked.path)
+            .collect::<Vec<_>>(),
+        ["/repositories/northwind/atlas-ui/pipelines/"]
+    );
+    bitbucket.switch(|switches| switches.ended = Ended::Failed);
 
     // A token that has expired: Tributary says so, and reads a public repository without it.
     bitbucket.switch(|switches| switches.refuse_all = true);

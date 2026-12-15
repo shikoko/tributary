@@ -5,7 +5,10 @@ mod common;
 use common::{TempRepo, files, head, options, remote_turn, run, with_identity};
 use tributary_lib::actions::Action;
 use tributary_lib::error::Error;
-use tributary_lib::repo::{FileStatus, LoadOptions, NEW_FOLDER_FILES_LISTED, RefKind, RowKind};
+use tributary_lib::graph::LineKind;
+use tributary_lib::repo::{
+    CommitRow, FileStatus, LoadOptions, NEW_FOLDER_FILES_LISTED, RefKind, RepoSnapshot, RowKind,
+};
 use tributary_lib::{actions, repo};
 
 #[test]
@@ -248,6 +251,266 @@ fn lists_the_files_in_new_folders_and_folds_big_ones() {
     );
 }
 
+/// The row of commit or stash `id`.
+fn row<'a>(snapshot: &'a RepoSnapshot, id: &str) -> &'a CommitRow {
+    snapshot
+        .commits
+        .iter()
+        .find(|row| row.id == id)
+        .unwrap_or_else(|| panic!("{id} isn't a row"))
+}
+
+/// The position of `id` among the rows.
+fn position(snapshot: &RepoSnapshot, id: &str) -> usize {
+    snapshot
+        .commits
+        .iter()
+        .position(|row| row.id == id)
+        .unwrap_or_else(|| panic!("{id} isn't a row"))
+}
+
+/// Whether the graph draws a line from `child`'s row into `parent`'s node.
+fn drawn_into(snapshot: &RepoSnapshot, child: &str, parent: &str) -> bool {
+    let child = position(snapshot, child) as u32;
+    row(snapshot, parent)
+        .graph
+        .lines
+        .iter()
+        .any(|line| line.kind == LineKind::Top && line.children.contains(&child))
+}
+
+/// The labels of the stashes that aren't rows, with what each was made from.
+fn unlisted_stashes(snapshot: &RepoSnapshot) -> Vec<(String, String, Vec<String>)> {
+    snapshot
+        .unlisted
+        .iter()
+        .filter(|row| row.kind == RowKind::Stash)
+        .flat_map(|row| {
+            row.refs
+                .iter()
+                .map(|label| (label.name.clone(), row.id.clone(), row.parents.clone()))
+        })
+        .collect()
+}
+
+#[test]
+fn shows_a_stash_whose_commit_was_rebased_away() {
+    let mut repo = TempRepo::new("stash-rebased");
+    let first = repo.commit("a.txt", "First");
+    repo.git(&["checkout", "--quiet", "-b", "feature"]);
+    let work = repo.commit("b.txt", "Feature work");
+    let stashed = repo.stash("b.txt", "Half-done idea");
+    repo.git(&["checkout", "--quiet", "main"]);
+    let moved = repo.commit("c.txt", "Main moves on");
+    repo.git(&["checkout", "--quiet", "feature"]);
+    repo.clock += 60;
+    repo.git(&["rebase", "--quiet", "main"]);
+    let rebased = head(&repo);
+    assert_ne!(rebased, work);
+
+    let snapshot = repo::load(repo.path(), 100, false).unwrap();
+    // The commit it was made from is on no branch anymore, so it isn't loaded…
+    assert!(snapshot.commits.iter().all(|row| row.id != work));
+    // …but the stash is still a row, labelled, and still made from that commit.
+    let row_ = row(&snapshot, &stashed);
+    assert_eq!(row_.kind, RowKind::Stash);
+    assert_eq!(row_.summary, "On feature: Half-done idea");
+    assert_eq!(row_.parents, vec![work.clone()]);
+    let labels: Vec<(&str, RefKind)> = row_
+        .refs
+        .iter()
+        .map(|label| (label.name.as_str(), label.kind))
+        .collect();
+    assert_eq!(labels, vec![("stash@{0}", RefKind::Stash)]);
+    // It's drawn joined to the commit its branch started from, with a dashed line.
+    assert!(drawn_into(&snapshot, &stashed, &first));
+    assert!(!drawn_into(&snapshot, &stashed, &moved));
+    assert!(position(&snapshot, &stashed) < position(&snapshot, &first));
+    let leaving: Vec<_> = row_
+        .graph
+        .lines
+        .iter()
+        .filter(|line| line.kind == LineKind::Bottom)
+        .collect();
+    assert!(!leaving.is_empty());
+    assert!(leaving.iter().all(|line| line.dashed));
+    assert!(snapshot.unlisted.is_empty(), "{:?}", snapshot.unlisted);
+    // The rest of the history is drawn as before.
+    assert!(drawn_into(&snapshot, &rebased, &moved));
+    assert!(drawn_into(&snapshot, &moved, &first));
+}
+
+#[test]
+fn shows_a_stash_whose_branch_was_deleted() {
+    let mut repo = TempRepo::new("stash-deleted-branch");
+    let first = repo.commit("a.txt", "First");
+    repo.git(&["checkout", "--quiet", "-b", "experiment"]);
+    repo.commit("b.txt", "Try one thing");
+    let last = repo.commit("c.txt", "Try another");
+    let stashed = repo.stash("c.txt", "Not sure yet");
+    repo.git(&["checkout", "--quiet", "main"]);
+    let after = repo.commit("d.txt", "Carry on");
+    repo.git(&["branch", "--quiet", "-D", "experiment"]);
+
+    let snapshot = repo::load(repo.path(), 100, false).unwrap();
+    let ids: Vec<&str> = snapshot.commits.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!(ids, vec![after.as_str(), stashed.as_str(), first.as_str()]);
+    assert_eq!(row(&snapshot, &stashed).parents, vec![last]);
+    assert!(drawn_into(&snapshot, &stashed, &first));
+    assert!(snapshot.unlisted.is_empty());
+}
+
+#[test]
+fn shows_a_stash_on_a_hidden_branch_joined_to_what_is_shown() {
+    let mut repo = TempRepo::new("stash-hidden-branch");
+    let first = repo.commit("a.txt", "First");
+    repo.git(&["checkout", "--quiet", "-b", "side"]);
+    let side = repo.commit("b.txt", "Side work");
+    let stashed = repo.stash("b.txt", "On the side");
+    repo.git(&["checkout", "--quiet", "main"]);
+    repo.commit("c.txt", "Main work");
+
+    let options = LoadOptions {
+        hidden: vec!["refs/heads/side".into()],
+        ..options(100)
+    };
+    let snapshot = repo::load_with(repo.path(), options).unwrap();
+    assert!(snapshot.commits.iter().all(|row| row.id != side));
+    assert_eq!(row(&snapshot, &stashed).parents, vec![side]);
+    assert!(drawn_into(&snapshot, &stashed, &first));
+}
+
+#[test]
+fn several_stashes_keep_their_numbers_wherever_they_are_drawn() {
+    let mut repo = TempRepo::new("stash-several");
+    let first = repo.commit("a.txt", "First");
+    repo.git(&["checkout", "--quiet", "-b", "feature"]);
+    let work = repo.commit("b.txt", "Feature work");
+    let old = repo.stash("b.txt", "Before the rebase");
+    repo.git(&["checkout", "--quiet", "main"]);
+    let moved = repo.commit("c.txt", "Main moves on");
+    repo.git(&["checkout", "--quiet", "feature"]);
+    repo.clock += 60;
+    repo.git(&["rebase", "--quiet", "main"]);
+    let rebased = head(&repo);
+    let new = repo.stash("b.txt", "After the rebase");
+
+    let snapshot = repo::load(repo.path(), 100, false).unwrap();
+    let label = |id: &str| row(&snapshot, id).refs[0].name.clone();
+    assert_eq!(label(&new), "stash@{0}");
+    assert_eq!(label(&old), "stash@{1}");
+    // The new one on the rebased commit, the old one joined to where the branch started.
+    assert_eq!(row(&snapshot, &new).parents, vec![rebased.clone()]);
+    assert!(drawn_into(&snapshot, &new, &rebased));
+    assert_eq!(row(&snapshot, &old).parents, vec![work]);
+    assert!(drawn_into(&snapshot, &old, &first));
+    assert!(!drawn_into(&snapshot, &old, &moved));
+}
+
+#[test]
+fn lists_a_stash_too_far_back_to_draw() {
+    let mut repo = TempRepo::new("stash-far-back");
+    let first = repo.commit("a.txt", "First");
+    let stashed = repo.stash("a.txt", "Long ago");
+    for n in 0..5 {
+        repo.commit("b.txt", &format!("Later {n}"));
+    }
+
+    // All of it loaded: drawn on top of its commit, as always.
+    let all = repo::load(repo.path(), 100, false).unwrap();
+    assert!(drawn_into(&all, &stashed, &first));
+    assert!(all.unlisted.is_empty());
+
+    // Only the newest three: the stash isn't a row, but it's still listed.
+    let some = repo::load(repo.path(), 3, false).unwrap();
+    assert!(some.truncated);
+    assert!(some.commits.iter().all(|row| row.id != stashed));
+    assert_eq!(
+        unlisted_stashes(&some),
+        vec![("stash@{0}".to_owned(), stashed.clone(), vec![first.clone()])]
+    );
+    let unlisted = &some.unlisted[0];
+    assert_eq!(unlisted.summary, "On main: Long ago");
+    assert!(unlisted.graph.lines.is_empty(), "not drawn");
+}
+
+#[test]
+fn lists_a_rebased_away_stash_too_far_back_to_draw() {
+    let mut repo = TempRepo::new("stash-rebased-far-back");
+    repo.commit("a.txt", "First");
+    repo.git(&["checkout", "--quiet", "-b", "feature"]);
+    let work = repo.commit("b.txt", "Feature work");
+    let stashed = repo.stash("b.txt", "Half-done idea");
+    repo.git(&["checkout", "--quiet", "main"]);
+    for n in 0..5 {
+        repo.commit("c.txt", &format!("Main {n}"));
+    }
+    repo.git(&["checkout", "--quiet", "feature"]);
+    repo.clock += 60;
+    repo.git(&["rebase", "--quiet", "main"]);
+
+    let some = repo::load(repo.path(), 3, false).unwrap();
+    assert!(some.commits.iter().all(|row| row.id != stashed));
+    assert_eq!(
+        unlisted_stashes(&some),
+        vec![("stash@{0}".to_owned(), stashed, vec![work])]
+    );
+}
+
+#[test]
+fn lists_stashes_in_the_first_parent_view() {
+    let mut repo = TempRepo::new("stash-first-parent");
+    let first = repo.commit("a.txt", "First");
+    let stashed = repo.stash("a.txt", "Half-done idea");
+    repo.commit("b.txt", "Second");
+
+    let options = LoadOptions {
+        first_parent: true,
+        ..options(100)
+    };
+    let snapshot = repo::load_with(repo.path(), options).unwrap();
+    assert!(
+        snapshot
+            .commits
+            .iter()
+            .all(|row| row.kind == RowKind::Commit)
+    );
+    assert_eq!(
+        unlisted_stashes(&snapshot),
+        vec![("stash@{0}".to_owned(), stashed, vec![first])]
+    );
+}
+
+#[test]
+fn a_files_history_lists_a_rebased_away_stash() {
+    let mut repo = TempRepo::new("stash-rebased-file");
+    repo.commit("a.txt", "First");
+    repo.git(&["checkout", "--quiet", "-b", "feature"]);
+    let work = repo.commit("b.txt", "Feature work");
+    let stashed = repo.stash("b.txt", "Half-done idea");
+    repo.git(&["checkout", "--quiet", "main"]);
+    repo.commit("c.txt", "Main moves on");
+    repo.git(&["checkout", "--quiet", "feature"]);
+    repo.clock += 60;
+    repo.git(&["rebase", "--quiet", "main"]);
+
+    let options = LoadOptions {
+        paths: vec!["b.txt".into()],
+        ..options(100)
+    };
+    let snapshot = repo::load_with(repo.path(), options).unwrap();
+    assert!(
+        snapshot
+            .commits
+            .iter()
+            .all(|row| row.kind == RowKind::Commit)
+    );
+    assert_eq!(
+        unlisted_stashes(&snapshot),
+        vec![("stash@{0}".to_owned(), stashed, vec![work])]
+    );
+}
+
 #[test]
 fn stash_details_include_untracked_files() {
     let mut repo = TempRepo::new("stash-untracked");
@@ -424,6 +687,106 @@ fn loads_only_the_commits_that_changed_a_file() {
             .count(),
         8
     );
+}
+
+#[test]
+fn loads_only_the_commits_a_search_found() {
+    let mut repo = TempRepo::new("only-matches");
+    with_identity(&repo);
+    std::fs::create_dir(repo.path().join("sync")).unwrap();
+    repo.commit("a.txt", "base");
+    let client = repo.commit("sync/client.txt", "sync client");
+    repo.git(&["switch", "--quiet", "--create", "feature"]);
+    let retry = repo.commit("sync/retry.txt", "sync retry");
+    repo.commit("docs.txt", "docs");
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.commit("readme.txt", "readme");
+    let deletes = repo.commit("sync/deletes.txt", "sync deletes");
+    repo.git(&["merge", "--quiet", "--no-ff", "--no-edit", "feature"]);
+    repo.git(&["tag", "v1"]);
+    std::fs::write(repo.path().join("readme.txt"), "stashed").unwrap();
+    repo.git(&["stash", "--quiet"]);
+    std::fs::write(repo.path().join("a.txt"), "uncommitted").unwrap();
+
+    let load = |only: &[&str], change: fn(&mut LoadOptions)| {
+        let mut options = LoadOptions {
+            include_status: true,
+            only: only.iter().map(|id| (*id).to_owned()).collect(),
+            ..options(100)
+        };
+        change(&mut options);
+        repo::load_with(repo.path(), options).unwrap()
+    };
+    fn ids(snapshot: &repo::RepoSnapshot) -> Vec<&str> {
+        snapshot.commits.iter().map(|c| c.id.as_str()).collect()
+    }
+
+    let found = [deletes.as_str(), retry.as_str(), client.as_str()];
+    let snapshot = load(&found, |_| {});
+    assert_eq!(
+        ids(&snapshot),
+        vec![&deletes, &retry, &client],
+        "only them, newest first"
+    );
+    assert_eq!(snapshot.only, found, "what was asked for, as it was asked");
+    assert!(
+        snapshot.commits.iter().all(|c| c.kind == RowKind::Commit),
+        "no stash or uncommitted changes rows"
+    );
+    assert!(
+        snapshot.worktree.is_some(),
+        "the uncommitted changes are still read"
+    );
+    assert_eq!(
+        snapshot.lane_count, 2,
+        "both join the one before them: one line from each"
+    );
+    assert_eq!(
+        snapshot.commits[0].parents.len(),
+        1,
+        "its real parent is kept"
+    );
+    assert!(!snapshot.truncated);
+    // What isn't a row is still listed, where it really points.
+    let unlisted: Vec<String> = snapshot
+        .unlisted
+        .iter()
+        .flat_map(|row| row.refs.iter().map(|r| r.name.clone()))
+        .collect();
+    for name in ["main", "feature", "v1", "stash@{0}"] {
+        assert!(unlisted.contains(&name.to_owned()), "{name}: {unlisted:?}");
+    }
+
+    // In the order git found them, or any other: the same.
+    let reordered = load(&[client.as_str(), deletes.as_str(), retry.as_str()], |_| {});
+    assert_eq!(ids(&reordered), ids(&snapshot));
+
+    // Ids that aren't commits here are left out.
+    let unknown = "0123456789012345678901234567890123456789";
+    let some = load(&[client.as_str(), unknown, "not an id"], |_| {});
+    assert_eq!(ids(&some), vec![&client]);
+
+    // At most the limit, newest first.
+    let limited = load(&found, |options| options.limit = 2);
+    assert_eq!(ids(&limited), vec![&deletes, &retry]);
+    assert!(limited.truncated);
+
+    // Only the checked-out branch's own history: retry is on the branch merged in.
+    let own = load(&found, |options| options.first_parent = true);
+    assert_eq!(ids(&own), vec![&deletes, &client]);
+    assert_eq!(own.lane_count, 1, "a straight line");
+
+    // With a folder's history too: the matches among the commits that changed it.
+    let folder = load(&[deletes.as_str(), retry.as_str()], |options| {
+        options.paths = vec!["sync".into()]
+    });
+    assert_eq!(ids(&folder), vec![&deletes, &retry]);
+    assert_eq!(folder.paths, vec!["sync"]);
+
+    // Without them, everything as before.
+    let all = load(&[], |_| {});
+    assert!(all.only.is_empty() && all.unlisted.is_empty());
+    assert_eq!(all.commits[0].kind, RowKind::Worktree);
 }
 
 #[test]

@@ -35,7 +35,19 @@ struct Request {
 }
 
 fn main() {
+    // Started by git or ssh to ask for a password, as the app is (`git::askpass`).
+    if let Some(code) = git::askpass::helper() {
+        std::process::exit(code);
+    }
     git::on_activity(|entry| send(&json!({ "event": "activity", "payload": entry })));
+    git::askpass::on_prompt(|event| match event {
+        git::askpass::PromptEvent::Ask(prompt) => {
+            send(&json!({ "event": "git-prompt", "payload": prompt }))
+        }
+        git::askpass::PromptEvent::Closed(id) => {
+            send(&json!({ "event": "git-prompt-closed", "payload": id }))
+        }
+    });
     std::thread::scope(|scope| {
         for line in std::io::stdin().lock().lines() {
             let Ok(line) = line else { break };

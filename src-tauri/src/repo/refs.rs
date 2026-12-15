@@ -1,6 +1,6 @@
 //! Branches, remote branches, tags and stashes, and what they track.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 
@@ -523,6 +523,44 @@ pub(super) fn last_fetched(repo: &gix::Repository) -> Option<i64> {
 }
 
 /// The remote-tracking branch that `branch` pulls from, like `origin/main`.
+/// The local branches that push to another remote than the one they pull from (by
+/// `branch.<name>.pushRemote` or `remote.pushDefault`), with that remote: by branch name.
+pub(crate) fn push_remotes(repo: &gix::Repository) -> BTreeMap<String, String> {
+    use gix::remote::Direction;
+    let mut out = BTreeMap::new();
+    let remotes: Vec<String> = repo
+        .remote_names()
+        .iter()
+        .map(|name| name.to_str_lossy().into_owned())
+        .collect();
+    if remotes.len() < 2 {
+        return out;
+    }
+    let Ok(platform) = repo.references() else {
+        return out;
+    };
+    let Ok(branches) = platform.local_branches() else {
+        return out;
+    };
+    let name_of = |branch: &str, direction| {
+        repo.branch_remote_name(branch, direction)
+            .and_then(|name| name.as_bstr().to_str().ok().map(str::to_owned))
+    };
+    for reference in branches.flatten() {
+        let full_name = reference.name().as_bstr().to_str_lossy();
+        let Some(branch) = full_name.strip_prefix("refs/heads/") else {
+            continue;
+        };
+        let Some(push) = name_of(branch, Direction::Push) else {
+            continue;
+        };
+        if remotes.contains(&push) && name_of(branch, Direction::Fetch).as_ref() != Some(&push) {
+            out.insert(branch.to_owned(), push);
+        }
+    }
+    out
+}
+
 pub(crate) fn upstream(repo: &gix::Repository, branch: &str) -> Option<Upstream> {
     let full_name: gix::refs::FullName = format!("refs/heads/{branch}").try_into().ok()?;
     let tracking = repo
