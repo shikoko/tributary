@@ -36,6 +36,9 @@ async fn blocking<T: Send + 'static>(
 /// Load a repository's history and graph layout, and optionally its uncommitted changes.
 /// With `first_parent`, only the checked-out branch's own history is loaded. `hidden`
 /// refs (full names) are left out; when `solo` isn't empty, only those refs are shown.
+/// With `paths`, only the commits that changed them; with `only`, only those commits.
+// Each argument is one of the command's own, as the frontend sends them.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn open_repository(
     path: String,
@@ -45,6 +48,7 @@ pub async fn open_repository(
     hidden: Option<Vec<String>>,
     solo: Option<Vec<String>>,
     paths: Option<Vec<String>>,
+    only: Option<Vec<String>>,
 ) -> Result<repo::RepoSnapshot> {
     let options = repo::LoadOptions {
         limit: limit.unwrap_or(DEFAULT_LIMIT),
@@ -53,6 +57,7 @@ pub async fn open_repository(
         hidden: hidden.unwrap_or_default(),
         solo: solo.unwrap_or_default(),
         paths: paths.unwrap_or_default(),
+        only: only.unwrap_or_default(),
     };
     blocking(move || repo::load_with(&PathBuf::from(path), options)).await
 }
