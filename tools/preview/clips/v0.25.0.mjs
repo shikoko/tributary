@@ -1,5 +1,7 @@
 // What's new in 0.25.0, for What's New and the release page (see clips.mjs).
 import { execFileSync } from "node:child_process";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { DEMO_IDENTITY, demoEnv } from "../demo.mjs";
 
 /** Clicks what the pointer is on. */
@@ -228,6 +230,85 @@ export default {
       );
     } finally {
       await page.close();
+    }
+  },
+
+  /**
+   * The notebook's origin over SSH, with a key that has a passphrase: Fetch opens the window
+   * that asks for it, the passphrase is typed (hidden) and the fetch goes through.
+   */
+  async "ask-for-a-passphrase"({ open, point, pause, demos, record }) {
+    const env = { ...process.env, ...demoEnv(demos) };
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8", env }).trim();
+    const was = git("remote", "get-url", "origin");
+    // origin's branches as remembered, put back afterwards. Fetched first, so the fetch in
+    // the clip brings in nothing new and it ends as it started.
+    const remembered = git("for-each-ref", "--format=%(refname) %(objectname) %(symref)", "refs/remotes/origin/")
+      .split("\n")
+      .filter((line) => line && !line.split(" ")[2]);
+    git("fetch", "-q", "origin");
+    // A stand-in for ssh that asks for the key's passphrase the way ssh does, through
+    // SSH_ASKPASS, then serves the local origin.
+    const ssh = join(dirname(demos.notebook), "ssh-with-a-passphrase.sh");
+    writeFileSync(
+      ssh,
+      `#!/bin/sh
+for arg; do last=$arg; done
+tries=0
+while [ $tries -lt 3 ]; do
+  answer=$("$SSH_ASKPASS" "Enter passphrase for key '$HOME/.ssh/id_ed25519': ") || exit 255
+  [ "$answer" = "correct horse" ] && exec sh -c "$last"
+  tries=$((tries + 1))
+done
+echo "git@gitlab.com: Permission denied (publickey)." >&2
+exit 255
+`,
+    );
+    chmodSync(ssh, 0o755);
+    git("config", "core.sshCommand", ssh);
+    git("config", "ssh.variant", "simple");
+    git("remote", "set-url", "origin", `ssh://git@gitlab.com${was}`);
+    const page = await open(demos.notebook, WINDOW);
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.locator(".commit-row").first().waitFor({ timeout: 15_000 });
+      const fetch = page.getByRole("button", { name: "Fetch", exact: true });
+      const dialog = page.getByRole("alertdialog", { name: "Unlock your SSH key" });
+      await page.waitForTimeout(900);
+      await rest(page, CORNER);
+      await record(
+        page,
+        { x: 0, y: 0, width: WINDOW.width, height: WINDOW.height },
+        async () => {
+          await pause(page, 700);
+          await press(page, point, pause, fetch, 0, { pace: BRISK });
+          await dialog.waitFor({ timeout: 15_000 });
+          await point(page, dialog.getByRole("button", { name: "Unlock" }), { pace: BRISK });
+          await pause(page, 1200);
+          await page.keyboard.type("correct horse", { delay: 90 });
+          await pause(page, 500);
+          await press(page, point, pause, dialog.getByRole("button", { name: "Unlock" }), 0, { pace: BRISK });
+          await page.locator(".toast", { hasText: "Fetched from origin" }).waitFor({ timeout: 15_000 });
+          await point(page, CORNER, { pace: BRISK });
+          await pause(page, 2400);
+        },
+        // Only the toast and the status bar's "Fetched just now" differ at the end.
+        { fadeBack: true },
+      );
+    } finally {
+      await page.close();
+      // As it was.
+      git("remote", "set-url", "origin", was);
+      git("config", "--unset", "core.sshCommand");
+      git("config", "--unset", "ssh.variant");
+      for (const line of git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/").split("\n").filter(Boolean)) {
+        if (line !== "refs/remotes/origin/HEAD") git("update-ref", "-d", line);
+      }
+      for (const line of remembered) {
+        const [reference, id] = line.split(" ");
+        git("update-ref", reference, id);
+      }
+      rmSync(ssh, { force: true });
     }
   },
 };
