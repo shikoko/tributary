@@ -179,7 +179,8 @@ export function Welcome({ recent, summaries, opening, error, errorChoice, onPick
             {shown.length === 0 && <div className="muted recent-none">{t("welcome.noRecentRepositoryMatchesFilter", { filter })}</div>}
             <ul>
               {pinned.map(row)}
-              {pinned.length > 0 && others.length > 0 && <li className="recent-divider" role="separator" />}
+              {/* A line between the pinned ones and the rest, for the eye only: screen readers skip it, so the list holds only repositories. */}
+              {pinned.length > 0 && others.length > 0 && <li className="recent-divider" aria-hidden="true" />}
               {others.map(row)}
             </ul>
           </section>

@@ -1,7 +1,8 @@
-// The smoke test: Tabs: a second repository, what each remembers, what arrived since, spelling, moving, reopening and sizing them, and folders handed over from outside.
+// The smoke test: Tabs: a second repository, what each remembers, what arrived since, spelling, moving, reopening and sizing them, folders handed over from outside, and a start screen with many recent repositories.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { crowded } from "../../fits.mjs";
 import { studioFakes } from "../session.mjs";
 import { moving } from "../../../e2e/centred.mjs";
 import { decodePng } from "../../../e2e/png.mjs";
@@ -281,5 +282,96 @@ export default async function ({ page, demos, folder, step, restoreSize, accessi
     await handOver(demos.notebook);
     await row("Export notes as Markdown").waitFor({ timeout: 10_000 });
     expect((await page.locator(".tabs > .tab[data-path]", { hasText: /^notebook$/ }).count()) === 1, "notebook opened in a second tab");
+  });
+
+  await step("starts the start screen below the tab bar, and scrolls it to the last of many recent repositories, in the smallest window too", async () => {
+    const welcome = page.locator(".welcome");
+    const rows = welcome.locator(".recent li:not(.recent-divider)");
+    const startScreen = async () => {
+      await page.getByRole("button", { name: "New tab" }).click();
+      await rows.first().waitFor({ timeout: 10_000 });
+    };
+    // A few recent repositories fit: the start screen sits in the middle of the window.
+    await startScreen();
+    const [above, below] = await welcome.evaluate((element) => {
+      const room = element.getBoundingClientRect();
+      const card = element.querySelector(".welcome-card").getBoundingClientRect();
+      return [card.top - room.top, room.bottom - card.bottom];
+    });
+    expect(Math.abs(above - below) <= 1, `with ${await rows.count()} recent repositories, the start screen has ${Math.round(above)}px above it and ${Math.round(below)}px below`);
+
+    // Forty more, opened before: far more than the window has room for. Twenty of them are
+    // kept besides the pinned ones (recent.ts), so ten are pinned.
+    const many = [];
+    for (let index = 1; index <= 40; index++) {
+      const name = `project-${String(index).padStart(2, "0")}`;
+      const path = join(folder, "many", name);
+      mkdirSync(path, { recursive: true });
+      execFileSync("git", ["init", "-q", "-b", "main", path]);
+      many.push({ path, name, openedAt: Date.now() - index * 86_400_000, branch: "main", pinned: index <= 10 });
+    }
+    await page.evaluate((more) => {
+      const list = JSON.parse(localStorage.getItem("tributary.recentRepositories") ?? "[]");
+      localStorage.setItem("tributary.recentRepositories", JSON.stringify([...list, ...more]));
+    }, many);
+    // The list is read when the window opens.
+    await page.reload();
+    await page.waitForSelector(".commit-row", { timeout: 15_000 });
+    await startScreen();
+    expect((await rows.count()) >= 30, `only ${await rows.count()} recent repositories shown`);
+
+    // Its top is below the tab bar, with nothing of it over the bar, and the wheel scrolls it
+    // to the last repository, all of it in the window and none of it under anything.
+    const fits = async (where) => {
+      // Once the new tab has finished opening, and the window resizing.
+      await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 5000 });
+      const top = await welcome.evaluate((element) => {
+        element.scrollTo({ top: 0, behavior: "instant" });
+        const problems = [];
+        const bar = document.querySelector(".tab-bar").getBoundingClientRect();
+        const room = element.getBoundingClientRect();
+        if (room.top < bar.bottom - 0.5) problems.push(`it starts ${Math.round(bar.bottom - room.top)}px under the tab bar`);
+        const logo = element.querySelector(".welcome-card > :first-child").getBoundingClientRect();
+        if (logo.top < room.top - 0.5) problems.push(`the logo is ${Math.round(room.top - logo.top)}px above its top, out of reach`);
+        for (let x = 2; x < innerWidth; x += 16) {
+          const over = document.elementFromPoint(x, (bar.top + bar.bottom) / 2);
+          if (over && !over.closest(".tab-bar")) {
+            problems.push(`${over.tagName.toLowerCase()}.${[...over.classList].join(".")} "${over.textContent.trim().slice(0, 30)}" is over the tab bar, ${x}px from the left`);
+            break;
+          }
+        }
+        return problems;
+      });
+      expect(top.length === 0, `${where}: ${top.join("; ")}`);
+      const found = await page.evaluate(`(${crowded})()`);
+      expect(found.length === 0, `${where}: ${found.slice(0, 4).join("; ")}`);
+      const box = await welcome.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const last = rows.last();
+      const shown = () =>
+        last.evaluate((element) => {
+          const room = element.closest(".welcome").getBoundingClientRect();
+          const box = element.getBoundingClientRect();
+          const under = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return box.top >= room.top && box.bottom <= Math.min(room.bottom, innerHeight) && element.contains(under);
+        });
+      for (let turns = 0; turns < 20 && !(await shown()); turns++) {
+        await page.mouse.wheel(0, 600);
+        await page.waitForTimeout(100);
+      }
+      const scrolled = await welcome.evaluate((element) => element.scrollTop);
+      expect(await shown(), `${where}: the last recent repository is out of reach (scrolled ${scrolled}px)`);
+      await welcome.evaluate((element) => element.scrollTo({ top: 0, behavior: "instant" }));
+    };
+    const size = page.viewportSize();
+    try {
+      await fits(`${size.width} by ${size.height}`);
+      // 900 by 560, the smallest the window can be (tauri.conf.json).
+      await page.setViewportSize({ width: 900, height: 560 });
+      await fits("the smallest window");
+    } finally {
+      await page.setViewportSize(size);
+    }
+    await accessible("the start screen, with many recent repositories");
   });
 }
