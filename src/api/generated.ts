@@ -1274,7 +1274,7 @@ export type ErrorKind =
   | { kind: "notFastForward" }
   | { kind: "tooLarge"; file: string | null; host: string | null }
   | { kind: "protected"; host: string | null }
-  | { kind: "signIn"; host: string | null }
+  | { kind: "signIn"; host: string | null; ssh: boolean }
   | { kind: "repositoryNotFound"; host: string | null }
   | { kind: "unreachable"; host: string | null }
   | { kind: "connectionDropped"; host: string | null }

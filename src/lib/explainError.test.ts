@@ -50,8 +50,21 @@ describe("explainError", () => {
     const explained = explainError({ kind: "unreachable", host: "github.com" });
     expect(explained?.headline).toBe("Couldn't reach github.com");
     expect(explained?.fixes).toEqual(["retry"]);
-    expect(explainError({ kind: "signIn", host: "gitlab.com" })?.headline).toBe("git couldn't sign in to gitlab.com");
+    expect(explainError({ kind: "signIn", host: "gitlab.com", ssh: false })?.headline).toBe("git couldn't sign in to gitlab.com");
+    expect(explainError({ kind: "signIn", host: "gitlab.com", ssh: false })?.fixes).toEqual(["retry"]);
     expect(explainError({ kind: "connectionDropped", host: null })?.headline).toBe("The connection to the remote dropped partway");
+  });
+
+  it("says an SSH key wasn't accepted, never to sign in in a terminal, and offers the SSH keys", () => {
+    const explained = explainError({ kind: "signIn", host: "gitlab.com", ssh: true });
+    expect(explained?.headline).toBe("gitlab.com didn't accept your SSH key");
+    expect(explained?.detail).toBe("Check that the key is added to your account on gitlab.com. If it has a passphrase, try again and type it.");
+    expect(explained?.fixes).toEqual(["retry", "sshKeys"]);
+    expect(explainError({ kind: "signIn", host: null, ssh: true })?.headline).toBe("The remote didn't accept your SSH key");
+    for (const ssh of [true, false]) {
+      const detail = explainError({ kind: "signIn", host: "gitlab.com", ssh })?.detail ?? "";
+      expect(detail).not.toMatch(/terminal|credential helper/);
+    }
   });
 
   it("counts the changes in the way, and offers to put them aside", () => {

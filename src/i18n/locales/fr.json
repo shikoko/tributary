@@ -3544,7 +3544,6 @@
   "explainError.onWhere": " sur {where}",
   "explainError.changesGoIntoBranchThroughA": "Les modifications passent par une pull request pour être intégrées à {branch}.",
   "explainError.gitCouldntSignInToValue": "Git n’a pas pu se connecter à {value}",
-  "explainError.signInOnceWithGitIn": "Connectez-vous une fois avec Git dans un terminal ou configurez un gestionnaire d’identifiants, puis réessayez.",
   "explainError.gitCantFindTheRepositoryValue": "Git ne trouve pas le dépôt{value}",
   "explainError.itsAddressMayBeWrongSee": "Vérifiez l’adresse dans Paramètres du dépôt → Dépôts distants et assurez-vous que le compte utilisé par Git a accès à ce dépôt.",
   "explainError.couldntReachValue": "Impossible de joindre {value}",

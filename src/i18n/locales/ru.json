@@ -3669,7 +3669,6 @@
   "explainError.onWhere": " на {where}",
   "explainError.changesGoIntoBranchThroughA": "Вносите изменения в {branch} через пул-реквест.",
   "explainError.gitCouldntSignInToValue": "Git не удалось войти в {value}",
-  "explainError.signInOnceWithGitIn": "Войдите один раз через Git в терминале или настройте помощник для учётных данных, затем повторите попытку.",
   "explainError.gitCantFindTheRepositoryValue": "Git не может найти репозиторий{value}",
   "explainError.itsAddressMayBeWrongSee": "Проверьте адрес в разделе «Настройки репозитория → Удалённые репозитории» и убедитесь, что у аккаунта Git есть доступ к этому репозиторию.",
   "explainError.couldntReachValue": "Не удалось подключиться к {value}",

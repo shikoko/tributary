@@ -25,6 +25,8 @@ export type ErrorFix =
   | "newBranch"
   /** Move the files too big for the host into Git LFS. */
   | "moveToLfs"
+  /** See the SSH keys (Settings), to add one to the host. */
+  | "sshKeys"
   /** The branch's remote branch is gone: go with the likely one instead. */
   | "useUpstream"
   /** The branch's remote branch is gone: choose which of the remote's it goes with. */
@@ -119,11 +121,18 @@ export function explainError(kind: ErrorKind | null, context: ErrorContext = {})
         fixes: ["newBranch"],
       };
     case "signIn":
-      return {
-        headline: t("explainError.gitCouldntSignInToValue", { value: where ?? t("common.theRemote") }),
-        detail: t("explainError.signInOnceWithGitIn"),
-        fixes: ["retry"],
-      };
+      // Over SSH: the host didn't take the key (or it has a passphrase that wasn't given).
+      return kind.ssh
+        ? {
+            headline: where ? t("explainError.hostDidntAcceptYourSshKey", { host: where }) : t("explainError.theRemoteDidntAcceptYourSshKey"),
+            detail: where ? t("explainError.checkThatTheKeyIsAddedToHost", { host: where }) : t("explainError.checkThatTheKeyIsAddedThere"),
+            fixes: ["retry", "sshKeys"],
+          }
+        : {
+            headline: t("explainError.gitCouldntSignInToValue", { value: where ?? t("common.theRemote") }),
+            detail: t("explainError.tryAgainToTypeYourUserName"),
+            fixes: ["retry"],
+          };
     case "repositoryNotFound":
       return {
         headline: t("explainError.gitCantFindTheRepositoryValue", { value: where ? t("explainError.onWhere", { where }) : "" }),

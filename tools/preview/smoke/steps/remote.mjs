@@ -1,4 +1,4 @@
-// The smoke test: Pushing tags and branches, updating a branch you're not on, syncing and force pushing, a remote branch renamed, and settings in a repository.
+// The smoke test: Pushing tags and branches, updating a branch you're not on, syncing and force pushing, a remote branch renamed, asking for an SSH key's passphrase, and settings in a repository.
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -394,6 +394,104 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
     await page.locator(".tabs > .tab[data-path]").filter({ hasText: new RegExp(`^${was}$`) }).dispatchEvent("mousedown", { button: 0 });
     await page.locator('.tabs > .tab[aria-selected="true"]', { hasText: was }).waitFor({ timeout: 10_000 });
     await page.locator(".commit-row").first().waitFor({ timeout: 10_000 });
+  });
+
+  await step("asks for an SSH key's passphrase when a fetch needs it, again when it's wrong, stops when cancelled, and offers the SSH keys when the key is refused", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
+    const was = git("remote", "get-url", "origin");
+    // origin's branches as remembered here, put back afterwards for the steps after.
+    const remembered = git("for-each-ref", "--format=%(refname) %(objectname) %(symref)", "refs/remotes/origin/")
+      .split("\n")
+      .filter((line) => line && !line.split(" ")[2]);
+    // Like ssh with a key that has a passphrase ("rosa"): it asks through SSH_ASKPASS, as ssh
+    // does, three times before it gives up.
+    const ssh = join(folder, "ssh-with-a-passphrase.sh");
+    writeFileSync(
+      ssh,
+      `#!/bin/sh
+for arg; do last=$arg; done
+tries=0
+while [ $tries -lt 3 ]; do
+  answer=$("$SSH_ASKPASS" "Enter passphrase for key '$HOME/.ssh/id_ed25519': ") || exit 255
+  [ "$answer" = "rosa" ] && exec sh -c "$last"
+  tries=$((tries + 1))
+done
+echo "git@gitlab.com: Permission denied (publickey)." >&2
+exit 255
+`,
+    );
+    chmodSync(ssh, 0o755);
+    git("config", "core.sshCommand", ssh);
+    git("config", "ssh.variant", "simple");
+    git("remote", "set-url", "origin", `ssh://git@gitlab.com${was}`);
+    const dialog = page.getByRole("alertdialog", { name: "Unlock your SSH key" });
+    const field = dialog.getByLabel("Passphrase", { exact: true });
+    const wrong = dialog.getByText("That passphrase didn't work. Try again.");
+    const fetch = () => page.getByRole("button", { name: "Fetch", exact: true }).click();
+    const banner = page.locator(".error-explained", { hasText: "gitlab.com didn't accept your SSH key" });
+    try {
+      await fetch();
+      await dialog.waitFor({ timeout: 20_000 });
+      await dialog.getByText("Git needs the passphrase for your SSH key id_ed25519.").waitFor({ timeout: 2000 });
+      expect(await field.evaluate((element) => element === document.activeElement), "the passphrase field doesn't have the focus");
+      expect((await field.getAttribute("type")) === "password", "the passphrase shows as it's typed");
+      await accessible("Unlock an SSH key");
+      await page.keyboard.type("tulip");
+      await page.keyboard.press("Enter");
+      // Wrong: asked again, with the field emptied.
+      await wrong.waitFor({ timeout: 20_000 });
+      expect((await field.inputValue()) === "", "the wrong passphrase is still in the field");
+      await page.keyboard.type("rosa");
+      await dialog.getByRole("button", { name: "Show what's typed" }).click();
+      expect((await field.getAttribute("type")) === "text", "Show what's typed doesn't show it");
+      await dialog.getByRole("button", { name: "Unlock" }).click();
+      // The fetch, and what it runs after (ls-remote), use it without asking again.
+      await page.locator(".toast", { hasText: "Fetched from origin" }).waitFor({ timeout: 20_000 });
+      expect((await page.getByRole("alertdialog").count()) === 0, "the window stayed, or asked again, once the passphrase was right");
+      await dismissToast();
+
+      // Asked again for the next fetch, since it isn't kept. Cancelled: stopped, with no error.
+      await fetch();
+      await dialog.waitFor({ timeout: 20_000 });
+      expect((await field.inputValue()) === "" && !(await wrong.isVisible()), "the window remembers the last fetch's passphrase");
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await page.locator(".toast", { hasText: "Cancelled" }).waitFor({ timeout: 20_000 });
+      await dialog.waitFor({ state: "detached", timeout: 5000 });
+      expect(!(await page.locator(".error-explained").isVisible()), "cancelling showed an error");
+      await dismissToast();
+
+      // Wrong three times: ssh gives up, and the error says what to check, with the keys a click away.
+      await fetch();
+      for (let tries = 0; tries < 3; tries++) {
+        await dialog.waitFor({ timeout: 20_000 });
+        if (tries > 0) await wrong.waitFor({ timeout: 20_000 });
+        await field.fill("tulip");
+        await page.keyboard.press("Enter");
+        if (tries < 2) await wrong.waitFor({ timeout: 20_000 });
+      }
+      await banner.waitFor({ timeout: 20_000 });
+      await banner.getByText("Check that the key is added to your account on gitlab.com.", { exact: false }).waitFor({ timeout: 2000 });
+      await dismissToast();
+      await banner.getByRole("button", { name: "SSH keys" }).click();
+      const settings = page.locator(".settings-window");
+      await settings.getByRole("tab", { name: "SSH keys", selected: true }).waitFor({ timeout: 10_000 });
+      await page.keyboard.press("Escape");
+      await settings.waitFor({ state: "detached", timeout: 5000 });
+    } finally {
+      // As it was, for the steps after.
+      for (let tries = 0; tries < 3 && (await page.locator(".dialog").count()) > 0; tries++) await page.keyboard.press("Escape");
+      git("remote", "set-url", "origin", was);
+      git("config", "--unset", "core.sshCommand");
+      git("config", "--unset", "ssh.variant");
+      git("config", "tributary.origin.fetchedfrom", was);
+      for (const line of remembered) {
+        const [reference, id] = line.split(" ");
+        git("update-ref", reference, id);
+      }
+      rmSync(ssh, { force: true });
+      await page.keyboard.press("F5");
+      await page.locator(".commit-row").first().waitFor({ timeout: 10_000 });
+    }
   });
 
   await step("exports the settings to a git repository, and imports them back", async () => {

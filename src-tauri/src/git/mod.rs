@@ -385,8 +385,7 @@ pub(super) fn error_message(
     if message.contains("terminal prompts disabled") || message.contains("could not read Username")
     {
         return format!(
-            "Git needs your credentials for this remote. Sign in once with git in a terminal \
-             (or set up a credential helper), then try again.\n\n{message}"
+            "Git needs your credentials for this remote, and couldn't ask for them.\n\n{message}"
         );
     }
     let message = if message.is_empty() {
