@@ -10,6 +10,7 @@ export * from "./folders";
 export * from "./diff";
 export * from "./diffTools";
 export * from "./github";
+export * from "./gitPrompts";
 export * from "./history";
 export * from "./identity";
 export * from "./ssh";

@@ -17,6 +17,7 @@ import { ProfilePictures } from "./components/Avatar";
 import { DownloadIcon, WorkspacesIcon } from "./components/Icons";
 import { TabBar } from "./components/TabBar";
 import { WorkspaceSwitcher, workspaceKeys } from "./components/WorkspaceSwitcher";
+import { GitPrompts } from "./components/GitPromptDialog";
 import { LinkPreview } from "./components/LinkPreview";
 import type { ToastMessage } from "./components/Toast";
 import { shortcutLabel } from "./app/appCommand";
@@ -750,6 +751,8 @@ export default function App() {
             hideToast={hideToast}
             dropping={dropping}
           />
+          {/* What git asks for something someone started (a passphrase): over everything. */}
+          <GitPrompts />
           {/* With a repository open, its status bar says where a link goes. */}
           {!snapshot && <LinkPreview />}
         </div>

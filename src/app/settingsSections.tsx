@@ -24,6 +24,8 @@ export const DIFF_SECTION = "Diff and merge";
 
 /** The Settings section with your identities, to open it at. */
 export const IDENTITIES_SECTION = "Identities";
+/** The SSH keys section's id, to open Settings at it. */
+export const SSH_KEYS_SECTION = "SSH keys";
 
 interface Options {
   preferences: Preferences;
@@ -432,7 +434,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, iden
       ],
     },
     {
-      id: "SSH keys",
+      id: SSH_KEYS_SECTION,
       title: t("settingsSections.sshKeys"),
       icon: <KeyIcon size={15} />,
       rows: [{ kind: "block", label: t("settingsSections.yourSshKeys"), content: <SshKeys /> }],

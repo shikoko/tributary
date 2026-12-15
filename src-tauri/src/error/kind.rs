@@ -52,8 +52,9 @@ pub enum ErrorKind {
     },
     /// The branch is protected on the host: changes go in through a pull request.
     Protected { host: Option<String> },
-    /// git couldn't sign in to the host.
-    SignIn { host: Option<String> },
+    /// git couldn't sign in to the host: over SSH when `ssh` (the host didn't take the key),
+    /// otherwise with a user name and password (or token).
+    SignIn { host: Option<String>, ssh: bool },
     /// The host has no such repository, or not one this account can see.
     RepositoryNotFound { host: Option<String> },
     /// The host couldn't be reached.
@@ -135,6 +136,7 @@ pub fn classify(message: &str) -> Option<ErrorKind> {
     ]) {
         return Some(ErrorKind::SignIn {
             host: host(message),
+            ssh: says(&["permission denied (publickey"]),
         });
     }
     if says(&[
@@ -439,7 +441,8 @@ from the remote, but no such ref was fetched.";
         assert_eq!(
             classify("fatal: Authentication failed for 'https://gitlab.com/team/game.git/'"),
             Some(ErrorKind::SignIn {
-                host: Some("gitlab.com".into())
+                host: Some("gitlab.com".into()),
+                ssh: false
             })
         );
         assert_eq!(
@@ -447,7 +450,8 @@ from the remote, but no such ref was fetched.";
                 "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository."
             ),
             Some(ErrorKind::SignIn {
-                host: Some("github.com".into())
+                host: Some("github.com".into()),
+                ssh: true
             })
         );
         assert_eq!(
@@ -461,12 +465,12 @@ from the remote, but no such ref was fetched.";
         // The app's own words about credentials, before git's.
         assert_eq!(
             classify(
-                "Git needs your credentials for this remote. Sign in once with git in a terminal \
-                 (or set up a credential helper), then try again.\n\nfatal: could not read \
-                 Username for 'https://gitlab.com': terminal prompts disabled"
+                "Git needs your credentials for this remote, and couldn't ask for them.\n\n\
+                 fatal: could not read Username for 'https://gitlab.com': terminal prompts disabled"
             ),
             Some(ErrorKind::SignIn {
-                host: Some("gitlab.com".into())
+                host: Some("gitlab.com".into()),
+                ssh: false
             })
         );
         assert_eq!(

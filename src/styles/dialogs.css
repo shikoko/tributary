@@ -348,3 +348,97 @@
 .dialog .error-banner {
   white-space: pre-wrap;
 }
+
+/* What git asks for something someone started (GitPromptDialog): a passphrase, a password, a
+   new server's key. */
+.git-prompt {
+  width: min(440px, 100%);
+}
+
+.git-prompt-lede {
+  display: flex;
+  gap: var(--space-12);
+  align-items: flex-start;
+  margin-top: var(--space-6);
+}
+
+.dialog .git-prompt-lede p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.git-prompt-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-lg);
+  background: rgb(var(--accent-rgb) / 0.14);
+  color: var(--accent);
+}
+
+.git-prompt .dialog-form {
+  margin-top: var(--space-16);
+}
+
+.git-prompt-secret {
+  position: relative;
+  display: flex;
+}
+
+.git-prompt-secret .text-input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 36px; /* room for the show button */
+}
+
+.git-prompt-secret .text-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.git-prompt-show {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+}
+
+.git-prompt-fingerprint,
+.git-prompt-asked {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-12) 0 0;
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.git-prompt-fingerprint .muted {
+  color: var(--text-muted);
+}
+
+.dialog p.git-prompt-wrong {
+  margin: var(--space-10) 0 0;
+  color: var(--danger);
+  font-size: var(--type-sm);
+}
+
+.dialog p.git-prompt-note {
+  display: flex;
+  gap: var(--space-6);
+  align-items: center;
+  margin: var(--space-12) 0 0;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}

@@ -1324,6 +1324,13 @@ pub fn cancel_action(path: Option<String>) -> bool {
     git::cancel(path.as_deref().map(std::path::Path::new))
 }
 
+/// Answer a question git asked (a `git-prompt` event): with what was typed, or None when it
+/// was cancelled.
+#[tauri::command]
+pub fn answer_git_prompt(id: u64, answer: Option<git::askpass::GitPromptAnswer>) {
+    git::askpass::answer(id, answer);
+}
+
 /// The git commands Tributary ran recently, oldest first. New ones arrive as `activity`
 /// events.
 #[tauri::command]

@@ -246,16 +246,20 @@ impl Git {
         let _ = std::fs::remove_file(&lfs_log);
         let mut lfs = lfs_progress::ProgressLog::new(lfs_log.clone());
         let lfs_log_arg = self.path_arg(&lfs_log)?;
-        let env: Vec<(&str, &str)> = [
-            ("GIT_TERMINAL_PROMPT", "0"),
-            ("GIT_EDITOR", "true"),
-            ("GIT_MERGE_AUTOEDIT", "no"),
-            ("GIT_LFS_PROGRESS", lfs_log_arg.as_str()),
-            ("GIT_LFS_FORCE_PROGRESS", "1"),
-        ]
-        .into_iter()
-        .chain(env.iter().copied())
-        .collect();
+        // Someone asked for it, so git may ask them for a password (`env` can say otherwise).
+        let prompts = super::askpass::Prompts::start(self, args);
+        let env: Vec<(&str, &str)> = prompts
+            .iter()
+            .flat_map(super::askpass::Prompts::variables)
+            .chain([
+                ("GIT_TERMINAL_PROMPT", "0"),
+                ("GIT_EDITOR", "true"),
+                ("GIT_MERGE_AUTOEDIT", "no"),
+                ("GIT_LFS_PROGRESS", lfs_log_arg.as_str()),
+                ("GIT_LFS_FORCE_PROGRESS", "1"),
+            ])
+            .chain(env.iter().copied())
+            .collect();
         let mut child = self
             .command(args, &env)
             .stdin(Stdio::null())
@@ -373,7 +377,10 @@ impl Git {
         lfs.force_next();
         handle(String::new(), &mut lfs);
         let _ = std::fs::remove_file(&lfs_log);
-        if cancelled.load(Ordering::SeqCst) {
+        // Stopped, or a password it asked for was cancelled.
+        if cancelled.load(Ordering::SeqCst)
+            || (!status.success() && super::askpass::cancelled(&prompts))
+        {
             record(self, args, started, took, false, "Cancelled.");
             return Err(Error::Cancelled);
         }

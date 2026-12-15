@@ -6,6 +6,7 @@ import { relativeTime, shortId } from "../lib/format";
 import type { Running } from "./constants";
 import type { RepoError } from "./useRepository";
 import { useOpenRepository } from "./OpenRepository";
+import { SSH_KEYS_SECTION } from "./settingsSections";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
 
@@ -22,7 +23,7 @@ interface Props {
  * it. A force push that stopped for someone else's commits lists them.
  */
 export function RepoErrorBanner({ error, head, running, onDismiss }: Props) {
-  const { snapshot, act, openDialog, openTab: openWorktree, goTo, notify } = useOpenRepository();
+  const { snapshot, act, openDialog, openSettings, openTab: openWorktree, goTo, notify } = useOpenRepository();
   const branch = snapshot.headBranch ?? "HEAD";
   const upstream = snapshot.upstream?.name ?? null;
   // A safe force push stopped for commits someone else pushed: the push fetched them, to
@@ -148,6 +149,14 @@ export function RepoErrorBanner({ error, head, running, onDismiss }: Props) {
           run: () => act({ kind: "push", force: false }),
           disabled: busy,
         };
+      case "sshKeys": {
+        const host = error.kind?.kind === "signIn" ? error.kind.host : null;
+        return {
+          label: t("repoErrorBanner.sshKeys"),
+          says: host ? t("repoErrorBanner.seeYourKeysAndCopyOneToHost", { host }) : t("repoErrorBanner.seeYourKeysAndCopyOne"),
+          run: () => openSettings(SSH_KEYS_SECTION),
+        };
+      }
       case "moveToLfs":
         return { label: t("repoErrorBanner.moveIntoGitLfs"), says: t("repoErrorBanner.seeWhichFilesAreTooBig"), run: () => openDialog({ kind: "repoSize" }) };
       case "createRepository": {

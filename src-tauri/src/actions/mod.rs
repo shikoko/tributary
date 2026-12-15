@@ -738,6 +738,8 @@ pub fn run_with_progress(
     action: Action,
     on_progress: &dyn Fn(Progress),
 ) -> Result<Outcome, Error> {
+    // git may ask for a password more than once in it: it's asked for once.
+    let _asking = crate::git::askpass::OneAction::start();
     let before = where_head_is(path);
     let done = action.clone();
     let mut extra = Extra::default();
