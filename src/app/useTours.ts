@@ -31,7 +31,14 @@ export function useTours({ preferences, facts, busy, openSidebar }: Options) {
   const seen = useRef(toursSeen);
   seen.current = toursSeen;
 
-  const remember = useCallback((id: TourId) => setToursSeen((now) => (now.includes(id) ? now : [...now, id])), [setToursSeen]);
+  const remember = useCallback(
+    (id: TourId) => {
+      // At once too: an offer whose timer runs before the next render mustn't offer it again.
+      if (!seen.current.includes(id)) seen.current = [...seen.current, id];
+      setToursSeen((now) => (now.includes(id) ? now : [...now, id]));
+    },
+    [setToursSeen],
+  );
   const start = useCallback(
     (id: TourId) => {
       setOffer(null);
@@ -64,8 +71,9 @@ export function useTours({ preferences, facts, busy, openSidebar }: Options) {
     return () => window.clearTimeout(timer);
   }, [toursFirst, toursOff, busy, active, simpleMode, start, setToursFirst]);
 
-  // The others: offered once, a little while after you reach what they're about.
-  const id = toursOff || active || offer ? null : tourToOffer(facts, toursSeen);
+  // The others: offered once, a little while after you reach what they're about. None while
+  // Getting started is waiting to start by itself, or it would be offered as well.
+  const id = toursOff || toursFirst || active || offer ? null : tourToOffer(facts, toursSeen);
   useEffect(() => {
     if (!id || busy) return;
     const timer = window.setTimeout(() => {
