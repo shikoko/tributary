@@ -53,6 +53,8 @@ fn nothing_more(window: &Receiver<PromptEvent>) {
     }
 }
 
+/// What's typed in the window: for SSH's questions, which only run on Unix here.
+#[cfg(unix)]
 fn typed(text: &str) -> Option<GitPromptAnswer> {
     Some(GitPromptAnswer {
         text: text.into(),
