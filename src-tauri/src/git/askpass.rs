@@ -230,10 +230,21 @@ struct Request {
     style: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Response {
-    /// None: cancelled, or not answered.
-    answer: Option<String>,
+/// The app's reply to the helper: `=` and the answer's first line (git and ssh read one), or
+/// an empty line when there's none (cancelled, or not answered). Plain text, read back by
+/// [`answer_in`].
+fn reply(answer: Option<&str>) -> String {
+    match answer {
+        Some(answer) => format!("={}\n", answer.lines().next().unwrap_or_default()),
+        None => "\n".to_owned(),
+    }
+}
+
+/// The answer in the app's [`reply`], if it has one.
+fn answer_in(reply: &str) -> Option<String> {
+    reply
+        .strip_prefix('=')
+        .map(|answer| answer.trim_end_matches(['\n', '\r']).to_owned())
 }
 
 /// One question from the helper: read it, wait for the answer, and send it back.
@@ -255,10 +266,8 @@ fn serve(stream: TcpStream) {
     let _ = stream.set_read_timeout(None);
     let answer = ask(&request, &stream);
     let mut stream = stream;
-    if let Ok(line) = serde_json::to_string(&Response { answer }) {
-        let _ = writeln!(stream, "{line}");
-        let _ = stream.flush();
-    }
+    let _ = stream.write_all(reply(answer.as_deref()).as_bytes());
+    let _ = stream.flush();
     let _ = stream.shutdown(std::net::Shutdown::Both);
 }
 
@@ -727,11 +736,7 @@ fn ask_app(value: &OsStr, prompt: &str, style: Option<&str>, asker: Option<u32>)
     BufReader::new(stream.take(MOST))
         .read_line(&mut line)
         .ok()?;
-    let response: Response = serde_json::from_str(&line).ok()?;
-    // git and ssh read one line.
-    response
-        .answer
-        .map(|answer| answer.lines().next().unwrap_or_default().to_owned())
+    answer_in(&line)
 }
 
 #[cfg(test)]
@@ -740,6 +745,25 @@ mod tests {
 
     fn read(prompt: &str) -> Question {
         Question::read(prompt, None)
+    }
+
+    #[test]
+    fn the_reply_carries_the_answer_or_none() {
+        for answer in ["rosa", "", " = a passphrase with spaces ", "=starts with ="] {
+            assert_eq!(
+                answer_in(&reply(Some(answer))).as_deref(),
+                Some(answer),
+                "{answer:?}"
+            );
+        }
+        // git and ssh read one line.
+        assert_eq!(
+            answer_in(&reply(Some("first\nsecond"))).as_deref(),
+            Some("first")
+        );
+        assert_eq!(answer_in(&reply(None)), None);
+        // A connection that closed before replying.
+        assert_eq!(answer_in(""), None);
     }
 
     #[test]
