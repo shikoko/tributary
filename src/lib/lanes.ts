@@ -112,14 +112,25 @@ export function laneHover<T>(light: (label: T | null) => void) {
       } else if (lit !== null) set(label);
       else timer = setTimeout(() => set(label), LIGHT_AFTER);
     },
+    /**
+     * Something now covers the labels (a dialog): the lit lane goes out straight away, and
+     * one about to light up doesn't.
+     */
+    out() {
+      clearTimeout(timer);
+      if (lit !== null) set(null);
+    },
     stop: () => clearTimeout(timer),
   };
 }
 
-/** The label whose lanes are lit, and `hover` to light another's (laneHover). */
-export function useLaneHover(): [LaneLabel | null, (label: LaneLabel | null) => void] {
+/**
+ * The label whose lanes are lit, `hover` to light another's, and `out` to put them out
+ * straight away (laneHover).
+ */
+export function useLaneHover(): [LaneLabel | null, (label: LaneLabel | null) => void, () => void] {
   const [label, setLabel] = useState<LaneLabel | null>(null);
   const [lanes] = useState(() => laneHover<LaneLabel>(setLabel));
   useEffect(() => lanes.stop, [lanes]);
-  return [label, lanes.hover];
+  return [label, lanes.hover, lanes.out];
 }

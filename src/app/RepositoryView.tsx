@@ -1,6 +1,6 @@
 import type { ForksControl } from "./ListOverlays";
 import { useEditingDraft } from "./useEditingDraft";
-import { useContext, useEffect, useRef, useState, useMemo, type ComponentProps, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useMemo, type ComponentProps, type ReactNode } from "react";
 import { onCommitDrop } from "../lib/drag";
 import { usePresence } from "../lib/usePresence";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -427,7 +427,14 @@ export function RepositoryView(props: Props) {
   const viewButton = useRef<HTMLButtonElement>(null);
   const { theme } = useContext(ThemeContext);
   // The branch or tag label the pointer is on: its lanes light up in the graph.
-  const [laneLabel, hoverLane] = useLaneHover();
+  const [laneLabel, hoverLane, putOutLanes] = useLaneHover();
+  // A dialog (one a label's double-click opened, say) covers the label the pointer was on:
+  // its lane goes out as the dialog comes up. The browser says the pointer left the label only
+  // when it next looks at what's under it, which WebKit does a moment later: until then, the
+  // lane would light up or stay lit behind the dialog. Before paint, so they come up together.
+  useLayoutEffect(() => {
+    if (props.dialog) putOutLanes();
+  }, [props.dialog, putOutLanes]);
   // A commit dragged onto a local branch's label is cherry-picked onto it (with Undo). The
   // label moves to the new commit's row, so the pointer never leaves it: its lane goes out here.
   const dropCommit = useRef<(id: string, branch: string) => void>(() => {});

@@ -97,4 +97,25 @@ describe("laneHover", () => {
     vi.advanceTimersByTime(100);
     expect(lit).toEqual(["a", "b", null]);
   });
+
+  it("puts a lit lane out straight away when something covers the labels", () => {
+    const { lit, lanes } = start();
+    lanes.hover("a");
+    vi.advanceTimersByTime(150);
+    lanes.out();
+    expect(lit).toEqual(["a", null]);
+    // The browser says the pointer left the label later: there's nothing left to put out.
+    lanes.hover(null);
+    vi.advanceTimersByTime(1000);
+    expect(lit).toEqual(["a", null]);
+  });
+
+  it("doesn't light a lane up once something covers the labels, though the pointer hasn't left yet", () => {
+    const { lit, lanes } = start();
+    lanes.hover("a");
+    vi.advanceTimersByTime(40);
+    lanes.out();
+    vi.advanceTimersByTime(1000);
+    expect(lit).toEqual([]);
+  });
 });
