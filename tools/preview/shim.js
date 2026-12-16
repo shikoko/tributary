@@ -11,6 +11,8 @@
 //                  pull request dialog from newRequest; commenting, reviewing and merging
 //                  change those
 //   update         an update to offer, like { version: "0.2.0", notes: "…", date: null }
+//   updatedBy      how this copy gets new versions (an UpdatedBy): "itself", unless it's
+//                  "dnf", "dnfWithoutRepository" or "nothing", as About Tributary shows them
 //   github         a stand-in GitHub sign-in, like { account: null, browserSignIn: true },
 //                  instead of git's real credential helper; with forks, your forks too, as
 //                  [{ fork, status, sync }] (demo.mjs's demoForks), syncing changes them.
@@ -33,6 +35,7 @@
     pick: undefined,
     pullRequests: undefined,
     update: null,
+    updatedBy: "itself",
     opened: [],
     notified: [],
     ...(window.__PREVIEW__ || {}),
@@ -431,6 +434,7 @@
       return null;
     },
     check_for_update: () => (preview.update ? { ...preview.update, ready: Boolean(preview.downloaded) } : null),
+    updated_by: () => preview.updatedBy,
     download_update: downloadUpdate,
     restart_to_update: restartToUpdate,
     stop_update_restart: () => {

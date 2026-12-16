@@ -274,6 +274,7 @@ commands! {
         forget_avatars() -> ();
         forget_missing_avatars() -> ();
         stop_update_restart() -> ();
+        updated_by() -> updates::UpdatedBy;
         report_problem(what: String) -> Option<String>;
         take_recovery_note() -> Option<String>;
         startup_folders() -> Vec<String>;

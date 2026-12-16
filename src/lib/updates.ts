@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "../api/invoke";
 import { listen } from "@tauri-apps/api/event";
-import type { UpdateInfo } from "../api/generated";
-export type { UpdateInfo };
+import type { UpdateInfo, UpdatedBy } from "../api/generated";
+export type { UpdateInfo, UpdatedBy };
 
 export interface UpdateProgress {
   downloaded: number;
@@ -42,6 +42,13 @@ export interface UpdateError {
 }
 
 export interface Updates {
+  /**
+   * How this copy gets new versions: by itself, or through dnf (installed from the .rpm), or
+   * not at all (built from source, say). Null until it's known, just after starting.
+   */
+  updatedBy: UpdatedBy | null;
+  /** Find out again (dnf's repository may have been turned on since). */
+  lookAgain: () => Promise<UpdatedBy>;
   /** A newer version, once a check found one. */
   available: UpdateInfo | null;
   checking: boolean;
@@ -76,8 +83,19 @@ export function useUpdates(auto: boolean, beta = false): Updates {
   const [ready, setReady] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<UpdateError | null>(null);
+  const [updatedBy, setUpdatedBy] = useState<UpdatedBy | null>(null);
   const checkingNow = useRef(false);
   const downloadingNow = useRef(false);
+
+  const lookAgain = useCallback(async () => {
+    // A copy that can't say updates itself, as before.
+    const by = await invoke("updated_by").catch((): UpdatedBy => "itself");
+    setUpdatedBy(by);
+    return by;
+  }, []);
+  useEffect(() => {
+    void lookAgain();
+  }, [lookAgain]);
 
   const download = useCallback(async () => {
     if (downloadingNow.current) return;
@@ -138,7 +156,8 @@ export function useUpdates(auto: boolean, beta = false): Updates {
   }, []);
 
   useEffect(() => {
-    if (!auto) return;
+    // dnf updates a copy installed from the .rpm, and nothing does one built from source.
+    if (!auto || updatedBy !== "itself") return;
     // Quietly: a failed background check just tries again later.
     const first = setTimeout(check, FIRST_CHECK);
     const timer = setInterval(check, CHECK_EVERY);
@@ -146,7 +165,7 @@ export function useUpdates(auto: boolean, beta = false): Updates {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [auto, check]);
+  }, [auto, check, updatedBy]);
 
   // Turning betas on or off looks again straight away (not when Tributary starts).
   const betaBefore = useRef(beta);
@@ -156,5 +175,5 @@ export function useUpdates(auto: boolean, beta = false): Updates {
     void check();
   }, [beta, check]);
 
-  return { available, checking, checkedAt, check, downloading, download, ready, waiting, restart, stopWaiting, error };
+  return { updatedBy, lookAgain, available, checking, checkedAt, check, downloading, download, ready, waiting, restart, stopWaiting, error };
 }

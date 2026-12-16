@@ -1250,6 +1250,12 @@ pub fn stop_update_restart() {
     updates::stop_waiting();
 }
 
+/// How this copy of Tributary gets new versions: by itself, or through dnf, or not at all.
+#[tauri::command]
+pub fn updated_by() -> updates::UpdatedBy {
+    updates::updated_by()
+}
+
 /// The licences of the software Tributary is made with (THIRD_PARTY_NOTICES.txt) and
 /// Tributary's own (LICENSE), both installed beside the app.
 #[tauri::command]
