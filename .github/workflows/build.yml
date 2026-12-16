@@ -1,6 +1,7 @@
 name: Build
 
-# The installers for macOS and Windows, and an AppImage for Linux, signed for automatic updates:
+# The installers for macOS and Windows, and an AppImage for Linux, signed for automatic updates,
+# and an .rpm for Fedora, which dnf updates from Tributary's COPR repository (fedora/):
 # - on every merge into develop, as a beta of the next version, like 0.3.0-beta.4: published
 #   as a GitHub pre-release, and offered to the copies of Tributary that get betas (through
 #   the beta channel, .github/scripts/beta-channel.sh). A merge of only documentation isn't
@@ -155,7 +156,8 @@ jobs:
               src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*-setup.exe.sig
           # An AppImage, which runs on most Linux systems with a C library as new as the
           # Ubuntu it's built on or newer (so the oldest Ubuntu there's a runner for), and
-          # updates itself.
+          # updates itself. And an .rpm for Fedora (and other systems that use .rpm files),
+          # with the same program: the Fedora package job checks it, and COPR repackages it.
           - name: Linux
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
@@ -163,6 +165,7 @@ jobs:
             bundles: |
               src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
               src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage.sig
+              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/rpm/*.rpm
           # The same for ARM Linux (a Raspberry Pi 4 or 5 with a 64-bit system, ARM servers and
           # laptops), on an ARM runner of the same Ubuntu: _aarch64.AppImage.
           - name: Linux ARM
@@ -172,6 +175,7 @@ jobs:
             bundles: |
               src-tauri/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
               src-tauri/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*.AppImage.sig
+              src-tauri/target/aarch64-unknown-linux-gnu/release/bundle/rpm/*.rpm
 
     steps:
       - uses: actions/checkout@v7
@@ -250,10 +254,10 @@ jobs:
             console.log(JSON.stringify(config));
           ')
           echo "$config" > "$RUNNER_TEMP/tauri-config.json"
-          # On Linux, only the AppImage (not the .deb and .rpm "all" would add). The x64 Linux job
+          # On Linux, the AppImage and the .rpm (not the .deb "all" would add). The x64 Linux job
           # makes a .deb too, for the Flatpak (see below). On Windows, only the program: it's
           # signed before the installers are made around it (below).
-          npm run tauri build -- --target ${{ matrix.target }} --config "$config" ${{ matrix.target == 'x86_64-unknown-linux-gnu' && '--bundles appimage,deb' || runner.os == 'Linux' && '--bundles appimage' || runner.os == 'Windows' && '--no-bundle' || '' }}
+          npm run tauri build -- --target ${{ matrix.target }} --config "$config" ${{ matrix.target == 'x86_64-unknown-linux-gnu' && '--bundles appimage,rpm,deb' || runner.os == 'Linux' && '--bundles appimage,rpm' || runner.os == 'Windows' && '--no-bundle' || '' }}
 
       # The disk image opens on a window showing Tributary and Applications over the
       # background, telling people to drag one onto the other: Finder keeps that window's
@@ -493,6 +497,78 @@ jobs:
             exit 1
           fi
 
+  # Tributary's package for Fedora, as COPR builds it: the source package made from the Linux
+  # jobs' .rpm files (fedora/srpm.sh), built again the way COPR builds it, on the latest
+  # Fedora, then installed with dnf, which brings what it needs (git, WebKitGTK), and started
+  # in a virtual display. The .rpm attached to the release is installed and started the same
+  # way first. On x64 and on ARM. The source package is what a release sends to COPR (below).
+  fedora:
+    name: Fedora package (${{ matrix.name }})
+    needs: [version, build]
+    if: needs.version.outputs.build == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    container:
+      # From quay.io, which doesn't limit how often runners download it, as Docker Hub does.
+      image: quay.io/fedora/fedora:latest
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: x64
+            os: ubuntu-24.04
+            arch: x86_64
+          - name: ARM
+            os: ubuntu-24.04-arm
+            arch: aarch64
+    steps:
+      - name: Tools, and a virtual display
+        timeout-minutes: 10
+        run: dnf -y --setopt=retries=5 install rpm-build cpio xorg-x11-server-Xvfb dbus-daemon
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: tributary-*-unknown-linux-gnu
+          merge-multiple: true
+
+      - name: The source package for COPR
+        run: |
+          mkdir rpm-files
+          find artifacts -name 'Tributary-*.rpm' -exec cp -t rpm-files {} +
+          ls -l rpm-files
+          fedora/srpm.sh rpm-files srpm
+
+      - name: The release's .rpm installs and starts
+        timeout-minutes: 10
+        run: |
+          rpm -qp --requires --recommends rpm-files/Tributary-*.${{ matrix.arch }}.rpm
+          dnf -y --setopt=retries=5 install rpm-files/Tributary-*.${{ matrix.arch }}.rpm
+          fedora/starts.sh
+          dnf -y remove tributary
+
+      - name: Built as COPR builds it, it installs and starts
+        timeout-minutes: 10
+        run: |
+          rpmbuild --rebuild srpm/tributary-*.src.rpm --define "_rpmdir $PWD/built"
+          package=$(ls built/${{ matrix.arch }}/tributary-*.rpm)
+          rpm -qp --requires --recommends "$package"
+          rpm -qpl "$package"
+          dnf -y --setopt=retries=5 install "$package"
+          fedora/starts.sh
+
+      - uses: actions/upload-artifact@v7
+        if: matrix.arch == 'x86_64'
+        with:
+          name: fedora-srpm
+          path: srpm/*.src.rpm
+          if-no-files-found: error
+
   # Builds of develop: a beta. It's published as a pre-release (which GitHub's "latest"
   # skips, so only the copies that get betas are offered it), with what was merged since
   # the beta before, and the beta channel points at it. The newest few betas are kept.
@@ -670,3 +746,54 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.version.outputs.version }}
         run: .github/scripts/check-release.sh "$TAG"
+
+  # A release goes to Tributary's COPR repository (copr.fedorainfracloud.org, shikoko/tributary),
+  # from which dnf installs it on Fedora and updates it with the rest of the system. COPR builds
+  # the source package the Fedora package job made and checked, for each Fedora version and
+  # processor the project is set up for, and signs it. The COPR_CONFIG secret is the [copr-cli]
+  # settings COPR's API page shows (copr.fedorainfracloud.org/api), whose token lasts about six
+  # months: in its last month the job warns, and once it has run out the job fails. Re-run
+  # failed jobs sends the release again, after the secret is renewed.
+  copr:
+    name: COPR
+    if: github.ref == 'refs/heads/main'
+    needs: [version, fedora, release]
+    runs-on: ubuntu-24.04
+    # COPR's builds take a few minutes each, unless its queue is long.
+    timeout-minutes: 90
+    container:
+      image: quay.io/fedora/fedora:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: copr-cli
+        timeout-minutes: 10
+        run: dnf -y --setopt=retries=5 install copr-cli
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: fedora-srpm
+          path: srpm
+
+      - name: Build it on COPR
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+        run: |
+          if [ -z "$COPR_CONFIG" ]; then
+            echo "::error::There's no COPR_CONFIG secret: add the [copr-cli] settings from copr.fedorainfracloud.org/api to the repository's Actions secrets."
+            exit 1
+          fi
+          mkdir -p ~/.config
+          printf '%s\n' "$COPR_CONFIG" > ~/.config/copr
+          expires=$(sed -n 's/^# *expiration date: *//p' ~/.config/copr | head -n 1)
+          if [ -n "$expires" ] && until=$(date -d "$expires" +%s 2>/dev/null); then
+            days=$(( (until - $(date +%s)) / 86400 ))
+            if [ "$days" -lt 0 ]; then
+              echo "::error::The COPR token ran out on $expires. Renew it on copr.fedorainfracloud.org/api, put the new settings in the COPR_CONFIG secret, and re-run this job."
+              exit 1
+            elif [ "$days" -lt 30 ]; then
+              echo "::warning::The COPR token runs out on $expires, in $days days. Renew it on copr.fedorainfracloud.org/api and put the new settings in the COPR_CONFIG secret."
+            fi
+          fi
+          copr-cli build shikoko/tributary srpm/*.src.rpm

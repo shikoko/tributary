@@ -221,8 +221,16 @@ Get the latest version from the [releases page](https://github.com/shikoko/tribu
 - **macOS:** the `.dmg`, one app for Apple Silicon and Intel.
 - **Windows:** the `_x64-setup.exe`, or the `_arm64-setup.exe` for Windows on ARM (like a Snapdragon laptop). **Install** puts Tributary in your user folder, with no administrator needed; **Custom install** installs it for everyone on the PC (in Program Files) or somewhere else. For IT tools it installs silently: `/S` for the person running it, `/S /ALLUSERS` for everyone (from an administrator), and `/D=<folder>` for another folder. Uninstalling (Settings → Apps) opens Tributary's own window, which can remove your settings too.
 - **Linux:** the `_amd64.AppImage`, or the `_aarch64.AppImage` for 64-bit ARM (like a Raspberry Pi 4 or 5 with a 64-bit system). Make it executable (`chmod +x Tributary_*.AppImage`, or in the file's Properties) and open it. It runs on most distributions from 2022 on, like Ubuntu 22.04 and newer. It's less tested than the Mac and Windows versions: reports and fixes are welcome.
+- **Fedora** (from 0.26.0 on): add Tributary's repository once, then install it with dnf, which keeps it up to date with the rest of your system:
 
-Tributary updates itself after that. It needs [git](https://git-scm.com) installed (and [Git LFS](https://git-lfs.com) for repositories that use it).
+  ```bash
+  sudo dnf copr enable shikoko/tributary
+  sudo dnf install tributary
+  ```
+
+  Each release also has the same package as `.rpm` files (`.x86_64.rpm`, and `.aarch64.rpm` for 64-bit ARM), for other systems that use them. Installed from the file, it isn't updated.
+
+Tributary updates itself after that (on Fedora, dnf does). It needs [git](https://git-scm.com) installed (and [Git LFS](https://git-lfs.com) for repositories that use it).
 
 The installers aren't code-signed yet, so the first launch needs one extra step:
 
@@ -240,7 +248,7 @@ To check that a file you downloaded is the one GitHub built from this repository
 gh attestation verify Tributary_0.17.1_x64-setup.exe -R shikoko/tributary
 ```
 
-On Linux, only the AppImage updates itself: a copy built from source (see below) isn't offered updates.
+On Linux, only the AppImage updates itself, and dnf updates the Fedora package: a copy built from source (see below) isn't offered updates.
 
 ## Build from source
 
