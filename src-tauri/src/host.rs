@@ -31,6 +31,10 @@ pub fn in_flatpak() -> bool {
 /// A command for one of the computer's programs (git, ssh, an editor, the login shell…), with
 /// the computer's environment rather than the one an AppImage set up for Tributary itself
 /// (see [`appimage_changes`]). Every program Tributary starts goes through here.
+///
+/// On Windows it gets no console window: Tributary has no console of its own to lend it, so
+/// a console program (git, ssh, an editor's `.cmd` launcher) would flash one up while it ran.
+/// A terminal Tributary opens asks for a console of its own instead (see `apps`).
 pub(crate) fn program(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
     for (name, value) in outside_appimage() {
@@ -38,6 +42,12 @@ pub(crate) fn program(program: impl AsRef<OsStr>) -> Command {
             Some(value) => command.env(name, value),
             None => command.env_remove(name),
         };
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
     }
     command
 }
@@ -513,5 +523,44 @@ mod tests {
             outside(Path::new("/run/host/bin/kitty")),
             PathBuf::from("/bin/kitty")
         );
+    }
+
+    /// Every program Tributary starts goes through [`program`], so none of them flashes a
+    /// console window on Windows or gets an AppImage's environment: `Command::new` appears
+    /// only there, outside tests.
+    #[test]
+    fn every_program_starts_through_program() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = Vec::new();
+        let mut folders = vec![src.clone()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                if path.extension() != Some(OsStr::new("rs")) {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path)
+                    .unwrap()
+                    .replace("\r\n", "\n");
+                // A file's tests, at its end, start programs as they need to.
+                let code = text.split("\n#[cfg(test)]\nmod tests").next().unwrap();
+                for (index, line) in code.lines().enumerate() {
+                    if line.contains("Command::new(") && !line.trim_start().starts_with("//") {
+                        let file = path.strip_prefix(&src).unwrap().display().to_string();
+                        found.push(format!("{}:{}", file.replace('\\', "/"), index + 1));
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            found.len(),
+            1,
+            "programs started without host::program: {found:?}"
+        );
+        assert!(found[0].starts_with("host.rs:"), "{found:?}");
     }
 }

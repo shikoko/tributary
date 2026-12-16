@@ -514,13 +514,6 @@ pub(crate) fn command(executable: &Path) -> Command {
     {
         command.env("PATH", path);
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // Don't flash a console window.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
     command
 }
 

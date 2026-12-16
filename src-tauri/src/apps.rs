@@ -373,7 +373,8 @@ pub fn open_in(id: &str, folder: &Path, file: Option<&Path>) -> Result<()> {
             #[cfg(windows)]
             {
                 use std::os::windows::process::CommandExt;
-                // A console of its own, for PowerShell and the Command Prompt.
+                // A console of its own, for PowerShell and the Command Prompt. This replaces
+                // the hidden one `host::program` asks for (it sets the flags, not adds them).
                 const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
                 command.creation_flags(CREATE_NEW_CONSOLE);
             }
