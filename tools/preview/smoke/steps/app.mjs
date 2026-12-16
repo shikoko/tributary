@@ -800,7 +800,7 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     await open("nothing");
     await about.getByRole("button", { name: "Releases page" }).click();
     const opened = await page.evaluate(() => window.__PREVIEW__.opened);
-    expect(opened.includes("https://github.com/shikoko/tributary/releases"), "the releases page didn't open");
+    expect(opened.some((url) => url === "https://github.com/shikoko/tributary/releases"), "the releases page didn't open");
     await close();
     // And as it was: it updates itself.
     await open("itself");
