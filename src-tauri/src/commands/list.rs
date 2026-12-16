@@ -170,6 +170,7 @@ commands! {
         remotes(path: String) -> Vec<actions::RemoteInfo>;
         patch_info(path: String, file: String) -> actions::PatchInfo;
         merge_check(path: String, from: String, into: Option<String>) -> actions::MergeCheck;
+        branch_move(path: String, branch: String, to: String) -> actions::BranchMove;
         save_settings_file(file: String, text: String) -> ();
         read_settings_file(file: String) -> String;
         export_settings_to_repository(url: String, contents: String) -> String;

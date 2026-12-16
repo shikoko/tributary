@@ -405,6 +405,13 @@ pub async fn merge_check(
     blocking(move || actions::merge_check(&PathBuf::from(path), &from, into.as_deref())).await
 }
 
+/// What moving local branch `branch` to commit `to` would do: how far it goes, what it
+/// leaves on no branch, and what pushing it there would replace.
+#[tauri::command]
+pub async fn branch_move(path: String, branch: String, to: String) -> Result<actions::BranchMove> {
+    blocking(move || actions::branch_move(&PathBuf::from(path), &branch, &to)).await
+}
+
 /// Settings files are small: anything bigger isn't one.
 const MOST_SETTINGS_BYTES: u64 = 5 * 1024 * 1024;
 

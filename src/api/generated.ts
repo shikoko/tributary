@@ -56,6 +56,7 @@ export type Action =
     checkout: boolean;
   }
   | { kind: "moveBranch"; branch: string; from: string; to: string }
+  | { kind: "moveBranchTo"; branch: string; from: string; to: string; push?: boolean }
   | { kind: "checkoutCommit"; id: string }
   | { kind: "createBranch"; name: string; id: string; checkout: boolean }
   | { kind: "fetch"; background?: boolean; updateOthers?: boolean }
@@ -515,6 +516,32 @@ export type BranchActivity = {
   times: Array<number>;
 };
 
+/**
+ * What moving a branch to a commit would do.
+ */
+export type BranchMove = {
+  /**
+   * The commit the branch is on now.
+   */
+  from: string;
+  /**
+   * Commits it gets: the commit's history that the branch hasn't got.
+   */
+  forward: number;
+  /**
+   * Commits it no longer has afterwards.
+   */
+  back: number;
+  /**
+   * Of those, the ones no other branch, remote branch or tag has: they'd be on no branch.
+   */
+  left: number;
+  /**
+   * Where pushing it goes, for a branch that tracks a remote branch.
+   */
+  push?: MovePush;
+};
+
 export type BranchPerson = { name: string; email: string; commits: number };
 
 /**
@@ -769,6 +796,7 @@ export type Commands = {
   remotes: { args: { path: string }; returns: Array<RemoteInfo> };
   patch_info: { args: { path: string; file: string }; returns: PatchInfo };
   merge_check: { args: { path: string; from: string; into?: string | null }; returns: MergeCheck };
+  branch_move: { args: { path: string; branch: string; to: string }; returns: BranchMove };
   save_settings_file: { args: { file: string; text: string }; returns: void };
   read_settings_file: { args: { file: string }; returns: string };
   export_settings_to_repository: { args: { url: string; contents: string }; returns: string };
@@ -2369,6 +2397,25 @@ export type MoveCheck = {
    * the remembered ones copies these too.
    */
   local: Array<string>;
+};
+
+/**
+ * Pushing a moved branch to the remote branch it goes to.
+ */
+export type MovePush = {
+  /**
+   * The remote, like "origin".
+   */
+  remote: string;
+  /**
+   * The remote branch, as it's called here: "origin/testing".
+   */
+  name: string;
+  /**
+   * Commits the remote branch has (as last fetched) that the commit hasn't: pushing
+   * replaces them, so it's a force push.
+   */
+  replaced: number;
 };
 
 /**

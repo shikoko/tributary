@@ -30,6 +30,7 @@ mod lfs_prefetch;
 mod lfs_settings;
 mod local_history;
 mod merge_check;
+mod move_branch;
 mod partial;
 mod patches;
 mod prune;
@@ -97,6 +98,7 @@ pub use lfs_prefetch::prefetch_lfs;
 pub use lfs_settings::{LfsFolder, LfsSettings, LfsSuggestion, lfs_settings};
 pub use local_history::{Snapshot, SnapshotFile, local_history, take_snapshot};
 pub use merge_check::{MergeCheck, MergeOutcome, merge_check};
+pub use move_branch::{BranchMove, MovePush, branch_move};
 pub use partial::LineMode;
 pub use patches::{PatchCommit, PatchFile, PatchInfo, patch_info, patch_text};
 pub use prune::{
@@ -161,6 +163,17 @@ pub enum Action {
         branch: String,
         from: String,
         to: String,
+    },
+    /// Move `branch`, which isn't checked out, from `from` to commit `to`, like
+    /// `git branch --force`. With `push`, its remote branch is moved there too: a force push
+    /// (with a lease) when that leaves commits behind on the remote.
+    MoveBranchTo {
+        branch: String,
+        from: String,
+        to: String,
+        #[ts(as = "Option<_>", optional)]
+        #[serde(default)]
+        push: bool,
     },
     /// Check out a commit without a branch (detached HEAD).
     CheckoutCommit { id: String },
@@ -819,6 +832,12 @@ fn perform(
         Action::MoveBranch { branch, from, to } => {
             rebased::move_branch(&repo, &git, branch, from, to, on_progress)
         }
+        Action::MoveBranchTo {
+            branch,
+            from,
+            to,
+            push,
+        } => move_branch::move_branch_to(&repo, &git, branch, from, to, push, on_progress),
         Action::CheckoutCommit { id } => branches::checkout_commit(&repo, &git, id, on_progress),
         Action::CreateBranch { name, id, checkout } => {
             branches::create_branch(&repo, &git, name, id, checkout, on_progress)

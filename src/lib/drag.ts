@@ -7,8 +7,11 @@
  * labels that accept a commit a `data-drop-branch` attribute with their branch's name.
  */
 
-/** A label was dropped on the row of commit `targetId`, at window coordinates (x, y). */
-type DropHandler = (revision: string, targetId: string, x: number, y: number) => void;
+/**
+ * A label was dropped on the row of commit `targetId`, at window coordinates (x, y): `local`
+ * when it's a local branch's, which can be moved there.
+ */
+type DropHandler = (revision: string, targetId: string, x: number, y: number, local: boolean) => void;
 /** Commit `id` was dropped on the label of local branch `branch`. */
 type CommitDropHandler = (id: string, branch: string) => void;
 
@@ -36,9 +39,12 @@ export function onCommitDrop(handler: CommitDropHandler): () => void {
 
 type Press = { button: number; clientX: number; clientY: number };
 
-/** A label was pressed: it becomes a drag once the pointer moves a little. */
-export function pressLabel(event: Press, revision: string) {
-  drag(event, revision, "dropCommit", "dragging-label", (target, x, y) => dropHandler?.(revision, target, x, y));
+/**
+ * A label was pressed: it becomes a drag once the pointer moves a little. A local branch's
+ * (`local`) shows a dashed copy of its label on the row it would move to.
+ */
+export function pressLabel(event: Press, revision: string, local = false) {
+  drag(event, revision, "dropCommit", "dragging-label", (target, x, y) => dropHandler?.(revision, target, x, y, local), local ? revision : null);
 }
 
 /**
@@ -50,16 +56,71 @@ export function pressCommit(event: Press, id: string, text: string) {
 }
 
 /**
+ * Where local branch `branch`'s label would go on a commit's row: a dashed copy of its label
+ * in the graph, over the row's own labels (hidden meanwhile), and the label itself faded.
+ * Returns what moves it to another row (null for none) and takes it away.
+ */
+function labelPreview(branch: string) {
+  const source = document.querySelector<HTMLElement>(`[data-drop-commit] .ref-pill[data-drop-branch="${CSS.escape(branch)}"]`);
+  // Not in the loaded history: nothing to copy.
+  if (!source) return { show: () => {}, stop: () => {} };
+  source.classList.add("drag-source");
+  let copy: HTMLElement | null = null;
+  let row: HTMLElement | null = null;
+  const hide = () => {
+    copy?.remove();
+    copy = null;
+    row?.classList.remove("drop-preview-row");
+    row = null;
+  };
+  const show = (target: HTMLElement | null) => {
+    hide();
+    // Its own row: it stays where it is.
+    if (!target || target.contains(source)) return;
+    const labels = target.querySelector<HTMLElement>(".message-labels, .refs-cell .ref-pills");
+    const cell = target.querySelector<HTMLElement>(".refs-cell");
+    const anchor = labels ?? (cell && cell.offsetWidth > 0 ? cell : target.querySelector<HTMLElement>(".description"));
+    if (!anchor) return;
+    copy = source.cloneNode(true) as HTMLElement;
+    copy.classList.remove("drag-source", "current");
+    copy.classList.add("drop-preview");
+    copy.removeAttribute("data-drop-branch");
+    copy.removeAttribute("data-hint");
+    copy.setAttribute("aria-hidden", "true");
+    document.body.appendChild(copy);
+    const box = anchor.getBoundingClientRect();
+    const rowBox = target.getBoundingClientRect();
+    const { width, height } = copy.getBoundingClientRect();
+    // In the Branch / Tag column the labels end by the graph; beside the message they start it.
+    const inColumn = anchor === cell || anchor.classList.contains("ref-pills");
+    const left = inColumn ? (anchor === cell ? box.right - 8 : box.right) - width : box.left;
+    copy.style.left = `${Math.max(rowBox.left, left)}px`;
+    copy.style.top = `${rowBox.top + (rowBox.height - height) / 2}px`;
+    row = target;
+    row.classList.add("drop-preview-row");
+  };
+  return {
+    show,
+    stop: () => {
+      hide();
+      source.classList.remove("drag-source");
+    },
+  };
+}
+
+/**
  * A press that becomes a drag once the pointer moves a little: a ghost showing `text`
  * follows the pointer, the element under it with the `data-*` attribute `accepts` (its
  * dataset name) is marked as the target, and a release on one calls `drop` with the
- * attribute's value. Esc stops it. `bodyClass` is on the body while it's dragging.
+ * attribute's value. Esc stops it. `bodyClass` is on the body while it's dragging. With
+ * `preview` (a local branch), the row under the pointer shows where its label would go.
  */
-function drag(event: Press, text: string, accepts: "dropCommit" | "dropBranch", bodyClass: string, drop: (target: string, x: number, y: number) => void) {
+function drag(event: Press, text: string, accepts: "dropCommit" | "dropBranch", bodyClass: string, drop: (target: string, x: number, y: number) => void, preview: string | null = null) {
   if (event.button !== 0) return;
   const start = { x: event.clientX, y: event.clientY };
   let ghost: HTMLElement | null = null;
   let target: HTMLElement | null = null;
+  let previewing: ReturnType<typeof labelPreview> | null = null;
 
   const targetAt = (x: number, y: number) =>
     (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>(`[data-${accepts === "dropCommit" ? "drop-commit" : "drop-branch"}]`) ?? null;
@@ -68,6 +129,7 @@ function drag(event: Press, text: string, accepts: "dropCommit" | "dropBranch", 
     target?.classList.remove("drop-target");
     next?.classList.add("drop-target");
     target = next;
+    previewing?.show(next);
   };
   const stop = () => {
     window.removeEventListener("pointermove", move);
@@ -75,6 +137,8 @@ function drag(event: Press, text: string, accepts: "dropCommit" | "dropBranch", 
     window.removeEventListener("pointercancel", cancel);
     window.removeEventListener("keydown", escape, true);
     setTarget(null);
+    previewing?.stop();
+    previewing = null;
     ghost?.remove();
     document.body.classList.remove(bodyClass);
   };
@@ -87,6 +151,7 @@ function drag(event: Press, text: string, accepts: "dropCommit" | "dropBranch", 
       document.body.appendChild(ghost);
       document.body.classList.add(bodyClass);
       window.getSelection()?.removeAllRanges();
+      if (preview) previewing = labelPreview(preview);
     }
     ghost.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 12}px)`;
     setTarget(targetAt(e.clientX, e.clientY));

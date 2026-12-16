@@ -263,6 +263,16 @@ export const BranchPlusIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** A branch's label and an arrow to a commit: moving a branch there. */
+export const MoveBranchIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M2 10h5.2l1.8 2-1.8 2H2z" />
+    <circle cx="11.5" cy="3.5" r="1.5" />
+    <path d="M6.5 10V7.5a2 2 0 0 1 2-2H10" />
+    <path d="M8.5 3.8 10 5.5 8.5 7.2" />
+  </Icon>
+);
+
 export const PlusIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M8 3v10M3 8h10" />

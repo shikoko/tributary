@@ -796,8 +796,9 @@ export function RepositoryView(props: Props) {
                 )
               }
               onPillFocus={(pill, commit) => highlight.highlightHistory(pill.name, commit.id)}
-              onDropRef={(revision, _commit, x, y) => {
-                if (revision !== snapshot.headBranch) menu.show(x, y, dropMenu(ctx, revision));
+              onDropRef={(revision, commit, x, y, local) => {
+                const items = dropMenu(ctx, revision, commit, local);
+                if (items.length > 0) menu.show(x, y, items);
               }}
               onLoadMore={() => repo.load(snapshot.path, "more", snapshot.commits.length + PAGE_SIZE)}
               loadingMore={repo.busy?.kind === "more"}

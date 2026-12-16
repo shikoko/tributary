@@ -149,7 +149,7 @@ function Pill({ pill, color, onActivate, onContextMenu, onFocusPill, onHoverPill
         onFocusPill(pill);
       }}
       onPointerDown={(event) => {
-        if (draggable && revision && !event.altKey) pressLabel(event, revision);
+        if (draggable && revision && !event.altKey) pressLabel(event, revision, pill.kind === "branch" && pill.local);
       }}
       onContextMenu={(event) => {
         if (!onContextMenu) return;

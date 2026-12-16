@@ -38,6 +38,7 @@ import {
   SplitCommitIcon,
   SquashIcon } from "../components/Icons";
 import { worktreeOf, canResetTo, splitRemoteBranch, commitLabel, headSide, type MenuContext } from "./context";
+import { moveHereItem } from "./moveItems";
 import { t } from "../i18n";
 
 /** Right-click while several commits are selected. */
@@ -297,6 +298,7 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
       disabled: !canChange,
       onSelect: () => ctx.open({ kind: "newBranch", target: commit }),
     },
+    moveHereItem(ctx, commit),
     {
       label: t("commitMenus.newTagHere"),
       icon: <TagIcon />,

@@ -2,14 +2,15 @@ import { useContext } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { Action, CommitRow, DiffSource, FileChange, FileChecks, RepoSnapshot, Worktree } from "../api";
 import type { ToastMessage } from "../components/Toast";
-import { rewritable } from "../lib/graph";
+import { ancestors, rewritable, showsSome } from "../lib/graph";
+import { asksFirst } from "../lib/branchMoves";
 import { squashable } from "../lib/squash";
 import type { LfsLocks } from "../lib/locks";
 import { baseName, joinPath } from "../lib/paths";
 import { CiStatesContext } from "../lib/ciStates";
 import { PullRequestsContext } from "../lib/pullRequests";
 import { openInBrowser } from "../lib/weblinks";
-import { openInApp, type PullRequest, type Stacked } from "../api";
+import { branchMove, openInApp, type PullRequest, type Stacked } from "../api";
 import { useOpenApps } from "../lib/apps";
 import type { MenuContext, OpenDialog } from "../menus";
 import type { FileMenuContext } from "./fileMenus";
@@ -115,6 +116,18 @@ export function useRepositoryMenus({
     squashable: (commits: CommitRow[]) => squashable(commits, snapshot, counts.headHistory, byId),
     squash,
     beforeHead: (commit: CommitRow) => commit.id !== snapshot.headCommit && counts.headHistory.has(commit.id),
+    // Only some commits shown (a file's history, a search's matches): their parents aren't all loaded.
+    reaches: (from, to) => (showsSome(snapshot) || !byId.has(from) || !byId.has(to) ? undefined : ancestors(from, byId).has(to)),
+    moveBranch: (branch, target, push) => {
+      // Asked of git now, not from what a menu showed: it's what decides whether to ask first.
+      branchMove(snapshot.path, branch, target.id).then(
+        (check) => {
+          if (asksFirst(check, push, settings.protectedBranches.includes(branch))) openDialog({ kind: "moveBranch", branch, target, push, check });
+          else void act({ kind: "moveBranchTo", branch, from: check.from, to: target.id, push });
+        },
+        (error) => notify({ text: String(error) }),
+      );
+    },
     openUrl: openInBrowser,
     worktrees: worktrees,
     openWorktree: openTab,

@@ -135,6 +135,8 @@ impl Action {
                 (*then == super::RememberedChoice::Copy).then_some(Running::Push)
             }
             Action::Sync => Some(Running::Sync),
+            // Pushed too, it goes to the remote; otherwise it's over at once.
+            Action::MoveBranchTo { push, .. } => push.then_some(Running::Push),
             Action::OpenShelf { .. }
             | Action::DownloadLfsFiles
             | Action::SetUpLfs
@@ -399,6 +401,18 @@ pub fn undo(action: &Action, before: &Before, backup: Option<&str>) -> Option<Ac
             branch: branch.clone(),
             from: to.clone(),
             to: from.clone(),
+        }),
+        // Back where it was, and pushed back there too when it was pushed.
+        Action::MoveBranchTo {
+            branch,
+            from,
+            to,
+            push,
+        } => Some(Action::MoveBranchTo {
+            branch: branch.clone(),
+            from: to.clone(),
+            to: from.clone(),
+            push: *push,
         }),
         // Branches that weren't deleted are skipped when restoring.
         Action::DeleteBranches { branches } => Some(Action::RestoreBranches {

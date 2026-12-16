@@ -1,7 +1,7 @@
 // Reading a repository: its history and graph, refs, uncommitted changes and commit details.
 import { invoke } from "./invoke";
-import type { Bisect, BranchActivity, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Operation, OperationKind, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus } from "./generated";
-export type { Bisect, BranchActivity, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Operation, OperationKind, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus };
+import type { Bisect, BranchActivity, BranchMove, MovePush, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Operation, OperationKind, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus } from "./generated";
+export type { Bisect, BranchActivity, BranchMove, MovePush, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Operation, OperationKind, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus };
 
 /** The id of the row for uncommitted changes. */
 export const WORKTREE_ID = "worktree";
@@ -147,6 +147,11 @@ export function patchText(path: string, ids: string[]): Promise<string> {
 /** How merging `from` into `into` (the checked-out commit, when left out) would go. */
 export function mergeCheck(path: string, from: string, into?: string): Promise<MergeCheck> {
   return invoke("merge_check", { path, from, into: into ?? null });
+}
+
+/** What moving local branch `branch` to commit `to` would do: how far, what it leaves behind, and pushing it. */
+export function branchMove(path: string, branch: string, to: string): Promise<BranchMove> {
+  return invoke("branch_move", { path, branch, to });
 }
 
 /** Who owns each of `files`, by the repository's CODEOWNERS (empty when it has none). */
