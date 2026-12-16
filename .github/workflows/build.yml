@@ -505,7 +505,9 @@ jobs:
   fedora:
     name: Fedora package (${{ matrix.name }})
     needs: [version, build]
-    if: needs.version.outputs.build == 'true'
+    # Also when another system's build failed or found no runner (the Mac's sometimes
+    # doesn't): only the Linux jobs' files are used, and without them it fails.
+    if: ${{ !cancelled() && needs.version.outputs.build == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     container:
