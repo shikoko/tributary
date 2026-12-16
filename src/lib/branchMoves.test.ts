@@ -6,7 +6,7 @@ vi.mock("../api", () => ({ branchMove: (repo: string, branch: string, to: string
 
 const { asksFirst, checkMove, describeKeep, describeMove, describePush } = await import("./branchMoves");
 
-const move = (change: Partial<BranchMove> = {}): BranchMove => ({ from: "5e6f7a8b9c0d", forward: 0, back: 0, left: 0, push: null, ...change });
+const move = (change: Partial<BranchMove> = {}): BranchMove => ({ from: "5e6f7a8b9c0d", forward: 0, back: 0, left: 0, ...change });
 const push = { remote: "origin", name: "origin/testing", replaced: 0 };
 
 describe("how far a branch goes, in a menu", () => {

@@ -74,7 +74,7 @@ describe("asking before moving a branch", () => {
   });
 
   it("doesn't mention a remote branch for one that has none", () => {
-    expect(words(render({ check: check({ push: null }) }))).not.toContain("until you push");
+    expect(words(render({ check: check({ push: undefined }) }))).not.toContain("until you push");
   });
 
   it("needs a protected branch's name typed to go ahead", () => {
