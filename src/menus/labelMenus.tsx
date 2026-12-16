@@ -25,6 +25,7 @@ import {
 import { worktreeOf, splitRemoteBranch, headSide, canResetTo, type MenuContext } from "./context";
 import { mergeItems, visibilityItems, webItems } from "./shared";
 import { stashMenu } from "./commitMenus";
+import { checkedOutItems, moveItems } from "./moveItems";
 import { t } from "../i18n";
 
 /** The action that checks out a branch label, or null when there's nothing to do. */
@@ -308,9 +309,16 @@ export function pillForEntry(entry: RefEntry): RefPill {
   };
 }
 
-/** Menu for a label dropped onto a commit: merge or rebase. */
-export function dropMenu(ctx: MenuContext, revision: string): MenuItem[] {
-  return mergeItems(ctx, revision, revision).map((item) => ({ ...item, separated: false }));
+/**
+ * Menu for a label dropped onto commit `target`: a local branch (`local`) can be moved there,
+ * first; then merging or rebasing, for any label. The checked-out branch is moved there by
+ * resetting it, and only that. Empty when there's nothing to do.
+ */
+export function dropMenu(ctx: MenuContext, revision: string, target: CommitRow, local: boolean): MenuItem[] {
+  if (local && revision === ctx.snapshot.headBranch) return checkedOutItems(ctx, target);
+  const merges = mergeItems(ctx, revision, revision).map((item) => ({ ...item, separated: false }));
+  const moves = local ? moveItems(ctx, revision, target) : [];
+  return [...moves, ...merges.map((item, i) => ({ ...item, separated: i === 0 && moves.length > 0 }))];
 }
 
 /** Delete-branch confirmations offer "Delete anyway" when git refuses an unmerged branch. */

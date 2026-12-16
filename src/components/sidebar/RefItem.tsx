@@ -80,7 +80,7 @@ export function RefItem({ entry, label, icon, depth = 0, selected, visibility, c
         onPointerEnter={() => lane && handlers.onLaneHover(lane)}
         onPointerLeave={() => lane && handlers.onLaneHover(null)}
         onPointerDown={(event) => {
-          if (entry.kind !== "stash" && !entry.hidden && !event.altKey) pressLabel(event, entry.name);
+          if (entry.kind !== "stash" && !entry.hidden && !event.altKey) pressLabel(event, entry.name, entry.kind === "branch");
         }}
         onClick={(event) => (event.altKey && entry.kind !== "stash" ? handlers.onFocus(entry) : handlers.onSelect(entry.commitId))}
         onKeyDown={(event) => event.key === "Enter" && handlers.onSelect(entry.commitId)}

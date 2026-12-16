@@ -69,8 +69,8 @@ interface Props {
   /** Show a commit's preview when the pointer rests on it. */
   previews: boolean;
   loadDetails: (id: string) => Promise<CommitDetails>;
-  /** A branch or tag label was dropped on a commit. */
-  onDropRef: (revision: string, commit: CommitRow, x: number, y: number) => void;
+  /** A label was dropped on a commit's row: `local` when it's a local branch's. */
+  onDropRef: (revision: string, commit: CommitRow, x: number, y: number, local: boolean) => void;
   /** Where to scroll to when the list first appears. */
   initialScrollTop: number;
   onScrollChange: (scrollTop: number) => void;
@@ -169,9 +169,9 @@ export function CommitList(props: Props) {
   dropRef.current = props.onDropRef;
   useEffect(
     () =>
-      onLabelDrop((revision, targetId, x, y) => {
+      onLabelDrop((revision, targetId, x, y, local) => {
         const index = indexById.get(targetId);
-        if (index !== undefined) dropRef.current(revision, commits[index], x, y);
+        if (index !== undefined) dropRef.current(revision, commits[index], x, y, local);
       }),
     [indexById, commits],
   );
