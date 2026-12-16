@@ -53,6 +53,85 @@ fn can_update() -> bool {
     !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some()
 }
 
+/// How this copy of Tributary gets new versions, for About Tributary to say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdatedBy {
+    /// Tributary itself: the Mac app, the Windows setup and the AppImage.
+    Itself,
+    /// dnf, from Tributary's COPR repository: installed from the .rpm, on a system with dnf,
+    /// with the repository on.
+    Dnf,
+    /// The same, but the repository isn't on, so dnf has nowhere to find new versions.
+    DnfWithoutRepository,
+    /// Nothing: a copy built from source, a Flatpak installed from a file, or a package on a
+    /// system without dnf. New versions are on the releases page.
+    Nothing,
+}
+
+/// Where dnf's repositories are listed, one or more to a `.repo` file.
+const REPOSITORIES: &str = "/etc/yum.repos.d";
+
+/// How this copy gets new versions: see [`UpdatedBy`].
+pub fn updated_by() -> UpdatedBy {
+    if can_update() {
+        return UpdatedBy::Itself;
+    }
+    // The Flatpak is made from the .deb, and Flathub would update it, not dnf.
+    let rpm = !crate::host::in_flatpak()
+        && tauri::utils::platform::bundle_type() == Some(tauri::utils::config::BundleType::Rpm);
+    if !rpm || !std::path::Path::new("/usr/bin/dnf").exists() {
+        return UpdatedBy::Nothing;
+    }
+    let repositories = std::fs::read_dir(REPOSITORIES)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "repo")
+        })
+        .filter_map(|path| std::fs::read_to_string(path).ok());
+    if copr_repository_on(repositories) {
+        UpdatedBy::Dnf
+    } else {
+        UpdatedBy::DnfWithoutRepository
+    }
+}
+
+/// The address of Tributary's COPR repository, in a repository's `baseurl`
+/// (`dnf copr enable shikoko/tributary` writes `…/results/shikoko/tributary/fedora-…/`).
+const COPR: &str = "copr.fedorainfracloud.org/results/shikoko/tributary/";
+
+/// Whether any of these `.repo` files lists Tributary's COPR repository, turned on. dnf reads
+/// a repository as on unless its `enabled` says otherwise (`dnf copr disable` sets it to 0).
+fn copr_repository_on(files: impl IntoIterator<Item = String>) -> bool {
+    files.into_iter().any(|file| {
+        // Each [section] is a repository: whether it's Tributary's, and whether it's on.
+        let mut sections = vec![(false, true)];
+        for line in file.lines().map(str::trim) {
+            if line.starts_with('[') {
+                sections.push((false, true));
+            } else if let Some((key, value)) = line.split_once('=')
+                && let Some((ours, on)) = sections.last_mut()
+            {
+                match key.trim() {
+                    "baseurl" | "metalink" | "mirrorlist" if value.contains(COPR) => *ours = true,
+                    "enabled" => {
+                        *on = matches!(
+                            value.trim().to_ascii_lowercase().as_str(),
+                            "1" | "true" | "yes" | "on"
+                        )
+                    }
+                    _ => {}
+                }
+            }
+        }
+        sections.into_iter().any(|(ours, on)| ours && on)
+    })
+}
+
 /// A newer version that can be installed.
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -260,5 +339,88 @@ mod tests {
     fn the_stable_list_is_the_one_in_the_config() {
         let config = include_str!("../tauri.conf.json");
         assert!(config.contains(STABLE));
+    }
+
+    /// What `dnf copr enable shikoko/tributary` writes (dnf5, Fedora 43).
+    const ENABLED: &str = "\
+[copr:copr.fedorainfracloud.org:shikoko:tributary]
+name=Copr repo for tributary owned by shikoko
+baseurl=https://download.copr.fedorainfracloud.org/results/shikoko/tributary/fedora-$releasever-$basearch/
+type=rpm-md
+skip_if_unavailable=True
+gpgcheck=1
+gpgkey=https://download.copr.fedorainfracloud.org/results/shikoko/tributary/pubkey.gpg
+repo_gpgcheck=0
+enabled=1
+enabled_metadata=1
+";
+
+    const FEDORA: &str = "\
+[fedora]
+name=Fedora $releasever - $basearch
+metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-$releasever&arch=$basearch
+enabled=1
+
+[fedora-debuginfo]
+name=Fedora $releasever - $basearch - Debug
+metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-debug-$releasever&arch=$basearch
+enabled=0
+";
+
+    fn files(files: &[&str]) -> Vec<String> {
+        files.iter().map(|file| file.to_string()).collect()
+    }
+
+    #[test]
+    fn finds_the_copr_repository_dnf_set_up() {
+        assert!(copr_repository_on(files(&[FEDORA, ENABLED])));
+    }
+
+    #[test]
+    fn a_copr_repository_turned_off_is_not_on() {
+        // `dnf copr disable shikoko/tributary`.
+        let disabled = ENABLED.replace("enabled=1", "enabled=0");
+        assert!(!copr_repository_on(files(&[FEDORA, &disabled])));
+        assert!(!copr_repository_on(files(&[
+            &ENABLED.replace("enabled=1", "enabled = false")
+        ])));
+    }
+
+    #[test]
+    fn a_repository_is_on_unless_it_says_otherwise() {
+        let written = ENABLED.replace("enabled=1\n", "");
+        assert!(copr_repository_on(files(&[&written])));
+        assert!(copr_repository_on(files(&[
+            &ENABLED.replace("enabled=1", "enabled = True")
+        ])));
+    }
+
+    #[test]
+    fn only_tributarys_copr_repository_counts() {
+        assert!(!copr_repository_on(files(&[FEDORA])));
+        assert!(!copr_repository_on(files(&[
+            &ENABLED.replace("shikoko/tributary", "someone/else")
+        ])));
+        assert!(!copr_repository_on(Vec::<String>::new()));
+    }
+
+    #[test]
+    fn each_repository_in_a_file_is_on_or_off_by_itself() {
+        // Tributary's turned off, after another that's on, in the same file.
+        let together = format!("{FEDORA}\n{}", ENABLED.replace("enabled=1", "enabled=0"));
+        assert!(!copr_repository_on(files(&[&together])));
+        let together = format!("{}\n{FEDORA}", ENABLED);
+        assert!(copr_repository_on(files(&[&together])));
+    }
+
+    #[test]
+    fn this_copy_is_updated_by_itself_or_not_at_all() {
+        // Tests run on Linux unpacked (no AppImage, no rpm), or on macOS and Windows.
+        let by = updated_by();
+        if cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_none() {
+            assert_eq!(by, UpdatedBy::Nothing);
+        } else {
+            assert_eq!(by, UpdatedBy::Itself);
+        }
     }
 }

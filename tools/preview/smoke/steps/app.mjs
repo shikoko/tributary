@@ -768,6 +768,46 @@ export default async function ({ page, demos, folder, preview, step, restoreSize
     await about.waitFor({ state: "detached", timeout: 5000 });
   });
 
+  await step("says how a copy that doesn't update itself gets new versions, in About Tributary", async () => {
+    const about = page.locator(".about-window");
+    const open = async (by) => {
+      await page.evaluate((by) => (window.__PREVIEW__.updatedBy = by), by);
+      await page.locator(".menu-bar-item", { hasText: "Help" }).dispatchEvent("mousedown", { button: 0 });
+      await page.locator(".menu-item", { hasText: "About Tributary" }).click();
+      await about.waitFor({ timeout: 5000 });
+    };
+    const close = async () => {
+      await page.keyboard.press("Escape");
+      await about.waitFor({ state: "detached", timeout: 5000 });
+    };
+    // Installed from the .rpm, with Tributary's COPR repository on: dnf updates it, so there's
+    // nothing to check or switch on.
+    await open("dnf");
+    await about.locator(".about-status.current", { hasText: "dnf keeps Tributary up to date" }).waitFor({ timeout: 10_000 });
+    expect((await about.getByRole("switch").count()) === 0, "About shows its switches to a copy dnf updates");
+    expect((await about.getByRole("button", { name: "Check again" }).count()) === 0, "About offers to check a copy dnf updates");
+    await close();
+    // Without the repository: the command that turns it on, which its button copies.
+    await open("dnfWithoutRepository");
+    await about.locator(".about-status", { hasText: "Turn on updates" }).waitFor({ timeout: 10_000 });
+    const command = await about.locator(".about-command code").innerText();
+    expect(command === "sudo dnf copr enable shikoko/tributary", `the command "${command}"`);
+    await about.getByRole("button", { name: "Copy the command" }).click();
+    await about.getByRole("button", { name: "Copied" }).waitFor({ timeout: 5000 });
+    expect((await about.getByRole("switch").count()) === 0, "About shows its switches to a copy without dnf's repository");
+    await close();
+    // Built from source: the releases page.
+    await open("nothing");
+    await about.getByRole("button", { name: "Releases page" }).click();
+    const opened = await page.evaluate(() => window.__PREVIEW__.opened);
+    expect(opened.includes("https://github.com/shikoko/tributary/releases"), "the releases page didn't open");
+    await close();
+    // And as it was: it updates itself.
+    await open("itself");
+    await about.getByRole("switch", { name: "Check for updates automatically" }).waitFor({ timeout: 10_000 });
+    await close();
+  });
+
   await step("downloads an update, and waits for git before restarting for it", async () => {
     await page.evaluate(() => {
       window.__PREVIEW__.update = { version: "9.9.0", notes: "## Fixes\n- Faster start-up", date: null };

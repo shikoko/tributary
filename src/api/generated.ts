@@ -966,6 +966,7 @@ export type Commands = {
   forget_avatars: { args: Record<string, never>; returns: void };
   forget_missing_avatars: { args: Record<string, never>; returns: void };
   stop_update_restart: { args: Record<string, never>; returns: void };
+  updated_by: { args: Record<string, never>; returns: UpdatedBy };
   report_problem: { args: { what: string }; returns: string | null };
   take_recovery_note: { args: Record<string, never>; returns: string | null };
   startup_folders: { args: Record<string, never>; returns: Array<string> };
@@ -4340,6 +4341,15 @@ export type UpdateInfo = {
    */
   ready: boolean;
 };
+
+/**
+ * How this copy of Tributary gets new versions, for About Tributary to say.
+ */
+export type UpdatedBy =
+  | "itself"
+  | "dnf"
+  | "dnfWithoutRepository"
+  | "nothing";
 
 export type Upstream = {
   /**

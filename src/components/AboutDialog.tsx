@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { isBeta, type Updates } from "../lib/updates";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isBeta, type UpdatedBy, type Updates } from "../lib/updates";
+import { copyText } from "../lib/clipboard";
 import { relativeTime } from "../lib/format";
 import { useNow } from "../lib/useNow";
 import { openInBrowser, TRIBUTARY_ON_GITHUB } from "../lib/weblinks";
 import { Dialog } from "./Dialog";
-import { CheckIcon, DownloadIcon, ExternalLinkIcon, InfoIcon, Logo, NotesIcon, RefreshIcon, SparkleIcon, WarningIcon } from "./Icons";
+import { CheckIcon, CopyIcon, DownloadIcon, ExternalLinkIcon, InfoIcon, Logo, NotesIcon, RefreshIcon, SparkleIcon, WarningIcon } from "./Icons";
 import { Button } from "./ui/Button";
 import { Switch } from "./ui/Switch";
 import { Chip } from "./ui/Chip";
@@ -12,6 +13,9 @@ import { t } from "../i18n";
 import { tx } from "../i18n/rich";
 
 const SOURCE = TRIBUTARY_ON_GITHUB;
+const RELEASES = `${TRIBUTARY_ON_GITHUB}/releases`;
+/** Turns on Tributary's COPR repository, which dnf updates the .rpm's copy from. */
+export const ENABLE_COPR = "sudo dnf copr enable shikoko/tributary";
 /** Opening About checks again when the last check is older than this. */
 const STALE = 10 * 60 * 1000;
 
@@ -121,6 +125,76 @@ function UpdateStatus({ updates, onInstall }: Pick<Props, "updates" | "onInstall
   );
 }
 
+/** A command to run in a terminal, with a button that copies it. */
+function Command({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await copyText(text);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+  const label = copied ? t("common.copied") : t("aboutDialog.copyTheCommand");
+  return (
+    <div className="about-command">
+      <code>{text}</code>
+      <Button kind="icon" size="small" onClick={() => void copy()} title={label} aria-label={label}>
+        {copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * How a copy that doesn't update itself gets new versions, in place of the update status and
+ * its switches (which would do nothing): dnf, once Tributary's repository is on, or the
+ * releases page.
+ */
+export function UpdatedElsewhere({ by }: { by: Exclude<UpdatedBy, "itself"> }) {
+  if (by === "dnf") {
+    return (
+      <div className="about-status current" role="status">
+        <span className="about-status-icon">
+          <CheckIcon size={16} />
+        </span>
+        <span className="about-status-text">
+          <strong>{t("aboutDialog.dnfKeepsTributaryUpToDate")}</strong>
+          <span>{t("aboutDialog.itsUpdatedWithTheRestOfYour")}</span>
+        </span>
+      </div>
+    );
+  }
+  if (by === "dnfWithoutRepository") {
+    return (
+      <>
+        <div className="about-status unknown" role="status">
+          <span className="about-status-icon">
+            <InfoIcon size={16} />
+          </span>
+          <span className="about-status-text">
+            <strong>{t("aboutDialog.turnOnUpdates")}</strong>
+            <span>{t("aboutDialog.runThisOnceInATerminal")}</span>
+          </span>
+        </div>
+        <Command text={ENABLE_COPR} />
+      </>
+    );
+  }
+  return (
+    <div className="about-status unknown" role="status">
+      <span className="about-status-icon">
+        <InfoIcon size={16} />
+      </span>
+      <span className="about-status-text">
+        <strong>{t("aboutDialog.thisCopyDoesntUpdateItself")}</strong>
+        <span>{t("aboutDialog.newVersionsAreOnTheReleases")}</span>
+      </span>
+      <Button kind="secondary" onClick={() => openInBrowser(RELEASES)} data-url={RELEASES}>
+        {t("aboutDialog.releasesPage")}
+      </Button>
+    </div>
+  );
+}
+
 /** A setting's switch, with what it does under its name. */
 function Toggle({ label, hint, on, set }: { label: string; hint: string; on: boolean; set: (on: boolean) => void }) {
   return (
@@ -139,14 +213,18 @@ function Toggle({ label, hint, on, set }: { label: string; hint: string; on: boo
  * unless it was just checked), the automatic check, betas, and what's new.
  */
 export function AboutDialog({ version, updates, auto, setAuto, beta, setBeta, onInstall, onWhatsNew, onLicences, onClose }: Props) {
-  const { check, checkedAt, checking } = updates;
-  // Once, as the window opens.
+  const { check, checkedAt, checking, updatedBy, lookAgain } = updates;
+  // Once, as the window opens: how this copy is updated (dnf's repository may have been
+  // turned on since), and then, if it updates itself, whether there's a newer version.
   const opening = useRef(true);
   useEffect(() => {
     if (!opening.current) return;
     opening.current = false;
-    if (!checking && (checkedAt === null || Date.now() - checkedAt > STALE)) void check();
-  }, [check, checkedAt, checking]);
+    void lookAgain().then((by) => {
+      if (by === "itself" && !checking && (checkedAt === null || Date.now() - checkedAt > STALE)) void check();
+    });
+  }, [check, checkedAt, checking, lookAgain]);
+  const elsewhere = updatedBy && updatedBy !== "itself" ? updatedBy : null;
   return (
     <Dialog
       title={t("aboutDialog.aboutTributary")}
@@ -165,18 +243,24 @@ export function AboutDialog({ version, updates, auto, setAuto, beta, setBeta, on
         <span className="about-tagline">{t("aboutDialog.aFastFriendlyGitClient")}</span>
       </div>
       <section className="about-updates" aria-label={t("aboutDialog.updates")}>
-        <UpdateStatus updates={updates} onInstall={onInstall} />
-        <Toggle label={t("aboutDialog.checkForUpdatesAutomatically")} hint={t("aboutDialog.shortlyAfterTributaryStartsAndEvery")} on={auto} set={setAuto} />
-        <Toggle
-          label={t("aboutDialog.getBetaVersions")}
-          hint={
-            beta
-              ? t("aboutDialog.aNewVersionWithEachChange")
-              : t("aboutDialog.tryWhatsComingANewVersion")
-          }
-          on={beta}
-          set={setBeta}
-        />
+        {elsewhere ? (
+          <UpdatedElsewhere by={elsewhere} />
+        ) : (
+          <>
+            <UpdateStatus updates={updates} onInstall={onInstall} />
+            <Toggle label={t("aboutDialog.checkForUpdatesAutomatically")} hint={t("aboutDialog.shortlyAfterTributaryStartsAndEvery")} on={auto} set={setAuto} />
+            <Toggle
+              label={t("aboutDialog.getBetaVersions")}
+              hint={
+                beta
+                  ? t("aboutDialog.aNewVersionWithEachChange")
+                  : t("aboutDialog.tryWhatsComingANewVersion")
+              }
+              on={beta}
+              set={setBeta}
+            />
+          </>
+        )}
       </section>
       <nav className="about-links" aria-label={t("aboutDialog.moreAboutTributary")}>
         <button className="about-link" onClick={onWhatsNew}>
