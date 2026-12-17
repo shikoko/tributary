@@ -12,6 +12,7 @@ import { Avatar } from "../components/Avatar";
 import type { Theme } from "../lib/appearance";
 import { FETCH_MINUTES, HISTORY_MINUTES, SCHEDULE_TIMES, ZOOM_LEVELS } from "./constants";
 import type { NewCommitNotices, Preferences, ReleaseLocks, SubmoduleUpdates } from "./usePreferences";
+import type { BranchDrops } from "../menus/dropChoice";
 import { Button } from "../components/ui/Button";
 import { AI_SECTION } from "../lib/ai";
 import { describeIdentity, type Identity } from "../lib/identities";
@@ -69,7 +70,7 @@ interface Options {
 export function settingsSections({ preferences, onFetchLatestNow, accounts, identities, diffTools, ai, apps, transfer, theme }: Options): SettingsSection[] {
   const { reopenTabs, setReopenTabs, autoFetch, setAutoFetch, fetchMinutes, setFetchMinutes, updateOthers, setUpdateOthers } = preferences;
   const { newCommitNotices, setNewCommitNotices, requestNotices, setRequestNotices, largeFileMB, setLargeFileMB, autoLock, setAutoLock, dense, setDense } = preferences;
-  const { releaseLocks, setReleaseLocks, submoduleUpdates, setSubmoduleUpdates } = preferences;
+  const { releaseLocks, setReleaseLocks, submoduleUpdates, setSubmoduleUpdates, branchDrops, setBranchDrops } = preferences;
   const { daySeparators, setDaySeparators, previews, setPreviews, profilePictures, setProfilePictures, prNumbers, setPrNumbers } = preferences;
   const { columnOptions, setColumnOptions, zoom, setZoom, hiddenSections, setHiddenSections } = preferences;
   const { historyMinutes, setHistoryMinutes, historyMaxMB, setHistoryMaxMB, historyDays, setHistoryDays } = preferences;
@@ -137,6 +138,22 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, iden
             { value: "never", label: t("settingsSections.leaveThemAsTheyAre") },
           ],
           set: (value) => setSubmoduleUpdates(value as SubmoduleUpdates),
+        },
+        {
+          kind: "select",
+          label: t("settingsSections.whenYouDropABranchOnACommit"),
+          hint: t("settingsSections.holdShiftAsYouDropToSeeEveryChoice"),
+          value: branchDrops,
+          options: [
+            { value: "ask", label: t("settingsSections.showTheChoices") },
+            { value: "move", label: t("settingsSections.moveTheBranchThere") },
+            { value: "movePush", label: t("settingsSections.moveTheBranchThereAndPushIt") },
+            { value: "merge", label: t("settingsSections.mergeItIntoTheCheckedOutBranch") },
+            { value: "mergeCommit", label: t("settingsSections.mergeItWithAMergeCommit") },
+            { value: "squash", label: t("settingsSections.squashItIntoTheCheckedOutBranch") },
+            { value: "rebase", label: t("settingsSections.rebaseTheCheckedOutBranchOntoIt") },
+          ],
+          set: (value) => setBranchDrops(value as BranchDrops),
         },
       ],
     },
