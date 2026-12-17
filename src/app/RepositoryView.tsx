@@ -79,6 +79,7 @@ import { RepoAccountChip } from "../components/RepoAccountChip";
 import { IdentityChip } from "../components/IdentityChip";
 import type { RepoAccountControl } from "./useRepoAccount";
 import type { RepoIdentityControl } from "./useIdentities";
+import type { Missing } from "./useMissing";
 import { accountOn, type Identity } from "../lib/identities";
 import type { SignedInAccount } from "./useAccounts";
 import { t } from "../i18n";
@@ -95,6 +96,8 @@ interface Props {
   repo: Repository;
   selection: Selection;
   search: Search;
+  /** The commits a branch is missing, listed on their own from Compare. */
+  missing: Missing;
   highlight: Highlight;
   actions: Actions;
   settings: RepositorySettings;
@@ -553,6 +556,11 @@ export function RepositoryView(props: Props) {
         isShown={(path) => Boolean(compared && isShown(shownDiff && { source: shownDiff.source, path: shownDiff.file.path }, { kind: "range", from: compared.base, to: compared.to.id }, path))}
         onSelect={goTo}
         hasCommit={(id) => byId.has(id)}
+        history={{
+          showing: props.missing.showing(comparing.request.from, comparing.request.to),
+          onShow: () => comparing.request && props.missing.show({ from: comparing.request.from, to: comparing.request.to }),
+          onClose: props.missing.close,
+        }}
       />
     ) : detailsOpen ? (
       <DetailsPane
@@ -683,6 +691,12 @@ export function RepositoryView(props: Props) {
         selection={selection}
         highlight={highlight}
         search={search}
+        missing={props.missing}
+        selectCommits={(ids) => {
+          // The selection's panel, with its Cherry-pick button, in the comparison's place.
+          if (comparing.request) comparing.compare(null);
+          selection.selectAll(ids);
+        }}
         settings={settings}
         lfsHealth={props.lfsHealth}
         lockRelease={props.lockRelease}

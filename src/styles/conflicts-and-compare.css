@@ -296,6 +296,17 @@
   margin: 0 0 var(--space-6);
 }
 
+/* List the commits one side is missing in the history: pressed while they're listed. */
+.compare-history {
+  margin: var(--space-4) 0 var(--space-10);
+}
+
+.compare-history.pressed {
+  border-color: rgb(var(--accent-rgb) / 0.6);
+  background: rgb(var(--accent-rgb) / 0.12);
+  color: var(--text);
+}
+
 .compare-facts strong {
   font-family: var(--mono);
   font-size: var(--type-sm);

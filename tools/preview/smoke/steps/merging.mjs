@@ -174,6 +174,105 @@ export default async function ({ page, demos, folder, locks, step, accessible, e
     await panel.waitFor({ state: "detached", timeout: 5000 });
   });
 
+  await step("lists the commits a branch is missing, marks the ones cherry-picked onto it already, and selects the rest", async () => {
+    const folder = demos.notebook;
+    const git = (args, env = {}, input) => execFileSync("git", ["-C", folder, ...args], { encoding: "utf8", env: { ...process.env, ...env }, input }).trim();
+    // smoke/stable: main before "Speed up opening large notebooks", with a cherry-picked copy
+    // of feature/themes' "Add a theme picker" (the same change, another commit), made
+    // without touching the working tree. Dated as the original, below feature/themes' tip.
+    const base = git(["log", "-1", "--format=%H", "--grep=^Merge pull request #18", "main"]);
+    const theme = git(["log", "-1", "--format=%H", "--grep=^Add a theme picker", "feature/themes"]);
+    const index = join(folder, ".git", "smoke-stable.index");
+    git(["read-tree", base], { GIT_INDEX_FILE: index });
+    git(["apply", "--cached"], { GIT_INDEX_FILE: index }, `${git(["diff", "--binary", `${theme}^`, theme])}\n`);
+    const tree = git(["write-tree"], { GIT_INDEX_FILE: index });
+    rmSync(index, { force: true });
+    const [name, email, date] = git(["log", "-1", "--format=%an%x00%ae%x00%aI", theme]).split("\0");
+    const who = { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email, GIT_COMMITTER_DATE: date };
+    git(["branch", "smoke/stable", git(["commit-tree", tree, "-p", base, "-m", "Add a theme picker"], who)]);
+    const banner = page.locator(".missing-banner");
+    try {
+      await page.keyboard.press("F5");
+      const tip = (branch) => page.locator(".commit-row", { has: page.locator(".ref-pill", { hasText: new RegExp(`^${branch}$`) }) });
+      await tip("smoke/stable").waitFor({ timeout: 10_000 });
+      // The two branches' tips, compared: what feature/themes has that smoke/stable doesn't.
+      await row("High-contrast theme").click();
+      await tip("smoke/stable").click({ modifiers: ["ControlOrMeta"] });
+      await tip("smoke/stable").click({ button: "right" });
+      await page.locator(".menu-item", { hasText: "Compare these two commits" }).click();
+      const panel = page.locator(".compare-panel");
+      const show = panel.locator(".compare-history");
+      await show.waitFor({ timeout: 10_000 });
+      const facts = (await panel.locator(".compare-facts p").first().innerText()).replace(/\s+/g, " ");
+      expect(facts === "feature/themes has 3 commits that smoke/stable doesn't, and smoke/stable has 1 commit that feature/themes doesn't.", `facts "${facts}"`);
+      expect((await show.innerText()) === "Show feature/themes's 3 commits in the history", `the button says "${await show.innerText()}"`);
+      await show.click();
+      expect((await show.getAttribute("aria-pressed")) === "true", "the button doesn't show it's pressed");
+
+      // Only those three are listed, the one smoke/stable has a copy of greyed and marked.
+      await banner.getByText("1 of them was cherry-picked onto smoke/stable already.").waitFor({ timeout: 10_000 });
+      const said = (await banner.innerText()).replace(/\s+/g, " ");
+      expect(said.startsWith("The 3 commits feature/themes has that smoke/stable doesn't."), `the banner says "${said}"`);
+      await page.waitForFunction(() => document.querySelectorAll(".commit-row").length === 3, null, { timeout: 10_000 });
+      const listed = await page.locator(".commit-row .summary").allInnerTexts();
+      expect(["High-contrast theme", "Add a theme picker", "Speed up opening large notebooks"].every((summary) => listed.includes(summary)), `listed: ${listed.join(" | ")}`);
+      const picked = page.locator(".commit-row.picked");
+      expect((await picked.count()) === 1, `${await picked.count()} rows are marked as picked`);
+      const pickedRow = await picked.innerText();
+      expect(pickedRow.includes("Add a theme picker") && pickedRow.includes("In smoke/stable"), `the picked row: ${pickedRow.replace(/\s+/g, " ")}`);
+      await accessible("the commits a branch is missing, one of them picked already");
+
+      // A list of ids pasted from a column searches only these commits.
+      const box = page.getByLabel("Search commits");
+      const search = page.locator(".search-banner");
+      await box.focus();
+      await box.evaluate((input, text) => {
+        const data = new DataTransfer();
+        data.setData("text/plain", text);
+        input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      }, "#15\r\n#18\r\n");
+      expect((await box.inputValue()) === "#15 #18", `pasted as "${await box.inputValue()}"`);
+      await search.getByText("No commits mention any of the 2 IDs.").waitFor({ timeout: 10_000 });
+      await box.press("Escape");
+      await box.press("Escape");
+      await search.waitFor({ state: "detached", timeout: 5000 });
+
+      // The other two, selected together: the selection's panel takes the comparison's place.
+      await banner.getByRole("button", { name: "Select the 2 not in smoke/stable" }).click();
+      await panel.waitFor({ state: "detached", timeout: 5000 });
+      await page.getByText("2 commits selected", { exact: false }).first().waitFor({ timeout: 5000 });
+      const selected = await page.locator(".commit-row.selected .summary").allInnerTexts();
+      expect(selected.length === 2 && !selected.includes("Add a theme picker"), `selected: ${selected.join(" | ")}`);
+      await page.locator(".commit-row.selected").first().click({ button: "right" });
+      await page.locator(".menu-item", { hasText: "Cherry-pick 2 commits onto main" }).waitFor({ timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await page.locator('[role="menu"]').waitFor({ state: "detached", timeout: 5000 });
+
+      // Esc drops the selection, then lists the whole history again.
+      await page.keyboard.press("Escape");
+      expect((await banner.count()) === 1, "the first Esc closed the list of missing commits, not the selection");
+      await page.keyboard.press("Escape");
+      await banner.waitFor({ state: "detached", timeout: 5000 });
+      await page.locator(".commit-row", { hasText: "Uncommitted changes" }).waitFor({ timeout: 10_000 });
+
+      // In the whole history, the ids find the merges that mention them, and the one none
+      // does is named.
+      await box.fill("#15, #18, #99");
+      await search.getByText("2 commits mention 2 of the 3 IDs.").waitFor({ timeout: 10_000 });
+      await search.getByText("#99 isn't in any commit.").waitFor({ timeout: 5000 });
+      expect(/of 2$/.test(await page.locator(".search-count").innerText()), `count: "${await page.locator(".search-count").innerText()}"`);
+      await box.press("Escape");
+      await box.press("Escape");
+    } finally {
+      if (await banner.count()) await banner.getByRole("button", { name: "Close (Esc)" }).click();
+      await page.keyboard.press("Escape");
+      await page.locator(".compare-panel").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      git(["branch", "-q", "-D", "smoke/stable"]);
+      await page.keyboard.press("F5");
+      await scrollList("top");
+    }
+  });
+
   await step("shows who changed each line of a file, and goes to their commit", async () => {
     await row("Speed up opening large notebooks").click();
     await page.locator(".details .file", { hasText: "store.ts" }).first().click({ button: "right" });
