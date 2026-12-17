@@ -1,5 +1,7 @@
 // What's new in 0.26.0, for What's New and the release page (see clips.mjs).
 import { execFileSync } from "node:child_process";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { DEMO_IDENTITY, demoEnv } from "../demo.mjs";
 
 /** Where the pointer waits, before and after: outside what's recorded. */
@@ -133,6 +135,115 @@ export default {
     } finally {
       await page.close();
       git("branch", "-D", "-q", "testing");
+    }
+  },
+
+  /**
+   * main as the release branch, and develop, made here, with six tickets: one of them was
+   * cherry-picked onto main already. Compare lists develop's commits main doesn't have, that
+   * one greyed out and marked "In main"; a list of ticket IDs pasted into the search finds
+   * the commits that mention them and names the one none does; the rest are selected and
+   * cherry-picked onto main, and marked too.
+   */
+  async "pick-for-a-release"({ open, point, pause, demos, record }) {
+    const env = { ...process.env, ...demoEnv(demos), ...DEMO_IDENTITY };
+    const git = (args, more = {}, input) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8", env: { ...env, ...more }, input }).trim();
+    const main = git(["rev-parse", "main"]);
+    const fix = git(["rev-parse", ":/Fix the note counter in the sidebar"]);
+    // develop, from main's commit before that fix, made without touching the working tree:
+    // each ticket adds a file, and NB-32 is the fix itself (main has a cherry-picked copy).
+    const people = { diego: ["Diego Ramos", "diego@example.com"], lena: ["Lena Fischer", "lena@example.com"], sam: ["Sam Okafor", "sam@example.com"], priya: ["Priya Nair", "priya@example.com"], maya: ["Maya Chen", "maya@example.com"] };
+    const tickets = [
+      ["NB-31 Sort notes by title", "diego", "src/notes/sort.ts"],
+      ["NB-32 Fix the note counter in the sidebar", "lena", null],
+      ["NB-34 Show a word count under each note", "sam", "src/notes/words.ts"],
+      ["NB-35 Try a new editor toolbar", "maya", "src/ui/toolbar.tsx"],
+      ["NB-36 Save drafts every minute", "priya", "src/notes/drafts.ts"],
+      ["NB-37 Pin notes to the top of the list", "lena", "src/notes/pin.ts"],
+    ];
+    const index = join(demos.notebook, ".git", "clip-develop.index");
+    let tip = git(["rev-parse", `${fix}^`]);
+    let at = Math.floor(Date.now() / 1000) - 3 * 3600;
+    for (const [message, who, file] of tickets) {
+      git(["read-tree", tip], { GIT_INDEX_FILE: index });
+      if (file) git(["update-index", "--add", "--cacheinfo", `100644,${git(["hash-object", "-w", "--stdin"], {}, `// ${message}\n`)},${file}`], { GIT_INDEX_FILE: index });
+      else git(["apply", "--cached"], { GIT_INDEX_FILE: index }, `${git(["diff", "--binary", `${fix}^`, fix])}\n`);
+      const tree = git(["write-tree"], { GIT_INDEX_FILE: index });
+      const [name, email] = people[who];
+      const date = new Date((at += 1500) * 1000).toISOString();
+      const as = { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+      tip = git(["commit-tree", tree, "-p", tip, "-m", message], as);
+    }
+    rmSync(index, { force: true });
+    git(["branch", "develop", tip]);
+    // Cherry-picking several commits needs nothing staged: the demo's staged files are
+    // unstaged meanwhile.
+    const staged = git(["diff", "--cached", "--name-only"]).split("\n").filter(Boolean);
+    if (staged.length) git(["reset", "-q", "--", ...staged]);
+    const page = await open(demos.notebook, WINDOW);
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const label = page.locator(".commit-row .ref-pill", { hasText: /^develop$/ }).first();
+      await label.waitFor({ timeout: 15_000 });
+      const box = page.getByLabel("Search commits");
+      // Compared already: develop's commits main doesn't have, and the button to list them.
+      await label.click({ button: "right" });
+      await page.locator(".menu-item", { hasText: "Compare with main" }).click();
+      const show = page.locator(".compare-panel .compare-history");
+      await show.waitFor({ timeout: 10_000 });
+      await page.waitForTimeout(900);
+      await rest(page, CORNER);
+      await record(
+        page,
+        // The whole window: the search box, the bars over the history, and the panel beside it.
+        { x: 0, y: 0, width: WINDOW.width, height: WINDOW.height },
+        async () => {
+          await pause(page, 600);
+          await point(page, show, { pace: BRISK });
+          await pause(page, 300);
+          await page.mouse.click(page.pointerAt.x, page.pointerAt.y);
+          await page.locator(".missing-banner", { hasText: "cherry-picked onto main already" }).waitFor({ timeout: 10_000 });
+          await pause(page, 1200);
+          // The IDs, pasted from a list with one on each line, into a search of the messages.
+          const kind = page.getByLabel("Search in");
+          await point(page, kind, { pace: BRISK });
+          await pause(page, 200);
+          await kind.selectOption("messages");
+          await pause(page, 300);
+          await point(page, box, { pace: BRISK });
+          await pause(page, 200);
+          await page.mouse.click(page.pointerAt.x, page.pointerAt.y);
+          await pause(page, 300);
+          await box.evaluate((input, text) => {
+            const data = new DataTransfer();
+            data.setData("text/plain", text);
+            input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+          }, "NB-31\nNB-32\nNB-34\nNB-37\nNB-40\n");
+          const select = page.locator(".search-banner").getByRole("button", { name: "Select the 3 not in main" });
+          await select.waitFor({ timeout: 10_000 });
+          await pause(page, 1400);
+          await point(page, select, { pace: BRISK });
+          await pause(page, 300);
+          await page.mouse.click(page.pointerAt.x, page.pointerAt.y);
+          const pick = page.getByRole("button", { name: /^Cherry-pick 3 onto main/ });
+          await pick.waitFor({ timeout: 5000 });
+          await pause(page, 600);
+          await point(page, pick, { pace: BRISK });
+          await pause(page, 300);
+          await page.mouse.click(page.pointerAt.x, page.pointerAt.y);
+          await page.locator(".toast", { hasText: "Cherry-picked 3 commits onto main" }).waitFor({ timeout: 15_000 });
+          await page.waitForFunction(() => document.querySelectorAll(".commit-row.picked").length === 4, null, { timeout: 10_000 });
+          await point(page, CORNER, { pace: BRISK });
+          await pause(page, 1500);
+        },
+        // Cherry-picked: the end fades back to the start. The whole window, a little smaller.
+        { fadeBack: true, width: 980 },
+      );
+    } finally {
+      await page.close();
+      git(["reset", "-q", "--keep", main]);
+      if (staged.length) git(["add", "--", ...staged]);
+      git(["branch", "-D", "-q", "develop"]);
     }
   },
 };
