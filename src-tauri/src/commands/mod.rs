@@ -102,6 +102,28 @@ pub async fn compare_commits(
     blocking(move || repo::compare(&PathBuf::from(path), &from, &to, split)).await
 }
 
+/// The commits `to` has that `from` doesn't, and which of them `from` already has a
+/// cherry-picked copy of. `from_branch` and `to_branch` name the branches the sides were.
+#[tauri::command]
+pub async fn missing_commits(
+    path: String,
+    from: String,
+    from_branch: Option<String>,
+    to: String,
+    to_branch: Option<String>,
+) -> Result<repo::MissingCommits> {
+    blocking(move || {
+        repo::missing(
+            &PathBuf::from(path),
+            &from,
+            from_branch.as_deref(),
+            &to,
+            to_branch.as_deref(),
+        )
+    })
+    .await
+}
+
 /// What the Unreal actors among `files` are (their names in the editor, classes and
 /// levels), at commit `at`, or in the working tree. Files not there are read at
 /// `fallback` (by default, the first parent or the checked-out commit).

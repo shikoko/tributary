@@ -1,6 +1,7 @@
 import { memo, useContext, type CSSProperties, type MouseEvent, type RefObject } from "react";
 import { BisectMarksContext, type BisectMark } from "../../lib/bisect";
 import { EditingMarksContext } from "../../lib/editingMarks";
+import { PickedContext } from "../../lib/picked";
 import { CiStatesContext, describeCiState } from "../../lib/ciStates";
 
 const BISECT_TITLES: Record<BisectMark, string> = {
@@ -90,6 +91,9 @@ export const ListRow = memo(function ListRow(props: RowProps) {
   const editingMarks = useContext(EditingMarksContext);
   const editMark = editingMarks.byId.get(commit.id);
   const editing = commit.kind === "worktree" ? editingMarks.editing : null;
+  // Listed among the commits a branch is missing (from Compare), but it has a copy already.
+  const picked = useContext(PickedContext);
+  const pickedOnto = picked?.ids.has(commit.id) ? picked.onto : null;
   const ci = useContext(CiStatesContext).get(commit.id);
   const on = () => handlers.current!;
   const onSelect = (id: string, how?: SelectHow) => on().onSelect(id, how);
@@ -133,7 +137,7 @@ export const ListRow = memo(function ListRow(props: RowProps) {
   return (
     <div
       id={`commit-${commit.id}`}
-      className={`commit-row${selected ? " selected" : ""}${primary ? " primary" : ""}${dimmed ? " dimmed" : ""}${editMark === "asItWas" ? " as-it-was" : ""}`}
+      className={`commit-row${selected ? " selected" : ""}${primary ? " primary" : ""}${dimmed ? " dimmed" : ""}${editMark === "asItWas" ? " as-it-was" : ""}${pickedOnto ? " picked" : ""}`}
       data-tour={commit.kind === "worktree" ? "changes" : undefined}
       style={{
         top,
@@ -253,6 +257,11 @@ export const ListRow = memo(function ListRow(props: RowProps) {
             >
               {commit.summary || t("listRow.noMessage")}
             </span>
+            {pickedOnto && (
+              <span className="edit-tag picked" {...hint(t("listRow.branchHasACherryPickedCopy", { branch: pickedOnto }))}>
+                <span className="chip-text">{t("listRow.inBranch", { branch: pickedOnto })}</span>
+              </span>
+            )}
             {editMark && (
               <span
                 className="edit-tag"

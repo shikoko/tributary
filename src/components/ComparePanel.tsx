@@ -20,6 +20,8 @@ interface Props {
   /** Go to a commit, if it's loaded. */
   onSelect: (id: string) => void;
   hasCommit: (id: string) => boolean;
+  /** List the commits `to` has that `from` doesn't in the history, on their own, or stop. */
+  history: { showing: boolean; onShow: () => void; onClose: () => void };
 }
 
 /**
@@ -27,7 +29,7 @@ interface Props {
  * the other doesn't, and the files that differ, since they split (what one adds, like a
  * pull request) or directly.
  */
-export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasCommit }: Props) {
+export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasCommit, history }: Props) {
   const { request, comparison, error, close } = comparing;
   // Unreal actors among the files, named as they are in the editor.
   const actors = useActorNames(comparing.repoPath, request?.to.id ?? null, comparison?.base ?? request?.from.id ?? null, request ? comparison?.files : undefined);
@@ -80,7 +82,7 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
               <span className="button-label">{t("comparePanel.directly")}</span>
             </button>
           </div>
-          {comparison && <Facts comparison={comparison} from={from.label} to={to.label} split={split} onSelect={onSelect} hasCommit={hasCommit} />}
+          {comparison && <Facts comparison={comparison} from={from.label} to={to.label} split={split} onSelect={onSelect} hasCommit={hasCommit} history={history} />}
           <section className="files">
             <h3>{comparison ? t("count.differentFile", { count: comparison.files.length }) : t("comparePanel.differentFiles")}</h3>
             {error ? (
@@ -107,8 +109,9 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
   );
 }
 
-function Facts({ comparison, from, to, split, onSelect, hasCommit }: { comparison: Comparison; from: string; to: string; split: boolean; onSelect: (id: string) => void; hasCommit: (id: string) => boolean }) {
+function Facts({ comparison, from, to, split, onSelect, hasCommit, history }: { comparison: Comparison; from: string; to: string; split: boolean; onSelect: (id: string) => void; hasCommit: (id: string) => boolean; history: Props["history"] }) {
   const { onlyFrom, onlyTo, splitAt } = comparison;
+  const commits = t("count.commit", { count: onlyTo });
   return (
     <div className="compare-facts">
       <p>
@@ -120,6 +123,18 @@ function Facts({ comparison, from, to, split, onSelect, hasCommit }: { compariso
           "."
         ) })}
       </p>
+      {onlyTo > 0 && (
+        <Button
+          kind="outline"
+          size="small"
+          className={`compare-history${history.showing ? " pressed" : ""}`}
+          aria-pressed={history.showing}
+          onClick={history.showing ? history.onClose : history.onShow}
+          title={history.showing ? t("comparePanel.showTheWholeHistoryAgain") : t("comparePanel.listOnlyTheseCommitsInThe", { from })}
+        >
+          {history.showing ? t("comparePanel.showingThemInTheHistory", { to, commits }) : t("comparePanel.showTheCommitsInTheHistory", { to, commits })}
+        </Button>
+      )}
       {splitAt ? (
         <p className="muted">
           {tx(split ? "comparePanel.theySplitAtCommitTheFiles" : "comparePanel.theySplitAtCommit", {

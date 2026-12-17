@@ -534,3 +534,15 @@ body:not(.resizing):not(.list-resizing) .commit-list:not(.graph-growing) .graph-
 .commit-row.as-it-was .summary {
   color: var(--text-faint);
 }
+
+/* Among the commits a branch is missing (from Compare), one it has a cherry-picked copy of
+   already: greyed out, and marked. */
+.edit-tag.picked {
+  border-color: rgb(var(--safe-rgb) / 0.5);
+  background: rgb(var(--safe-rgb) / 0.12);
+  color: var(--safe-text);
+}
+
+.commit-row.picked :is(.summary, .cell.author, .cell.date, .cell.sha) {
+  color: var(--text-faint);
+}

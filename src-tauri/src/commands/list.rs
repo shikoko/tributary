@@ -139,6 +139,7 @@ commands! {
         open_repository(path: String, limit: Option<usize>, include_status: Option<bool>, first_parent: Option<bool>, hidden: Option<Vec<String>>, solo: Option<Vec<String>>, paths: Option<Vec<String>>, only: Option<Vec<String>>) -> repo::RepoSnapshot;
         commit_details(path: String, id: String) -> repo::CommitDetails;
         compare_commits(path: String, from: String, to: String, split: bool) -> repo::Comparison;
+        missing_commits(path: String, from: String, from_branch: Option<String>, to: String, to_branch: Option<String>) -> repo::MissingCommits;
         actor_names(path: String, at: Option<String>, fallback: Option<String>, files: Vec<String>) -> std::collections::HashMap<String, crate::unreal::ActorName>;
         init_repository(path: String) -> String;
         prune_candidates(path: String, idle_days: Option<u32>) -> actions::PruneInfo;

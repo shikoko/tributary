@@ -4,6 +4,7 @@ import type { RepoSnapshot } from "../api";
 import { describeCount } from "../lib/branchSync";
 import { shortId } from "../lib/format";
 import { isMac, modKey } from "../lib/platform";
+import { pasteOnOneLine } from "../lib/search";
 import {
   BranchIcon,
   ChevronDownIcon,
@@ -183,6 +184,14 @@ export function Toolbar(props: Props) {
           ref={searchInput}
           value={search.query}
           onChange={(event) => props.onSearch(event.target.value)}
+          onPaste={(event) => {
+            const input = event.currentTarget;
+            const start = input.selectionStart ?? input.value.length;
+            const next = pasteOnOneLine(input.value, start, input.selectionEnd ?? start, event.clipboardData.getData("text"));
+            if (next === null) return;
+            event.preventDefault();
+            props.onSearch(next);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
