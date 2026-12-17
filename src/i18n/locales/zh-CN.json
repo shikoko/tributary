@@ -1420,6 +1420,15 @@
   "settingsSections.offerToUpdateThem": "提示更新",
   "settingsSections.updateThem": "自动更新",
   "settingsSections.leaveThemAsTheyAre": "保持原样",
+  "settingsSections.whenYouDropABranchOnACommit": "将分支拖到提交上时",
+  "settingsSections.holdShiftAsYouDropToSeeEveryChoice": "松开时按住 Shift 即可查看所有选项。",
+  "settingsSections.showTheChoices": "显示选项",
+  "settingsSections.moveTheBranchThere": "将分支移到此处",
+  "settingsSections.moveTheBranchThereAndPushIt": "将分支移到此处并推送",
+  "settingsSections.mergeItIntoTheCheckedOutBranch": "将该分支合并到当前分支",
+  "settingsSections.mergeItWithAMergeCommit": "创建合并提交以合并该分支",
+  "settingsSections.squashItIntoTheCheckedOutBranch": "将该分支压缩合并到当前分支",
+  "settingsSections.rebaseTheCheckedOutBranchOntoIt": "将当前分支变基到该分支",
   "settingsSections.appearance": "外观",
   "settingsSections.commitList": "提交列表",
   "settingsSections.compactRows": "紧凑行距",
@@ -3615,5 +3624,7 @@
   "moveBranchDialog.commitsWillBeOnNoBranch_other": "将有 {count} 个提交不再属于任何分支。点击“撤销”即可恢复。",
   "moveBranchDialog.theForcePushTakesCommitsOff": "强制推送将从 {name} 中移除 {commits}。",
   "moveBranchDialog.nameStaysUntilYouPush": "在你推送 {branch} 之前，{name} 将保持原位。",
-  "moveBranchDialog.yourFilesDontChange": "当前未检出 {branch}，你的文件不会改变。"
+  "moveBranchDialog.yourFilesDontChange": "当前未检出 {branch}，你的文件不会改变。",
+  "branchDrops.holdShiftForEveryChoice": "按住 Shift 查看所有选项",
+  "branchDrops.doThisEveryTimeIDropABranch": "每次我拖放分支时都执行此操作"
 }
