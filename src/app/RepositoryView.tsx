@@ -11,7 +11,7 @@ import type { LfsLocks } from "../lib/locks";
 import { useLaneHover } from "../lib/lanes";
 import { entryCommit, labelledRows, type RefEntry } from "../lib/refs";
 import { squashable } from "../lib/squash";
-import { checkoutFor, commitMenu, dropMenu, pillForEntry, pillMenu, pillRefNames, selectionMenu, type OpenDialog } from "../menus";
+import { checkoutFor, commitMenu, dropChoice, dropMenu, pillForEntry, pillMenu, pillRefNames, selectionMenu, type OpenDialog } from "../menus";
 import { ActivityPanel } from "../components/ActivityPanel";
 import { SimpleView } from "../components/SimpleView";
 import { TourOffer, TourOverlay } from "../components/TourOverlay";
@@ -796,10 +796,14 @@ export function RepositoryView(props: Props) {
                 )
               }
               onPillFocus={(pill, commit) => highlight.highlightHistory(pill.name, commit.id)}
-              onDropRef={(revision, commit, x, y, local) => {
-                const items = dropMenu(ctx, revision, commit, local);
+              onDropRef={(revision, commit, x, y, local, shift) => {
+                // What a drop was set to do (from its menu, or Settings), unless Shift asks for every choice.
+                const chosen = shift ? null : dropChoice(ctx, revision, commit, local, preferences.branchDrops);
+                if (chosen) return chosen.onSelect();
+                const items = dropMenu(ctx, revision, commit, local, { choice: preferences.branchDrops, set: preferences.setBranchDrops });
                 if (items.length > 0) menu.show(x, y, items);
               }}
+              sayDrop={(revision, commit, local) => dropChoice(ctx, revision, commit, local, preferences.branchDrops)?.label ?? null}
               onLoadMore={() => repo.load(snapshot.path, "more", snapshot.commits.length + PAGE_SIZE)}
               loadingMore={repo.busy?.kind === "more"}
               laneLabel={laneLabel}

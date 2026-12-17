@@ -14,6 +14,8 @@ export interface MenuItem {
   separated?: boolean;
   /** For on/off settings: show a check mark when true. */
   checked?: boolean;
+  /** An on/off setting that picking turns on or off, leaving the menu open (its `checked` flips). */
+  stays?: boolean;
   /** A keyboard shortcut to show on the right, like "⌘B". */
   shortcut?: string;
   /** A few quiet words on the right, in the interface's font (like a language's English name). */
@@ -110,6 +112,11 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
   useJoinedButton(anchor?.element, "raised", joined);
   const [open, setOpen] = useState<{ index: number; x: number; y: number; flipX: number; keyboard: boolean } | null>(null);
   const hover = useRef(0);
+  // The on/off items that stay open (`stays`) turned on or off here, by index: for these items
+  // only, so another menu shown in its place starts afresh.
+  const [flips, setFlips] = useState<{ items: MenuItem[]; at: ReadonlySet<number> }>({ items, at: new Set() });
+  const flipped = flips.items === items ? flips.at : new Set<number>();
+  const checkedAt = (item: MenuItem, index: number) => (item.checked === undefined ? undefined : item.checked !== flipped.has(index));
 
   useLayoutEffect(() => {
     const element = menu.current!;
@@ -226,7 +233,7 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
                 className={`menu-item${item.danger ? " danger" : ""}${open?.index === index ? " open" : ""}`}
                 // An on/off setting says whether it's on.
                 role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-                aria-checked={item.checked}
+                aria-checked={checkedAt(item, index)}
                 aria-haspopup={item.submenu ? "menu" : undefined}
                 aria-expanded={item.submenu ? open?.index === index : undefined}
                 disabled={item.disabled}
@@ -243,11 +250,18 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
                     openSubmenu(index, event.currentTarget, usingKeyboard());
                     return;
                   }
+                  if (item.stays) {
+                    const next = new Set(flipped);
+                    if (!next.delete(index)) next.add(index);
+                    setFlips({ items, at: next });
+                    item.onSelect();
+                    return;
+                  }
                   onClose();
                   item.onSelect();
                 }}
               >
-                <span className="menu-icon">{item.checked ? <CheckIcon /> : item.icon}</span>
+                <span className="menu-icon">{checkedAt(item, index) ? <CheckIcon /> : item.icon}</span>
                 {item.detail ? (
                   <span className="menu-text">
                     <span className="menu-label">{item.label}</span>

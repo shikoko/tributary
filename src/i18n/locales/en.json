@@ -1483,6 +1483,15 @@
   "settingsSections.offerToUpdateThem": "Offer to update them",
   "settingsSections.updateThem": "Update them",
   "settingsSections.leaveThemAsTheyAre": "Leave them as they are",
+  "settingsSections.whenYouDropABranchOnACommit": "When you drop a branch on a commit",
+  "settingsSections.holdShiftAsYouDropToSeeEveryChoice": "Hold Shift as you drop to see every choice.",
+  "settingsSections.showTheChoices": "Show the choices",
+  "settingsSections.moveTheBranchThere": "Move the branch there",
+  "settingsSections.moveTheBranchThereAndPushIt": "Move the branch there and push it",
+  "settingsSections.mergeItIntoTheCheckedOutBranch": "Merge it into the checked-out branch",
+  "settingsSections.mergeItWithAMergeCommit": "Merge it with a merge commit",
+  "settingsSections.squashItIntoTheCheckedOutBranch": "Squash it into the checked-out branch",
+  "settingsSections.rebaseTheCheckedOutBranchOntoIt": "Rebase the checked-out branch onto it",
   "settingsSections.appearance": "Appearance",
   "settingsSections.commitList": "Commit list",
   "settingsSections.compactRows": "Compact rows",
@@ -3754,5 +3763,7 @@
   "moveBranchDialog.commitsWillBeOnNoBranch_other": "{count} commits will no longer be on any branch. You can put them back with Undo.",
   "moveBranchDialog.theForcePushTakesCommitsOff": "The force push takes {commits} off {name}.",
   "moveBranchDialog.nameStaysUntilYouPush": "{name} stays where it is until you push {branch}.",
-  "moveBranchDialog.yourFilesDontChange": "Your files don't change, as {branch} isn't checked out."
+  "moveBranchDialog.yourFilesDontChange": "Your files don't change, as {branch} isn't checked out.",
+  "branchDrops.holdShiftForEveryChoice": "Hold Shift for every choice",
+  "branchDrops.doThisEveryTimeIDropABranch": "Do this every time I drop a branch"
 }

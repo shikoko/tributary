@@ -255,6 +255,109 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await page.locator(".commit-row").first().waitFor({ timeout: 10_000 });
   });
 
+  await step("remembers what dropping a branch does from its menu's tick box, says so while dragging, and Shift shows every choice", async () => {
+    const was = (await page.locator('.tabs > .tab[aria-selected="true"]').textContent()).trim();
+    await page.locator(".tab", { hasText: /^notebook$/ }).dispatchEvent("mousedown", { button: 0 });
+    await row("Export notes as Markdown").waitFor({ timeout: 10_000 });
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, "-c", "user.name=Sam Okafor", "-c", "user.email=sam@example.com", ...args], { encoding: "utf8" }).trim();
+    const short = (id) => id.slice(0, 7);
+    const summary = (id) => git("log", "-1", "--format=%s", id);
+    const remembered = () => page.evaluate(() => JSON.parse(localStorage.getItem("tributary.drops.branch") ?? '"ask"'));
+    // testing (not pushed) on a commit of main's with no labels, and the next such commit, newer.
+    const bare = git("log", "--first-parent", "--format=%H%x09%D", "-30", "main").split("\n").slice(1).filter((line) => line.endsWith("\t")).map((line) => line.split("\t")[0]);
+    expect(bare.length >= 2, "no two commits without labels to move the branch between");
+    const [newer, older] = bare;
+    git("branch", "testing", older);
+    await page.keyboard.press("F5");
+    const label = page.locator('.commit-row .ref-pill[data-drop-branch="testing"]');
+    await label.waitFor({ timeout: 10_000 });
+    expect((await remembered()) === "ask", "a drop starts out showing the choices");
+    // Drags testing's label onto a commit's row; `during` runs before the drop, and `shift` holds Shift as it's let go.
+    const dragTo = async (target, { during, shift = false } = {}) => {
+      const from = await label.boundingBox();
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2, { steps: 3 });
+      await page.waitForTimeout(300);
+      const to = await row(target).locator(".cell.description").first().boundingBox();
+      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+      await during?.();
+      if (shift) await page.keyboard.down("Shift");
+      await page.mouse.up();
+      if (shift) await page.keyboard.up("Shift");
+    };
+    const menu = page.locator(".context-menu");
+    const box = menu.getByRole("menuitemcheckbox", { name: "Do this every time I drop a branch" });
+
+    // Nothing remembered: the label being dragged is just its name, and dropping it shows the
+    // choices, the tick box last and unticked. Ticking it leaves the menu open.
+    await dragTo(summary(newer), {
+      during: async () => {
+        const ghost = page.locator(".drag-ghost");
+        expect((await ghost.textContent()) === "testing", `the dragged label says "${await ghost.textContent()}"`);
+      },
+    });
+    await box.waitFor({ timeout: 5000 });
+    expect((await box.getAttribute("aria-checked")) === "false", "the tick box starts ticked");
+    const labels = (await menu.locator(".menu-item").allTextContents()).map((text) => text.trim());
+    expect(labels.at(-1) === "Do this every time I drop a branch", `the menu ends with ${labels.at(-1)}`);
+    await box.click();
+    expect((await box.getAttribute("aria-checked")) === "true", "ticking the box didn't tick it");
+    expect(await menu.isVisible(), "ticking the box closed the menu");
+    expect((await remembered()) === "ask", "ticking the box remembered something before a choice");
+    await accessible("the drop menu with its tick box ticked");
+    await menu.locator(".menu-item", { hasText: /^Move testing here/ }).first().click();
+    await toast(`Moved testing to ${short(newer)}`);
+    expect(git("rev-parse", "testing") === newer, "testing wasn't moved");
+    expect((await remembered()) === "move", `remembered "${await remembered()}"`);
+    await dismissToast();
+
+    // Now the dragged label says what a drop does, and how to see every choice; holding Shift
+    // turns it back into the name. Dropping moves the branch straight away, with no menu.
+    await dragTo(summary(older), {
+      during: async () => {
+        const ghost = page.locator(".drag-ghost");
+        await ghost.locator("span", { hasText: /^Move testing here$/ }).waitFor({ timeout: 2000 });
+        await ghost.locator(".ghost-hint", { hasText: "Hold Shift for every choice" }).waitFor();
+        await page.keyboard.down("Shift");
+        await page.waitForFunction(() => document.querySelector(".drag-ghost")?.textContent === "testing", null, { timeout: 2000 });
+        await page.keyboard.up("Shift");
+        await ghost.locator(".ghost-hint").waitFor({ timeout: 2000 });
+      },
+    });
+    await toast(`Moved testing to ${short(older)}`);
+    expect((await menu.count()) === 0, "a menu opened for a drop that moves the branch");
+    expect(git("rev-parse", "testing") === older, "the drop didn't move testing");
+    await dismissToast();
+
+    // Shift as it's dropped: every choice, the box ticked; unticking it goes back to asking.
+    await dragTo(summary(newer), { shift: true });
+    await box.waitFor({ timeout: 5000 });
+    expect((await box.getAttribute("aria-checked")) === "true", "the tick box isn't ticked for the remembered choice");
+    await box.click();
+    expect((await box.getAttribute("aria-checked")) === "false", "unticking the box didn't untick it");
+    expect((await remembered()) === "ask", "unticking the box didn't forget the choice");
+    await page.keyboard.press("Escape");
+    expect(git("rev-parse", "testing") === older, "the Shift drop moved testing");
+
+    // Settings → General has the same choice.
+    await page.keyboard.press("Control+,");
+    const choice = page.getByRole("combobox", { name: "When you drop a branch on a commit" });
+    await choice.waitFor({ timeout: 5000 });
+    expect((await choice.inputValue()) === "ask", `Settings shows "${await choice.inputValue()}"`);
+    await choice.selectOption({ label: "Merge it into the checked-out branch" });
+    expect((await remembered()) === "merge", "choosing in Settings didn't change what a drop does");
+    await choice.selectOption({ label: "Show the choices" });
+    await page.keyboard.press("Escape");
+    await page.locator(".settings-nav").waitFor({ state: "detached", timeout: 5000 });
+
+    git("branch", "-D", "testing");
+    await page.keyboard.press("F5");
+    await page.locator(".tabs > .tab[data-path]").filter({ hasText: new RegExp(`^${was}$`) }).dispatchEvent("mousedown", { button: 0 });
+    await page.locator('.tabs > .tab[aria-selected="true"]', { hasText: was }).waitFor({ timeout: 10_000 });
+    await page.locator(".commit-row").first().waitFor({ timeout: 10_000 });
+  });
+
   await step("takes a tour from Help → Tours", async () => {
     await page.locator(".menu-bar-item", { hasText: "Help" }).dispatchEvent("mousedown", { button: 0 });
     await page.locator(".menu-item", { hasText: "Tours" }).click();

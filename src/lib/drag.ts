@@ -7,11 +7,18 @@
  * labels that accept a commit a `data-drop-branch` attribute with their branch's name.
  */
 
+import { t } from "../i18n";
+
 /**
  * A label was dropped on the row of commit `targetId`, at window coordinates (x, y): `local`
- * when it's a local branch's, which can be moved there.
+ * when it's a local branch's, which can be moved there, and `shift` when Shift was held.
  */
-type DropHandler = (revision: string, targetId: string, x: number, y: number, local: boolean) => void;
+type DropHandler = (revision: string, targetId: string, x: number, y: number, local: boolean, shift: boolean) => void;
+/**
+ * What dropping a label on the row of commit `targetId` does straight away, without a menu
+ * ("Move testing here"), or null when it shows the menu.
+ */
+type DropSayer = (revision: string, targetId: string, local: boolean) => string | null;
 /** Commit `id` was dropped on the label of local branch `branch`. */
 type CommitDropHandler = (id: string, branch: string) => void;
 
@@ -19,13 +26,21 @@ type CommitDropHandler = (id: string, branch: string) => void;
 const THRESHOLD = 5;
 
 let dropHandler: DropHandler | null = null;
+let dropSayer: DropSayer | null = null;
 let commitDropHandler: CommitDropHandler | null = null;
 
-/** Handle labels dropped on commit rows. Returns a function that stops handling them. */
-export function onLabelDrop(handler: DropHandler): () => void {
+/**
+ * Handle labels dropped on commit rows; `say`, when given, is what a drop does without a
+ * menu, which the dragged label shows. Returns a function that stops handling them.
+ */
+export function onLabelDrop(handler: DropHandler, say?: DropSayer): () => void {
   dropHandler = handler;
+  dropSayer = say ?? null;
   return () => {
-    if (dropHandler === handler) dropHandler = null;
+    if (dropHandler === handler) {
+      dropHandler = null;
+      dropSayer = null;
+    }
   };
 }
 
@@ -44,7 +59,10 @@ type Press = { button: number; clientX: number; clientY: number };
  * (`local`) shows a dashed copy of its label on the row it would move to.
  */
 export function pressLabel(event: Press, revision: string, local = false) {
-  drag(event, revision, "dropCommit", "dragging-label", (target, x, y) => dropHandler?.(revision, target, x, y, local), local ? revision : null);
+  drag(event, revision, "dropCommit", "dragging-label", (target, x, y, shift) => dropHandler?.(revision, target, x, y, local, shift), {
+    preview: local ? revision : null,
+    say: (target) => dropSayer?.(revision, target, local) ?? null,
+  });
 }
 
 /**
@@ -109,18 +127,56 @@ function labelPreview(branch: string) {
 }
 
 /**
+ * The ghost under the pointer: `text`, or what dropping does (`said`) over a smaller line
+ * saying Shift shows every choice instead.
+ */
+function fillGhost(ghost: HTMLElement, text: string, said: string | null) {
+  if (ghost.dataset.said === (said ?? "") && ghost.firstChild) return;
+  ghost.dataset.said = said ?? "";
+  ghost.classList.toggle("two-lines", said !== null);
+  if (said === null) {
+    ghost.textContent = text;
+    return;
+  }
+  const title = document.createElement("span");
+  title.textContent = said;
+  const hint = document.createElement("span");
+  hint.className = "ghost-hint";
+  hint.textContent = t("branchDrops.holdShiftForEveryChoice");
+  ghost.replaceChildren(title, hint);
+}
+
+type DragExtras = {
+  /** A local branch: the row under the pointer shows where its label would go. */
+  preview?: string | null;
+  /** What dropping on a target does without a menu, said on the ghost; null when it shows the menu. */
+  say?: (target: string) => string | null;
+};
+
+/**
  * A press that becomes a drag once the pointer moves a little: a ghost showing `text`
  * follows the pointer, the element under it with the `data-*` attribute `accepts` (its
  * dataset name) is marked as the target, and a release on one calls `drop` with the
- * attribute's value. Esc stops it. `bodyClass` is on the body while it's dragging. With
- * `preview` (a local branch), the row under the pointer shows where its label would go.
+ * attribute's value and whether Shift was held. Esc stops it. `bodyClass` is on the body
+ * while it's dragging.
  */
-function drag(event: Press, text: string, accepts: "dropCommit" | "dropBranch", bodyClass: string, drop: (target: string, x: number, y: number) => void, preview: string | null = null) {
+function drag(event: Press, text: string, accepts: "dropCommit" | "dropBranch", bodyClass: string, drop: (target: string, x: number, y: number, shift: boolean) => void, { preview = null, say }: DragExtras = {}) {
   if (event.button !== 0) return;
   const start = { x: event.clientX, y: event.clientY };
   let ghost: HTMLElement | null = null;
   let target: HTMLElement | null = null;
   let previewing: ReturnType<typeof labelPreview> | null = null;
+  let shift = false;
+  // What a drop on the target does, worked out once for each target.
+  let saidFor: { target: HTMLElement | null; said: string | null } = { target: null, said: null };
+  const sayGhost = () => {
+    if (!ghost) return;
+    if (saidFor.target !== target) {
+      const value = target?.dataset[accepts];
+      saidFor = { target, said: value && say ? say(value) : null };
+    }
+    fillGhost(ghost, text, shift ? null : saidFor.said);
+  };
 
   const targetAt = (x: number, y: number) =>
     (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>(`[data-${accepts === "dropCommit" ? "drop-commit" : "drop-branch"}]`) ?? null;
@@ -130,12 +186,15 @@ function drag(event: Press, text: string, accepts: "dropCommit" | "dropBranch", 
     next?.classList.add("drop-target");
     target = next;
     previewing?.show(next);
+    sayGhost();
   };
   const stop = () => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", cancel);
     window.removeEventListener("keydown", escape, true);
+    window.removeEventListener("keydown", shiftKey, true);
+    window.removeEventListener("keyup", shiftKey, true);
     setTarget(null);
     previewing?.stop();
     previewing = null;
@@ -147,14 +206,16 @@ function drag(event: Press, text: string, accepts: "dropCommit" | "dropBranch", 
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < THRESHOLD) return;
       ghost = document.createElement("div");
       ghost.className = "drag-ghost";
-      ghost.textContent = text;
+      fillGhost(ghost, text, null);
       document.body.appendChild(ghost);
       document.body.classList.add(bodyClass);
       window.getSelection()?.removeAllRanges();
       if (preview) previewing = labelPreview(preview);
     }
     ghost.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 12}px)`;
+    shift = e.shiftKey;
     setTarget(targetAt(e.clientX, e.clientY));
+    sayGhost();
   };
   const up = (e: PointerEvent) => {
     const dragged = ghost !== null;
@@ -168,9 +229,15 @@ function drag(event: Press, text: string, accepts: "dropCommit" | "dropBranch", 
     };
     window.addEventListener("click", swallow, { capture: true, once: true });
     window.setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
-    if (dropOn) drop(dropOn, e.clientX, e.clientY);
+    if (dropOn) drop(dropOn, e.clientX, e.clientY, e.shiftKey);
   };
   const cancel = () => stop();
+  // Shift pressed or let go without moving the pointer: the ghost says what a drop does now.
+  const shiftKey = (e: KeyboardEvent) => {
+    if (e.key !== "Shift") return;
+    shift = e.type === "keydown";
+    sayGhost();
+  };
   const escape = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || !ghost) return;
     e.stopPropagation();
@@ -180,4 +247,6 @@ function drag(event: Press, text: string, accepts: "dropCommit" | "dropBranch", 
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", cancel);
   window.addEventListener("keydown", escape, true);
+  window.addEventListener("keydown", shiftKey, true);
+  window.addEventListener("keyup", shiftKey, true);
 }
