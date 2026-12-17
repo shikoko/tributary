@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CommitRow } from "../api";
-import { findMatches, findRefMatches, idList, idsToLoad, matchingIds, mentionsId, notMentioned, oneLine, pasteOnOneLine, searchPrefix } from "./search";
+import { findMatches, findRefMatches, idList, idsToLoad, matchingIds, mentionsId, notMentioned, oneLine, pasteOnOneLine, resultWithin, searchPrefix } from "./search";
 
 const commit = (id: string, refs: [string, string][], summary = ""): CommitRow =>
   ({ kind: "commit", id, summary, authorName: "Maya Chen", authorEmail: "maya@example.com", refs: refs.map(([name, kind]) => ({ name, kind, current: false })) }) as unknown as CommitRow;
@@ -155,5 +155,55 @@ describe("searching for a list of ids", () => {
     ];
     expect(notMentioned(listed, new Set(["c2", "c3"]))).toEqual(["BILL-999", "OPS-7"]);
     expect(notMentioned(listed, new Set(["old"]))).toEqual(["BILL-150", "BILL-999", "OPS-7"]);
+  });
+});
+
+describe("searching text, as before lists of ids", () => {
+  const person = (id: string, summary: string, authorName: string, authorEmail: string, refs: [string, string][] = []) =>
+    ({ ...commit(id, refs, summary), authorName, authorEmail }) as CommitRow;
+  const commits = [
+    { kind: "worktree", id: "worktree", summary: "fix the sidebar", authorName: "", authorEmail: "", refs: [] } as unknown as CommitRow,
+    person("35e1a2b9c0", "Fix the note counter in the sidebar", "Lena Fischer", "lena@example.com", [["feature/sidebar", "branch"]]),
+    person("8bea0557cf", "Speed up opening large notebooks", "Priya Nair", "priya@example.com", [["v0.3.0", "tag"]]),
+    person("db43f953b6", "BILL-142 Round invoice totals", "Sam Okafor", "sam@example.com"),
+    person("3a6d9bb293", "BILL-1423 Log slow queries", "Maya Chen", "maya@example.com"),
+  ];
+
+  it("matches a word or phrase in the message, ignoring case, but not the uncommitted changes", () => {
+    expect(findMatches(commits, "SIDEBAR")).toEqual([1]);
+    expect(findMatches(commits, "opening large")).toEqual([2]);
+    expect(findMatches(commits, "  note counter ")).toEqual([1]);
+  });
+
+  it("matches authors' names and emails, branches and tags, and the start of a commit's id", () => {
+    expect(findMatches(commits, "priya")).toEqual([2]);
+    expect(findMatches(commits, "sam@example")).toEqual([3]);
+    expect(findMatches(commits, "feature/side")).toEqual([1]);
+    expect(findMatches(commits, "v0.3")).toEqual([2]);
+    expect(findMatches(commits, "35e1")).toEqual([1]);
+    expect(findMatches(commits, "3a6d9bb293")).toEqual([4]);
+  });
+
+  it("looks for ids among other words as text: one id finds longer ones", () => {
+    expect(findMatches(commits, "BILL-142")).toEqual([3, 4]);
+    expect(findMatches(commits, "BILL-142 Round")).toEqual([3]);
+    expect(idList("BILL-142 Round")).toBeNull();
+    expect(idList("fix the note counter")).toBeNull();
+    expect(idList("35e1a2b9c0")).toBeNull();
+    expect(idList("v0.3.0 v0.2.0")).toBeNull();
+    expect(idList("feature/sidebar")).toBeNull();
+    expect(idList("maya@example.com priya@example.com")).toBeNull();
+  });
+
+  it("keeps a pasted id or hash on its own, and leaves one-line pastes to the box", () => {
+    expect(pasteOnOneLine("", 0, 0, "35e1a2b9c0\n")).toBe("35e1a2b9c0");
+    expect(pasteOnOneLine("", 0, 0, "Fix the note counter")).toBeNull();
+    expect(pasteOnOneLine("fix ", 4, 4, "the note\ncounter")).toBe("fix the note counter");
+  });
+
+  it("keeps what git found as it is while the whole history is listed", () => {
+    const found = { ids: ["a", "b"], commits: [{ id: "a" }, { id: "b" }], truncated: true } as never;
+    expect(resultWithin(found, null)).toBe(found);
+    expect(resultWithin(found, new Set(["b"]))).toEqual({ ids: ["b"], commits: [{ id: "b" }], truncated: true });
   });
 });

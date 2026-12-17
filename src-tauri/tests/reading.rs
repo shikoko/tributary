@@ -1169,8 +1169,31 @@ fn searches_history_for_a_list_of_ticket_ids() {
 
     // One id is looked for as it's typed, so it finds longer ones too.
     let one = search_commits(repo.path(), SearchMode::Messages, "BILL-142").unwrap();
-    assert_eq!(one.ids, [export, slow, round]);
+    assert_eq!(one.ids, [export.clone(), slow.clone(), round.clone()]);
     assert!(one.listed.is_none());
+
+    // Anything else is searched for as before: an id among other words, a phrase, and the
+    // other kinds, which never read a list.
+    let phrase = search_commits(repo.path(), SearchMode::Messages, "BILL-142 Round").unwrap();
+    assert_eq!(phrase.ids, [round]);
+    assert!(phrase.listed.is_none());
+    let words = search_commits(repo.path(), SearchMode::Messages, "round exported").unwrap();
+    assert_eq!(words.ids, [export]);
+    let text = search_overview(repo.path(), "slow queries").unwrap();
+    assert_eq!(text.messages.ids, [slow]);
+    assert!(text.messages.listed.is_none());
+    for mode in [
+        SearchMode::Authors,
+        SearchMode::Files,
+        SearchMode::Code,
+        SearchMode::Hashes,
+    ] {
+        let other = search_commits(repo.path(), mode, "BILL-142 BILL-153").unwrap();
+        assert!(other.ids.is_empty(), "{mode:?} found {:?}", other.ids);
+        assert!(other.listed.is_none());
+    }
+    let author = search_commits(repo.path(), SearchMode::Authors, "test author").unwrap();
+    assert_eq!(author.ids.len(), 4);
 }
 
 #[test]
