@@ -258,6 +258,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
   await step("remembers what dropping a branch does from its menu's tick box, says so while dragging, and Shift shows every choice", async () => {
     const was = (await page.locator('.tabs > .tab[aria-selected="true"]').textContent()).trim();
     await page.locator(".tab", { hasText: /^notebook$/ }).dispatchEvent("mousedown", { button: 0 });
+    await page.locator('.tabs > .tab[aria-selected="true"]', { hasText: /^notebook$/ }).waitFor({ timeout: 10_000 });
     await row("Export notes as Markdown").waitFor({ timeout: 10_000 });
     const git = (...args) => execFileSync("git", ["-C", demos.notebook, "-c", "user.name=Sam Okafor", "-c", "user.email=sam@example.com", ...args], { encoding: "utf8" }).trim();
     const short = (id) => id.slice(0, 7);
@@ -272,16 +273,39 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     const label = page.locator('.commit-row .ref-pill[data-drop-branch="testing"]');
     await label.waitFor({ timeout: 10_000 });
     expect((await remembered()) === "ask", "a drop starts out showing the choices");
-    // Drags testing's label onto a commit's row; `during` runs before the drop, and `shift` holds Shift as it's let go.
+    // Where testing's label is once the list has stopped moving (a reload can still scroll it).
+    const steadyLabel = async () => {
+      let box = await label.boundingBox();
+      for (let tries = 0; tries < 20; tries++) {
+        await page.waitForTimeout(150);
+        const next = await label.boundingBox();
+        if (next && box && next.x === box.x && next.y === box.y) return next;
+        box = next;
+      }
+      throw new Error("testing's label kept moving");
+    };
+    // Drags testing's label onto a commit's row; `during` runs before the drop, and `shift` holds
+    // Shift as it's let go. A failure lets go of the mouse and closes what it opened.
     const dragTo = async (target, { during, shift = false } = {}) => {
-      const from = await label.boundingBox();
+      const from = await steadyLabel();
       await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
       await page.mouse.down();
-      await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2, { steps: 3 });
-      await page.waitForTimeout(300);
-      const to = await row(target).locator(".cell.description").first().boundingBox();
-      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
-      await during?.();
+      try {
+        await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2, { steps: 3 });
+        await page.waitForTimeout(300);
+        const pressed = await page.locator(".drag-ghost").textContent();
+        if (pressed !== "testing") {
+          const now = await label.boundingBox();
+          expect(false, `the drag picked up "${pressed}", not testing's label: pressed at y ${Math.round(from.y)}, the label is now at y ${Math.round(now?.y ?? -1)}`);
+        }
+        const to = await row(target).locator(".cell.description").first().boundingBox();
+        await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+        await during?.();
+      } catch (error) {
+        await page.keyboard.press("Escape");
+        await page.mouse.up();
+        throw error;
+      }
       if (shift) await page.keyboard.down("Shift");
       await page.mouse.up();
       if (shift) await page.keyboard.up("Shift");
