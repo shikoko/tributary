@@ -1,7 +1,7 @@
 // Reading a repository: its history and graph, refs, uncommitted changes and commit details.
 import { invoke } from "./invoke";
-import type { Bisect, BranchActivity, BranchMove, MovePush, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Operation, OperationKind, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus } from "./generated";
-export type { Bisect, BranchActivity, BranchMove, MovePush, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Operation, OperationKind, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus };
+import type { Bisect, BranchActivity, BranchMove, MovePush, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Mentions, MissingCommits, Operation, OperationKind, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus } from "./generated";
+export type { Bisect, BranchActivity, BranchMove, MovePush, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Mentions, MissingCommits, Operation, OperationKind, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus };
 
 /** The id of the row for uncommitted changes. */
 export const WORKTREE_ID = "worktree";
@@ -78,6 +78,15 @@ export function findCommit(path: string, query: string): Promise<string | null> 
 /** Compare commit `to` with `from`: directly, or with `split`, since they split (like a pull request). */
 export function compareCommits(path: string, from: string, to: string, split: boolean): Promise<Comparison> {
   return invoke("compare_commits", { path, from, to, split });
+}
+
+/**
+ * The commits `to` has that `from` doesn't (newest first), and which of them `from` already
+ * has a cherry-picked copy of. `fromBranch` and `toBranch` name the branches the sides were,
+ * so a branch that has moved since is read where it is now.
+ */
+export function missingCommits(path: string, from: string, fromBranch: string | null, to: string, toBranch: string | null): Promise<MissingCommits> {
+  return invoke("missing_commits", { path, from, fromBranch, to, toBranch });
 }
 
 /** `file` is relative to the repository's root, or an absolute path inside it. */

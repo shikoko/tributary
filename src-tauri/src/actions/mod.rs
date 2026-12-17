@@ -115,8 +115,8 @@ pub use remote::{UnseenCommit, UnseenCommits, unseen_commits};
 pub use remote_settings::{RemoteInfo, remotes};
 pub use rewrites::{BranchVersion, CommitPair, PairStatus, RangeDiff, branch_versions, range_diff};
 pub use search::{
-    AuthorMatch, FileMatch, FoundCommit, SearchMode, SearchOverview, SearchResult, search_commits,
-    search_overview,
+    AuthorMatch, FileMatch, FoundCommit, Mentions, SearchMode, SearchOverview, SearchResult,
+    id_list, mentions, search_commits, search_overview,
 };
 pub use setup_check::{CheckStatus, Engine, ProjectSetup, SetupCheck, SetupFix, project_setup};
 pub use shelves::{Shelf, ShelfFile, shelves};

@@ -1122,6 +1122,58 @@ fn searches_history_by_file_and_by_code() {
 }
 
 #[test]
+fn searches_history_for_a_list_of_ticket_ids() {
+    use tributary_lib::actions::{SearchMode, search_commits, search_overview};
+    let mut repo = TempRepo::new("search-list");
+    let round = repo.commit("a.txt", "BILL-142 Round invoice totals");
+    let slow = repo.commit("b.txt", "Log slow queries\n\nFor BILL-1423.");
+    let refunds = repo.commit("c.txt", "Add refunds\n\nRefs bill-153, and #7.");
+    let export = repo.commit("d.txt", "(BILL-142) Round exported totals too");
+
+    // Any of them, as a whole id, in any line of the message.
+    let found = search_commits(
+        repo.path(),
+        SearchMode::Messages,
+        "BILL-142, BILL-153 BILL-170;#7",
+    )
+    .unwrap();
+    assert_eq!(found.ids, [export.clone(), refunds.clone(), round.clone()]);
+    let listed: Vec<(&str, Vec<&str>)> = found
+        .listed
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|each| {
+            (
+                each.id.as_str(),
+                each.commits.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("BILL-142", vec![export.as_str(), round.as_str()]),
+            ("BILL-153", vec![refunds.as_str()]),
+            ("BILL-170", vec![]),
+            ("#7", vec![refunds.as_str()]),
+        ]
+    );
+    // Everything at once finds them the same way.
+    let overview = search_overview(repo.path(), "BILL-142 BILL-153").unwrap();
+    assert_eq!(
+        overview.messages.ids,
+        [export.clone(), refunds, round.clone()]
+    );
+    assert!(overview.messages.listed.is_some());
+
+    // One id is looked for as it's typed, so it finds longer ones too.
+    let one = search_commits(repo.path(), SearchMode::Messages, "BILL-142").unwrap();
+    assert_eq!(one.ids, [export, slow, round]);
+    assert!(one.listed.is_none());
+}
+
+#[test]
 fn searches_history_by_message_author_and_id_and_all_at_once() {
     use tributary_lib::actions::{SearchMode, search_commits, search_overview};
     let repo = TempRepo::new("search-all");

@@ -18,7 +18,7 @@ use std::path::Path;
 use crate::error::{Error, Result};
 
 pub use bisect::Bisect;
-pub use compare::{Comparison, compare};
+pub use compare::{Comparison, MissingCommits, compare, missing};
 pub use details::{CommitDetails, CommitSignature, Person, SignatureStatus, details};
 pub use operation::{EDITING_MARKER, EditingCommit, Operation, OperationKind, editing};
 pub use reflog::{ReflogEntry, reflog};

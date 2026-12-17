@@ -745,6 +745,16 @@ export type Commands = {
     args: { path: string; from: string; to: string; split: boolean };
     returns: Comparison;
   };
+  missing_commits: {
+    args: {
+      path: string;
+      from: string;
+      fromBranch?: string | null;
+      to: string;
+      toBranch?: string | null;
+    };
+    returns: MissingCommits;
+  };
   actor_names: {
     args: { path: string; at?: string | null; fallback?: string | null; files: Array<string> };
     returns: { [key in string]: ActorName };
@@ -2278,6 +2288,17 @@ export type MediaKind =
   | "model";
 
 /**
+ * One of the ids searched for together, and the commits found that mention it.
+ */
+export type Mentions = {
+  id: string;
+  /**
+   * Newest first.
+   */
+  commits: Array<string>;
+};
+
+/**
  * How a merge of `from` into `into` would go.
  */
 export type MergeCheck = {
@@ -2366,6 +2387,30 @@ export type MetaProblem = {
    */
   path: string;
   problem: MetaKind;
+};
+
+/**
+ * The commits one side of a comparison has that the other doesn't, to list on their own.
+ */
+export type MissingCommits = {
+  /**
+   * Where the two sides are now: a branch may have moved since they were compared.
+   */
+  from: string;
+  to: string;
+  /**
+   * The commits in `to`'s history that aren't in `from`'s, newest first.
+   */
+  ids: Array<string>;
+  /**
+   * Those `from` already has a copy of: a cherry-pick with the same changes, or one
+   * made with `git cherry-pick -x`, which says which commit it was picked from.
+   */
+  picked: Array<string>;
+  /**
+   * More commits were missing than are listed.
+   */
+  truncated: boolean;
 };
 
 /**
@@ -3620,6 +3665,11 @@ export type SearchResult = {
    * More commits matched than were listed.
    */
   truncated: boolean;
+  /**
+   * For a search of several ids at once ([`id_list`]): each id, in the order given, with
+   * the commits found that mention it.
+   */
+  listed?: Array<Mentions>;
 };
 
 /**
