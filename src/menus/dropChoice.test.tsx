@@ -55,6 +55,8 @@ function context(options: { canChange?: boolean; worktrees?: Worktree[]; operati
 }
 
 const labels = (items: MenuItem[]) => items.map((item) => item.label);
+/** The tick box: the menu's last item. */
+const tickBox = (items: MenuItem[]) => items[items.length - 1];
 
 /** What's remembered, and each change to it. */
 function remembering(choice: BranchDrops) {
@@ -149,7 +151,7 @@ describe("the drop menu's tick box", () => {
       "Rebase main onto testing",
       "Do this every time I drop a branch",
     ]);
-    const box = items.at(-1)!;
+    const box = tickBox(items);
     expect(box).toMatchObject({ checked: false, stays: true, separated: true });
     // A line between moving it and merging it.
     expect(items.map((item) => Boolean(item.separated))).toEqual([false, false, true, false, false, false, true]);
@@ -164,7 +166,7 @@ describe("the drop menu's tick box", () => {
     const { ctx, calls } = context();
     const { remember, set } = remembering("ask");
     const items = dropMenu(ctx, "testing", kit, true, remember);
-    items.at(-1)!.onSelect();
+    tickBox(items).onSelect();
     items[1].onSelect();
     expect(set).toEqual(["movePush"]);
     expect(calls.moved).toEqual([["testing", kit.id, true]]);
@@ -182,7 +184,7 @@ describe("the drop menu's tick box", () => {
     const { ctx } = context();
     const { remember, set } = remembering("move");
     const items = dropMenu(ctx, "testing", kit, true, remember);
-    expect(items.at(-1)!.checked).toBe(true);
+    expect(tickBox(items).checked).toBe(true);
     items.find((item) => item.label === "Rebase main onto testing")!.onSelect();
     expect(set).toEqual(["rebase"]);
   });
@@ -191,7 +193,7 @@ describe("the drop menu's tick box", () => {
     const { ctx, calls } = context();
     const { remember, set } = remembering("merge");
     const items = dropMenu(ctx, "testing", kit, true, remember);
-    items.at(-1)!.onSelect();
+    tickBox(items).onSelect();
     expect(set).toEqual(["ask"]);
     // Picking something then doesn't remember it.
     items[0].onSelect();
@@ -204,7 +206,7 @@ describe("the drop menu's tick box", () => {
     // Moving is remembered, but a tag can't be moved: unticked, and ticking it and unticking it again forgets nothing.
     const { remember, set } = remembering("move");
     const items = dropItems(ctx, "v0.2.0", kit, false, remember);
-    const box = items.at(-1)!;
+    const box = tickBox(items);
     expect(box.checked).toBe(false);
     box.onSelect();
     box.onSelect();
