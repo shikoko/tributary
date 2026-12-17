@@ -256,12 +256,15 @@ jobs:
           if-no-files-found: ignore
 
   # The same smoke test in WebKit, Safari's engine, which draws the Mac app's window: what it
-  # does differently from Chromium (styles, fonts, JavaScript) shows up here first.
+  # does differently from Chromium (styles, fonts, JavaScript) shows up here first. On a pull
+  # request into develop it runs on Linux: GitHub is often short of Macs, and a job for one
+  # then waits 15 minutes and is cancelled. On each merge into develop, and on a pull request
+  # into main (a release), it runs on a Mac, with the Mac's own fonts.
   webkit:
     name: Smoke test (WebKit)
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: macos-latest
+    runs-on: ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' && 'ubuntu-24.04' || 'macos-latest' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -277,13 +280,22 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        timeout-minutes: 20
+        # With retries, and another mirror if Ubuntu's on Azure can't be reached.
+        run: .github/scripts/linux-libraries.sh
+
       - name: Playwright
         timeout-minutes: 15
         run: |
           npm ci
           npm install --no-save playwright@1.63.0 axe-core@4.14.0
+          # On Linux, its system libraries come from Ubuntu's mirror: tried again too.
+          deps=
+          if [ "$RUNNER_OS" = Linux ]; then deps=--with-deps; fi
           for attempt in 1 2 3; do
-            npx playwright install webkit && exit 0
+            npx playwright install $deps webkit && exit 0
             echo "::warning::Couldn't install WebKit (try $attempt of 3): trying again."
             sleep $((attempt * 20))
           done
