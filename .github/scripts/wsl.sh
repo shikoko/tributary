@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Sets up WSL for src-tauri/tests/wsl.rs on Windows: a Debian with git and Git LFS, who you are
-# set only in its own git config, and Windows' drives mounted at /drives/ rather than the usual
+# Sets up WSL for src-tauri/tests/wsl.rs on Windows: a Debian with git and Git LFS, used as an
+# ordinary user (sam, not root) as a distribution installed from the Store is, who you are set
+# only in its own git config, and Windows' drives mounted at /drives/ rather than the usual
 # /mnt/; and an Alpine without git. Installs WSL itself first if it isn't there.
 #
 #   .github/scripts/wsl.sh    (in Git Bash)
@@ -42,6 +43,18 @@ fi
 wsl --set-default-version 2
 wsl_says --version
 
+# GitHub's Windows image trusts every folder, whoever owns it (safe.directory=* in Git for
+# Windows' config). People's computers don't, and from Windows a folder inside WSL belongs to
+# another user, so the tests run without it.
+git config --show-origin --get-all safe.directory || true
+while IFS= read -r -d '' origin && IFS= read -r -d '' _; do
+  git config --file "${origin#file:}" --unset-all safe.directory || true
+done < <(git config --show-origin --null --get-all safe.directory || true)
+if git config --get-all safe.directory; then
+  echo "::error::Git for Windows still trusts these folders whoever owns them."
+  exit 1
+fi
+
 temp="$(cygpath -m "${RUNNER_TEMP:-$TEMP}")/wsl"
 mkdir -p "$temp"
 
@@ -54,13 +67,19 @@ else
 fi
 retry in_debian apt-get update
 retry in_debian apt-get install --yes --no-install-recommends git git-lfs
-printf '[automount]\nroot = /drives/\n' | in_debian sh -c 'cat > /etc/wsl.conf'
+# Its files belong to an ordinary user, as on people's computers, not to root.
+in_debian /usr/sbin/useradd --create-home --shell /bin/bash sam
+printf '[automount]\nroot = /drives/\n\n[user]\ndefault = sam\n' | in_debian sh -c 'cat > /etc/wsl.conf'
+# wsl.conf is read when the distribution starts.
+wsl --terminate "$debian"
 in_debian git config --global user.name "WSL Sam"
 in_debian git config --global user.email sam@wsl.example
 in_debian git lfs install --skip-repo
-# wsl.conf is read when the distribution starts.
-wsl --terminate "$debian"
 in_debian sh -c 'whoami && git --version && git lfs version && ls -d /drives/c'
+if [[ $(in_debian whoami | tr -d '\r') != sam ]]; then
+  echo "::error::$debian doesn't start as sam."
+  exit 1
+fi
 
 echo "Installing $alpine"
 curl -fsSL --retry 3 -o "$temp/alpine.tar.gz" "$alpine_url"
