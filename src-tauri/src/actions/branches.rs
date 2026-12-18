@@ -506,7 +506,7 @@ pub struct RemoteBranchChoice {
 
 /// See [`UpstreamChoices`]. `branch` is a local branch with a remote branch configured.
 pub fn upstream_choices(path: &Path, branch: &str) -> Result<UpstreamChoices> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo.workdir().unwrap_or(repo.git_dir()).to_owned();
     let git = Git::find(workdir)?;
     let config = |key: String| {

@@ -405,6 +405,9 @@ fn reads_its_own_settings_from_windows() {
         .unwrap();
     assert_eq!(info.error, None);
     assert_eq!(info.remotes.len(), 2, "{:?}", info.remotes);
+    let wsl = info.wsl.expect("Diagnostics didn't say it's inside WSL");
+    assert_eq!((wsl.distro, wsl.path), (distro.clone(), ours.linux.clone()));
+    assert!(wsl.git.is_some());
 
     // "Push there from now on": to the fork, and back to origin, which needs no setting.
     ours.run(Action::SetPushRemote {

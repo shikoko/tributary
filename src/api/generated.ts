@@ -3347,6 +3347,11 @@ export type RepositoryInfo = {
    * Why the repository couldn't be read, if it couldn't.
    */
   error: string | null;
+  /**
+   * For a repository inside WSL (on Windows): its distribution, its folder there, and
+   * the git that runs there.
+   */
+  wsl: WslRepository | null;
 };
 
 /**

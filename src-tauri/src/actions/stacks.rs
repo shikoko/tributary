@@ -129,7 +129,7 @@ fn is_ancestor(git: &Git, ancestor: &str, of: &str) -> bool {
 /// Which local branches are built on others that aren't merged yet, and which of those
 /// were since rewritten under them.
 pub fn branch_stacks(path: &Path) -> Result<Vec<Stacked>> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     let Some(base) = default_base(&git) else {

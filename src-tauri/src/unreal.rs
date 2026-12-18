@@ -229,7 +229,7 @@ pub fn actor_names(
     fallback: Option<&str>,
     files: &[String],
 ) -> Result<HashMap<String, ActorName>> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo.workdir().map(Path::to_path_buf);
     let common = repo.common_dir().to_path_buf();
     let commit = |id: &str| {

@@ -56,7 +56,7 @@ pub struct BlameLine {
 
 /// Who changed each line of `file` last: as it is in the working tree, or at commit `at`.
 pub fn blame(path: &Path, file: &str, at: Option<&str>) -> Result<Blame, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .ok_or("This repository has no working tree.")?

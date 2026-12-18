@@ -654,7 +654,7 @@ pub async fn code_owners(
 ) -> Result<Vec<crate::codeowners::FileOwners>> {
     blocking(move || {
         let path = PathBuf::from(path);
-        let top = gix::discover(&path)
+        let top = crate::repo::discover(&path)
             .ok()
             .and_then(|repo| repo.workdir().map(PathBuf::from))
             .unwrap_or(path);

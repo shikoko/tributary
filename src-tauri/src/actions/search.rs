@@ -251,7 +251,7 @@ fn listed(git: &Git, head: bool, ids: &[String]) -> Result<SearchResult> {
 
 /// The repository's git, and whether it has a commit checked out.
 fn open(path: &Path) -> Result<(Git, bool)> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .map(Path::to_owned)

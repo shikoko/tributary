@@ -68,7 +68,7 @@ pub struct CommitBrief {
 /// Commits that deleting `reference` (`refs/heads/…` or `refs/remotes/…`) would lose: on it,
 /// and on no other branch, remote branch or tag.
 pub fn lost_commits(path: &Path, reference: &str) -> Result<LostCommits, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo.workdir().unwrap_or(repo.git_dir()).to_owned();
     let git = Git::find(workdir)?;
     ref_id(&repo, reference).ok_or_else(|| format!("There is no {reference}."))?;
@@ -126,7 +126,7 @@ pub fn lost_commits(path: &Path, reference: &str) -> Result<LostCommits, Error> 
 /// Never the checked-out branch, one checked out in another worktree, or long-lived ones like
 /// main. Reads only; nothing is changed.
 pub fn prune_candidates(path: &Path, idle_days: Option<u32>) -> Result<PruneInfo, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .ok_or("This repository has no working tree, so this can't be done here.")?

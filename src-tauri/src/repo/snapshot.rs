@@ -103,6 +103,17 @@ pub struct WslRepository {
     pub git: Option<String>,
 }
 
+impl WslRepository {
+    /// The repository at `workdir`, when it's inside WSL (only on Windows).
+    pub(crate) fn of(workdir: &Path) -> Option<Self> {
+        crate::git::wsl::describe(workdir).map(|(at, git)| WslRepository {
+            distro: at.distro,
+            path: at.path,
+            git,
+        })
+    }
+}
+
 /// The name and email address commits are made with (`user.name`, `user.email`).
 #[derive(Clone, Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -532,11 +543,7 @@ pub fn load_with(path: &Path, options: LoadOptions) -> Result<RepoSnapshot, Erro
             .map(|v| v.to_str_lossy().into_owned()),
     };
     let user = (identity.name.is_some() || identity.email.is_some()).then_some(identity);
-    let wsl = crate::git::wsl::describe(location).map(|(at, git)| WslRepository {
-        distro: at.distro,
-        path: at.path,
-        git,
-    });
+    let wsl = WslRepository::of(location);
     // Inside WSL, git there has its own settings, not Windows'.
     let user = match &wsl {
         Some(WslRepository { git: Some(_), .. }) => identity_in_wsl(location),

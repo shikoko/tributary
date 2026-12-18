@@ -66,7 +66,7 @@ pub fn summary(path: &Path) -> RepoSummary {
                 summary.ahead = ahead;
                 summary.behind = behind;
             }
-            summary.last_fetched = gix::discover(path)
+            summary.last_fetched = super::discover(path)
                 .ok()
                 .and_then(|repo| last_fetched(&repo));
             summary

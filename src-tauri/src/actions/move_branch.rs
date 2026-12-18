@@ -46,7 +46,7 @@ pub struct MovePush {
 
 /// What moving local branch `branch` to commit `to` would do.
 pub fn branch_move(path: &Path, branch: &str, to: &str) -> Result<BranchMove> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     let from = ref_id(&repo, &format!("refs/heads/{branch}"))

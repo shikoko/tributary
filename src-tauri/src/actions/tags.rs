@@ -44,7 +44,7 @@ pub struct TagsToPush {
 /// The tags here that `remote` (the default remote when none is given) doesn't have, as it
 /// says now: asked over the network, as tags aren't kept per remote the way branches are.
 pub fn tags_to_push(path: &Path, remote: Option<String>) -> Result<TagsToPush> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo.workdir().unwrap_or(repo.git_dir()).to_owned();
     let git = Git::find(workdir)?;
     let remote = match remote {

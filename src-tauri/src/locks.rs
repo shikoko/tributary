@@ -183,7 +183,7 @@ pub(crate) fn owner_of_new_lock(output: &str) -> Option<String> {
 
 /// The locks on the repository's LFS server.
 pub fn locks(path: &Path) -> Result<Locks, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let Some(workdir) = repo.workdir() else {
         return Ok(Locks::default());
     };

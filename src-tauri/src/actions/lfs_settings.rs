@@ -282,7 +282,7 @@ pub struct LfsSuggestion {
 
 /// The repository's Git LFS settings.
 pub fn lfs_settings(path: &Path) -> Result<LfsSettings, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .ok_or("This repository has no working tree.")?

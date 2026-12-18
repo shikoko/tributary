@@ -23,7 +23,7 @@ pub struct RemoteInfo {
 
 /// The repository's remotes, in the order git lists them.
 pub fn remotes(path: &Path) -> Result<Vec<RemoteInfo>, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     let names = git.run(&["remote"])?;
