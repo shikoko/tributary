@@ -193,7 +193,7 @@ pub fn file_checks(
     deleted: &[String],
     threshold: u64,
 ) -> Result<FileChecks, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let Some(workdir) = repo.workdir().map(Path::to_owned) else {
         return Ok(FileChecks::default());
     };
@@ -288,7 +288,7 @@ pub struct LfsStorage {
 
 /// How much space the local copies of Git LFS files take, if the repository uses LFS.
 pub fn lfs_storage_of(path: &Path) -> Result<Option<LfsStorage>, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let Some(workdir) = repo.workdir().map(Path::to_owned) else {
         return Ok(None);
     };

@@ -225,7 +225,7 @@ pub fn file_diff(
     old_path: Option<&str>,
     ignore_whitespace: bool,
 ) -> Result<FileDiff, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .ok_or("This repository has no working tree.")?

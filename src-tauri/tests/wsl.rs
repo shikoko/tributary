@@ -2,7 +2,8 @@
 //! paths, whatever Tributary asks of it and wherever it hands git a file.
 //!
 //! Only on Windows, and only with `TRIBUTARY_WSL_DISTRO` naming a distribution that has git
-//! (and Git LFS), with user.name and user.email set in its git config; CI sets one up.
+//! (and Git LFS), with user.name and user.email set in its git config, used as an ordinary
+//! user (not root) as on people's computers; CI sets one up.
 //! `TRIBUTARY_WSL_BARE_DISTRO` can name another one without git. Without them, nothing runs.
 //! The repositories are made in a folder of the distribution's home, tributary-tests.
 #![cfg(windows)]
@@ -13,7 +14,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use tributary_lib::actions::{self, Action, CloneOptions, LineMode};
-use tributary_lib::repo;
+use tributary_lib::{diagnostics, repo};
 
 /// The distribution named by `variable`, when there is one.
 fn named(variable: &str) -> Option<String> {
@@ -347,6 +348,103 @@ fn syncs_clones_and_adds_worktrees() {
         ours.sh("git worktree list")
             .contains(&format!("{}/ours-feature", parent.linux))
     );
+}
+
+/// The repository's own settings (`.git/config`), read from Windows: the folder belongs to
+/// the distribution's user there, not to Windows' one, which mustn't hide its remotes and
+/// where each branch pulls from and pushes to, as Tributary reads the repository itself.
+#[test]
+fn reads_its_own_settings_from_windows() {
+    let Some(distro) = named("TRIBUTARY_WSL_DISTRO") else {
+        return;
+    };
+    let remote = Inside::folder(&distro, "settings-remote.git");
+    remote.sh("git init --quiet --bare --initial-branch=main");
+    let ours = Inside::repo(&distro, "settings");
+    ours.sh(&format!(
+        "git remote add origin '{}' \
+         && git remote add fork https://github.com/example/notebook.git \
+         && git push --quiet --set-upstream origin main",
+        remote.linux
+    ));
+    commit(&ours, "b.txt", "two\n", "Second");
+
+    // What Fetch, Pull and Push go by.
+    let snapshot = repo::load(&ours.path, 100, false).unwrap();
+    assert_eq!(snapshot.remotes, ["fork", "origin"]);
+    let upstream = snapshot
+        .upstream
+        .as_ref()
+        .map(|upstream| upstream.name.as_str());
+    assert_eq!(upstream, Some("origin/main"));
+    let main = snapshot
+        .commits
+        .iter()
+        .flat_map(|row| &row.refs)
+        .find(|label| label.name == "main")
+        .unwrap();
+    assert_eq!(main.upstream.as_deref(), Some("origin/main"));
+    assert_eq!(main.ahead, Some(1));
+    let pages: Vec<&str> = snapshot
+        .web_remotes
+        .iter()
+        .map(|web| web.url.as_str())
+        .collect();
+    assert_eq!(pages, ["https://github.com/example/notebook"]);
+
+    // The repository's settings and Diagnostics list the same remotes.
+    let mut listed: Vec<String> = actions::remotes(&ours.path)
+        .unwrap()
+        .into_iter()
+        .map(|remote| remote.name)
+        .collect();
+    listed.sort();
+    assert_eq!(listed, ["fork", "origin"]);
+    let info = diagnostics::diagnostics(Some(&ours.path))
+        .repository
+        .unwrap();
+    assert_eq!(info.error, None);
+    assert_eq!(info.remotes.len(), 2, "{:?}", info.remotes);
+    let wsl = info.wsl.expect("Diagnostics didn't say it's inside WSL");
+    assert_eq!((wsl.distro, wsl.path), (distro.clone(), ours.linux.clone()));
+    assert!(wsl.git.is_some());
+
+    // "Push there from now on": to the fork, and back to origin, which needs no setting.
+    ours.run(Action::SetPushRemote {
+        branch: "main".into(),
+        remote: "fork".into(),
+    });
+    let snapshot = repo::load(&ours.path, 100, false).unwrap();
+    assert_eq!(
+        snapshot.push_remotes.get("main").map(String::as_str),
+        Some("fork")
+    );
+    ours.run(Action::SetPushRemote {
+        branch: "main".into(),
+        remote: "origin".into(),
+    });
+    let snapshot = repo::load(&ours.path, 100, false).unwrap();
+    assert!(
+        snapshot.push_remotes.is_empty(),
+        "{:?}",
+        snapshot.push_remotes
+    );
+
+    // A new branch goes where one without an upstream goes, origin, and then pulls from there.
+    ours.sh("git switch --quiet --create topic");
+    commit(&ours, "c.txt", "three\n", "Topic");
+    ours.run(Action::Push {
+        force: false,
+        no_verify: false,
+        overwrite: false,
+    });
+    assert_eq!(remote.sh("git log --format=%s -1 topic"), "Topic");
+    let snapshot = repo::load(&ours.path, 100, false).unwrap();
+    let upstream = snapshot
+        .upstream
+        .as_ref()
+        .map(|upstream| upstream.name.as_str());
+    assert_eq!(upstream, Some("origin/topic"));
 }
 
 #[test]

@@ -1,2 +1,9 @@
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
+
+# Repositories are opened with repo::discover and repo::open_at, which read one inside WSL as
+# the distribution's git does (see src/repo/mod.rs).
+disallowed-methods = [
+  { path = "gix::discover", reason = "use crate::repo::discover, which reads a repository inside WSL as its git does" },
+  { path = "gix::open", reason = "use crate::repo::open_at, which reads a repository inside WSL as its git does" },
+]

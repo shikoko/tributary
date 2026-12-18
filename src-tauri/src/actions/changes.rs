@@ -112,7 +112,7 @@ pub(super) fn commit(
 /// upstream when it has it, or else the first other one by name (`origin/HEAD` aside).
 /// Amending a commit a remote has means force pushing it afterwards.
 pub fn pushed_to(path: &Path, id: &str) -> Result<Option<String>> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     let id = commit_id(&repo, id)?.to_string();

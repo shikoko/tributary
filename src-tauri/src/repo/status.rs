@@ -250,7 +250,7 @@ fn submodule_heads(
             if !folder.join(".git").exists() {
                 return None;
             }
-            let head = gix::open(&folder).ok()?.head_id().ok()?.detach();
+            let head = super::open_at(&folder).ok()?.head_id().ok()?.detach();
             (head != entry.id).then_some((path, head))
         })
         .collect()

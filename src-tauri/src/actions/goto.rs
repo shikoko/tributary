@@ -17,7 +17,7 @@ pub fn find_commit(path: &Path, query: &str) -> Result<Option<String>> {
     if query.contains(['\n', '\r', '\0']) {
         return Err("Look for one line at a time.".into());
     }
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .map(Path::to_owned)

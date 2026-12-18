@@ -782,7 +782,7 @@ pub fn run_with_progress(
 
 /// Where HEAD is, before an action: its branch (none when detached), and its commit.
 fn where_head_is(path: &Path) -> describe::Before {
-    let Ok(repo) = gix::discover(path) else {
+    let Ok(repo) = crate::repo::discover(path) else {
         return describe::Before::default();
     };
     describe::Before {
@@ -797,7 +797,7 @@ fn perform(
     on_progress: &dyn Fn(Progress),
     extra: &mut Extra,
 ) -> Result<String, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .ok_or("This repository has no working tree, so this can't be done here.")?

@@ -47,7 +47,7 @@ pub fn take_snapshot(
     max_bytes: u64,
     keep_days: u32,
 ) -> Result<Option<Snapshot>, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let Some(workdir) = repo.workdir() else {
         return Ok(None);
     };
@@ -91,7 +91,7 @@ pub fn take_snapshot(
 
 /// The snapshots there are, newest first.
 pub fn local_history(path: &Path) -> Result<Vec<Snapshot>, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let Some(workdir) = repo.workdir() else {
         return Ok(Vec::new());
     };

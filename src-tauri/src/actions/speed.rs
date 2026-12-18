@@ -92,7 +92,7 @@ fn git_dir(git: &Git) -> Result<std::path::PathBuf> {
 
 /// The repository's size and speed-ups.
 pub fn speed_settings(path: &Path) -> Result<SpeedSettings> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let files = repo
         .index_or_empty()
         .map(|index| index.entries().len() as u64)

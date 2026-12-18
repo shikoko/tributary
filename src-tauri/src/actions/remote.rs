@@ -579,7 +579,7 @@ pub struct UnseenCommit {
 /// The commits on `reference` (a remote branch: `origin/main`) that HEAD doesn't have, and
 /// that `since` (a commit) doesn't either.
 pub fn unseen_commits(path: &Path, reference: &str, since: Option<&str>) -> Result<UnseenCommits> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo.workdir().unwrap_or(repo.git_dir()).to_owned();
     let git = Git::find(workdir)?;
     let mut range = vec![reference.to_owned(), "^HEAD".to_owned()];
@@ -754,7 +754,8 @@ pub(super) fn set_push_remote(
         git.run(&["config", "--unset-all", &key])?;
     }
     // Where it goes without a setting of its own, now that it has none.
-    let fresh = gix::open(repo.git_dir()).map_err(|error| Error::from(error.to_string()))?;
+    let fresh =
+        crate::repo::open_at(repo.git_dir()).map_err(|error| Error::from(error.to_string()))?;
     if usual_remote(&fresh, &branch).as_deref() != Some(remote.as_str()) {
         git.run(&["config", &key, &remote])?;
     }

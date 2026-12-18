@@ -25,6 +25,10 @@ export function formatDiagnostics(info: Diagnostics, activity: LogEntry[], extra
   const repo = info.repository;
   if (repo) {
     lines.push("", `Repository: ${repo.path}`);
+    if (repo.wsl) {
+      const git = repo.wsl.git ? `its git ${repo.wsl.git} runs there` : "no git there, so Windows' git runs";
+      lines.push(`  Inside WSL: ${repo.wsl.distro}, ${repo.wsl.path} (${git})`);
+    }
     if (repo.error) lines.push(`  Couldn't be read: ${repo.error}`);
     else {
       lines.push(`  HEAD: ${repo.head}`);

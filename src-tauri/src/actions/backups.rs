@@ -128,7 +128,7 @@ pub(super) fn back_up_rewrite(
         return;
     };
     let full_name = format!("refs/heads/{branch}");
-    let stopped = gix::open(repo.git_dir())
+    let stopped = crate::repo::open_at(repo.git_dir())
         .ok()
         .and_then(|fresh| fresh.state())
         .is_some();
@@ -176,7 +176,7 @@ pub(super) fn backup_refs(repo: &gix::Repository) -> Vec<(String, BackupParts)> 
 
 /// The backups kept in the last [`BACKUP_DAYS`] days, newest first.
 pub fn backups(path: &Path) -> Result<Vec<Backup>, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let cutoff = now_millis() - BACKUP_DAYS * 24 * 3600 * 1000;
     let mut list: Vec<Backup> = backup_refs(&repo)
         .into_iter()

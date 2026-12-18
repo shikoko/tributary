@@ -53,7 +53,7 @@ pub struct RebasedUpstream {
 /// Whether `branch`'s remote branch was rebased with its commits: `None` when it hasn't
 /// diverged from it, or when none of its own commits are in it.
 pub fn rebased_upstream(path: &Path, branch: &str) -> Result<Option<RebasedUpstream>> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     let full = format!("refs/heads/{branch}");
