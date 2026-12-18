@@ -893,6 +893,10 @@ export type Commands = {
     args: { path: string; branch: string; local?: string | null };
     returns: NewRequestInfo;
   };
+  request_changes: {
+    args: { path: string; remote: string; branch: string; local?: string | null; base: string };
+    returns: RequestChanges;
+  };
   create_pull_request: { args: { path: string; request: NewRequest }; returns: PullRequest };
   pull_request_details: { args: { path: string; number: number }; returns: RequestDetails };
   request_conversation: { args: { path: string; number: number }; returns: RequestConversation };
@@ -3361,6 +3365,25 @@ export type RequestChange =
   | { kind: "draft"; draft: boolean }
   | { kind: "reviewers"; reviewers: Array<string> }
   | { kind: "autoMerge"; on: boolean; method?: string | null };
+
+/**
+ * What a new request for a branch would bring into one of the branches it could go into:
+ * read again when another one is picked than the one suggested.
+ */
+export type RequestChanges = {
+  /**
+   * Commits of the local branch that aren't on the remote yet.
+   */
+  unpushed: number;
+  /**
+   * The commits the request would bring into the base, oldest first (at most 50).
+   */
+  commits: Array<CommitMessage>;
+  /**
+   * Who owns the files it changes, by the repository's CODEOWNERS (most files first).
+   */
+  owners: Array<string>;
+};
 
 /**
  * One check (GitHub) or pipeline job (GitLab).

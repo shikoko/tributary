@@ -859,6 +859,19 @@ pub async fn new_request_info(
     crate::requests::new_request_info(&PathBuf::from(path), branch, local).await
 }
 
+/// What a new pull request would bring into another branch than the one suggested: its
+/// commits, and who owns the files they change.
+#[tauri::command]
+pub async fn request_changes(
+    path: String,
+    remote: String,
+    branch: String,
+    local: Option<String>,
+    base: String,
+) -> Result<crate::requests::RequestChanges> {
+    crate::requests::request_changes(&PathBuf::from(path), remote, branch, local, base).await
+}
+
 /// Open a pull request (GitHub) or merge request (GitLab).
 #[tauri::command]
 pub async fn create_pull_request(

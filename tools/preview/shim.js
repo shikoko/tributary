@@ -382,18 +382,24 @@
         resolve(pr);
       }, 300),
     );
-  const fakeRequestInfo = ({ branch }) => ({
-    forge: "github",
-    remote: "origin",
-    bases: ["main"],
-    base: "main",
-    signedIn: true,
-    onRemote: true,
-    unpushed: 0,
-    commits: [{ summary: `Work on ${branch}`, body: "" }],
-    owners: [],
-    ...(preview.newRequest || {}),
-  });
+  // Opening a pull request: steered by newRequest (a NewRequestInfo's fields), and its into
+  // ({ "<branch>": a RequestChanges' fields }) for what it brings into another branch picked.
+  const fakeRequestInfo = ({ branch }) => {
+    const { into, ...info } = preview.newRequest || {};
+    return {
+      forge: "github",
+      remote: "origin",
+      bases: ["main"],
+      base: "main",
+      signedIn: true,
+      onRemote: true,
+      unpushed: 0,
+      commits: [{ summary: `Work on ${branch}`, body: "" }],
+      owners: [],
+      ...info,
+    };
+  };
+  const fakeRequestChanges = ({ base }) => ({ unpushed: 0, commits: [], owners: [], ...(preview.newRequest?.into?.[base] || {}) });
 
   /** Commands that don't need the server, by name. */
   const local = {
@@ -466,6 +472,7 @@
     merge_request: (args) => (faking() ? fakeMerge(args) : server("merge_request", args)),
     create_pull_request: (args) => (faking() ? fakeCreate(args) : server("create_pull_request", args)),
     new_request_info: (args) => (faking() ? fakeRequestInfo(args) : server("new_request_info", args)),
+    request_changes: (args) => (faking() ? fakeRequestChanges(args) : server("request_changes", args)),
     // CI for every commit: steered by ciStates ({ "<id prefix>": "success" | "failure" | "pending" })
     // and commitChecks (what a commit's details show).
     commit_states: ({ ids }) =>

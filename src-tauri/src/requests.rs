@@ -35,6 +35,19 @@ pub struct NewRequestInfo {
     pub owners: Vec<String>,
 }
 
+/// What a new request for a branch would bring into one of the branches it could go into:
+/// read again when another one is picked than the one suggested.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestChanges {
+    /// Commits of the local branch that aren't on the remote yet.
+    pub unpushed: u32,
+    /// The commits the request would bring into the base, oldest first (at most 50).
+    pub commits: Vec<CommitMessage>,
+    /// Who owns the files it changes, by the repository's CODEOWNERS (most files first).
+    pub owners: Vec<String>,
+}
+
 /// A commit's message: its first line, and the rest.
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -336,60 +349,23 @@ pub async fn new_request_info(
     };
     let path = path.to_owned();
     let remote_name = remote.clone();
-    let (bases, base, on_remote, unpushed, commits, owners) =
-        tauri::async_runtime::spawn_blocking(move || {
-            let repo = crate::repo::open(&path)?;
-            let git = Git::find(path.clone())?;
-            let (bases, base) = remote_branches(&repo, &remote_name);
-            let remote_ref = format!("refs/remotes/{remote_name}/{branch}");
-            let on_remote = git
-                .run(&["rev-parse", "--verify", "--quiet", &remote_ref])
-                .is_ok();
-            let local_ref = local.map(|name| format!("refs/heads/{name}"));
-            let unpushed = match (&local_ref, on_remote) {
-                (Some(local_ref), true) => count(&git, &format!("{remote_ref}..{local_ref}")),
-                (Some(local_ref), false) => match &base {
-                    Some(base) => count(
-                        &git,
-                        &format!("refs/remotes/{remote_name}/{base}..{local_ref}"),
-                    ),
-                    None => 0,
-                },
-                (None, _) => 0,
-            };
-            let head = local_ref.unwrap_or(remote_ref);
-            // The files it changes, and who owns them.
-            let owners = match &base {
-                Some(base) => {
-                    let range = format!("refs/remotes/{remote_name}/{base}...{head}");
-                    let files = git
-                        .run(&["diff", "--name-only", "--no-renames", "-z", &range])
-                        .unwrap_or_default();
-                    let files: Vec<&str> = files.split('\0').filter(|f| !f.is_empty()).collect();
-                    let top = repo.workdir().unwrap_or(&path).to_owned();
-                    crate::codeowners::owners_of_all(&top, &files)
-                }
-                None => Vec::new(),
-            };
-            let commits = match &base {
-                Some(base) => {
-                    let range = format!("refs/remotes/{remote_name}/{base}..{head}");
-                    git.run(&[
-                        "log",
-                        "--reverse",
-                        "--max-count=50",
-                        "--format=%s%x1f%b%x1e",
-                        &range,
-                    ])
-                    .map(|log| messages(&log))
-                    .unwrap_or_default()
-                }
-                None => Vec::new(),
-            };
-            Ok::<_, Error>((bases, base, on_remote, unpushed, commits, owners))
-        })
-        .await
-        .map_err(|e| Error::Message(e.to_string()))??;
+    let (bases, base, on_remote, changes) = tauri::async_runtime::spawn_blocking(move || {
+        let repo = crate::repo::open(&path)?;
+        let git = Git::find(path.clone())?;
+        let (bases, base) = remote_branches(&repo, &remote_name);
+        let (on_remote, changes) = changes_into(
+            &repo,
+            &git,
+            &path,
+            &remote_name,
+            &branch,
+            local.as_deref(),
+            base.as_deref(),
+        );
+        Ok::<_, Error>((bases, base, on_remote, changes))
+    })
+    .await
+    .map_err(|e| Error::Message(e.to_string()))??;
     Ok(NewRequestInfo {
         forge,
         remote,
@@ -397,10 +373,106 @@ pub async fn new_request_info(
         base,
         signed_in,
         on_remote,
-        unpushed,
-        commits,
-        owners,
+        unpushed: changes.unpushed,
+        commits: changes.commits,
+        owners: changes.owners,
     })
+}
+
+/// What a new request for `branch` would bring into `base` on `remote`, for when another
+/// branch to merge into is picked than the one suggested. `branch` is its name on the
+/// remote; `local` the local branch, when there is one.
+pub async fn request_changes(
+    path: &Path,
+    remote: String,
+    branch: String,
+    local: Option<String>,
+    base: String,
+) -> Result<RequestChanges> {
+    let path = path.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let repo = crate::repo::open(&path)?;
+        let git = Git::find(path.clone())?;
+        let (_, changes) = changes_into(
+            &repo,
+            &git,
+            &path,
+            &remote,
+            &branch,
+            local.as_deref(),
+            Some(&base),
+        );
+        Ok(changes)
+    })
+    .await
+    .map_err(|e| Error::Message(e.to_string()))?
+}
+
+/// Whether `branch` is on `remote` yet, and what a request for it would bring into `base`
+/// there: its commits, the owners of the files they change, and the local branch's commits
+/// that would be pushed first. Without a base, only those last are counted, and only once
+/// the branch is on the remote.
+fn changes_into(
+    repo: &gix::Repository,
+    git: &Git,
+    path: &Path,
+    remote: &str,
+    branch: &str,
+    local: Option<&str>,
+    base: Option<&str>,
+) -> (bool, RequestChanges) {
+    let remote_ref = format!("refs/remotes/{remote}/{branch}");
+    let on_remote = git
+        .run(&["rev-parse", "--verify", "--quiet", &remote_ref])
+        .is_ok();
+    let base_ref = base.map(|base| format!("refs/remotes/{remote}/{base}"));
+    let local_ref = local.map(|name| format!("refs/heads/{name}"));
+    let unpushed = match (&local_ref, on_remote, &base_ref) {
+        (Some(local_ref), true, _) => count(git, &format!("{remote_ref}..{local_ref}")),
+        (Some(local_ref), false, Some(base_ref)) => count(git, &format!("{base_ref}..{local_ref}")),
+        _ => 0,
+    };
+    let Some(base_ref) = base_ref else {
+        return (
+            on_remote,
+            RequestChanges {
+                unpushed,
+                commits: Vec::new(),
+                owners: Vec::new(),
+            },
+        );
+    };
+    let head = local_ref.unwrap_or(remote_ref);
+    // The files it changes, and who owns them.
+    let files = git
+        .run(&[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            &format!("{base_ref}...{head}"),
+        ])
+        .unwrap_or_default();
+    let files: Vec<&str> = files.split('\0').filter(|f| !f.is_empty()).collect();
+    let owners = crate::codeowners::owners_of_all(repo.workdir().unwrap_or(path), &files);
+    let commits = git
+        .run(&[
+            "log",
+            "--reverse",
+            "--max-count=50",
+            "--format=%s%x1f%b%x1e",
+            &format!("{base_ref}..{head}"),
+        ])
+        .map(|log| messages(&log))
+        .unwrap_or_default();
+    (
+        on_remote,
+        RequestChanges {
+            unpushed,
+            commits,
+            owners,
+        },
+    )
 }
 
 fn count(git: &Git, range: &str) -> u32 {
