@@ -2529,7 +2529,8 @@ export type NewRequestInfo = {
    */
   bases: Array<string>;
   /**
-   * The one to suggest: the remote's default branch.
+   * The one to start on: the long-lived branch it was made from (main, develop, dev,
+   * release…), else the remote's default branch.
    */
   base: string | null;
   /**

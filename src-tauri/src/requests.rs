@@ -21,7 +21,8 @@ pub struct NewRequestInfo {
     pub remote: String,
     /// The branches on that remote, to merge into (without the remote's name).
     pub bases: Vec<String>,
-    /// The one to suggest: the remote's default branch.
+    /// The one to start on: the long-lived branch it was made from (main, develop, dev,
+    /// release…), else the remote's default branch.
     pub base: Option<String>,
     /// Git keeps a token for the site (without one, the request is opened in the browser).
     pub signed_in: bool,
@@ -352,7 +353,7 @@ pub async fn new_request_info(
     let (bases, base, on_remote, changes) = tauri::async_runtime::spawn_blocking(move || {
         let repo = crate::repo::open(&path)?;
         let git = Git::find(path.clone())?;
-        let (bases, base) = remote_branches(&repo, &remote_name);
+        let (bases, base) = bases_for(&repo, &git, &remote_name, &branch, local.as_deref());
         let (on_remote, changes) = changes_into(
             &repo,
             &git,
@@ -377,6 +378,130 @@ pub async fn new_request_info(
         commits: changes.commits,
         owners: changes.owners,
     })
+}
+
+/// The branches of `remote` a request for `branch` could go into (by their names there), and
+/// the one to start on: the long-lived branch it was made from, else the remote's default
+/// branch. `local` is the local branch, when there is one.
+pub fn request_bases(
+    path: &Path,
+    remote: &str,
+    branch: &str,
+    local: Option<&str>,
+) -> Result<(Vec<String>, Option<String>)> {
+    let repo = crate::repo::open(path)?;
+    let git = Git::find(path.to_owned())?;
+    Ok(bases_for(&repo, &git, remote, branch, local))
+}
+
+fn bases_for(
+    repo: &gix::Repository,
+    git: &Git,
+    remote: &str,
+    branch: &str,
+    local: Option<&str>,
+) -> (Vec<String>, Option<String>) {
+    let (bases, default) = remote_branches(repo, remote);
+    let head = match local {
+        Some(local) => format!("refs/heads/{local}"),
+        None => format!("refs/remotes/{remote}/{branch}"),
+    };
+    let distances = long_lived_distances(git, remote, branch, &head, default.as_deref());
+    let base = closest_base(&distances, default.as_deref()).or(default);
+    (bases, base)
+}
+
+/// Branches that stay, which requests go into: the ones a request's window can start on
+/// besides the remote's default branch. Others, like another feature branch, aren't
+/// suggested: one made from this branch would look closest.
+fn long_lived(name: &str) -> bool {
+    matches!(
+        name,
+        "main"
+            | "master"
+            | "develop"
+            | "development"
+            | "dev"
+            | "trunk"
+            | "next"
+            | "staging"
+            | "stable"
+    ) || name.starts_with("release")
+}
+
+/// How far one of the remote's branches is from the branch a request is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Distance {
+    /// Its name on the remote.
+    pub name: String,
+    /// The commits the branch has that it doesn't: what a request into it would bring.
+    pub brings: u32,
+    /// The commits it has that the branch doesn't.
+    pub extra: u32,
+}
+
+/// How far `remote`'s long-lived branches (and its default one) are from `head`, the most
+/// recently changed first, at most a dozen.
+fn long_lived_distances(
+    git: &Git,
+    remote: &str,
+    branch: &str,
+    head: &str,
+    default: Option<&str>,
+) -> Vec<Distance> {
+    let prefix = format!("refs/remotes/{remote}/");
+    let Ok(listed) = git.run(&[
+        "for-each-ref",
+        "--sort=-committerdate",
+        "--format=%(refname)",
+        &prefix,
+    ]) else {
+        return Vec::new();
+    };
+    listed
+        .lines()
+        .filter_map(|line| line.strip_prefix(&prefix))
+        .filter(|name| {
+            *name != branch && *name != "HEAD" && (long_lived(name) || Some(*name) == default)
+        })
+        .take(12)
+        .filter_map(|name| {
+            let counts = git
+                .run(&[
+                    "rev-list",
+                    "--left-right",
+                    "--count",
+                    &format!("{prefix}{name}...{head}"),
+                ])
+                .ok()?;
+            let (extra, brings) = counts.trim().split_once('\t')?;
+            Some(Distance {
+                name: name.to_owned(),
+                brings: brings.parse().ok()?,
+                extra: extra.parse().ok()?,
+            })
+        })
+        .collect()
+}
+
+/// The branch a request is most likely meant to go into: the one it brings the fewest
+/// commits into, which it was made from, of those it brings any into. Ties go to `default`
+/// (the remote's default branch), then to the one with the fewest commits the branch
+/// doesn't have, then by name. None when it brings nothing into any of them.
+pub fn closest_base(distances: &[Distance], default: Option<&str>) -> Option<String> {
+    distances
+        .iter()
+        .filter(|distance| distance.brings > 0)
+        .min_by(|a, b| {
+            a.brings
+                .cmp(&b.brings)
+                .then_with(|| {
+                    (Some(b.name.as_str()) == default).cmp(&(Some(a.name.as_str()) == default))
+                })
+                .then_with(|| a.extra.cmp(&b.extra))
+                .then_with(|| a.name.cmp(&b.name))
+        })
+        .map(|distance| distance.name.clone())
 }
 
 /// What a new request for `branch` would bring into `base` on `remote`, for when another
@@ -732,6 +857,74 @@ mod tests {
             "insufficient_scope"
         );
         assert_eq!(error_message(&serde_json::json!({})), None);
+    }
+
+    fn distance(name: &str, brings: u32, extra: u32) -> Distance {
+        Distance {
+            name: name.to_owned(),
+            brings,
+            extra,
+        }
+    }
+
+    #[test]
+    fn starts_on_the_branch_it_was_made_from() {
+        // Made from dev: into main it would also bring dev's own two commits.
+        let made_from_dev = [distance("main", 3, 0), distance("dev", 1, 4)];
+        assert_eq!(
+            closest_base(&made_from_dev, Some("main")).as_deref(),
+            Some("dev")
+        );
+        // Made from main, with dev ahead of it: both get one commit, and main is the default.
+        let made_from_main = [distance("dev", 1, 4), distance("main", 1, 0)];
+        assert_eq!(
+            closest_base(&made_from_main, Some("main")).as_deref(),
+            Some("main")
+        );
+        // Without a default among them, the one with fewer commits of its own.
+        assert_eq!(closest_base(&made_from_main, None).as_deref(), Some("main"));
+        let same = [distance("release/2.0", 2, 1), distance("release/1.9", 2, 1)];
+        assert_eq!(closest_base(&same, None).as_deref(), Some("release/1.9"));
+    }
+
+    #[test]
+    fn falls_back_when_it_brings_nothing_anywhere() {
+        // Already merged everywhere: no branch it was made from can be told.
+        let merged = [distance("main", 0, 5), distance("dev", 0, 2)];
+        assert_eq!(closest_base(&merged, Some("main")), None);
+        assert_eq!(closest_base(&[], Some("main")), None);
+        // One it's merged into doesn't count against the others.
+        let partly = [distance("dev", 0, 2), distance("main", 4, 0)];
+        assert_eq!(closest_base(&partly, Some("main")).as_deref(), Some("main"));
+    }
+
+    #[test]
+    fn suggests_only_branches_that_stay() {
+        for name in [
+            "main",
+            "master",
+            "develop",
+            "development",
+            "dev",
+            "trunk",
+            "next",
+            "staging",
+            "stable",
+            "release/2.0",
+            "release-1.4",
+            "releases/1.4",
+        ] {
+            assert!(long_lived(name), "{name}");
+        }
+        for name in [
+            "feature/cleanup",
+            "fix/door",
+            "devops/ci",
+            "main-old",
+            "hotfix/1",
+        ] {
+            assert!(!long_lived(name), "{name}");
+        }
     }
 
     #[test]

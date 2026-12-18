@@ -1,5 +1,6 @@
 //! What a new pull request for a branch would bring into each branch it could go into: read
-//! again when another one is picked in its window than the one suggested.
+//! again when another one is picked in its window than the one suggested. And which one its
+//! window starts on: the long-lived branch it was made from, else the remote's default.
 
 // Test code may panic: a failed setup fails the test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -7,7 +8,7 @@
 mod common;
 
 use common::TempRepo;
-use tributary_lib::requests::{RequestChanges, request_changes};
+use tributary_lib::requests::{RequestChanges, request_bases, request_changes};
 
 fn changes(repo: &TempRepo, branch: &str, local: Option<&str>, base: &str) -> RequestChanges {
     tauri::async_runtime::block_on(request_changes(
@@ -109,4 +110,105 @@ fn brings_nothing_into_a_branch_that_isnt_there() {
     let gone = changes(&work, "feature/cleanup", Some("feature/cleanup"), "release");
     assert!(gone.commits.is_empty());
     assert!(gone.owners.is_empty());
+}
+
+/// The branch the window starts on.
+fn starts_on(repo: &TempRepo, branch: &str, local: Option<&str>) -> Option<String> {
+    request_bases(repo.path(), "origin", branch, local)
+        .unwrap()
+        .1
+}
+
+#[test]
+fn starts_on_the_branch_it_was_made_from() {
+    let (_remote, mut work) = main_dev_and_a_feature("request-start");
+    let (bases, base) = request_bases(
+        work.path(),
+        "origin",
+        "feature/cleanup",
+        Some("feature/cleanup"),
+    )
+    .unwrap();
+    assert_eq!(bases, ["dev", "feature/cleanup", "main"]);
+    assert_eq!(base.as_deref(), Some("dev"));
+    // The same for a branch that's only on the remote.
+    assert_eq!(
+        starts_on(&work, "feature/cleanup", None).as_deref(),
+        Some("dev")
+    );
+
+    // Made from main while dev is ahead of it: main, not dev.
+    work.git(&["switch", "-q", "-c", "fix/door", "main"]);
+    work.commit("door.txt", "Make the door creak");
+    work.git(&["push", "-q", "origin", "fix/door"]);
+    assert_eq!(
+        starts_on(&work, "fix/door", Some("fix/door")).as_deref(),
+        Some("main")
+    );
+
+    // Made from a release branch, and not pushed yet.
+    work.git(&["switch", "-q", "-c", "release/1.2", "main"]);
+    work.commit("version.txt", "Version 1.2");
+    work.git(&["push", "-q", "origin", "release/1.2"]);
+    work.git(&["switch", "-q", "-c", "fix/crash", "release/1.2"]);
+    work.commit("crash.txt", "Don't crash on an empty save");
+    assert_eq!(
+        starts_on(&work, "fix/crash", Some("fix/crash")).as_deref(),
+        Some("release/1.2")
+    );
+}
+
+#[test]
+fn doesnt_start_on_another_feature_branch() {
+    let (_remote, mut work) = main_dev_and_a_feature("request-stacked");
+    // Made from someone else's branch, which was made from this one: it looks closest, but
+    // the request goes where this branch was made from.
+    work.git(&["switch", "-q", "-c", "feature/coats", "feature/cleanup"]);
+    work.commit("coats.txt", "Hang the coats");
+    work.git(&["push", "-q", "origin", "feature/coats"]);
+    work.git(&["switch", "-q", "feature/cleanup"]);
+    work.commit("rug.txt", "Lay a rug");
+    assert_eq!(
+        starts_on(&work, "feature/cleanup", Some("feature/cleanup")).as_deref(),
+        Some("dev")
+    );
+}
+
+#[test]
+fn starts_on_the_default_branch_when_it_cant_tell() {
+    let (_remote, work) = main_dev_and_a_feature("request-merged");
+    // Everything on it is in dev already, and dev's commits aren't in main.
+    work.git(&["switch", "-q", "-c", "chore/same", "dev"]);
+    work.git(&["push", "-q", "origin", "chore/same"]);
+    assert_eq!(
+        starts_on(&work, "chore/same", Some("chore/same")).as_deref(),
+        Some("main")
+    );
+    // Already in every branch.
+    work.git(&["switch", "-q", "-c", "chore/old", "main"]);
+    work.git(&["push", "-q", "origin", "chore/old"]);
+    assert_eq!(
+        starts_on(&work, "chore/old", Some("chore/old")).as_deref(),
+        Some("main")
+    );
+}
+
+#[test]
+fn starts_on_a_default_branch_of_any_name() {
+    let remote = TempRepo::bare("request-production-remote.git");
+    let mut work = TempRepo::new("request-production");
+    work.git(&["remote", "add", "origin", remote.url()]);
+    work.git(&["switch", "-q", "-c", "production"]);
+    work.commit("readme.md", "Start");
+    work.git(&["switch", "-q", "-c", "dev"]);
+    work.commit("menu.txt", "Add a menu");
+    work.git(&["switch", "-q", "-c", "fix/typo", "production"]);
+    work.commit("readme.md", "Fix a typo");
+    work.git(&["push", "-q", "origin", "production", "dev", "fix/typo"]);
+    work.git(&["remote", "set-head", "origin", "production"]);
+    // Both get one commit; production is the default.
+    assert_eq!(
+        starts_on(&work, "fix/typo", Some("fix/typo")).as_deref(),
+        Some("production")
+    );
 }
