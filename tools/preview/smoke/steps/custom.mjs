@@ -1,7 +1,8 @@
 // The smoke test: custom commands. Setting one up step by step in Settings from a commit's
 // menu (the values offered after a "{", a value Tributary doesn't know, Try it), running it
 // from there (asking first, then not), what it printed in the Activity panel's Custom
-// commands tab, a saved one's summary and changing one part of it, the toolbar's Open menu,
+// commands tab (and the panel's header, its words on one line), a saved one's summary and
+// changing one part of it, the toolbar's Open menu,
 // a quiet one asking for a value from the command palette, one that came with imported
 // settings (saved before there was a choice of what it does), stopping one that's running,
 // one that fails, one that opens a file and one that opens a web page, and one put in a
@@ -12,11 +13,62 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { decodePng } from "../../../e2e/png.mjs";
 
 /** Waits a moment for a box to say `want`, as it can after something else changes it. */
 const settled = async (box, want) => {
   for (let tries = 0; tries < 20 && (await box.inputValue()) !== want; tries++) await new Promise((done) => setTimeout(done, 100));
 };
+
+/**
+ * The rows of pixels the words of each element in `root` matching `selectors` are drawn on,
+ * from the top of their capitals to their baseline: `[selector, first, last]`, in `root`'s
+ * own screenshot. The words are swapped for H's for it, in their own font and place (flat on
+ * the baseline, as tall as capitals), and put back. A row is theirs where, between their
+ * ends, one pixel differs from the next by at least half the most any does.
+ */
+async function wordRows(page, root, selectors) {
+  const box = await root.boundingBox();
+  const words = await root.evaluate((element, selectors) => {
+    window.__wordRows = [];
+    // Every one swapped before any is measured: H's are narrower, and move what's after them.
+    const swapped = selectors.flatMap((selector) =>
+      [...element.querySelectorAll(selector)].flatMap((each) => {
+        const walker = document.createTreeWalker(each, NodeFilter.SHOW_TEXT);
+        let text = null;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.data.trim()) continue;
+          window.__wordRows.push([node, node.data]);
+          node.data = "H".repeat(Math.min(node.data.trim().length, 6));
+          text = node;
+        }
+        return text ? [{ selector, text }] : [];
+      }),
+    );
+    const left = element.getBoundingClientRect().left;
+    return swapped.map(({ selector, text }) => {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const rect = range.getBoundingClientRect();
+      return { selector, left: rect.left - left, right: rect.right - left };
+    });
+  }, selectors);
+  const shot = decodePng(await page.screenshot({ clip: box }));
+  await root.evaluate(() => {
+    for (const [node, data] of window.__wordRows.reverse()) node.data = data;
+  });
+  const difference = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  return words.map(({ selector, left, right }) => {
+    const ink = [];
+    for (let y = 0; y < shot.height; y++) {
+      let sharpest = 0;
+      for (let x = Math.ceil(left) + 1; x < Math.min(Math.floor(right), shot.width); x++) sharpest = Math.max(sharpest, difference(shot.at(x, y), shot.at(x - 1, y)));
+      ink.push(sharpest);
+    }
+    const full = Math.max(...ink);
+    return [selector, ink.findIndex((value) => value >= full / 2), ink.length - 1 - [...ink].reverse().findIndex((value) => value >= full / 2)];
+  });
+}
 
 /** Change a stored setting as the app does, so every place showing it follows. */
 const setting = (page, key, value) =>
@@ -232,6 +284,26 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await submenu.getByRole("menuitem", { name: /^Show the commit/ }).click();
     await run("Show the commit").nth(2).locator(".activity-status.ok").waitFor({ timeout: 15_000 });
     expect((await page.getByRole("alertdialog").count()) === 0, "it asked again");
+  });
+
+  await step("keeps the Activity panel's title, what its tab shows and its checkbox on the line of its tabs' words", async () => {
+    // "Activity" and what the tab shows were centred by their whole line, a pixel above the
+    // words on the tabs and on Clear (two screen pixels at 150% and 200%), and so was the Git
+    // commands tab's checkbox.
+    const header = panel.locator(".activity-header");
+    const selectors = [".activity-title", ".activity-about", ".activity-only-here", "[role=tab] .button-label", "button:not([role=tab]) .button-label"];
+    for (const tab of ["Custom commands", "Git commands"]) {
+      await panel.getByRole("tab", { name: tab }).click();
+      const rows = await wordRows(page, header, selectors);
+      const missing = selectors.filter((selector) => (tab === "Git commands" || selector !== ".activity-only-here") && !rows.some(([found]) => found === selector));
+      expect(missing.length === 0, `on the ${tab} tab, no words in ${missing.join(", ")}`);
+      // On the same baseline, and with their capitals' tops within a row of each other: with
+      // the font hinted, as on the CI's Linux, bold and regular capitals can start a row apart.
+      const [, first, last] = rows.find(([selector]) => selector === "[role=tab] .button-label");
+      const off = rows.filter(([, top, bottom]) => Math.abs(top - first) > 1 || bottom !== last).map(([selector, top, bottom]) => `${selector} on rows ${top}-${bottom}`);
+      expect(off.length === 0, `on the ${tab} tab, the tabs' words are on rows ${first}-${last}: ${off.join(", ")}`);
+    }
+    await panel.getByRole("tab", { name: "Custom commands" }).click();
   });
 
   await step("lists the commands in Settings, and runs a quiet one that asks for a value from the command palette", async () => {
