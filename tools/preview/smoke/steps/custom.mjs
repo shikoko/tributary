@@ -719,6 +719,7 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await line.fill("git log -1 --format=%s");
     const boxes = settings.getByRole("list", { name: "Arguments" });
     const box = (number) => boxes.getByRole("textbox", { name: `Argument ${number}`, exact: true });
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
     const is = async (want) => {
       await settled(line, want);
       const now = await line.inputValue();
@@ -734,8 +735,15 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await page.keyboard.type("--no-merges");
     await is("git log -2 --format=%s --no-merges");
     await page.keyboard.press("Enter");
-    // A value from its { } menu, with what it fills in as here.
-    await settings.getByRole("button", { name: "Put a value in argument 5" }).click();
+    expect((await focused()) === "Argument 5", `Enter put the focus on ${await focused()}`);
+    // A value from its { } menu, with what it fills in as here. Pressing { } leaves the focus in
+    // the new box, which goes once the focus leaves its row: on a Mac, a click doesn't focus a
+    // button (mac-focus.mjs does the same on other systems).
+    const put = await settings.getByRole("button", { name: "Put a value in argument 5" }).boundingBox();
+    await page.mouse.move(put.x + put.width / 2, put.y + put.height / 2);
+    await page.mouse.down();
+    expect((await focused()) === "Argument 5", `pressing { } put the focus on ${await focused()}`);
+    await page.mouse.up();
     const values = settings.getByRole("menu", { name: "Put a value in argument 5" });
     await values.waitFor({ timeout: 5000 });
     expect((await values.getByRole("menuitem").count()) === 6, `${await values.getByRole("menuitem").count()} values offered`);
@@ -750,6 +758,12 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await page.keyboard.press("Escape");
     await settings.getByRole("menu").waitFor({ state: "detached", timeout: 5000 });
     expect(await settings.isVisible(), "Escape closed Settings");
+    // Its { } closes it again, with the focus on { }.
+    await settings.getByRole("button", { name: "Put a value in argument 1" }).click();
+    await settings.getByRole("menu", { name: "Put a value in argument 1" }).waitFor({ timeout: 5000 });
+    await settings.getByRole("button", { name: "Put a value in argument 1" }).click();
+    await settings.getByRole("menu").waitFor({ state: "detached", timeout: 5000 });
+    expect((await focused()) === "Put a value in argument 1", `closing the menu put the focus on ${await focused()}`);
     // Moved with the arrow keys on its handle, which keeps the focus.
     await settings.getByRole("button", { name: "Move argument 5" }).focus();
     await page.keyboard.press("ArrowUp");
@@ -768,6 +782,19 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await is("git log -2 --format=%s {branch}");
     expect((await boxes.getByRole("listitem").count()) === 4, `${await boxes.getByRole("listitem").count()} boxes`);
     await accessible("a program's arguments, each in a box");
+    // One emptied and taken out goes alone, not with the one after it.
+    await box(2).fill("");
+    await is('git log "" --format=%s {branch}');
+    await settings.getByRole("button", { name: "Take out argument 2" }).click();
+    await is("git log --format=%s {branch}");
+    expect((await focused()) === "Argument 2", `taking one out put the focus on ${await focused()}`);
+    // A new one taken out before anything's typed in it: the focus goes to the one before.
+    await settings.getByRole("button", { name: "Add an argument" }).click();
+    await box(4).waitFor({ timeout: 5000 });
+    await settings.getByRole("button", { name: "Take out argument 4" }).click();
+    await box(4).waitFor({ state: "detached", timeout: 5000 });
+    expect((await focused()) === "Argument 3", `taking out the new one put the focus on ${await focused()}`);
+    await is("git log --format=%s {branch}");
     // Typed in the line, the boxes follow.
     await line.fill('git log "--format=%h %s"');
     expect((await box(2).inputValue()) === "--format=%h %s", `the second box is ${await box(2).inputValue()}`);
