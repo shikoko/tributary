@@ -1,8 +1,9 @@
 // The smoke test: custom commands. Setting one up step by step in Settings from a commit's
 // menu (the values offered after a "{", a value Tributary doesn't know, Try it), running it
 // from there (asking first, then not), what it printed in the Activity panel's Custom
-// commands tab (and the panel's header, its words on one line), a saved one's summary and
-// changing one part of it, the toolbar's Open menu,
+// commands tab (and the panel's header, its words on one line), a saved one's summary (its
+// caption clear of Try it, room under its last part) and changing one part of it, the
+// toolbar's Open menu,
 // a quiet one asking for a value from the command palette, one that came with imported
 // settings (saved before there was a choice of what it does), stopping one that's running,
 // one that fails, one that opens a file and one that opens a web page, and one put in a
@@ -528,6 +529,42 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await accessible("the toolbar's Open menu with a custom command in it", page, { within: ".context-menu" });
     await item.click();
     await run("Show the commit").nth(3).locator(".activity-output pre", { hasText: head }).waitFor({ timeout: 15_000 });
+  });
+
+  await step("keeps a saved command's caption clear of Try it, and the page's own room under its last part when it scrolls", async () => {
+    /**
+     * A command's page in Settings scrolled all the way down: whether it scrolls, how far
+     * its last part ends above the page's bottom edge, and the page's own padding there.
+     */
+    const roomUnder = () =>
+      settings.locator(".settings-page").evaluate((panel) => {
+        panel.scrollTop = panel.scrollHeight;
+        const parts = [...panel.querySelectorAll(".setup > *")].filter((part) => part.getBoundingClientRect().height > 0);
+        const style = getComputedStyle(panel);
+        const bottom = panel.getBoundingClientRect().bottom - parseFloat(style.borderBottomWidth);
+        return { scrolls: panel.scrollHeight > panel.clientHeight, room: bottom - parts.at(-1).getBoundingClientRect().bottom, padding: parseFloat(style.paddingBottom) };
+      });
+    await openSettings();
+    await settings.getByRole("button", { name: "Edit the custom command Show the commit" }).click();
+    await heading("Show the commit");
+    // The caption under the name is well clear of Try it beside the name.
+    const tryIt = await settings.getByRole("button", { name: "Try it" }).boundingBox();
+    const caption = await settings.locator(".setup-title + .setup-about").boundingBox();
+    expect(caption.y - (tryIt.y + tryIt.height) >= 10, `the caption is ${(caption.y - (tryIt.y + tryIt.height)).toFixed(1)}px under Try it`);
+    // Remove this command, at the bottom, has the page's padding under it.
+    const summary = await roomUnder();
+    expect(summary.scrolls, "the summary doesn't scroll, so this doesn't check the room under it");
+    expect(summary.room >= summary.padding - 0.5, `Remove this command is ${summary.room.toFixed(1)}px above the bottom, not the page's ${summary.padding}px`);
+    expect(await settings.getByRole("button", { name: "Remove this command" }).isVisible(), "Remove this command isn't shown");
+    // The same on a part's own screen, when it scrolls.
+    await settings.getByRole("button", { name: "Change Where you start it" }).click();
+    await heading("Where do you want to start it?");
+    const places = await roomUnder();
+    expect(!places.scrolls || places.room >= places.padding - 0.5, `the last place is ${places.room.toFixed(1)}px above the bottom, not the page's ${places.padding}px`);
+    await settings.getByRole("button", { name: "Cancel" }).click();
+    await heading("Show the commit");
+    await settings.locator(".setup-back").click();
+    await closeSettings();
   });
 
   await step("warns before the first run of an imported command, and stops one that's running", async () => {

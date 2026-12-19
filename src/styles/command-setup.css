@@ -15,7 +15,9 @@
 .setup {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  /* Fills the page, and grows past it rather than shrinking to it, so the page's padding
+     stays under its last part when it scrolls. */
+  flex: 1 0 auto;
 }
 
 /* "‹ Custom commands", and the steps. */
@@ -805,6 +807,11 @@ label.setup-place:hover {
   color: var(--text-muted);
   font-size: var(--type-sm);
   line-height: 1.5;
+}
+
+/* Under the name, clear of Try it beside it. */
+.setup-title + .setup-about {
+  margin-top: var(--space-12);
 }
 
 .setup-part {
