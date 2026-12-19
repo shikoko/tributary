@@ -264,7 +264,7 @@ jobs:
     name: Smoke test (WebKit)
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' && 'ubuntu-24.04' || 'macos-latest' }}
+    runs-on: macos-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -305,7 +305,22 @@ jobs:
         run: npm run preview:build
 
       - name: Smoke test
-        run: npm run preview:smoke -- --browser webkit
+        run: |
+          status=0
+          for i in 1 2 3 4 5 6; do
+            echo "::group::custom, try $i"
+            node tools/preview/smoke/worker.mjs tools/preview/smoke/steps/custom.mjs --browser webkit --screenshots smoke-shots/$i || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: webkit-smoke-shots
+          path: smoke-shots
+          if-no-files-found: ignore
 
   # The desktop app itself on Windows, not the preview: its Rust side, its permissions and
   # its window (WebView2), driven through tauri-driver and WebDriver (tools/e2e).

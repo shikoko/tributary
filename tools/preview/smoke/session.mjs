@@ -10,6 +10,7 @@ import { buildDemos, demoEnv, STUDIO_PULL_REQUEST_CONVERSATIONS, STUDIO_PULL_REQ
 import { startLockServer } from "../lfs-locks.mjs";
 import { startPreview } from "../server.mjs";
 import { removeFolder, tempFolder } from "./folders.mjs";
+import { macFocus } from "./mac-focus.mjs";
 
 /**
  * What the preview fakes for the studio demo: its pull requests and their comments from the
@@ -42,7 +43,7 @@ const CUT_OFF = /^Fetch API cannot load .*\/__preview\/invoke due to access cont
  * A fresh session in `browser`, for the file `name`: its log is kept in `lines`, to print
  * once it's done (files run at the same time), and `failed` counts the steps that failed.
  */
-export async function startSession({ browser, browserName, userAgent, axeSource, screenshots, name }) {
+export async function startSession({ browser, browserName, userAgent, likeAMac = false, axeSource, screenshots, name }) {
   const lines = [];
   const log = (line) => lines.push(line);
   const folder = tempFolder();
@@ -51,8 +52,15 @@ export async function startSession({ browser, browserName, userAgent, axeSource,
   const preview = await startPreview({ port: 0, quiet: true, env: demoEnv(demos) });
   const context = await browser.newContext({ viewport: { width: 1440, height: 860 }, userAgent });
   const page = await context.newPage();
+  if (likeAMac) await page.addInitScript(macFocus);
   const errors = [];
+  // TEMPORARY diagnostics: everything the page said, with when.
+  const said = [];
+  const started = Date.now();
+  page.on("console", (message) => said.push(`${Date.now() - started}ms console.${message.type()}: ${message.text().slice(0, 300)}`));
+  page.on("requestfailed", (request) => said.push(`${Date.now() - started}ms request failed: ${request.method()} ${request.url()} ${request.failure()?.errorText} ${request.postData()?.slice(0, 200)}`));
   page.on("pageerror", (error) => {
+    said.push(`${Date.now() - started}ms pageerror: ${String(error).slice(0, 300)}`);
     if (!CUT_OFF.test(String(error))) errors.push(String(error));
   });
   await page.addInitScript((pick) => {
@@ -83,6 +91,7 @@ export async function startSession({ browser, browserName, userAgent, axeSource,
       const said = String(error.message ?? error).split("\n");
       const short = said.length > 8 ? [...said.slice(0, 3), "…", ...said.slice(-4)] : said;
       log(`  ✗ ${title}\n      ${short.join("\n      ")}`);
+      log(`      at ${Date.now() - started}ms; the page said, last:\n        ${said.slice(-25).join("\n        ")}`);
       await screenshot();
       await session.recover();
       return;
@@ -100,7 +109,7 @@ export async function startSession({ browser, browserName, userAgent, axeSource,
       .evaluate(() =>
         [...document.querySelectorAll(".dialog, [role='dialog'], [role='menu'], .diff-view")]
           .filter((element) => element.getClientRects().length > 0)
-          .map((element) => element.innerText.replace(/\s+/g, " ").trim().slice(0, 300)),
+          .map((element) => element.innerText.replace(/\s+/g, " ").trim().slice(0, 3000)),
       )
       .catch(() => []);
     for (const text of open) log(`      left open: ${text}`);
