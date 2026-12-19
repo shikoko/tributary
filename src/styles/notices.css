@@ -183,7 +183,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
-  height: 14px;
+  --pr-badge-height: 14px;
+  height: var(--pr-badge-height);
   padding: 0 var(--space-4);
   border-radius: var(--radius-sm);
   background: rgb(var(--overlay-rgb) / 0.1);
@@ -201,13 +202,26 @@
 /* The number's box trimmed to its digits (the top of capitals down to the baseline), so
    the badge centres the digits themselves. Otherwise it centres the font's whole line,
    whose room above and below the digits differs between systems: on Windows the number
-   sat a pixel high. Systems without text-box-trim show it as before. */
+   sat a pixel high. Systems without text-box-trim show it as before.
+
+   When the room around the digits is an odd number of screen pixels (at 150%, 9 in the
+   badge's 21), they can't be in the middle, and which way they rounded depended on where
+   the badge was: moved half a pixel down in a branch's label, the badge left its number
+   behind, 4 pixels from its top and 5 from its bottom, where it had been 5 and 4. Moved
+   down half a screen pixel, they're always 5 and 4. Only for a whole odd number of pixels:
+   at 125% and 175% the badge isn't a whole number of them tall, and nothing moves. */
 .pr-number {
   display: block;
   text-box-trim: trim-both;
   text-box-edge: cap alphabetic;
   height: var(--cap-pixels);
   align-content: unsafe end;
+  position: relative;
+  top: max(
+    0px,
+    mod(var(--pr-badge-height) - var(--cap-pixels), 2 * var(--device-pixel, 1px)) / 2 -
+      2 * mod(var(--pr-badge-height) - var(--cap-pixels), var(--device-pixel, 1px))
+  );
 }
 
 .pr-badge:hover {
@@ -293,11 +307,17 @@
    the badge's colour goes on the nearest screen pixel. So the badge has to start on a whole
    pixel too, or the number sits half a pixel low in it: a screen pixel at 150% and 200%,
    where a pull request's number in the sidebar had 6 pixels above it and 3 below. Centred in the sidebar's
-   27px rows, or in a label's 19px inside, the 14px badge starts half a pixel down; a pixel
-   of margin below moves it up onto a whole one, as the toolbar's buttons and the commit
-   list's labels are (see .toolbar .tool-button and .refs-cell .ref-pill). */
-.sidebar-item .pr-badge,
-.ref-pill .pr-badge {
+   27px rows, the 14px badge starts half a pixel down; a pixel of margin below moves it up
+   onto a whole one, as the toolbar's buttons and the commit list's labels are (see
+   .toolbar .tool-button and .refs-cell .ref-pill).
+
+   Not in a branch's label: there that pixel put the badge above the label's middle at every
+   scale (in Windows at 150%, 4 screen pixels above it and 6 below; on a Mac, 6 and 8), and
+   without it the number stays in the badge's middle, in Chromium started at each scale and
+   in WebKit. In a label's 19px inside the room around the badge is odd at 100%, so it's a
+   pixel low there (4 above, 3 below, with the label's border), as the label's cloud and
+   laptop are. */
+.sidebar-item .pr-badge {
   margin-bottom: 1px;
 }
 
