@@ -297,8 +297,10 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
       const rows = await wordRows(page, header, selectors);
       const missing = selectors.filter((selector) => (tab === "Git commands" || selector !== ".activity-only-here") && !rows.some(([found]) => found === selector));
       expect(missing.length === 0, `on the ${tab} tab, no words in ${missing.join(", ")}`);
+      // On the same baseline, and with their capitals' tops within a row of each other: with
+      // the font hinted, as on the CI's Linux, bold and regular capitals can start a row apart.
       const [, first, last] = rows.find(([selector]) => selector === "[role=tab] .button-label");
-      const off = rows.filter(([, top, bottom]) => top !== first || bottom !== last).map(([selector, top, bottom]) => `${selector} on rows ${top}-${bottom}`);
+      const off = rows.filter(([, top, bottom]) => Math.abs(top - first) > 1 || bottom !== last).map(([selector, top, bottom]) => `${selector} on rows ${top}-${bottom}`);
       expect(off.length === 0, `on the ${tab} tab, the tabs' words are on rows ${first}-${last}: ${off.join(", ")}`);
     }
     await panel.getByRole("tab", { name: "Custom commands" }).click();
