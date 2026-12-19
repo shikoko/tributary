@@ -2325,6 +2325,7 @@
   "activityPanel.noGitCommandsYet": "No git commands yet.",
   "activityPanel.background": "background",
   "activityPanel.copyTheCommand": "Copy the command",
+  "activityPanel.copyTheOutput": "Copy the output",
   "activityPanel.noOutput": "(no output)",
   "activityPanel.yourOwnCommandsAndWhatThey": "Your own commands, and what they printed.",
   "activityPanel.noCustomCommandsHaveRun": "No custom commands have run yet. Set them up in Settings → Custom commands.",
