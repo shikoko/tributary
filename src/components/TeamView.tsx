@@ -8,6 +8,7 @@ import { TeamCards } from "./team/TeamCards";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { SwitchHighlight } from "./SwitchHighlight";
 
 const PERIODS = [7, 14, 30];
 
@@ -136,6 +137,7 @@ export function TeamView({ repoPath, version, user, locks, overlaps, onClose, on
           <span className="team-title">{t("common.teamActivity")}</span>
         </div>
         <div className="diff-switch" role="group" aria-label={t("teamView.period")}>
+          <SwitchHighlight on={days} />
           {PERIODS.map((period) => (
             <button key={period} className={days === period ? "selected" : undefined} aria-pressed={days === period} onClick={() => setDays(period)}>
               <span className="button-label">{t("teamView.periodDays", { period })}</span>

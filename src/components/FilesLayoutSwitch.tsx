@@ -1,5 +1,6 @@
 import { useStoredState } from "../lib/settings";
 import { t } from "../i18n";
+import { SwitchHighlight } from "./SwitchHighlight";
 
 export type FilesLayout = "list" | "tree";
 
@@ -18,6 +19,7 @@ export function FilesLayoutSwitch() {
   const [layout, setLayout] = useFilesLayout();
   return (
     <div className="diff-switch files-layout" role="group" aria-label={t("filesLayoutSwitch.showTheFiles")}>
+      <SwitchHighlight on={layout} />
       {LAYOUTS.map((entry) => (
         <button key={entry.value} className={layout === entry.value ? "selected" : undefined} aria-pressed={layout === entry.value} onClick={() => setLayout(entry.value)} title={entry.title}>
           <span className="button-label">{entry.label}</span>

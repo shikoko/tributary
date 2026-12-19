@@ -11,6 +11,7 @@ import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { SwitchHighlight } from "./SwitchHighlight";
 
 interface Props {
   comparing: Comparing;
@@ -75,6 +76,7 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
             </span>
           </div>
           <div className="diff-switch compare-how" role="group" aria-label={t("comparePanel.compare")}>
+            <SwitchHighlight on={split} />
             <button className={split ? "selected" : undefined} aria-pressed={split} onClick={() => comparing.setSplit(true)} title={t("comparePanel.whatTolabelChangedSinceTheTwo", { toLabel: to.label })}>
               <span className="button-label">{t("comparePanel.sinceTheySplit")}</span>
             </button>
