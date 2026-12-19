@@ -1,7 +1,8 @@
 // The smoke test: custom commands. Setting one up from a commit's menu, running it from
 // there (asking first, then not), what it printed in the Activity panel's Custom commands
 // tab, Settings → Custom commands, a quiet one asking for a value from the command palette,
-// one that came with imported settings, stopping one that's running, and one that fails.
+// one that came with imported settings, stopping one that's running, one that fails, and one
+// put in a branch's menu itself, with a long one cut short under Custom commands.
 import { execFileSync } from "node:child_process";
 
 /** Change a stored setting as the app does, so every place showing it follows. */
@@ -79,8 +80,9 @@ export default async function ({ page, demos, step, accessible, expect, row, ope
     await group.hover();
     await submenu.waitFor({ timeout: 5000 });
     const item = submenu.getByRole("menuitem", { name: /^Show the commit/ });
-    // Each one shows what it would run on this commit.
-    expect(((await item.textContent()) ?? "").includes(`git show --no-patch '--format=%H %s' ${fixed}`), `the item says ${await item.textContent()}`);
+    // Each one shows what it would run on this commit, its SHA short, and all of it on hover.
+    expect(((await item.textContent()) ?? "").includes(`git show --no-patch '--format=%H %s' ${fixed.slice(0, 7)}`), `the item says ${await item.textContent()}`);
+    expect((await item.getAttribute("title")) === `git show --no-patch '--format=%H %s' ${fixed}`, `on hover it says ${await item.getAttribute("title")}`);
     await submenu.getByRole("menuitem", { name: "Edit custom commands…" }).waitFor({ timeout: 5000 });
     await accessible("a commit's Custom commands submenu", page, { within: ".context-menu" });
     await item.click();
@@ -204,5 +206,68 @@ export default async function ({ page, demos, step, accessible, expect, row, ope
     // Clear leaves none that finished.
     await panel.getByRole("button", { name: "Clear" }).click();
     await panel.getByText("No custom commands have run yet.").waitFor({ timeout: 5000 });
+  });
+
+  await step("puts a command in a branch's menu itself, keeps Custom commands last, and cuts a long one short with all of it on hover", async () => {
+    const themes = git("rev-parse", "feature/themes");
+    await page.keyboard.press("Control+,");
+    await page.getByRole("alertdialog", { name: "Settings" }).getByRole("tab", { name: "Custom commands", exact: true }).click();
+    const settings = page.locator(".settings");
+    const make = async (name, program, lines, direct) => {
+      await settings.getByRole("button", { name: "Add a custom command" }).click();
+      const dialog = page.getByRole("alertdialog", { name: "New command" });
+      await dialog.getByRole("textbox", { name: "Name" }).fill(name);
+      await dialog.getByRole("textbox", { name: "Program" }).fill(program);
+      await dialog.getByRole("textbox", { name: "Arguments, one on each line" }).fill(lines);
+      const inMenu = dialog.getByRole("checkbox", { name: "Put it in the menu itself, not under Custom commands" });
+      // Only for a command in the commit or branch menu.
+      await dialog.getByRole("checkbox", { name: "The commit menu" }).uncheck();
+      await dialog.getByRole("checkbox", { name: "The branch menu" }).uncheck();
+      expect(await inMenu.isDisabled(), "it can be in a menu it isn't in");
+      await dialog.getByRole("checkbox", { name: "The branch menu" }).check();
+      expect(await inMenu.isEnabled(), "it can't be in the branch menu itself");
+      if (direct) await inMenu.check();
+      await accessible("a custom command's window");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 5000 });
+    };
+    await make("Show the branch", "git", "log\n-1\n--format=%H %s\n{branch}", true);
+    await settings.getByText("In the branch menu. In the menu itself, not under Custom commands.").waitFor({ timeout: 5000 });
+    await make("List the tags on it", "git", "for-each-ref\n--sort=-creatordate\n--format=%(refname:short) %(objectname:short) %(subject)\n--contains={sha}\nrefs/tags/", false);
+    await page.getByRole("button", { name: "Done" }).click();
+    await settings.waitFor({ state: "detached", timeout: 5000 });
+
+    // Right-clicking a label selects its row and a resting pointer opens its card: from the top left.
+    await page.mouse.move(5, 5);
+    await page.locator(".commit-row .ref-pill", { hasText: /themes$/ }).first().click({ button: "right" });
+    await menu.waitFor({ timeout: 5000 });
+    const top = await menu.evaluate((root) =>
+      [...root.querySelectorAll(".menu-item")].filter((item) => item.closest(".context-menu") === root).map((item) => ({ text: item.querySelector(".menu-label")?.textContent, title: item.getAttribute("title") })),
+    );
+    expect(top.at(-1).text === "Custom commands", `the menu ends with ${top.at(-1).text}`);
+    const direct = top.at(-2);
+    expect(direct.text === "Show the branch", `before Custom commands is ${direct.text}`);
+    expect(direct.title === "git log -1 '--format=%H %s' feature/themes", `its title is ${direct.title}`);
+    await accessible("a branch's menu with a custom command in it");
+    await menu.getByRole("menuitem", { name: "Custom commands" }).hover();
+    const long = submenu.getByRole("menuitem", { name: /^List the tags on it/ });
+    await long.waitFor({ timeout: 5000 });
+    expect(!(await submenu.getByRole("menuitem", { name: /^Show the branch/ }).count()), "the one in the menu itself is under Custom commands too");
+    const shown = (await long.locator(".menu-detail").textContent()) ?? "";
+    expect(shown.includes(" … ") && shown.length <= 64, `under its name: ${shown}`);
+    expect(shown.startsWith("git for-each-ref") && shown.endsWith("refs/tags/"), `under its name: ${shown}`);
+    const whole = (await long.getAttribute("title")) ?? "";
+    expect(whole.includes(`--contains=${themes}`), `on hover: ${whole}`);
+    // The menu stays narrow.
+    const width = await submenu.evaluate((element) => element.getBoundingClientRect().width);
+    expect(width < 520, `Custom commands is ${width}px wide`);
+    await accessible("a long custom command cut short");
+
+    // It runs from the menu itself.
+    await menu.getByRole("menuitem", { name: "Show the branch", exact: true }).click();
+    const ask = page.getByRole("alertdialog", { name: "Show the branch?" });
+    await ask.locator(".custom-line", { hasText: "git log -1 '--format=%H %s' feature/themes" }).waitFor({ timeout: 5000 });
+    await ask.getByRole("button", { name: "Run" }).click();
+    await run("Show the branch").locator(".activity-output pre", { hasText: themes }).waitFor({ timeout: 15_000 });
   });
 }

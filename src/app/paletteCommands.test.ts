@@ -12,6 +12,7 @@ const command = (more: Partial<CustomCommand>): CustomCommand => ({
   places: ["palette"],
   repository: null,
   quiet: false,
+  direct: false,
   confirm: true,
   ...more,
 });

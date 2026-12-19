@@ -320,7 +320,7 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
   return sections(
     top,
     [...(pill.current ? [] : mergeInto([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset])), ...compare],
-    [...showAndHide([highlight, ...rewritten, ...visibilityItems(ctx, pill)]), ...group(t("labelMenus.renameProtectOrDelete"), <PencilIcon />, manage), ...custom],
+    [...showAndHide([highlight, ...rewritten, ...visibilityItems(ctx, pill)]), ...group(t("labelMenus.renameProtectOrDelete"), <PencilIcon />, manage)],
     webItems(ctx, pill),
     [
       {
@@ -329,6 +329,8 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
         onSelect: () => copyText(pill.local ? pill.name : splitRemoteBranch(pill.name, snapshot.remotes).branch),
       },
     ],
+    // Last, as in a commit's menu.
+    custom,
   );
 }
 
