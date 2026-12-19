@@ -1401,6 +1401,22 @@ pub async fn run_custom_command(
     .await
 }
 
+/// Whether `program`, typed as a custom command's program (its values filled in), can be
+/// run in the repository at `path` (none: ""): not when it's a folder or a file that can't run
+/// by itself, like a document. When it can't be told, it can.
+#[tauri::command]
+pub async fn custom_program_runs(path: String, program: String) -> Result<bool> {
+    blocking(move || {
+        Ok(crate::custom_commands::can_run(
+            &program,
+            &PathBuf::from(&path),
+            crate::host::search_path().as_deref(),
+            crate::custom_commands::home().as_deref(),
+        ))
+    })
+    .await
+}
+
 /// Open `file` for a custom command that opens a file, in the repository at `path`: with the
 /// app it opens with when it's double-clicked. A relative `file` is in the repository. Gives
 /// back the file opened.

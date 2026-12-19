@@ -5,8 +5,18 @@
 // a quiet one asking for a value from the command palette, one that came with imported
 // settings (saved before there was a choice of what it does), stopping one that's running,
 // one that fails, one that opens a file and one that opens a web page, and one put in a
-// branch's menu itself, with a long one cut short under Custom commands.
+// branch's menu itself, with a long one cut short under Custom commands. A program's arguments
+// in boxes of their own (changed, added, filled in from { }, moved by dragging or the arrow keys,
+// taken out), a file typed as the program (run by the program that opens it, or opened as a
+// file), and a command kept to some of the repositories Tributary knows.
 import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+
+/** Waits a moment for a box to say `want`, as it can after something else changes it. */
+const settled = async (box, want) => {
+  for (let tries = 0; tries < 20 && (await box.inputValue()) !== want; tries++) await new Promise((done) => setTimeout(done, 100));
+};
 
 /** Change a stored setting as the app does, so every place showing it follows. */
 const setting = (page, key, value) =>
@@ -119,7 +129,10 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await settings.getByText("On main, it runs:").waitFor({ timeout: 5000 });
     await settings.locator(".setup-preview-name", { hasText: "git" }).waitFor({ timeout: 5000 });
     await settings.getByText("With these 4 arguments").waitFor({ timeout: 5000 });
-    await settings.locator(".setup-arg-list li").nth(3).locator(".setup-filled", { hasText: head }).waitFor({ timeout: 5000 });
+    const arg = settings.getByRole("list", { name: "Arguments" }).getByRole("listitem");
+    expect((await arg.count()) === 4, `${await arg.count()} argument boxes`);
+    expect((await arg.nth(3).getByRole("textbox", { name: "Argument 4" }).inputValue()) === "{sha}", "the fourth box isn't {sha}");
+    await arg.nth(3).locator(".setup-arg-fills .setup-filled", { hasText: head }).waitFor({ timeout: 5000 });
     // Trying it shows what it printed, there and then.
     await settings.getByRole("button", { name: "Try it" }).click();
     const subject = git("log", "-1", "--format=%s");
@@ -235,7 +248,10 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await settings.getByRole("button", { name: "Ask me…" }).click();
     await page.keyboard.type("Pattern");
     expect((await line.inputValue()) === "git branch --list {ask:Pattern}", `the line is ${JSON.stringify(await line.inputValue())}`);
-    await settings.locator(".setup-unfilled", { hasText: "<Pattern>" }).waitFor({ timeout: 5000 });
+    // Its box marks it as a value; there's nothing to fill it in as until it's asked for.
+    const asked = settings.getByRole("list", { name: "Arguments" }).getByRole("listitem").nth(2);
+    await asked.locator(".setup-arg-value", { hasText: "{ask:Pattern}" }).waitFor({ timeout: 5000 });
+    expect((await asked.locator(".setup-arg-fills").count()) === 0, "it says what a value it asks for fills in as");
     await next();
     // Set up in Settings: in the command palette, unless another is picked.
     expect(await settings.getByRole("checkbox", { name: /^The command palette/ }).isChecked(), "the command palette isn't ticked");
@@ -487,5 +503,212 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await ask.locator(".custom-line", { hasText: 'git log -1 "--format=%H %s" feature/themes' }).waitFor({ timeout: 5000 });
     await ask.getByRole("button", { name: "Run" }).click();
     await run("Show the branch").locator(".activity-output pre", { hasText: themes }).waitFor({ timeout: 15_000 });
+  });
+
+  await step("puts a program's arguments in boxes to change, move, fill in and take out, and the line follows", async () => {
+    await openSettings();
+    await settings.getByRole("button", { name: "Add a custom command" }).click();
+    await heading("What should it do?");
+    await next();
+    const line = settings.getByRole("combobox", { name: "Command line" });
+    await line.fill("git log -1 --format=%s");
+    const boxes = settings.getByRole("list", { name: "Arguments" });
+    const box = (number) => boxes.getByRole("textbox", { name: `Argument ${number}`, exact: true });
+    const is = async (want) => {
+      await settled(line, want);
+      const now = await line.inputValue();
+      expect(now === want, `the line is ${now}, not ${want}`);
+    };
+    await box(3).waitFor({ timeout: 5000 });
+    expect((await box(1).inputValue()) === "log", `the first box is ${await box(1).inputValue()}`);
+    // Changed in its box.
+    await box(2).fill("-2");
+    await is("git log -2 --format=%s");
+    // One more at the end, and Enter makes another after it.
+    await settings.getByRole("button", { name: "Add an argument" }).click();
+    await page.keyboard.type("--no-merges");
+    await is("git log -2 --format=%s --no-merges");
+    await page.keyboard.press("Enter");
+    // A value from its { } menu, with what it fills in as here.
+    await settings.getByRole("button", { name: "Put a value in argument 5" }).click();
+    const values = settings.getByRole("menu", { name: "Put a value in argument 5" });
+    await values.waitFor({ timeout: 5000 });
+    expect((await values.getByRole("menuitem").count()) === 6, `${await values.getByRole("menuitem").count()} values offered`);
+    await accessible("the values an argument's { } menu puts in");
+    await values.getByRole("menuitem", { name: "Branch {branch}" }).click();
+    await values.waitFor({ state: "detached", timeout: 5000 });
+    await is("git log -2 --format=%s --no-merges {branch}");
+    await boxes.getByRole("listitem").nth(4).locator(".setup-arg-fills", { hasText: "Fills in as main" }).waitFor({ timeout: 5000 });
+    // Escape closes the menu, not Settings.
+    await settings.getByRole("button", { name: "Put a value in argument 1" }).click();
+    await settings.getByRole("menu", { name: "Put a value in argument 1" }).waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await settings.getByRole("menu").waitFor({ state: "detached", timeout: 5000 });
+    expect(await settings.isVisible(), "Escape closed Settings");
+    // Moved with the arrow keys on its handle, which keeps the focus.
+    await settings.getByRole("button", { name: "Move argument 5" }).focus();
+    await page.keyboard.press("ArrowUp");
+    await is("git log -2 --format=%s {branch} --no-merges");
+    expect((await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Move argument 4", "the handle lost the focus");
+    // Dragged by its handle, to the top.
+    const grip = await settings.getByRole("button", { name: "Move argument 5" }).boundingBox();
+    const top = await boxes.getByRole("listitem").first().boundingBox();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    for (let at = 1; at <= 8; at++) await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - ((grip.y - top.y + 4) * at) / 8);
+    await page.mouse.up();
+    await is("git --no-merges log -2 --format=%s {branch}");
+    // Taken out.
+    await settings.getByRole("button", { name: "Take out argument 1" }).click();
+    await is("git log -2 --format=%s {branch}");
+    expect((await boxes.getByRole("listitem").count()) === 4, `${await boxes.getByRole("listitem").count()} boxes`);
+    await accessible("a program's arguments, each in a box");
+    // Typed in the line, the boxes follow.
+    await line.fill('git log "--format=%h %s"');
+    expect((await box(2).inputValue()) === "--format=%h %s", `the second box is ${await box(2).inputValue()}`);
+    expect((await boxes.getByRole("listitem").count()) === 2, "the boxes didn't follow the line");
+    // A saved one's summary only shows them.
+    await next();
+    await next();
+    await settings.getByRole("textbox", { name: "Name" }).fill("Last commits");
+    await settings.getByRole("button", { name: "Save" }).click();
+    await page.locator(".toast", { hasText: "Added the custom command Last commits" }).waitFor({ timeout: 5000 });
+    await dismissToast();
+    await settings.getByRole("button", { name: "Edit the custom command Last commits" }).click();
+    await heading("Last commits");
+    await settings.getByText("With these 2 arguments").waitFor({ timeout: 5000 });
+    expect((await settings.getByRole("list", { name: "Arguments" }).count()) === 0, "the summary has boxes to change");
+    await settings.locator(".setup-back").click();
+    await closeSettings();
+  });
+
+  await step("says a file typed as the program can't run, and runs it with the program that opens it or opens it as a file", async () => {
+    const uproject = join(dirname(demos.notebook), "Feast.uproject");
+    writeFileSync(uproject, "{}\n");
+    const quoted = (text) => (/\s/.test(text) ? `"${text}"` : text);
+    await openSettings();
+    await settings.getByRole("button", { name: "Add a custom command" }).click();
+    await heading("What should it do?");
+    await next();
+    const line = settings.getByRole("combobox", { name: "Command line" });
+    // A program is fine.
+    await line.fill("git status");
+    await settings.getByText("With this argument", { exact: true }).waitFor({ timeout: 5000 });
+    await page.waitForTimeout(600);
+    expect((await settings.locator(".setup-not-program").count()) === 0, "it says git isn't a program");
+    // A file isn't: two ways to start it.
+    await line.fill(`${quoted(uproject)} -game`);
+    const warning = settings.getByRole("alert").filter({ hasText: "Feast.uproject isn't a program, so it can't be run." });
+    await warning.waitFor({ timeout: 5000 });
+    await warning.getByText("which leaves out -game").waitFor({ timeout: 5000 });
+    await accessible("a file typed as the program");
+    // The program that opens it, with the file first: the warning goes, with a check on the line.
+    await page.evaluate((program) => {
+      window.__PREVIEW__.pick = program;
+    }, process.execPath);
+    await warning.getByRole("button", { name: "Choose the program that opens it…" }).click();
+    const fixed = `${quoted(process.execPath)} ${quoted(uproject)} -game`;
+    await settled(line, fixed);
+    expect((await line.inputValue()) === fixed, `the line is ${await line.inputValue()}`);
+    await settings.locator(".setup-not-program").waitFor({ state: "detached", timeout: 5000 });
+    await settings.locator(".setup-fixed").waitFor({ state: "attached", timeout: 5000 });
+    expect((await settings.getByRole("status").filter({ hasText: "It can run now." }).count()) === 1, "it doesn't say it can run now");
+    // As a file instead: what it does changes, and the arguments go.
+    await line.fill(quoted(uproject));
+    await warning.waitFor({ timeout: 5000 });
+    expect(!(await warning.textContent()).includes("leaves out"), "it says it leaves out arguments there are none of");
+    await warning.getByRole("button", { name: "Open it as a file instead" }).click();
+    await heading("Which file should it open?");
+    await settings.getByRole("list", { name: "Steps" }).getByText("What it opens").waitFor({ timeout: 5000 });
+    const file = settings.getByRole("combobox", { name: "File" });
+    expect((await file.inputValue()) === quoted(uproject), `the file is ${await file.inputValue()}`);
+    await settings.getByRole("button", { name: "Try it" }).click();
+    await settings.getByRole("status").filter({ hasText: "Opened Feast.uproject" }).waitFor({ timeout: 5000 });
+    await page.evaluate((folder) => {
+      window.__PREVIEW__.pick = folder;
+    }, demos.notebook);
+    await next();
+    await next();
+    expect((await settings.getByRole("textbox", { name: "Name" }).inputValue()) === "Open Feast.uproject", "it isn't named after the file");
+  });
+
+  await step("keeps a command to the repositories picked from the ones Tributary knows, or another folder", async () => {
+    const notebook = basename(demos.notebook);
+    const studio = basename(demos.studio);
+    // The studio was opened before.
+    await page.evaluate((repo) => {
+      const key = "tributary.recentRepositories";
+      localStorage.setItem(key, JSON.stringify([...JSON.parse(localStorage.getItem(key) ?? "[]"), repo]));
+    }, { path: demos.studio, name: studio });
+    // Going on from the last step's new command, at its name, if it's still there.
+    if (!(await settings.getByRole("textbox", { name: "Name" }).count())) {
+      await openSettings();
+      await settings.getByRole("button", { name: "Add a custom command" }).click();
+      await next();
+      await settings.getByRole("combobox", { name: "Command line" }).fill("git status");
+      await next();
+      await next();
+    }
+    await heading("What should it be called?");
+    const repos = settings.locator(".setup-repos");
+    const chips = () => repos.locator(".setup-repo-chip .chip-text").allTextContents();
+    await repos.getByText("Every repository", { exact: true }).waitFor({ timeout: 5000 });
+    const add = settings.getByRole("button", { name: "Add a repository" });
+    const picker = settings.getByRole("dialog", { name: "Add a repository" });
+    const known = picker.getByRole("listbox", { name: "Repositories Tributary knows" });
+    // The open one first, then the others Tributary knows.
+    await add.click();
+    await known.getByRole("option").first().waitFor({ timeout: 5000 });
+    const offered = await known.getByRole("option").evaluateAll((options) => options.map((option) => [option.querySelector(".menu-label").textContent, option.querySelector(".menu-detail").textContent]));
+    expect(offered.length === 2 && offered[0][0] === notebook && offered[0][1] === "Open now" && offered[1][0] === studio, `it offers ${JSON.stringify(offered)}`);
+    expect((await picker.getByRole("button", { name: "Every repository" }).count()) === 0, "it offers every repository when that's what it is");
+    await accessible("the repositories a custom command can be kept to");
+    // Found by typing, picked with Enter.
+    await picker.getByRole("combobox", { name: "Find a repository" }).fill("stu");
+    expect((await known.getByRole("option").count()) === 1, "typing didn't narrow the list");
+    await page.keyboard.press("Enter");
+    await picker.waitFor({ state: "detached", timeout: 5000 });
+    expect(JSON.stringify(await chips()) === JSON.stringify([studio]), `the chips are ${await chips()}`);
+    // Another by a click; then one taken out.
+    await add.click();
+    await known.getByRole("option", { name: new RegExp(`^${notebook}`) }).click();
+    expect(JSON.stringify(await chips()) === JSON.stringify([studio, notebook]), `the chips are ${await chips()}`);
+    await add.click();
+    await picker.getByText("No other repositories").waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "detached", timeout: 5000 });
+    expect(await settings.isVisible(), "Escape closed Settings");
+    await settings.getByRole("button", { name: `Take out ${notebook}` }).click();
+    expect(JSON.stringify(await chips()) === JSON.stringify([studio]), `the chips are ${await chips()}`);
+    // A folder Tributary doesn't know yet.
+    await add.click();
+    await picker.getByRole("button", { name: "Another folder…" }).click();
+    await picker.waitFor({ state: "detached", timeout: 5000 });
+    expect(JSON.stringify(await chips()) === JSON.stringify([studio, notebook]), `the chips are ${await chips()}`);
+    // Every repository takes them out.
+    await add.click();
+    await picker.getByRole("button", { name: "Every repository" }).click();
+    await repos.getByText("Every repository", { exact: true }).waitFor({ timeout: 5000 });
+    expect((await chips()).length === 0, `the chips are ${await chips()}`);
+    // Only the studio, then.
+    await add.click();
+    await picker.getByRole("combobox", { name: "Find a repository" }).fill(studio);
+    await page.keyboard.press("Enter");
+    await accessible("a custom command kept to one repository");
+    const name = await settings.getByRole("textbox", { name: "Name" }).inputValue();
+    await settings.getByRole("button", { name: "Save" }).click();
+    await page.locator(".toast", { hasText: `Added the custom command ${name}` }).waitFor({ timeout: 5000 });
+    await dismissToast();
+    await page.locator(".settings").getByText(`Only in ${studio}.`).waitFor({ timeout: 5000 });
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("tributary.customCommands")));
+    const saved = stored.find((one) => one.name === name);
+    expect(JSON.stringify(saved.repositories) === JSON.stringify([demos.studio]) && !("repository" in saved), `saved ${JSON.stringify(saved)}`);
+    await closeSettings();
+    // Not offered in the notebook.
+    await page.keyboard.press("Control+k");
+    await palette.locator("input").fill(name);
+    await palette.getByText("No matching commands").waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "detached", timeout: 5000 });
   });
 }

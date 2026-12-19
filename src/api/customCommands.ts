@@ -31,3 +31,12 @@ export function onCustomCommandOutput(handler: (output: CommandOutput) => void):
 export function openCustomFile(path: string, file: string): Promise<string> {
   return invoke("open_custom_file", { path, file });
 }
+
+/**
+ * Whether `program`, typed as a custom command's program with its values filled in, can be run
+ * in the repository at `path` ("" with none): not a folder, or a file that can't run by itself
+ * (a document, like a .uproject). When it can't be told, it can.
+ */
+export function customProgramRuns(path: string, program: string): Promise<boolean> {
+  return invoke("custom_program_runs", { path, program });
+}

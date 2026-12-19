@@ -1,15 +1,17 @@
 // Setting up a custom command, on a page of its own in Settings: a new one step by step (what
 // it does, what it runs, where it's started, its name), and a saved one as a summary of those
 // same parts, each opening its step's own screen to change it.
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { CommandEdit, TryOutcome } from "../app/useCustomCommands";
 import { shortcutLabel } from "../app/appCommand";
-import { braceAt, complete, insertValue, offersFor, token } from "../lib/commandSetup";
+import { customProgramRuns } from "../api/customCommands";
+import { OFFERED, braceAt, complete, dropIndex, insertValue, moveArgument, offersFor, runWith, token } from "../lib/commandSetup";
 import {
   PLACES,
   STEPS,
   describeCommand,
+  fill,
   fillParts,
   folderName,
   fromLine,
@@ -25,6 +27,7 @@ import {
   stepProblem,
   suggestPlaceholder,
   suggestedName,
+  valueParts,
   valuesFor,
   type CommandKind,
   type CommandPlace,
@@ -38,7 +41,7 @@ import {
 import { useCustomRuns } from "../lib/customRuns";
 import { relativeTo } from "../lib/paths";
 import { isMac } from "../lib/platform";
-import { CheckIcon, ChevronLeftIcon, FolderIcon, PlayIcon, WarningIcon } from "./Icons";
+import { BracesIcon, CheckIcon, ChevronLeftIcon, CloseIcon, FileIcon, FolderIcon, GripIcon, PlayIcon, PlusIcon, SearchIcon, WarningIcon } from "./Icons";
 import { KindIcon, PlacePicture } from "./PlacePicture";
 import { SettingsPageButtons, useCloseSettings } from "./SettingsDialog";
 import { Button } from "./ui/Button";
@@ -53,6 +56,8 @@ export interface CommandSetupProps {
   repository: CommandRepository | null;
   /** Its remotes' addresses, by name, as far as they're known. */
   addresses: Record<string, string>;
+  /** The repositories Tributary knows (the recent and pinned ones), to keep a command to some of them. */
+  known?: KnownRepository[];
   /** Read them (again), to show {remote} as it is. */
   readAddresses?: (path: string) => Promise<Record<string, string>>;
   /** Its website, like "GitHub", for the pictures of the menus. */
@@ -147,6 +152,7 @@ function StepScreen({
   change,
   sample,
   repository,
+  known,
   site,
   tryIt,
   onStop,
@@ -157,6 +163,7 @@ function StepScreen({
   change: (part: Partial<CustomCommand>) => void;
   sample: CommandValues | null;
   repository: CommandRepository | null;
+  known: KnownRepository[];
   site: string;
   tryIt: CommandSetupProps["tryIt"];
   onStop: (run: number) => void;
@@ -166,7 +173,7 @@ function StepScreen({
   if (step === "kind") return <KindStep kind={command.kind} onPick={(kind) => change({ kind })} />;
   if (step === "what") return <WhatStep command={command} change={change} sample={sample} repository={repository} tryIt={tryIt} onStop={onStop} onEnter={onEnter} />;
   if (step === "places") return <PlacesStep command={command} change={change} site={site} />;
-  return <NameStep command={command} change={change} repository={repository} onEnter={onEnter} />;
+  return <NameStep command={command} change={change} repository={repository} known={known} onEnter={onEnter} />;
 }
 
 // ---- Step 1: what it does ----
@@ -276,6 +283,7 @@ function ValueBox({
   sample,
   spaced,
   chooser,
+  fixed = 0,
   onEnter,
   boxRef,
 }: {
@@ -289,6 +297,8 @@ function ValueBox({
   spaced: boolean;
   /** "Choose a program…", at the end of the buttons. */
   chooser?: ReactNode;
+  /** How many times what's typed has been fixed from a warning: each time, a check shows on it for a moment. */
+  fixed?: number;
   onEnter: () => void;
   boxRef?: (box: HTMLTextAreaElement | HTMLInputElement | null) => void;
 }) {
@@ -403,6 +413,14 @@ function ValueBox({
     <div className="setup-value-field">
       <div className="setup-value-wrap">
         {multiline ? <textarea {...shared} rows={1} /> : <input {...shared} />}
+        {fixed > 0 && (
+          <span key={fixed} className="setup-fixed">
+            <CheckIcon size={12} />
+            <span className="setup-hidden" role="status">
+              {t("commandSetup.itCanRunNow")}
+            </span>
+          </span>
+        )}
         {brace && offers.length > 0 && (
           <div className="setup-offers" id={listId} role="listbox" aria-label={t("commandSetup.valuesTributaryFillsIn")}>
             {offers.map((name, index) => (
@@ -563,8 +581,12 @@ function Where({ path, kind }: { path: string; kind: "program" | "file" }) {
   return <>{tx("commandSetup.inFolder", { folder: <code>{folder}</code> })}</>;
 }
 
-/** What a command runs or opens, with the open repository's values: the program, then its arguments; or the file, or the page. */
-export function CommandPreview({ command, sample }: { command: CustomCommand; sample: CommandValues | null }) {
+/**
+ * What a command runs or opens, with the open repository's values: the program, then its
+ * arguments; or the file, or the page. With `onArgs`, each argument is in a box of its own, to
+ * change, move, fill in, take out, or add one.
+ */
+export function CommandPreview({ command, sample, onArgs }: { command: CustomCommand; sample: CommandValues | null; onArgs?: (args: string[]) => void }) {
   const values = previewValues(sample);
   if (command.kind === "web") {
     const address = command.program.trim();
@@ -641,7 +663,9 @@ export function CommandPreview({ command, sample }: { command: CustomCommand; sa
                 count: command.args.length,
               })}
         </span>
-        {command.args.length > 0 && (
+        {onArgs ? (
+          <ArgumentBoxes args={command.args} onArgs={onArgs} sample={sample} />
+        ) : command.args.length > 0 && (
           <ol className="setup-arg-list">
             {command.args.map((arg, index) => (
               <li key={index}>
@@ -655,6 +679,351 @@ export function CommandPreview({ command, sample }: { command: CustomCommand; sa
         )}
       </div>
     </div>
+  );
+}
+
+/** A row being dragged: from where, to where it would land, how far it's moved, and the rows' places when it started. */
+interface Dragging {
+  from: number;
+  to: number;
+  moved: number;
+  /** Each row's middle and height, when the drag started. */
+  rows: { middle: number; height: number }[];
+  startY: number;
+}
+
+/**
+ * A program's arguments, each in a box of its own: changed there, moved by its handle (dragged,
+ * or with the arrow keys), a value put in from its { } menu, taken out with ×, or one added at
+ * the end. A box with values in it says what it fills in as on the open repository.
+ */
+function ArgumentBoxes({ args, onArgs, sample }: { args: string[]; onArgs: (args: string[]) => void; sample: CommandValues | null }) {
+  // One added and not typed in yet: a box of its own, not an argument until something's in it.
+  const [adding, setAdding] = useState(false);
+  const [menu, setMenu] = useState<number | null>(null);
+  const [drag, setDrag] = useState<Dragging | null>(null);
+  const list = useRef<HTMLOListElement>(null);
+  const boxes = useRef<(HTMLInputElement | null)[]>([]);
+  const shownText = useRef<(HTMLSpanElement | null)[]>([]);
+  const grips = useRef<(HTMLButtonElement | null)[]>([]);
+  const addButton = useRef<HTMLButtonElement>(null);
+  // Where the cursor was in each box, to put a value there from its menu.
+  const carets = useRef(new Map<number, [number, number]>());
+  const focusNext = useRef<{ index: number; on: "box" | "grip" | "add"; select?: [number, number] } | null>(null);
+  const valueLabel = t("customCommandDialog.value");
+  const values = previewValues(sample);
+  const rows = adding ? [...args, ""] : args;
+
+  useLayoutEffect(() => {
+    const want = focusNext.current;
+    if (!want) return;
+    focusNext.current = null;
+    if (want.on === "add") return addButton.current?.focus();
+    const element = want.on === "box" ? boxes.current[want.index] : grips.current[want.index];
+    element?.focus();
+    if (want.select && element instanceof HTMLInputElement) element.setSelectionRange(want.select[0], want.select[1]);
+  });
+
+  const set = (index: number, text: string) => {
+    if (index === args.length) {
+      if (text === "") return;
+      setAdding(false);
+      onArgs([...args, text]);
+      return;
+    }
+    onArgs(args.map((arg, at) => (at === index ? text : arg)));
+  };
+  const remove = (index: number, focus: boolean) => {
+    carets.current.clear();
+    if (index === args.length) setAdding(false);
+    else onArgs(args.filter((_, at) => at !== index));
+    if (focus) focusNext.current = rows.length > 1 ? { index: Math.min(index, rows.length - 2), on: "box" } : { index: 0, on: "add" };
+  };
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= args.length || from >= args.length) return;
+    carets.current.clear();
+    onArgs(moveArgument(args, from, to));
+    focusNext.current = { index: to, on: "grip" };
+  };
+  const put = (index: number, name: Placeholder | "ask") => {
+    const text = rows[index] ?? "";
+    const [start, end] = carets.current.get(index) ?? [text.length, text.length];
+    const next = insertValue(text, start, end, token(name, valueLabel), false);
+    setMenu(null);
+    set(index, next.value);
+    focusNext.current = { index, on: "box", select: next.select };
+  };
+  const add = () => {
+    setAdding(true);
+    focusNext.current = { index: args.length, on: "box" };
+  };
+  // The values shown under the box, picked out, scroll with what's typed.
+  const follow = (index: number) => {
+    const box = boxes.current[index];
+    const shown = shownText.current[index];
+    if (box && shown) shown.scrollLeft = box.scrollLeft;
+    if (box) carets.current.set(index, [box.selectionStart ?? box.value.length, box.selectionEnd ?? box.value.length]);
+  };
+
+  const startDrag = (event: PointerEvent<HTMLButtonElement>, index: number) => {
+    if (event.button !== 0 || index >= args.length || !list.current) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const items = [...list.current.querySelectorAll<HTMLElement>(":scope > .setup-arg-row")];
+    const gap = items.length > 1 ? items[1].getBoundingClientRect().top - items[0].getBoundingClientRect().bottom : 0;
+    setDrag({
+      from: index,
+      to: index,
+      moved: 0,
+      startY: event.clientY,
+      rows: items.map((item) => {
+        const box = item.getBoundingClientRect();
+        return { middle: box.top + box.height / 2, height: box.height + gap };
+      }),
+    });
+  };
+  /** Where the dragged one would land with the pointer at `y`. */
+  const landing = (drag: Dragging, y: number): number =>
+    dropIndex(
+      drag.rows.slice(0, args.length).map((row) => row.middle),
+      drag.from,
+      drag.rows[drag.from].middle + y - drag.startY,
+    );
+  const dragTo = (event: PointerEvent<HTMLButtonElement>) => {
+    if (!drag) return;
+    setDrag({ ...drag, moved: event.clientY - drag.startY, to: landing(drag, event.clientY) });
+  };
+  // Where the pointer is let go, not where the last move drawn had it: a quick one can be ahead of it.
+  const drop = (event: PointerEvent<HTMLButtonElement>) => {
+    if (!drag) return;
+    setDrag(null);
+    const to = landing(drag, event.clientY);
+    if (to !== drag.from) move(drag.from, to);
+  };
+  // How far each row is moved while one is dragged: the dragged one with the pointer, the ones it passed out of its way.
+  const offset = (index: number): number => {
+    if (!drag) return 0;
+    if (index === drag.from) return drag.moved;
+    const height = drag.rows[drag.from].height;
+    if (drag.from < drag.to && index > drag.from && index <= drag.to) return -height;
+    if (drag.to < drag.from && index >= drag.to && index < drag.from) return height;
+    return 0;
+  };
+
+  return (
+    <>
+      {rows.length > 0 && (
+        <ol className={`setup-arg-boxes${drag ? " dragging" : ""}`} ref={list} aria-label={t("commandSetup.arguments")}>
+          {rows.map((arg, index) => {
+            const number = String(index + 1);
+            const parts = valueParts(arg);
+            // What it fills in as here, when a value here is filled in.
+            const filled = sample && parts.some((part) => part.value) ? fillParts(arg, values, MISSING) : null;
+            const fills = filled?.some((part) => part.kind === "value") ? filled : null;
+            const moved = offset(index);
+            return (
+              <li
+                key={index}
+                className={`setup-arg-row${drag?.from === index ? " lifted" : ""}`}
+                style={moved ? { transform: `translateY(${moved}px)` } : undefined}
+              >
+                <button
+                  type="button"
+                  className="setup-arg-grip"
+                  ref={(element) => {
+                    grips.current[index] = element;
+                  }}
+                  aria-label={t("commandSetup.moveArgumentNumber", { number })}
+                  title={t("commandSetup.dragItOrUseTheArrowKeys")}
+                  disabled={index >= args.length || args.length < 2}
+                  onPointerDown={(event) => startDrag(event, index)}
+                  onPointerMove={dragTo}
+                  onPointerUp={drop}
+                  onPointerCancel={() => setDrag(null)}
+                  onKeyDown={(event) => {
+                    const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+                    if (!step) return;
+                    event.preventDefault();
+                    move(index, index + step);
+                  }}
+                >
+                  <GripIcon size={13} />
+                </button>
+                <span className="setup-arg-number" aria-hidden="true">
+                  {number}
+                </span>
+                <span className="setup-arg-field">
+                  <span
+                    className="setup-arg-shown"
+                    aria-hidden="true"
+                    ref={(element) => {
+                      shownText.current[index] = element;
+                    }}
+                  >
+                    {parts.map((part, at) => (
+                      <span key={at} className={part.value ? "setup-arg-value" : undefined}>
+                        {part.text}
+                      </span>
+                    ))}
+                  </span>
+                  <input
+                    className="text-input setup-arg-box"
+                    ref={(element) => {
+                      boxes.current[index] = element;
+                    }}
+                    value={arg}
+                    aria-label={t("commandSetup.argumentNumber", { number })}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    onChange={(event) => set(index, event.target.value)}
+                    onInput={() => follow(index)}
+                    onScroll={() => follow(index)}
+                    onSelect={() => follow(index)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        // The next one, or a new one after the last.
+                        event.preventDefault();
+                        if (index < args.length - 1) focusNext.current = { index: index + 1, on: "box" };
+                        else if (arg !== "") add();
+                        setMenu(null);
+                      }
+                    }}
+                    onBlur={(event) => {
+                      follow(index);
+                      // An empty one goes, unless it's its own menu that's being used.
+                      const row = event.currentTarget.closest(".setup-arg-row");
+                      if (arg === "" && !(event.relatedTarget instanceof Node && row?.contains(event.relatedTarget))) remove(index, false);
+                    }}
+                  />
+                </span>
+                <ValueMenu
+                  open={menu === index}
+                  label={t("commandSetup.putAValueInArgumentNumber", { number })}
+                  onOpen={(open) => setMenu(open ? index : null)}
+                  onPick={(name) => put(index, name)}
+                />
+                <button type="button" className="setup-arg-remove" aria-label={t("commandSetup.takeOutArgumentNumber", { number })} onClick={() => remove(index, true)}>
+                  <CloseIcon size={12} />
+                </button>
+                {fills && (
+                  <span className="setup-arg-fills">
+                    {tx("commandSetup.fillsInAsValue", {
+                      value: (
+                        <code>
+                          <Filled parts={fills} />
+                        </code>
+                      ),
+                    })}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {!adding && (
+        <Button kind="link" className="setup-arg-add" ref={addButton} onClick={add}>
+          <PlusIcon size={12} />
+          {t("commandSetup.addAnArgument")}
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** An argument's { } button, and the values it puts in. */
+function ValueMenu({
+  open,
+  label,
+  onOpen,
+  onPick,
+}: {
+  open: boolean;
+  label: string;
+  onOpen: (open: boolean) => void;
+  onPick: (name: Placeholder | "ask") => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const items = useRef<(HTMLButtonElement | null)[]>([]);
+  const id = useId();
+  // Above the button when there isn't room for it below, in what scrolls.
+  const [up, setUp] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) return setUp(false);
+    const element = menu.current;
+    const room = element?.closest(".settings-panel")?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+    const box = element?.getBoundingClientRect();
+    if (box && box.bottom > room.bottom && box.top - box.height - 40 > room.top) setUp(true);
+    items.current[0]?.focus();
+  }, [open]);
+  const close = () => {
+    onOpen(false);
+    button.current?.focus();
+  };
+  return (
+    <span
+      className="setup-arg-put"
+      onBlur={(event) => {
+        if (open && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) onOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        ref={button}
+        className={`setup-arg-put-button${open ? " open" : ""}`}
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => onOpen(!open)}
+      >
+        <BracesIcon size={13} />
+      </button>
+      {open && (
+        <div
+          className={`context-menu setup-arg-menu${up ? " up" : ""}`}
+          ref={menu}
+          id={id}
+          role="menu"
+          aria-label={label}
+          onKeyDown={(event) => {
+            const at = items.current.indexOf(document.activeElement as HTMLButtonElement);
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              const step = event.key === "ArrowDown" ? 1 : OFFERED.length - 1;
+              items.current[(at + step) % OFFERED.length]?.focus();
+            } else if (event.key === "Escape") {
+              // Only the menu closes, not the page.
+              event.preventDefault();
+              event.stopPropagation();
+              close();
+            } else if (event.key === "Tab") onOpen(false);
+          }}
+        >
+          {OFFERED.map((name, index) => (
+            <button
+              key={name}
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              tabIndex={-1}
+              ref={(element) => {
+                items.current[index] = element;
+              }}
+              // The box keeps its cursor's place.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onPick(name)}
+            >
+              <span className="menu-label">{VALUE_TEXT[name].label()}</span>
+              {name !== "ask" && <code className="menu-detail">{`{${name}}`}</code>}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -694,6 +1063,50 @@ function WhatStep({
     change(command.kind === "run" ? fromLine(text) : { program: text, args: [] });
   };
   const rename = (from: string, to: Placeholder) => typed(renamePlaceholder(line, from, to));
+
+  // A program that can't run by itself (a document like a .uproject, or a folder), found out as it's typed.
+  const program = command.kind === "run" ? programToCheck(command.program, sample) : null;
+  const [cantRun, setCantRun] = useState<string | null>(null);
+  const path = repository?.path ?? "";
+  useEffect(() => {
+    if (!program) return;
+    let current = true;
+    const timer = window.setTimeout(() => {
+      customProgramRuns(path, program).then(
+        (runs) => current && setCantRun(runs ? null : program),
+        () => {},
+      );
+    }, 250);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [program, path]);
+  // Fixed: the warning goes, and a check shows on the line for a moment.
+  const [fixed, setFixed] = useState(0);
+  const [going, setGoing] = useState<string | null>(null);
+  useEffect(() => {
+    if (!going) return;
+    const timer = window.setTimeout(() => setGoing(null), 400);
+    return () => window.clearTimeout(timer);
+  }, [going]);
+  const warned = cantRun !== null && cantRun === program ? cantRun : null;
+  const runItWith = async () => {
+    const picked = await open({
+      title: t("customCommandDialog.chooseTheProgram"),
+      multiple: false,
+      directory: false,
+    });
+    if (typeof picked !== "string") return;
+    setGoing(warned);
+    setFixed((count) => count + 1);
+    typed(runWith(pickedPath(picked, repository, "./"), command));
+  };
+  const openItInstead = () => {
+    const file = command.program.trim();
+    setLine(file);
+    change({ kind: "file", program: file, args: [] });
+  };
 
   const choose = async () => {
     const picked = await open({
@@ -740,6 +1153,7 @@ function WhatStep({
         sample={sample}
         spaced={command.kind === "run"}
         chooser={chooser}
+        fixed={fixed}
         onEnter={onEnter}
         boxRef={(box) => {
           if (box && !box.dataset.focused) {
@@ -749,6 +1163,9 @@ function WhatStep({
         }}
       />
       <Mistakes command={command} typed={command.kind === "run" ? line : ""} onRename={rename} />
+      {(warned ?? going) && (
+        <NotAProgram name={folderName(warned ?? going ?? "")} args={command.args} going={!warned} onRunItWith={() => void runItWith()} onOpenIt={openItInstead} />
+      )}
       {command.program.trim() && (
         <TryScope>
           <div className="setup-result">
@@ -756,12 +1173,54 @@ function WhatStep({
               <span>{previewLabel(command.kind, sample)}</span>
               <TryIt command={command} repository={repository} tryIt={tryIt} onStop={onStop} />
             </div>
-            <CommandPreview command={command} sample={sample} />
+            <CommandPreview command={command} sample={sample} onArgs={command.kind === "run" ? (args) => typed(joinLine([command.program.trim(), ...args])) : undefined} />
             <TryOutput />
           </div>
         </TryScope>
       )}
     </>
+  );
+}
+
+/** A command's program as it would run on the open repository, to see whether it can; null when that can't be told (values in it, and no repository open). */
+function programToCheck(program: string, sample: CommandValues | null): string | null {
+  const typed = program.trim();
+  if (!typed) return null;
+  if (!sample) return /\{[^{}]*\}/.test(typed) ? null : typed;
+  return fill(typed, sample, () => "").trim() || null;
+}
+
+/**
+ * What's typed as the program is a file that can't run by itself (a .uproject, say): the two
+ * ways to start it, by running the program that opens it with the file as its first argument,
+ * or opening the file as double-clicking it does (with no arguments). `going`: it's been
+ * fixed, and goes.
+ */
+export function NotAProgram({ name, args, going, onRunItWith, onOpenIt }: { name: string; args: string[]; going: boolean; onRunItWith: () => void; onOpenIt: () => void }) {
+  return (
+    <div className={`setup-not-program${going ? " going" : ""}`}>
+      <div className="setup-not-program-box" role={going ? undefined : "alert"}>
+        <div className="setup-not-program-head">
+          <WarningIcon size={15} />
+          <span>{tx("commandSetup.nameIsntAProgramSoIt", { name: <b>{name}</b> })}</span>
+        </div>
+        <p>
+          {args.length > 0
+            ? tx("commandSetup.runTheProgramThatOpensItWhichLeavesOut", { args: <code>{joinLine(args)}</code> })
+            : t("commandSetup.runTheProgramThatOpensIt")}
+        </p>
+        <div className="setup-not-program-actions">
+          <Button kind="outline" size="small" onClick={onRunItWith} disabled={going}>
+            <FolderIcon size={13} />
+            {t("commandSetup.chooseTheProgramThatOpensIt")}
+          </Button>
+          <Button kind="outline" size="small" onClick={onOpenIt} disabled={going}>
+            <FileIcon size={13} />
+            {t("commandSetup.openItAsAFileInstead")}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1003,17 +1462,15 @@ function NameStep({
   command,
   change,
   repository,
+  known,
   onEnter,
 }: {
   command: CustomCommand;
   change: (part: Partial<CustomCommand>) => void;
   repository: CommandRepository | null;
+  known: KnownRepository[];
   onEnter: () => void;
 }) {
-  // The repositories it can be kept to: the open one, and the one it's kept to now.
-  const repositories = [command.repository, repository?.path]
-    .filter((path): path is string => Boolean(path))
-    .filter((path, index, all) => all.findIndex((other) => samePath(other, path)) === index);
   return (
     <>
       <Question title={t("commandSetup.whatShouldItBeCalled")} hint={t("commandSetup.itsTheNameYoullSee")} />
@@ -1038,21 +1495,7 @@ function NameStep({
             <span className="settings-hint">{t("commandSetup.whereItsOffered")}</span>
           </div>
           <div className="settings-control">
-            <select
-              className="settings-select"
-              aria-label={t("customCommandDialog.repositories")}
-              value={command.repository ?? ""}
-              onChange={(event) => change({ repository: event.target.value || null })}
-            >
-              {repositories.map((path) => (
-                <option key={path} value={path}>
-                  {t("customCommandDialog.onlyRepository", {
-                    repository: folderName(path),
-                  })}
-                </option>
-              ))}
-              <option value="">{t("customCommandDialog.everyRepository")}</option>
-            </select>
+            <RepositoryChips chosen={command.repositories} here={repository?.path ?? null} known={known} onChange={(repositories) => change({ repositories })} />
           </div>
         </div>
         {command.kind === "run" && (
@@ -1087,9 +1530,195 @@ function NameStep({
   );
 }
 
+/** A repository Tributary knows: a recent or pinned one. */
+export interface KnownRepository {
+  path: string;
+  name: string;
+}
+
+/**
+ * The repositories a command is kept to, each a chip with × to take it out, and Add with the
+ * others Tributary knows (the open one first), found by typing, or another folder. None
+ * chosen: every repository.
+ */
+export function RepositoryChips({ chosen, here, known, onChange }: { chosen: string[]; here: string | null; known: KnownRepository[]; onChange: (repositories: string[]) => void }) {
+  const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const nameOf = (path: string) => known.find((repo) => samePath(repo.path, path))?.name ?? folderName(path);
+  const add = (path: string) => {
+    if (!chosen.some((one) => samePath(one, path))) onChange([...chosen, path]);
+  };
+  return (
+    <div className="setup-repos">
+      {chosen.length === 0 && <span className="setup-repos-every">{t("customCommandDialog.everyRepository")}</span>}
+      {chosen.map((path) => (
+        <span key={path} className="setup-repo-chip" title={path}>
+          <span className="chip-text">{nameOf(path)}</span>
+          <button
+            type="button"
+            aria-label={t("commandSetup.takeOutName", { name: nameOf(path) })}
+            onClick={() => {
+              onChange(chosen.filter((one) => one !== path));
+              addButton.current?.focus();
+            }}
+          >
+            <CloseIcon size={11} />
+          </button>
+        </span>
+      ))}
+      <span className="setup-repo-add">
+        <Button
+          kind="outline"
+          size="small"
+          ref={addButton}
+          aria-label={t("commandSetup.addARepository")}
+          aria-haspopup="dialog"
+          aria-expanded={adding}
+          className={adding ? "open" : undefined}
+          // While the list is open, its box keeps the focus, so this closes it rather than opening it again.
+          onMouseDown={(event) => adding && event.preventDefault()}
+          onClick={() => setAdding(!adding)}
+        >
+          <PlusIcon size={12} />
+          {t("commandSetup.add")}
+        </Button>
+        {adding && (
+          <RepositoryPicker
+            others={[...(here ? [{ path: here, name: nameOf(here) }] : []), ...known].filter(
+              (repo, index, all) => !chosen.some((one) => samePath(one, repo.path)) && all.findIndex((other) => samePath(other.path, repo.path)) === index,
+            )}
+            here={here}
+            some={chosen.length > 0}
+            onPick={(path) => {
+              add(path);
+              setAdding(false);
+              addButton.current?.focus();
+            }}
+            onEvery={() => {
+              onChange([]);
+              setAdding(false);
+              addButton.current?.focus();
+            }}
+            onClose={(focus) => {
+              setAdding(false);
+              if (focus) addButton.current?.focus();
+            }}
+          />
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** The repositories to add, found by typing their name or folder; another folder; or every repository. */
+function RepositoryPicker({
+  others,
+  here,
+  some,
+  onPick,
+  onEvery,
+  onClose,
+}: {
+  others: KnownRepository[];
+  here: string | null;
+  /** Some are chosen: "Every repository" takes them out. */
+  some: boolean;
+  onPick: (path: string) => void;
+  onEvery: () => void;
+  onClose: (focus: boolean) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const id = useId();
+  const words = query.trim().toLowerCase();
+  const matches = others.filter((repo) => !words || repo.name.toLowerCase().includes(words) || repo.path.toLowerCase().includes(words));
+  const another = async () => {
+    const picked = await open({ title: t("commandSetup.chooseARepositorysFolder"), directory: true, multiple: false });
+    if (typeof picked === "string") onPick(picked);
+    else onClose(true);
+  };
+  return (
+    <div
+      className="context-menu setup-repo-picker"
+      role="dialog"
+      aria-label={t("commandSetup.addARepository")}
+      onBlur={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) onClose(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          // Only the list closes, not the page.
+          event.preventDefault();
+          event.stopPropagation();
+          onClose(true);
+        }
+      }}
+    >
+      <div className="setup-repo-find">
+        <SearchIcon size={13} />
+        <input
+          className="text-input"
+          value={query}
+          placeholder={t("commandSetup.findARepository")}
+          aria-label={t("commandSetup.findARepository")}
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={id}
+          aria-autocomplete="list"
+          aria-activedescendant={matches[active] ? `${id}-${active}` : undefined}
+          spellCheck={false}
+          autoFocus
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              if (matches.length > 0) setActive((now) => (now + (event.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              if (matches[active]) onPick(matches[active].path);
+            }
+          }}
+        />
+      </div>
+      <div className="setup-repo-options" id={id} role="listbox" aria-label={t("commandSetup.repositoriesTributaryKnows")}>
+        {matches.map((repo, index) => (
+          <div
+            key={repo.path}
+            id={`${id}-${index}`}
+            role="option"
+            aria-selected={index === active}
+            className={`menu-item${index === active ? " open" : ""}`}
+            // The box keeps the focus.
+            onMouseDown={(event) => event.preventDefault()}
+            onMouseMove={() => setActive(index)}
+            onClick={() => onPick(repo.path)}
+          >
+            <span className="menu-label">{repo.name}</span>
+            {here && samePath(here, repo.path) ? <span className="menu-detail here">{t("commandSetup.openNow")}</span> : <span className="menu-detail">{repo.path}</span>}
+          </div>
+        ))}
+        {matches.length === 0 && <div className="setup-repo-none">{words ? t("commandSetup.noRepositoryIsCalledThat") : t("commandSetup.noOtherRepositories")}</div>}
+      </div>
+      <div className="menu-separator" />
+      {/* (These keep the focus in the box, as a click on a button doesn't focus it in every webview.) */}
+      <button type="button" className="menu-item" onMouseDown={(event) => event.preventDefault()} onClick={() => void another()}>
+        <span className="menu-label">{t("commandSetup.anotherFolder")}</span>
+      </button>
+      {some && (
+        <button type="button" className="menu-item" onMouseDown={(event) => event.preventDefault()} onClick={onEvery}>
+          <span className="menu-label">{t("customCommandDialog.everyRepository")}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 // ---- A new command, step by step ----
 
-function NewCommand({ edit, others, repository, addresses, site, onSave, onBack, tryIt, onStop }: CommandSetupProps) {
+function NewCommand({ edit, others, repository, addresses, known = [], site, onSave, onBack, tryIt, onStop }: CommandSetupProps) {
   const [command, setCommand] = useState(edit.command);
   const [at, setAt] = useState(0);
   const [reached, setReached] = useState(0);
@@ -1141,7 +1770,7 @@ function NewCommand({ edit, others, repository, addresses, site, onSave, onBack,
           })}
         </ol>
       </div>
-      <StepScreen key={step} step={step} command={command} change={change} sample={sample} repository={repository} site={site} tryIt={tryIt} onStop={onStop} onEnter={next} />
+      <StepScreen key={step} step={step} command={command} change={change} sample={sample} repository={repository} known={known} site={site} tryIt={tryIt} onStop={onStop} onEnter={next} />
       <Problem text={problem} />
       <SettingsPageButtons>
         <Button kind="secondary" onClick={onBack}>
@@ -1240,7 +1869,7 @@ function CommandSummary({ edit, repository, addresses, site, onStep, onBack, onR
   );
 }
 
-function ChangePart({ edit, others, repository, addresses, site, onSave, onStep, tryIt, onStop, step: first }: CommandSetupProps & { step: CommandStep }) {
+function ChangePart({ edit, others, repository, addresses, known = [], site, onSave, onStep, tryIt, onStop, step: first }: CommandSetupProps & { step: CommandStep }) {
   const [command, setCommand] = useState(edit.command);
   // Doing something else (a file, not a program) needs what it opens too: its next screen.
   const [step, setStep] = useState(first);
@@ -1276,7 +1905,7 @@ function ChangePart({ edit, others, repository, addresses, site, onSave, onStep,
       <div className="setup-top">
         <BackLink label={edit.command.name} onClick={() => onStep(null)} />
       </div>
-      <StepScreen key={step} step={step} command={command} change={change} sample={sample} repository={repository} site={site} tryIt={tryIt} onStop={onStop} onEnter={save} />
+      <StepScreen key={step} step={step} command={command} change={change} sample={sample} repository={repository} known={known} site={site} tryIt={tryIt} onStop={onStop} onEnter={save} />
       <Problem text={problem} />
       <SettingsPageButtons>
         <span className="spacer" />

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { CommandRepository, CommandStep, CustomCommand } from "../lib/customCommands";
-import { CommandSetup } from "./CommandSetup";
+import { CommandSetup, NotAProgram, RepositoryChips, type KnownRepository } from "./CommandSetup";
 
 const BUILD = "C:\\Program Files\\Epic Games\\UE_5.8\\Engine\\Build\\BatchFiles\\Build.bat";
 
@@ -12,7 +12,7 @@ const build: CustomCommand = {
   program: BUILD,
   args: ["FeastEditor", "Win64", "-Project={folder}\\Feast.uproject", "{ask:Version}"],
   places: ["palette", "open", "commit"],
-  repository: null,
+  repositories: [],
   quiet: true,
   confirm: false,
   direct: false,
@@ -47,13 +47,23 @@ function withoutPictures(html: string): string {
 
 const noop = () => {};
 
-function render(command: CustomCommand, options: { isNew?: boolean; step?: CommandStep | null; repository?: CommandRepository | null; others?: CustomCommand[] } = {}) {
+const known: KnownRepository[] = [
+  { path: "/work/feast", name: "feast" },
+  { path: "/work/notebook", name: "notebook" },
+  { path: "D:\\Projects\\feast-art-source", name: "feast-art-source" },
+];
+
+function render(
+  command: CustomCommand,
+  options: { isNew?: boolean; step?: CommandStep | null; repository?: CommandRepository | null; others?: CustomCommand[]; known?: KnownRepository[] } = {},
+) {
   return renderToStaticMarkup(
     <CommandSetup
       edit={{ command, isNew: options.isNew ?? false, step: options.step ?? null }}
       others={options.others ?? []}
       repository={options.repository === undefined ? feast : options.repository}
       addresses={{ origin: "git@github.com:acme-studio/feast.git" }}
+      known={options.known ?? known}
       site="GitHub"
       onSave={noop}
       onRemove={noop}
@@ -166,6 +176,42 @@ describe("changing one part of a saved command", () => {
     expect(text).toContain("On main, it runs: Try it Build.bat");
   });
 
+  it("puts each argument in a box of its own, to change, move, fill in or take out, and adds one", () => {
+    const html = render(build, { step: "what" });
+    const text = words(html);
+    expect(html).toContain('<ol class="setup-arg-boxes" aria-label="Arguments">');
+    expect(html.match(/<li class="setup-arg-row"/g)).toHaveLength(4);
+    // Each box has the argument as it's typed, its values picked out.
+    expect(html).toMatch(/aria-label="Argument 3"[^>]*value="-Project=\{folder\}\\Feast.uproject"/);
+    expect(html).toContain('<span class="setup-arg-value">{folder}</span>');
+    expect(html).toContain('<span class="setup-arg-value">{ask:Version}</span>');
+    // With what it fills in as on the open repository, under the ones with values.
+    expect(text).toContain("Fills in as -Project= /work/feast \\Feast.uproject");
+    // Not under one that's only asked for when it runs.
+    expect(text).not.toContain("Fills in as <Version>");
+    expect(html.match(/class="setup-arg-fills"/g)).toHaveLength(1);
+    for (const label of ["Move argument 1", "Put a value in argument 2", "Take out argument 4"]) expect(html).toContain(`aria-label="${label}"`);
+    expect(html).toContain('title="Drag it, or use the arrow keys, to move it"');
+    expect(html).toContain('aria-haspopup="menu" aria-expanded="false"');
+    expect(text).toContain("Add an argument");
+  });
+
+  it("has no handle to move one argument alone, and offers adding the first", () => {
+    const one = render({ ...build, args: ["-game"] }, { step: "what" });
+    expect(one).toMatch(/<button type="button" class="setup-arg-grip" aria-label="Move argument 1" title="[^"]*" disabled="">/);
+    expect(words(one)).toContain("With this argument");
+    const none = render({ ...build, args: [] }, { step: "what" });
+    expect(none).not.toContain("setup-arg-boxes");
+    expect(words(none)).toContain("With no arguments Add an argument");
+  });
+
+  it("shows the arguments as a list, not boxes, in the summary", () => {
+    const html = render(build);
+    expect(html).toContain('<ol class="setup-arg-list">');
+    expect(html).not.toContain("setup-arg-boxes");
+    expect(words(html)).not.toContain("Add an argument");
+  });
+
   it("says what it would run with no repository open, without values", () => {
     const html = render(build, { step: "what", repository: null });
     const text = words(html);
@@ -220,13 +266,62 @@ describe("changing one part of a saved command", () => {
     const text = words(html);
     expect(text).toContain("What should it be called? It's the name you'll see wherever you start it.");
     expect(html).toContain('value="Build the game code"');
-    expect(text).toContain("Repositories Where it's offered. Only feast Every repository");
+    expect(text).toContain("Repositories Where it's offered. Every repository Add");
     expect(text).toContain("When it runs Show what it prints Run quietly, tell me when it's done");
     expect(text).toContain("Ask before it runs");
+  });
+
+  it("shows the repositories it's kept to as chips, by their names", () => {
+    const html = render({ ...build, repositories: ["/work/notebook", "D:\\Projects\\feast-art-source"] }, { step: "name" });
+    const text = words(html);
+    expect(text).toContain("Repositories Where it's offered. notebook feast-art-source Add");
+    expect(text).not.toContain("Every repository");
+    expect(html).toContain('aria-label="Take out notebook"');
+    expect(html).toContain('title="D:\\Projects\\feast-art-source"');
+    expect(html).toContain('aria-label="Add a repository" aria-haspopup="dialog" aria-expanded="false"');
   });
 
   it("doesn't ask how one that opens something runs", () => {
     const text = words(render({ ...build, kind: "web", program: "https://example.com", args: [] }, { step: "name" }));
     expect(text).not.toContain("When it runs");
+  });
+});
+
+describe("a program that isn't one", () => {
+  const props = { going: false, onRunItWith: noop, onOpenIt: noop };
+
+  it("says the file can't run by itself, and offers its program or opening it", () => {
+    const html = renderToStaticMarkup(<NotAProgram name="FeastOfTheForgotten.uproject" args={["-game"]} {...props} />);
+    const text = words(html);
+    expect(text).toBe(
+      "FeastOfTheForgotten.uproject isn't a program, so it can't be run. Run the program that opens it, with the file as its first argument. Or open the file the way double-clicking it does, which leaves out -game. Choose the program that opens it… Open it as a file instead",
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("<b>FeastOfTheForgotten.uproject</b>");
+  });
+
+  it("says what opening it leaves out, quoted as it's typed, or nothing with no arguments", () => {
+    expect(words(renderToStaticMarkup(<NotAProgram name="Notes.txt" args={["-game", "Feast of the Forgotten"]} {...props} />))).toContain('which leaves out -game "Feast of the Forgotten".');
+    expect(words(renderToStaticMarkup(<NotAProgram name="Notes.txt" args={[]} {...props} />))).toContain("Or open the file the way double-clicking it does. Choose");
+  });
+
+  it("goes once it's fixed, without saying so again, and can't be used meanwhile", () => {
+    const html = renderToStaticMarkup(<NotAProgram name="Feast.uproject" args={[]} {...props} going />);
+    expect(html).toContain('class="setup-not-program going"');
+    expect(html).not.toContain('role="alert"');
+    expect(html.match(/disabled=""/g)).toHaveLength(2);
+  });
+});
+
+describe("the repositories it's kept to", () => {
+  it("are every repository when there are none, with Add", () => {
+    const text = words(renderToStaticMarkup(<RepositoryChips chosen={[]} here="/work/feast" known={known} onChange={noop} />));
+    expect(text).toBe("Every repository Add");
+  });
+
+  it("are named as Tributary knows them, or by their folder", () => {
+    const html = renderToStaticMarkup(<RepositoryChips chosen={["/work/notebook", "/elsewhere/garden/"]} here={null} known={known} onChange={noop} />);
+    expect(words(html)).toBe("notebook garden Add");
+    expect(html).toContain('aria-label="Take out garden"');
   });
 });

@@ -1003,6 +1003,7 @@ export type Commands = {
   remote_state: { args: { path: string }; returns: RemoteState };
   commits_between: { args: { path: string; from: string; to: string }; returns: NewCommits };
   diagnostics: { args: { path?: string | null }; returns: Diagnostics };
+  custom_program_runs: { args: { path: string; program: string }; returns: boolean };
   forget_avatars: { args: Record<string, never>; returns: void };
   forget_missing_avatars: { args: Record<string, never>; returns: void };
   stop_update_restart: { args: Record<string, never>; returns: void };

@@ -11,7 +11,7 @@ const command = (more: Partial<CustomCommand>): CustomCommand => ({
   program: "./tools/deploy.sh",
   args: ["staging", "{branch}"],
   places: ["palette"],
-  repository: null,
+  repositories: [],
   quiet: false,
   direct: false,
   confirm: true,
@@ -53,7 +53,7 @@ describe("custom commands in the command palette", () => {
       command({}),
       command({ id: "release", name: "Start a release", args: ["{ask:Version}"] }),
       command({ id: "check", name: "Check this commit", places: ["commit"] }),
-      command({ id: "website", name: "Publish the website", repository: "/work/website" }),
+      command({ id: "website", name: "Publish the website", repositories: ["/work/website"] }),
     ]);
     const custom = commands.filter((one) => one.group === "Custom command");
     expect(custom.map((one) => one.label)).toEqual(["Deploy to staging", "Start a release…", "Edit custom commands…"]);

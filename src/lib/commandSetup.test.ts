@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { braceAt, complete, insertValue, offersFor, token } from "./commandSetup";
+import { braceAt, complete, dropIndex, insertValue, moveArgument, offersFor, runWith, token } from "./commandSetup";
+import { fromLine } from "./customCommands";
 
 describe("typing a {", () => {
   it("offers the values, the ones used most first, then Ask me", () => {
@@ -77,5 +78,49 @@ describe("a value's button", () => {
     const done = insertValue("./release.sh", 12, 12, "{ask:Value}", true);
     expect(done.value).toBe("./release.sh {ask:Value}");
     expect(done.value.slice(...done.select)).toBe("Value");
+  });
+});
+
+describe("arguments one by one", () => {
+  const args = ["{folder}\\Feast.uproject", "-game", "-log"];
+
+  it("move one up or down, and leave them as they are for a place that isn't there", () => {
+    expect(moveArgument(args, 2, 0)).toEqual(["-log", "{folder}\\Feast.uproject", "-game"]);
+    expect(moveArgument(args, 0, 1)).toEqual(["-game", "{folder}\\Feast.uproject", "-log"]);
+    expect(moveArgument(args, 0, 2)).toEqual(["-game", "-log", "{folder}\\Feast.uproject"]);
+    expect(moveArgument(args, 1, 1)).toBe(args);
+    expect(moveArgument(args, 0, -1)).toBe(args);
+    expect(moveArgument(args, 2, 3)).toBe(args);
+    expect(moveArgument(args, 5, 0)).toBe(args);
+    // The list itself isn't changed.
+    expect(args).toEqual(["{folder}\\Feast.uproject", "-game", "-log"]);
+  });
+
+  it("land a dragged one after every row whose middle it has passed", () => {
+    const middles = [10, 40, 70];
+    expect(dropIndex(middles, 0, 10)).toBe(0);
+    expect(dropIndex(middles, 0, 39)).toBe(0);
+    expect(dropIndex(middles, 0, 41)).toBe(1);
+    expect(dropIndex(middles, 0, 90)).toBe(2);
+    expect(dropIndex(middles, 2, 50)).toBe(2);
+    expect(dropIndex(middles, 2, 35)).toBe(1);
+    expect(dropIndex(middles, 2, 5)).toBe(0);
+    expect(dropIndex(middles, 1, 40)).toBe(1);
+  });
+});
+
+describe("running a file with the program that opens it", () => {
+  it("puts the file first among the arguments, as it was typed", () => {
+    const line = runWith("C:\\Program Files\\Epic Games\\UE_5.8\\Engine\\Binaries\\Win64\\UnrealEditor.exe", {
+      program: " D:\\Projects\\feast-of-the-forgotten\\FeastOfTheForgotten.uproject ",
+      args: ["-game"],
+    });
+    expect(line).toBe('"C:\\Program Files\\Epic Games\\UE_5.8\\Engine\\Binaries\\Win64\\UnrealEditor.exe" D:\\Projects\\feast-of-the-forgotten\\FeastOfTheForgotten.uproject -game');
+    expect(fromLine(line)).toEqual({
+      program: "C:\\Program Files\\Epic Games\\UE_5.8\\Engine\\Binaries\\Win64\\UnrealEditor.exe",
+      args: ["D:\\Projects\\feast-of-the-forgotten\\FeastOfTheForgotten.uproject", "-game"],
+    });
+    // A file with a space in its name stays one argument.
+    expect(fromLine(runWith("open", { program: "{folder}/My Notes.txt", args: [] })).args).toEqual(["{folder}/My Notes.txt"]);
   });
 });

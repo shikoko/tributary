@@ -33,8 +33,8 @@ export interface CustomCommand {
   args: string[];
   /** Where it's offered. */
   places: CommandPlace[];
-  /** The repository (its folder) it's offered in, or null for every repository. */
-  repository: string | null;
+  /** The repositories (their folders) it's offered in; none for every repository. */
+  repositories: string[];
   /** Runs without showing the Activity panel: a message says when it's done. */
   quiet: boolean;
   /** Shows what it will run, and asks, before running it. */
@@ -74,8 +74,8 @@ export interface CommandValues {
 }
 
 /** A new command, still to be filled in. */
-export function blankCommand(repository: string | null, kind: CommandKind = "run"): CustomCommand {
-  return { id: newCommandId(), name: "", kind, program: "", args: [], places: ["palette"], repository, quiet: false, confirm: true, direct: false };
+export function blankCommand(repositories: string[] = [], kind: CommandKind = "run"): CustomCommand {
+  return { id: newCommandId(), name: "", kind, program: "", args: [], places: ["palette"], repositories, quiet: false, confirm: true, direct: false };
 }
 
 export function newCommandId(): string {
@@ -156,6 +156,21 @@ export function fillParts(text: string, values: CommandValues, missing: (name: s
     } else add(match[0], "typed");
   }
   add(text.slice(from), "typed");
+  return parts;
+}
+
+/** `text` in pieces: the values Tributary fills in ({folder}, {ask:Version}) apart from what's typed around them, to pick them out. */
+export function valueParts(text: string): { text: string; value: boolean }[] {
+  const parts: { text: string; value: boolean }[] = [];
+  let from = 0;
+  for (const found of braced(text)) {
+    const known = found.name === "ask" || ((PLACEHOLDERS as readonly string[]).includes(found.name) && found.label === undefined);
+    if (!known) continue;
+    if (found.at > from) parts.push({ text: text.slice(from, found.at), value: false });
+    parts.push({ text: text.slice(found.at, found.at + found.length), value: true });
+    from = found.at + found.length;
+  }
+  if (from < text.length) parts.push({ text: text.slice(from), value: false });
   return parts;
 }
 
@@ -355,7 +370,7 @@ export function shortLine(line: string, max = 64): string {
 
 /** Whether a command is offered in `place`, in the repository at `folder`. */
 export function offeredIn(command: CustomCommand, place: CommandPlace, folder: string): boolean {
-  return command.places.includes(place) && (command.repository === null || samePath(command.repository, folder));
+  return command.places.includes(place) && (command.repositories.length === 0 || command.repositories.some((path) => samePath(path, folder)));
 }
 
 /** The commands offered in `place` in the repository at `folder`, in the order they were made. */
@@ -396,7 +411,7 @@ export function describeCommand(command: CustomCommand): string {
   const places = PLACES.filter((place) => command.places.includes(place)).map(placeName);
   const parts = [places.length > 0 ? t("customCommands.inPlaces", { places: list(places) }) : t("customCommands.notInAnyMenu")];
   if (command.direct && inAMenu(command)) parts.push(t("customCommands.inTheMenuItself"));
-  if (command.repository) parts.push(t("customCommands.onlyInRepository", { repository: folderName(command.repository) }));
+  if (command.repositories.length > 0) parts.push(t("customCommands.onlyInRepository", { repository: list(command.repositories.map(folderName)) }));
   const { asks } = placeholdersOf(command);
   if (asks.length > 0) parts.push(t("customCommands.asksForLabelsFirst", { labels: list(asks.map((label) => `“${label}”`)) }));
   if (command.quiet && command.kind === "run") parts.push(t("customCommands.runsQuietly"));
@@ -406,7 +421,9 @@ export function describeCommand(command: CustomCommand): string {
 
 /** How a command is set to run, in a few words each: "Only in studio", "Shows what it prints", "Asks before it runs". */
 export function optionWords(command: CustomCommand): string[] {
-  const words = [command.repository ? t("customCommands.onlyInName", { repository: folderName(command.repository) }) : t("customCommands.inEveryRepository")];
+  const words = [
+    command.repositories.length > 0 ? t("customCommands.onlyInName", { repository: list(command.repositories.map(folderName)) }) : t("customCommands.inEveryRepository"),
+  ];
   if (command.kind === "run") words.push(command.quiet ? t("customCommands.runsQuietlyAndSaysWhen") : t("customCommands.showsWhatItPrints"));
   if (command.kind === "run") words.push(command.confirm ? t("customCommands.asksBeforeItRuns") : t("customCommands.runsWithoutAskingShort"));
   else words.push(command.confirm ? t("customCommands.asksBeforeItOpens") : t("customCommands.opensWithoutAskingShort"));
@@ -478,7 +495,7 @@ export function readCommands(value: unknown): CustomCommand[] {
   const kinds = new Set<CommandKind>(KINDS);
   return value.flatMap((item): CustomCommand[] => {
     if (!item || typeof item !== "object") return [];
-    const { id, name, kind, program, args, repository } = item as Record<string, unknown>;
+    const { id, name, kind, program, args, repositories, repository } = item as Record<string, unknown>;
     if (typeof id !== "string" || typeof name !== "string" || typeof program !== "string") return [];
     if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")) return [];
     // One from a newer version that does something this one doesn't know: left out, rather than run as a program.
@@ -493,7 +510,12 @@ export function readCommands(value: unknown): CustomCommand[] {
         program,
         args: kind === "file" || kind === "web" ? [] : (args as string[]),
         places: where,
-        repository: typeof repository === "string" ? repository : null,
+        // Kept to one repository before there could be several: that one.
+        repositories: Array.isArray(repositories)
+          ? repositories.filter((path): path is string => typeof path === "string" && path !== "")
+          : typeof repository === "string" && repository !== ""
+            ? [repository]
+            : [],
         quiet: (item as { quiet?: unknown }).quiet === true,
         // Asking is the safe side: only a command set not to ask doesn't.
         confirm: (item as { confirm?: unknown }).confirm !== false,
@@ -504,15 +526,17 @@ export function readCommands(value: unknown): CustomCommand[] {
 }
 
 /**
- * Commands from settings saved on another computer, for this one: a command kept to one
- * repository goes to the repository with the same folder name here (among `repositories`),
+ * Commands from settings saved on another computer, for this one: each repository a command
+ * is kept to goes to the repository with the same folder name here (among `repositories`),
  * when its folder isn't here.
  */
 export function moveCommands(commands: CustomCommand[], repositories: string[]): CustomCommand[] {
   return commands.map((command) => {
-    if (!command.repository || repositories.some((path) => samePath(path, command.repository!))) return command;
-    const here = repositories.find((path) => folderName(path) === folderName(command.repository!));
-    return here ? { ...command, repository: here } : command;
+    const moved = command.repositories.map((kept) => {
+      if (repositories.some((path) => samePath(path, kept))) return kept;
+      return repositories.find((path) => folderName(path) === folderName(kept)) ?? kept;
+    });
+    return moved.every((path, index) => path === command.repositories[index]) ? command : { ...command, repositories: moved };
   });
 }
 

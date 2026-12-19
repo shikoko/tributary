@@ -34,6 +34,7 @@ import {
   samePath,
   shown,
   typedLine,
+  valueParts,
   valuesFor,
   type CommandRepository,
   type CommandValues,
@@ -47,7 +48,7 @@ const command = (more: Partial<CustomCommand> = {}): CustomCommand => ({
   program: "./tools/deploy.sh",
   args: ["staging", "{branch}"],
   places: ["branch", "palette"],
-  repository: null,
+  repositories: [],
   quiet: false,
   direct: false,
   confirm: true,
@@ -224,7 +225,8 @@ describe("showing one", () => {
   it("describes where it's offered and how it runs", () => {
     expect(describeCommand(command())).toBe("In the command palette and the branch menu.");
     expect(describeCommand(command({ places: ["commit", "open"] }))).toBe("In the Open menu and the commit menu.");
-    expect(describeCommand(command({ places: [], repository: "/work/notebook", quiet: true }))).toBe("Not in any menu. Only in notebook. Runs quietly.");
+    expect(describeCommand(command({ places: [], repositories: ["/work/notebook"], quiet: true }))).toBe("Not in any menu. Only in notebook. Runs quietly.");
+    expect(describeCommand(command({ places: ["palette"], repositories: ["/work/notebook", "D:\\Projects\\feast"] }))).toBe("In the command palette. Only in notebook and feast.");
     expect(describeCommand(command({ places: ["commit"], args: ["{ask:Version}", "{ask:Notes}"], confirm: false }))).toBe("In the commit menu. Asks for “Version” and “Notes” first.");
     expect(describeCommand(command({ places: ["commit"], confirm: false }))).toBe("In the commit menu. Runs without asking.");
     expect(describeCommand(command({ direct: true }))).toBe("In the command palette and the branch menu. In the menu itself, not under Custom commands.");
@@ -237,7 +239,8 @@ describe("showing one", () => {
 
 describe("its options, in a few words", () => {
   it("say where it's offered, how it runs, and whether it asks first", () => {
-    expect(optionWords(command({ repository: "/work/studio" }))).toEqual(["Only in studio", "Shows what it prints", "Asks before it runs"]);
+    expect(optionWords(command({ repositories: ["/work/studio"] }))).toEqual(["Only in studio", "Shows what it prints", "Asks before it runs"]);
+    expect(optionWords(command({ repositories: ["/work/studio", "/work/notebook", "/work/garden"] }))[0]).toBe("Only in studio, notebook and garden");
     expect(optionWords(command({ quiet: true, confirm: false }))).toEqual(["In every repository", "Runs quietly, says when it's done", "Runs without asking"]);
     expect(optionWords(command({ kind: "file", quiet: true }))).toEqual(["In every repository", "Asks before it opens"]);
     expect(optionWords(command({ kind: "web", confirm: false }))).toEqual(["In every repository", "Opens without asking"]);
@@ -328,8 +331,8 @@ describe("where one is offered", () => {
   });
 
   const everywhere = command({ id: "a", places: ["commit", "branch", "palette"] });
-  const notebookOnly = command({ id: "b", places: ["commit"], repository: "/work/notebook/" });
-  const elsewhere = command({ id: "c", places: ["commit"], repository: "/work/website" });
+  const notebookOnly = command({ id: "b", places: ["commit"], repositories: ["/work/notebook/"] });
+  const elsewhere = command({ id: "c", places: ["commit"], repositories: ["/work/website"] });
 
   it("is in the places it's set for, in its repository or in every one", () => {
     expect(offeredIn(everywhere, "palette", "/work/website")).toBe(true);
@@ -385,10 +388,10 @@ describe("saving one", () => {
   });
 
   it("starts a new one running a program, in the command palette, asking first", () => {
-    const blank = blankCommand(null);
-    expect(blank).toMatchObject({ name: "", kind: "run", program: "", args: [], places: ["palette"], repository: null, quiet: false, confirm: true, direct: false });
-    expect(blank.id).not.toBe(blankCommand(null).id);
-    expect(blankCommand("/work/studio", "file")).toMatchObject({ kind: "file", repository: "/work/studio" });
+    const blank = blankCommand();
+    expect(blank).toMatchObject({ name: "", kind: "run", program: "", args: [], places: ["palette"], repositories: [], quiet: false, confirm: true, direct: false });
+    expect(blank.id).not.toBe(blankCommand().id);
+    expect(blankCommand(["/work/studio"], "file")).toMatchObject({ kind: "file", repositories: ["/work/studio"] });
   });
 
   it("knows a command by what it runs, not its name", () => {
@@ -415,7 +418,7 @@ describe("reading them from settings", () => {
       { id: "odd", name: "Odd", program: "make", args: ["test"], places: ["commit", "toolbar"], repository: 7, quiet: "yes" },
     ]);
     expect(read.map((one) => one.id)).toEqual(["deploy", "odd"]);
-    expect(read[1]).toEqual({ id: "odd", name: "Odd", kind: "run", program: "make", args: ["test"], places: ["commit"], repository: null, quiet: false, confirm: true, direct: false });
+    expect(read[1]).toEqual({ id: "odd", name: "Odd", kind: "run", program: "make", args: ["test"], places: ["commit"], repositories: [], quiet: false, confirm: true, direct: false });
   });
 
   it("reads what each one does: one saved before there was a choice runs a program", () => {
@@ -443,7 +446,11 @@ describe("reading them from settings", () => {
       direct: true,
     };
     const [read] = readCommands([saved]);
-    expect(read).toEqual({ ...saved, kind: "run" });
+    // Kept to its one repository, now as a list of them.
+    const { repository, ...rest } = saved;
+    expect(read).toEqual({ ...rest, kind: "run", repositories: [repository] });
+    expect(offeredIn(read, "palette", "d:/projects/feast-of-the-forgotten/")).toBe(true);
+    expect(offeredIn(read, "palette", "D:\\Projects\\tributary")).toBe(false);
     // Trusted by what it runs, worked out as before, so it doesn't ask again.
     expect(fingerprint(read)).toBe(JSON.stringify([saved.program, ...saved.args]));
     // Shown as one line, then saved again untouched: the same program and arguments.
@@ -469,12 +476,40 @@ describe("reading them from settings", () => {
     expect(readCommands([command({ direct: true })])[0].direct).toBe(true);
   });
 
-  it("moves a command kept to one repository to the one with the same folder name here", () => {
+  it("reads the repositories it's kept to: several, one from before, or none for every repository", () => {
+    expect(readCommands([command({ repositories: ["/work/notebook", "/work/garden"] })])[0].repositories).toEqual(["/work/notebook", "/work/garden"]);
+    const { repositories: _repositories, ...before } = command();
+    expect(readCommands([{ ...before, repository: "/work/notebook" }])[0].repositories).toEqual(["/work/notebook"]);
+    expect(readCommands([{ ...before, repository: null }])[0].repositories).toEqual([]);
+    expect(readCommands([before])[0].repositories).toEqual([]);
+    // Anything else in the list is left out.
+    expect(readCommands([{ ...before, repositories: ["/work/notebook", 7, "", null] }])[0].repositories).toEqual(["/work/notebook"]);
+    expect(readCommands([{ ...before, repositories: "/work/notebook" }])[0].repositories).toEqual([]);
+  });
+
+  it("moves each repository a command is kept to, to the one with the same folder name here", () => {
+    const kept = command({ id: "e", repositories: ["/work/notebook", "/work/garden"] });
     const moved = moveCommands(
-      [command({ id: "a", repository: "/Users/maya/notebook" }), command({ id: "b", repository: "/Users/maya/website" }), command({ id: "c" }), command({ id: "d", repository: "/work/notebook" })],
+      [
+        command({ id: "a", repositories: ["/Users/maya/notebook"] }),
+        command({ id: "b", repositories: ["/Users/maya/website"] }),
+        command({ id: "c" }),
+        command({ id: "d", repositories: ["/Users/maya/notebook", "/Users/maya/website", "/Users/maya/garden"] }),
+        kept,
+      ],
       ["/work/notebook", "/work/garden"],
     );
-    expect(moved.map((one) => one.repository)).toEqual(["/work/notebook", "/Users/maya/website", null, "/work/notebook"]);
+    expect(moved.map((one) => one.repositories)).toEqual([["/work/notebook"], ["/Users/maya/website"], [], ["/work/notebook", "/Users/maya/website", "/work/garden"], ["/work/notebook", "/work/garden"]]);
+    // One with nothing to move is left as it was.
+    expect(moved[4]).toBe(kept);
+  });
+
+  it("is offered in any of the repositories it's kept to", () => {
+    const two = command({ places: ["palette"], repositories: ["/work/notebook", "C:\\Work\\Garden"] });
+    expect(offeredIn(two, "palette", "/work/notebook/")).toBe(true);
+    expect(offeredIn(two, "palette", "c:/work/garden")).toBe(true);
+    expect(offeredIn(two, "palette", "/work/website")).toBe(false);
+    expect(offeredIn(two, "commit", "/work/notebook")).toBe(false);
   });
 });
 
@@ -509,5 +544,28 @@ describe("its values", () => {
     expect(remoteFor({ ...notebook, remotes: ["origin", "team/eu"], upstream: "team/eu/main" }, { kind: "commit", sha: "s" })).toBe("team/eu");
     expect(remoteFor({ ...notebook, remotes: ["fork", "team"], upstream: null }, { kind: "head" })).toBe("fork");
     expect(remoteFor({ ...notebook, remotes: [], upstream: null }, { kind: "head" })).toBeNull();
+  });
+});
+
+describe("its values among what's typed", () => {
+  it("are picked out of an argument, the ones Tributary knows only", () => {
+    expect(valueParts("{folder}\\Feast.uproject")).toEqual([
+      { text: "{folder}", value: true },
+      { text: "\\Feast.uproject", value: false },
+    ]);
+    expect(valueParts("--branch={branch}@{sha}")).toEqual([
+      { text: "--branch=", value: false },
+      { text: "{branch}", value: true },
+      { text: "@", value: false },
+      { text: "{sha}", value: true },
+    ]);
+    expect(valueParts("v{ask:Version}")).toEqual([
+      { text: "v", value: false },
+      { text: "{ask:Version}", value: true },
+    ]);
+    // One it doesn't know, a label on one that takes none, and a brace written twice are typed text.
+    expect(valueParts("{repoPath}/{folder:x}/{{x}}")).toEqual([{ text: "{repoPath}/{folder:x}/{{x}}", value: false }]);
+    expect(valueParts("-game")).toEqual([{ text: "-game", value: false }]);
+    expect(valueParts("")).toEqual([]);
   });
 });

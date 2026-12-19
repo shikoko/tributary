@@ -211,7 +211,7 @@ export function useCustomCommands({ notify, showActivity, openSettings }: Option
      */
     edit: (command: CustomCommand | null, place?: CommandPlace) => {
       if (command) setEditing({ command, isNew: false, step: null });
-      else setEditing({ command: { ...blankCommand(null), places: [place ?? "palette"] }, isNew: true, step: null });
+      else setEditing({ command: { ...blankCommand(), places: [place ?? "palette"] }, isNew: true, step: null });
       openSettings();
     },
     /** Change one part of the command being changed (`step`), or go back to its summary (null). */
