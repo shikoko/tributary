@@ -11,7 +11,11 @@ import { decodePng } from "../../../e2e/png.mjs";
  * swapped for H's for it, in their own font and place (flat on the baseline, as tall as
  * capitals), and put back. The box's rows are those, in a column just after the H's, unlike
  * the search box's background above it; a row is the H's where, between their ends, one pixel
- * differs from the next by at least half the most any does.
+ * differs from the next by at least half the most any does. Their baseline is the last such
+ * row. The rows above them are what's left of the box over the capitals' height in whole
+ * screen pixels (the name's own height, --cap-pixels), as in centred.mjs: their top row is
+ * only partly covered, and with the font hinted, as on the CI's Linux, it can be too faint to
+ * count.
  */
 async function searchKindRows(page) {
   const scale = await page.evaluate(() => devicePixelRatio);
@@ -25,9 +29,10 @@ async function searchKindRows(page) {
     range.selectNodeContents(label);
     const words = range.getBoundingClientRect();
     const box = label.parentElement.getBoundingClientRect();
+    const capitals = label.getBoundingClientRect().height;
     // The placeholder's H's, from where the box's words start, as wide as the name's.
     const typed = input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft);
-    return { top: box.top, bottom: box.bottom, left: words.left, right: words.right, typed };
+    return { top: box.top, bottom: box.bottom, left: words.left, right: words.right, typed, capitals };
   });
   let shot;
   try {
@@ -45,8 +50,8 @@ async function searchKindRows(page) {
   let [top, bottom] = Array(2).fill(Math.round(((where.top + where.bottom) / 2) * scale));
   while (difference(shot.at(column, top - 1), outside) > 6) top--;
   while (difference(shot.at(column, bottom + 1), outside) > 6) bottom++;
-  /** The first and last rows of the H's between `left` and `right` (CSS pixels), from `top`. */
-  const ink = (left, right) => {
+  /** The last row of the H's between `left` and `right` (CSS pixels): their baseline. */
+  const baseline = (left, right) => {
     const rows = [];
     for (let y = top; y <= bottom; y++) {
       let sharpest = 0;
@@ -54,11 +59,12 @@ async function searchKindRows(page) {
       rows.push(sharpest);
     }
     const full = Math.max(...rows);
-    return [top + rows.findIndex((value) => value >= full / 2), bottom - [...rows].reverse().findIndex((value) => value >= full / 2)];
+    return bottom - [...rows].reverse().findIndex((value) => value >= full / 2);
   };
-  const [first, last] = ink(where.left, where.right);
-  const [, typedLast] = ink(where.typed, where.typed + where.right - where.left);
-  return { scale, height: bottom - top + 1, above: first - top, below: bottom - last, baseline: last, typedBaseline: typedLast };
+  const last = baseline(where.left, where.right);
+  const height = bottom - top + 1;
+  const below = bottom - last;
+  return { height, above: height - below - Math.round(where.capitals * scale), below, baseline: last, typedBaseline: baseline(where.typed, where.typed + where.right - where.left) };
 }
 
 export default async function ({ browserName, browser, userAgent, preview, page, demos, folder, locks, step, accessible, expect, dismissToast, row, scrollList, openNotebook }) {
