@@ -10,6 +10,7 @@ import { buildDemos, demoEnv, STUDIO_PULL_REQUEST_CONVERSATIONS, STUDIO_PULL_REQ
 import { startLockServer } from "../lfs-locks.mjs";
 import { startPreview } from "../server.mjs";
 import { removeFolder, tempFolder } from "./folders.mjs";
+import { macFocus } from "./mac-focus.mjs";
 
 /**
  * What the preview fakes for the studio demo: its pull requests and their comments from the
@@ -42,7 +43,7 @@ const CUT_OFF = /^Fetch API cannot load .*\/__preview\/invoke due to access cont
  * A fresh session in `browser`, for the file `name`: its log is kept in `lines`, to print
  * once it's done (files run at the same time), and `failed` counts the steps that failed.
  */
-export async function startSession({ browser, browserName, userAgent, axeSource, screenshots, name }) {
+export async function startSession({ browser, browserName, userAgent, likeAMac = false, axeSource, screenshots, name }) {
   const lines = [];
   const log = (line) => lines.push(line);
   const folder = tempFolder();
@@ -51,6 +52,7 @@ export async function startSession({ browser, browserName, userAgent, axeSource,
   const preview = await startPreview({ port: 0, quiet: true, env: demoEnv(demos) });
   const context = await browser.newContext({ viewport: { width: 1440, height: 860 }, userAgent });
   const page = await context.newPage();
+  if (likeAMac) await page.addInitScript(macFocus);
   const errors = [];
   page.on("pageerror", (error) => {
     if (!CUT_OFF.test(String(error))) errors.push(String(error));

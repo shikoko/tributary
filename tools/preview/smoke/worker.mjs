@@ -32,8 +32,13 @@ if (process.platform === "darwin" || browserName === "webkit") {
   await probe.close();
 }
 
+// WebKit on Linux focuses a button when it's clicked, as Chromium does; on a Mac it doesn't,
+// and that's the WebKit the Mac app's window uses. So off a Mac, its clicks move the focus as
+// a Mac's do (mac-focus.mjs), and a pull request's run (on Linux) finds what only fails there.
+const likeAMac = browserName === "webkit" && process.platform !== "darwin";
+
 const name = basename(file, ".mjs");
-const session = await startSession({ browser, browserName, userAgent, axeSource, screenshots, name });
+const session = await startSession({ browser, browserName, userAgent, likeAMac, axeSource, screenshots, name });
 try {
   const { default: run } = await import(pathToFileURL(file).href);
   await run(session);
