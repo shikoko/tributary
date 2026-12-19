@@ -122,7 +122,7 @@ const setting = (page, key, value) =>
     [key, value],
   );
 
-export default async function ({ page, demos, step, accessible, expect, dismissToast, row, openNotebook }) {
+export default async function ({ browserName, page, demos, step, accessible, expect, dismissToast, row, openNotebook }) {
   const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
   await openNotebook();
   const menu = page.locator(".context-menu").first();
@@ -663,13 +663,15 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     expect((await written()) === shownLine, `copied "${await written()}", not the command "${shownLine}"`);
     expect((await toggle.getAttribute("aria-expanded")) === "false", "copying the command opened its output");
     await accessible("a running custom command's row with its copy button");
-    // The keyboard: from the row to its copy button, which shows.
+    // The keyboard: from the row to its copy button, which shows. (On a Mac, Tab reaches a
+    // button only with the Mac's keyboard navigation on; Option-Tab always does.)
     await page.mouse.move(4, 4);
     seen = await opacity("0");
     expect(seen === "0", `the row's copy button stayed (opacity ${seen}) when the pointer left`);
     await toggle.focus();
-    await page.keyboard.press("Tab");
-    expect(await copy.evaluate((button) => document.activeElement === button), "Tab from the row didn't reach its copy button");
+    const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+    await page.keyboard.press(tab);
+    expect(await copy.evaluate((button) => document.activeElement === button), `${tab} from the row didn't reach its copy button`);
     seen = await opacity("1");
     expect(seen === "1", `the row's copy button doesn't show (opacity ${seen}) when the keyboard reaches it`);
     // Once it prints, its box opens, with what it printed and a button that copies that.
