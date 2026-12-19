@@ -130,19 +130,43 @@
   color: var(--text-muted);
 }
 
-/* Messages, Files or Code: what the search box looks in. The box is as wide as the kind's
-   name (a hidden copy of it, with the menu's padding), and the menu fills it. */
+/* Messages, Files or Code: what the search box looks in. The box shows the kind's name and
+   is as wide as it (with room for the arrow), and the menu lies over it, invisible: its own
+   words are centred by the font's whole line, which put them a pixel high in the box at 100%
+   and two or three screen pixels high at 150% and 200%. */
 .search-mode-box {
+  --search-mode-height: 22px;
   position: relative;
   flex: none;
   display: flex;
+  align-items: flex-start;
+  height: var(--search-mode-height);
+  padding: 0 var(--space-20) 0 var(--space-6);
+  border-radius: var(--radius-md);
+  background: rgb(var(--overlay-rgb) / 0.06)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 16 16' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E")
+    no-repeat right 5px center;
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
 }
 
-.search-mode-size {
-  visibility: hidden;
-  height: 22px;
-  padding: 0 var(--space-20) 0 var(--space-6);
-  font-size: var(--type-sm);
+.search-mode-box:hover {
+  background-color: rgb(var(--overlay-rgb) / 0.1);
+  color: var(--text);
+}
+
+/* The kind's name, trimmed to its capitals (see --cap-pixels), a whole number of screen
+   pixels below the box's top, so it rounds with the box wherever the box is. The room around
+   the capitals is shared evenly where it can be (at 150%, 10 screen pixels above and 10
+   below); where it's an odd number of them (13 at 100%, 27 at 200%), the extra one goes
+   above, which puts the name on the baseline of what's typed beside it. A hundredth of a
+   pixel more, so an exact half rounds up whatever the browser's arithmetic makes of it
+   (as in menus.css). */
+.search-mode-label {
+  text-box: trim-both cap alphabetic;
+  height: var(--cap-pixels);
+  align-content: unsafe end;
+  margin-top: round(nearest, calc((var(--search-mode-height) - var(--cap-pixels)) / 2 + 0.01px), var(--device-pixel, 1px));
   white-space: nowrap;
 }
 
@@ -150,24 +174,16 @@
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 22px;
+  height: 100%;
   padding: 0 var(--space-20) 0 var(--space-6);
   border: none;
   border-radius: var(--radius-md);
-  background: rgb(var(--overlay-rgb) / 0.06)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 16 16' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E")
-    no-repeat right 5px center;
-  color: var(--text-secondary);
+  background: transparent;
+  color: transparent;
   font: inherit;
-  font-size: var(--type-sm);
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
-}
-
-.search-mode:hover {
-  background-color: rgb(var(--overlay-rgb) / 0.1);
-  color: var(--text);
 }
 
 .search:focus-within {
