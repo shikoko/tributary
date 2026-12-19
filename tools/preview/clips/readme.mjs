@@ -1,22 +1,24 @@
 // The README's moving pictures (see clips.mjs): `npm run preview:clips -- readme` records them
 // into docs/images/clips/. Each is a close-up of one feature, already open when the recording
-// starts, shown as a window on a backdrop as the website shows the app. The pointer moves
-// quickly and eases in, so the recordings spend their time on what happens, not on getting
-// there. The demos are shared by the scenes, in this order: the ones that change a repository
-// put it back, or come after the last scene that uses it.
+// starts, shown beside its words in the README: just the window, nothing around it. The
+// pointer moves quickly and eases in, so the recordings spend their time on what happens, not
+// on getting there. The demos are shared by the scenes, in this order: the ones that change a
+// repository put it back, or come after the last scene that uses it. The last few are the
+// release notes' own scenes, recorded again for the README (see `again`).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { demoForks, STUDIO_PULL_REQUEST_CONVERSATIONS, STUDIO_PULL_REQUEST_DETAILS, STUDIO_PULL_REQUESTS } from "../demo.mjs";
+import release024 from "./v0.24.0.mjs";
+import release025 from "./v0.25.0.mjs";
+import release026 from "./v0.26.0.mjs";
 
-/** The website's lane colours, one for each recording's glow. */
-const LANE = { blue: "#1fb5ff", pink: "#ff4f9a", amber: "#ffad1f", green: "#2fd38a", purple: "#8f6bff" };
-
-/** The README's big recordings, one across the page, and the smaller ones, two to a row. */
-const BIG = { width: 1400, height: 860 };
-const SMALL = { width: 960, height: 600 };
-const big = (glow, more = {}) => ({ frame: { ...BIG, glow }, width: BIG.width, ...more });
-const small = (glow, more = {}) => ({ frame: { ...SMALL, glow }, width: SMALL.width, ...more });
+/**
+ * How wide the recordings are: the README shows each beside its words, about half the page
+ * wide, and these are twice that, for sharp screens.
+ */
+const WIDTH = 960;
+const beside = (more = {}) => ({ width: WIDTH, ...more });
 
 /** A window a little smaller than usual, so a close-up of it shows everything bigger. */
 const WINDOW = { width: 1120, height: 700, storage: { "tributary.sidebar.open": false } };
@@ -133,6 +135,24 @@ function requests(forge) {
   };
 }
 
+/** A window smaller than the release notes', for their whole-window recordings: in the README's close-up, everything shows bigger. */
+const NEAR = { width: 960, height: 600 };
+
+/**
+ * A release note's scene (clips/v<version>.mjs), recorded again for the README: as wide as
+ * the README's others, and with `window`, in a window that size, recorded whole or only its
+ * `region`.
+ */
+function again(scene, { window = null, region = null } = {}) {
+  return ({ open, record, ...rest }) =>
+    scene({
+      ...rest,
+      open: (repo, options) => open(repo, window ? { ...options, ...window } : options),
+      record: (page, sceneRegion, actions, options) =>
+        record(page, region ?? (window ? { x: 0, y: 0, ...page.viewportSize() } : sceneRegion), actions, { ...options, width: WIDTH }),
+    });
+}
+
 export default {
   /**
    * The graph: feature/export's label dragged onto main's, merged from the menu that opens,
@@ -170,7 +190,7 @@ export default {
         await page.waitForTimeout(1300);
         await glide(page, CORNER, { ms: 300 });
       },
-      big(LANE.blue, { fadeBack: true }),
+      beside({ fadeBack: true }),
     );
     await page.close();
     git(demos.notebook, ["stash", "pop", "-q"]);
@@ -211,7 +231,7 @@ export default {
         await tap(page, modes.getByRole("button", { name: "Swipe" }), 300);
         await glide(page, CORNER, { ms: 300 });
       },
-      big(LANE.pink),
+      beside(),
     );
     await page.close();
   },
@@ -238,7 +258,7 @@ export default {
         await page.waitForTimeout(500);
         await glide(page, CORNER, { ms: 300 });
       },
-      small(LANE.purple, { fadeBack: true }),
+      beside({ fadeBack: true }),
     );
     await page.close();
   },
@@ -270,7 +290,7 @@ export default {
         await glide(page, CORNER, { ms: 300 });
         await page.waitForTimeout(400);
       },
-      small(LANE.pink),
+      beside(),
     );
     await page.close();
   },
@@ -302,7 +322,7 @@ export default {
         await page.waitForTimeout(1500);
         await glide(page, CORNER, { ms: 300 });
       },
-      big(LANE.purple, { fadeBack: true }),
+      beside({ fadeBack: true }),
     );
     await page.close();
   },
@@ -326,7 +346,7 @@ export default {
         await tap(page, view.getByRole("button", { name: "7 days" }).first(), 1300);
         await glide(page, CORNER, { ms: 300 });
       },
-      small(LANE.blue),
+      beside(),
     );
     await page.close();
   },
@@ -352,7 +372,7 @@ export default {
         }
         await glide(page, CORNER, { ms: 300 });
       },
-      small(LANE.amber),
+      beside(),
     );
     await page.close();
   },
@@ -389,7 +409,7 @@ export default {
         for (const n of [1, 2, 0]) await tap(page, dialog.locator(".history-time").nth(n), 1000);
         await glide(page, CORNER, { ms: 300 });
       },
-      small(LANE.purple),
+      beside(),
     );
     await page.close();
   },
@@ -420,7 +440,7 @@ export default {
         await tap(page, dialog.locator(".shelf", { hasText: "Tavern sign" }).locator(".shelf-files-toggle"), 1600);
         await glide(page, CORNER, { ms: 300 });
       },
-      small(LANE.green, { fadeBack: true }),
+      beside({ fadeBack: true }),
     );
     await page.close();
   },
@@ -452,10 +472,81 @@ export default {
         await page.waitForTimeout(1400);
         await glide(page, CORNER, { ms: 300 });
       },
-      big(LANE.green, { fadeBack: true }),
+      beside({ fadeBack: true }),
     );
     await page.close();
   },
+
+  /** Custom commands: Deploy to staging, from a branch's menu, asked first, and what it prints (not the details panel beside them). */
+  "custom-commands": again(release026["custom-commands"], { window: NEAR, region: { x: 0, y: 0, width: 760, height: NEAR.height } }),
+
+  /** Identities: the notebook changed from Personal to Work in the status bar, and Work in Settings. */
+  identities: again(release024.identities, { window: { width: 1120, height: 700 } }),
+
+  /** Languages: Chinese chosen on the start screen, a repository opened in it, and Simple mode. */
+  languages: again(release024.languages, { window: NEAR }),
+
+  /** Moving a branch: testing's label dragged onto another commit, moved and pushed from the menu. */
+  "move-a-branch": again(release026["move-a-branch"]),
+
+  /** Picking for a release: what develop has and main doesn't, searched by ticket IDs, cherry-picked. */
+  "pick-for-a-release": again(release026["pick-for-a-release"], { window: NEAR }),
+
+  /**
+   * The notebook as if it were inside WSL, in Ubuntu (the status bar names it and the folder as
+   * it's known there): Fetch brings in a branch Priya pushed to origin.
+   */
+  async wsl({ open, demos, record }) {
+    const folder = demos.notebook;
+    const branch = "feature/print-view";
+    teammate(folder, PRIYA, "Add a print view for notebooks", { "src/print/view.ts": "export const PRINT = true;\n" }, branch);
+    // Roomy enough for the details, which a fetch brings back anyway (it selects main again).
+    const window = { width: 1120, height: 700 };
+    const page = await open(folder, {
+      ...window,
+      storage: { "tributary.sidebar.open": false },
+      fakes: { wsl: { distro: "Ubuntu", path: "/home/sam/notebook", git: "2.43.0" } },
+    });
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const chip = page.locator(".wsl-chip");
+      await chip.waitFor({ timeout: 15_000 });
+      // The toolbar's first remote button; this narrow, it shows no word.
+      const fetch = page.locator('.toolbar-actions [data-tour="remote"]').first();
+      await page.waitForTimeout(900);
+      const corner = { x: window.width - 1, y: window.height - 1 };
+      page.pointerAt = { ...corner };
+      await page.mouse.move(corner.x, corner.y);
+      await record(
+        page,
+        { x: 0, y: 0, ...window },
+        async () => {
+          await page.waitForTimeout(600);
+          await glide(page, chip, { ms: 420 });
+          await page.waitForTimeout(1300);
+          await tap(page, fetch);
+          await row(page, "Add a print view for notebooks").waitFor({ timeout: 15_000 });
+          await page.waitForTimeout(500);
+          await glide(page, row(page, "Add a print view for notebooks"), { ms: 380, dx: -120 });
+          await page.waitForTimeout(1800);
+          await glide(page, corner, { ms: 300 });
+          await page.waitForTimeout(500);
+        },
+        beside(),
+      );
+    } finally {
+      await page.close();
+      // As it was: no print view branch, here or on origin.
+      git(folder, ["push", "-q", "origin", "--delete", branch]);
+      git(folder, ["update-ref", "-d", `refs/remotes/origin/${branch}`]);
+    }
+  },
+
+  /** Passwords: Fetch asks for an SSH key's passphrase in a small window, and goes through. */
+  passwords: again(release025["ask-for-a-passphrase"], {
+    window: { width: 1280, height: 640 },
+    region: { x: 0, y: 0, width: 900, height: 640 },
+  }),
 
   /** A merge conflict in store.ts, resolved here with both sides, mine first. */
   async conflicts({ open, demos, record }) {
@@ -494,7 +585,7 @@ export default {
         await tap(page, card.getByRole("button", { name: "Mine, then theirs" }), 1700, { ms: 220 });
         await glide(page, CORNER, { ms: 300 });
       },
-      small(LANE.amber, { fadeBack: true }),
+      beside({ fadeBack: true }),
     );
     await page.close();
   },
@@ -529,7 +620,7 @@ export default {
         await page.waitForTimeout(1300);
         await glide(page, CORNER, { ms: 300 });
       },
-      big(LANE.amber, { fadeBack: true }),
+      beside({ fadeBack: true }),
     );
     await page.close();
   },
@@ -556,9 +647,8 @@ export default {
         await page.waitForTimeout(900);
         await glide(page, CORNER, { ms: 300 });
       },
-      small(LANE.pink),
+      beside(),
     );
     await page.close();
   },
-
 };
