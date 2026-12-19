@@ -13,17 +13,18 @@ name: Build
 # The next version comes from the labels of the pull requests merged since the last
 # release (.github/scripts/next-version.mjs).
 #
-# The Windows files can be code-signed by SignPath (SignPath Foundation's certificate, see
+# The Windows files are code-signed by SignPath (SignPath Foundation's certificate, see
 # site/code-signing.html), with what SignPath may sign set in the project's artifact
-# configuration (.github/signpath/artifact-configuration.xml). For now only by hand, with
-# its test certificate, until SignPath has the real one.
+# configuration (.github/signpath/artifact-configuration.xml): releases, once the
+# SIGN_RELEASES repository variable is true, and builds started by hand with Sign ticked,
+# with SignPath's test certificate (.github/scripts/signing-policy.mjs). Betas aren't signed.
 on:
   push:
     branches: [develop, main]
   workflow_dispatch:
     inputs:
       sign:
-        description: Sign the Windows files with SignPath's test certificate
+        description: Sign the Windows files with SignPath's test certificate (not on main)
         type: boolean
         default: false
 
@@ -49,6 +50,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       build: ${{ steps.changes.outputs.build }}
+      signing: ${{ steps.signing.outputs.policy }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -100,6 +102,17 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # The SignPath signing policy the Windows files are signed with (release-signing or
+      # test-signing), or none.
+      - name: Signing
+        id: signing
+        env:
+          SIGN_RELEASES: ${{ vars.SIGN_RELEASES }}
+          SIGN_BY_HAND: ${{ github.event_name == 'workflow_dispatch' && inputs.sign }}
+        run: |
+          policy=$(node .github/scripts/signing-policy.mjs)
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.name }}
     needs: version
@@ -113,16 +126,12 @@ jobs:
     # as updates).
     environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && 'release' || 'test-build' }}
     # To attest where the installers came from (below): a token to sign with, and where the
-    # attestations are kept. SignPath reads the job and the files it signs from the run.
+    # attestations are kept.
     permissions:
       contents: read
-      actions: read
       id-token: write
       attestations: write
       artifact-metadata: write
-    env:
-      # The SignPath signing policy the Windows files are signed with, or none.
-      SIGNPATH_POLICY: ${{ inputs.sign && 'test-signing' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -136,24 +145,6 @@ jobs:
               src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
               src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
               src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
-          - name: Windows
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-            rust-targets: x86_64-pc-windows-msvc
-            arch: x64
-            bundles: |
-              src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
-              src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe.sig
-          # For Windows on ARM (Snapdragon laptops, Windows on a Mac with Apple Silicon), built
-          # on an ARM runner: the same setup, as _arm64-setup.exe.
-          - name: Windows ARM
-            os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            rust-targets: aarch64-pc-windows-msvc
-            arch: arm64
-            bundles: |
-              src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
-              src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*-setup.exe.sig
           # An AppImage, which runs on most Linux systems with a C library as new as the
           # Ubuntu it's built on or newer (so the oldest Ubuntu there's a runner for), and
           # updates itself. And an .rpm for Fedora (and other systems that use .rpm files),
@@ -206,32 +197,6 @@ jobs:
       - name: Third-party notices
         run: node tools/notices.mjs
 
-      # The terms of use, on the installer's licence page (as rich text), which shows when
-      # the setup below can't show its own window. The setup shows them itself.
-      - name: Terms of use
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          mkdir -p src-tauri/target
-          node tools/terms-rtf.mjs src-tauri/target/TERMS.rtf
-          echo "TERMS_RTF=$GITHUB_WORKSPACE/src-tauri/target/TERMS.rtf" >> "$GITHUB_ENV"
-
-      # Tributary's uninstall window: the setup, without installers in it, installed with the
-      # app (as a resource), which the uninstall entry points to (src-tauri/windows/hooks.nsh).
-      # It carries the release's version, like the rest (SignPath checks it).
-      - name: Uninstall window
-        if: runner.os == 'Windows'
-        shell: bash
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          npm run setup:build
-          TRIBUTARY_VERSION="$VERSION" TAURI_CONFIG="{\"version\":\"$VERSION\"}" \
-            cargo build --release --manifest-path src-tauri/Cargo.toml -p tributary-setup --features custom-protocol --target ${{ matrix.target }}
-          mkdir -p src-tauri/target/uninstall
-          cp "src-tauri/target/${{ matrix.target }}/release/tributary-setup.exe" src-tauri/target/uninstall/tributary-uninstall.exe
-          echo "UNINSTALLER=target/uninstall/tributary-uninstall.exe" >> "$GITHUB_ENV"
-
       # With the signing key secret set, the installers are signed for automatic updates too.
       - name: Build installers
         shell: bash
@@ -246,18 +211,10 @@ jobs:
           # runner has no FUSE to mount it.
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
-          config=$(node -e '
-            const config = { version: process.env.VERSION, bundle: {} };
-            if (process.env.TAURI_SIGNING_PRIVATE_KEY) config.bundle.createUpdaterArtifacts = true;
-            if (process.env.TERMS_RTF) config.bundle.licenseFile = process.env.TERMS_RTF;
-            if (process.env.UNINSTALLER) config.bundle.resources = { [process.env.UNINSTALLER]: "tributary-uninstall.exe" };
-            console.log(JSON.stringify(config));
-          ')
-          echo "$config" > "$RUNNER_TEMP/tauri-config.json"
+          config=$(node .github/scripts/tauri-config.mjs)
           # On Linux, the AppImage and the .rpm (not the .deb "all" would add). The x64 Linux job
-          # makes a .deb too, for the Flatpak (see below). On Windows, only the program: it's
-          # signed before the installers are made around it (below).
-          npm run tauri build -- --target ${{ matrix.target }} --config "$config" ${{ matrix.target == 'x86_64-unknown-linux-gnu' && '--bundles appimage,rpm,deb' || runner.os == 'Linux' && '--bundles appimage,rpm' || runner.os == 'Windows' && '--no-bundle' || '' }}
+          # makes a .deb too, for the Flatpak (see below).
+          npm run tauri build -- --target ${{ matrix.target }} --config "$config" ${{ matrix.target == 'x86_64-unknown-linux-gnu' && '--bundles appimage,rpm,deb' || runner.os == 'Linux' && '--bundles appimage,rpm' || '' }}
 
       # The disk image opens on a window showing Tributary and Applications over the
       # background, telling people to drag one onto the other: Finder keeps that window's
@@ -275,117 +232,6 @@ jobs:
             echo "::error::The disk image has no window settings: it would open as a plain Finder window."
             exit 1
           fi
-
-      # On Windows, what people download is Tributary's own setup: a window in the app's
-      # style that carries two installers for the app (just for you, and for everyone on the
-      # PC) and runs one silently. It's also what the automatic updates download, and it's the
-      # only Windows file in the release. With SignPath, each layer is signed before it's put
-      # in the next: the program and the uninstall window, then the installers, then the setup.
-      #
-      # Making an installer marks the program inside as installed by one (for the updater),
-      # which changes the file: that's done here instead, before the program is signed, and the
-      # installers are made without it (--no-binary-patching).
-      - name: Mark the program as installed by an installer
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          node -e '
-            const fs = require("fs");
-            const file = process.argv[1];
-            const data = fs.readFileSync(file);
-            const at = data.indexOf("__TAURI_BUNDLE_TYPE_VAR_UNK");
-            if (at < 0) {
-              console.error(`::error::${file} has no bundle type to mark (has Tauri changed how it does this?).`);
-              process.exit(1);
-            }
-            data.write("__TAURI_BUNDLE_TYPE_VAR_NSS", at);
-            fs.writeFileSync(file, data);
-          ' "src-tauri/target/${{ matrix.target }}/release/tributary.exe"
-
-      - name: Sign the program
-        if: runner.os == 'Windows' && env.SIGNPATH_POLICY != ''
-        uses: ./.github/actions/signpath
-        with:
-          name: program-${{ matrix.arch }}
-          arch: ${{ matrix.arch }}
-          files: |
-            src-tauri/target/${{ matrix.target }}/release/tributary.exe
-            src-tauri/target/uninstall/tributary-uninstall.exe
-          policy: ${{ env.SIGNPATH_POLICY }}
-          version: ${{ needs.version.outputs.version }}
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-
-      - name: Build the installers
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          bundle=src-tauri/target/${{ matrix.target }}/release/bundle/nsis
-          work=src-tauri/target/setup-installers
-          rm -rf "$bundle" "$work"
-          mkdir -p "$work"
-          # Just for you (in your own folder).
-          npm run tauri bundle -- --target ${{ matrix.target }} --bundles nsis --no-binary-patching --config "$RUNNER_TEMP/tauri-config.json" \
-            --config '{"bundle":{"createUpdaterArtifacts":false}}'
-          mv "$(ls "$bundle"/*-setup.exe)" "$work/just-me.exe"
-          # The same app, for everyone on the PC (in Program Files).
-          npm run tauri bundle -- --target ${{ matrix.target }} --bundles nsis --no-binary-patching --config "$RUNNER_TEMP/tauri-config.json" \
-            --config '{"bundle":{"createUpdaterArtifacts":false,"windows":{"nsis":{"installMode":"perMachine"}}}}'
-          mv "$(ls "$bundle"/*-setup.exe)" "$work/everyone.exe"
-
-      - name: Sign the installers
-        if: runner.os == 'Windows' && env.SIGNPATH_POLICY != ''
-        uses: ./.github/actions/signpath
-        with:
-          name: installers-${{ matrix.arch }}
-          arch: ${{ matrix.arch }}
-          files: |
-            src-tauri/target/setup-installers/just-me.exe
-            src-tauri/target/setup-installers/everyone.exe
-          policy: ${{ env.SIGNPATH_POLICY }}
-          version: ${{ needs.version.outputs.version }}
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-
-      - name: Build the setup
-        if: runner.os == 'Windows'
-        shell: bash
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          bundle=src-tauri/target/${{ matrix.target }}/release/bundle/nsis
-          work=src-tauri/target/setup-installers
-          npm run setup:build
-          TRIBUTARY_INSTALLER="$(cygpath -w "$PWD/$work/just-me.exe")" \
-          TRIBUTARY_INSTALLER_ALL="$(cygpath -w "$PWD/$work/everyone.exe")" \
-          TRIBUTARY_VERSION="$VERSION" TAURI_CONFIG="{\"version\":\"$VERSION\"}" \
-            cargo build --release --manifest-path src-tauri/Cargo.toml -p tributary-setup --features custom-protocol --target ${{ matrix.target }}
-          cp "src-tauri/target/${{ matrix.target }}/release/tributary-setup.exe" "$bundle/Tributary_${VERSION}_${{ matrix.arch }}-setup.exe"
-
-      - name: Sign the setup
-        if: runner.os == 'Windows' && env.SIGNPATH_POLICY != ''
-        uses: ./.github/actions/signpath
-        with:
-          name: setup-${{ matrix.arch }}
-          arch: ${{ matrix.arch }}
-          files: src-tauri/target/${{ matrix.target }}/release/bundle/nsis/Tributary_${{ needs.version.outputs.version }}_${{ matrix.arch }}-setup.exe
-          policy: ${{ env.SIGNPATH_POLICY }}
-          version: ${{ needs.version.outputs.version }}
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-
-      # Signed for updates last: the signature installed copies check is of the file as it's
-      # published, so after SignPath's.
-      - name: Sign the setup for updates
-        if: runner.os == 'Windows'
-        shell: bash
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          bundle=src-tauri/target/${{ matrix.target }}/release/bundle/nsis
-          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            npm run tauri signer sign -- --app-version "$VERSION" "$bundle/Tributary_${VERSION}_${{ matrix.arch }}-setup.exe"
-          fi
-          ls -l "$bundle"
 
       # Where each file came from: a signed statement (an attestation) that this workflow
       # built it, from this commit, which anyone can check against the file they downloaded:
@@ -409,6 +255,467 @@ jobs:
         with:
           name: flatpak-input
           path: src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+          if-no-files-found: error
+
+  # On Windows, what people download is Tributary's own setup: a window in the app's style
+  # that carries two installers for the app (just for you, and for everyone on the PC) and
+  # runs one silently. It's also what the automatic updates download, and it's the only Windows
+  # file in the release. It's made in three layers, each put inside the next, for x64 and for
+  # ARM:
+  #   1. the program and its uninstall window (Windows, Windows ARM: this job);
+  #   2. the two installers made around them (Windows installers, Windows ARM installers);
+  #   3. the setup that carries the installers (Windows setup, Windows ARM setup).
+  # When this build signs (see the Version job), SignPath signs each layer before it's put in
+  # the next, with both processors' files in one signing request, in a job of its own (Sign
+  # the Windows programs, … installers, … setups). A release is then three signing requests
+  # for the maintainer to approve in SignPath, not six, and the jobs that wait for the
+  # approvals do nothing else. A build that doesn't sign passes the files on as they are.
+  # None of the Windows jobs needs the macOS or Linux builds: re-running one of those, as when
+  # the Mac build got no runner, runs none of these again, so nothing is signed twice.
+  windows:
+    name: ${{ matrix.name }}
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    runs-on: ${{ matrix.os }}
+    # The program took 14 minutes at most; built without its cache it can take twice that.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            arch: x64
+          # For Windows on ARM (Snapdragon laptops, Windows on a Mac with Apple Silicon),
+          # built on an ARM runner: the same setup, as _arm64-setup.exe.
+          - name: Windows ARM
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            arch: arm64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The licences of everything the app is made with, installed beside it.
+      - name: Third-party notices
+        run: node tools/notices.mjs
+
+      # Tributary's uninstall window: the setup, without installers in it, installed with the
+      # app (as a resource), which the uninstall entry points to (src-tauri/windows/hooks.nsh).
+      # It carries the release's version, like the rest (SignPath checks it).
+      - name: Uninstall window
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          npm run setup:build
+          TRIBUTARY_VERSION="$VERSION" TAURI_CONFIG="{\"version\":\"$VERSION\"}" \
+            cargo build --release --manifest-path src-tauri/Cargo.toml -p tributary-setup --features custom-protocol --target ${{ matrix.target }}
+          mkdir -p src-tauri/target/uninstall
+          cp "src-tauri/target/${{ matrix.target }}/release/tributary-setup.exe" src-tauri/target/uninstall/tributary-uninstall.exe
+
+      # Only the program: the installers are made around it once it's signed.
+      - name: Build the program
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          UNINSTALLER: target/uninstall/tributary-uninstall.exe
+        run: |
+          config=$(node .github/scripts/tauri-config.mjs)
+          npm run tauri build -- --target ${{ matrix.target }} --config "$config" --no-bundle
+
+      # Making an installer marks the program inside as installed by one (for the updater),
+      # which changes the file: that's done here instead, before the program is signed, and the
+      # installers are made without it (--no-binary-patching).
+      - name: Mark the program as installed by an installer
+        run: |
+          node -e '
+            const fs = require("fs");
+            const file = process.argv[1];
+            const data = fs.readFileSync(file);
+            const at = data.indexOf("__TAURI_BUNDLE_TYPE_VAR_UNK");
+            if (at < 0) {
+              console.error(`::error::${file} has no bundle type to mark (has Tauri changed how it does this?).`);
+              process.exit(1);
+            }
+            data.write("__TAURI_BUNDLE_TYPE_VAR_NSS", at);
+            fs.writeFileSync(file, data);
+          ' "src-tauri/target/${{ matrix.target }}/release/tributary.exe"
+
+      - name: Gather the program
+        run: |
+          mkdir -p windows/program
+          cp "src-tauri/target/${{ matrix.target }}/release/tributary.exe" src-tauri/target/uninstall/tributary-uninstall.exe windows/program/
+          ls -l windows/program
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-program-${{ matrix.arch }}
+          path: windows/program
+          if-no-files-found: error
+          retention-days: 1
+
+      # The notices made above, which the installers install beside the program.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-notices-${{ matrix.arch }}
+          path: THIRD_PARTY_NOTICES.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  # Each Sign job gathers a layer's files from both processors' jobs, in a folder for each
+  # (x64, arm64), as SignPath's artifact configuration expects. When this build signs, they're
+  # signed (.github/actions/signpath), on Windows, which checks the signatures: with SignPath
+  # Foundation's certificate, waiting up to almost six hours for the maintainer's approval.
+  # Then they're passed on, signed or not, to the jobs that make the next layer.
+  windows-sign-program:
+    name: Sign the Windows programs
+    needs: [version, windows]
+    runs-on: ${{ needs.version.outputs.signing && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ needs.version.outputs.signing == 'release-signing' && 360 || 15 }}
+    # SignPath reads the job and the files it signs from the run.
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-program-x64
+          path: windows/program/x64
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-program-arm64
+          path: windows/program/arm64
+
+      - name: Sign them
+        if: needs.version.outputs.signing != ''
+        uses: ./.github/actions/signpath
+        with:
+          name: program
+          folder: windows/program
+          policy: ${{ needs.version.outputs.signing }}
+          version: ${{ needs.version.outputs.version }}
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-program-signed
+          path: windows/program
+          if-no-files-found: error
+          retention-days: 1
+
+  # The two installers for the program: just for you (in your own folder), and for everyone on
+  # the PC (in Program Files).
+  windows-installers:
+    name: ${{ matrix.name }} installers
+    needs: [version, windows-sign-program]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    # The same as the program's (above).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            arch: x64
+          - name: Windows ARM
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            arch: arm64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # Tauri's command line asks cargo where the program is.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-program-signed
+          path: windows/program
+
+      # In place of the copy in the repository.
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-notices-${{ matrix.arch }}
+
+      # Where the program job built them, which is where Tauri makes the installers from.
+      - name: The program and its uninstall window
+        run: |
+          mkdir -p "src-tauri/target/${{ matrix.target }}/release" src-tauri/target/uninstall
+          cp windows/program/${{ matrix.arch }}/tributary.exe "src-tauri/target/${{ matrix.target }}/release/"
+          cp windows/program/${{ matrix.arch }}/tributary-uninstall.exe src-tauri/target/uninstall/
+          ls -l "src-tauri/target/${{ matrix.target }}/release" src-tauri/target/uninstall
+
+      # The terms of use, on the installer's licence page (as rich text), which shows when the
+      # setup can't show its own window. The setup shows them itself.
+      - name: Terms of use
+        run: |
+          mkdir -p src-tauri/target
+          node tools/terms-rtf.mjs src-tauri/target/TERMS.rtf
+
+      - name: Build the installers
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          UNINSTALLER: target/uninstall/tributary-uninstall.exe
+        run: |
+          export TERMS_RTF="$GITHUB_WORKSPACE/src-tauri/target/TERMS.rtf"
+          node .github/scripts/tauri-config.mjs > "$RUNNER_TEMP/tauri-config.json"
+          bundle=src-tauri/target/${{ matrix.target }}/release/bundle/nsis
+          work=windows/installers
+          rm -rf "$bundle" "$work"
+          mkdir -p "$work"
+          # Just for you (in your own folder).
+          npm run tauri bundle -- --target ${{ matrix.target }} --bundles nsis --no-binary-patching --config "$RUNNER_TEMP/tauri-config.json" \
+            --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          mv "$(ls "$bundle"/*-setup.exe)" "$work/just-me.exe"
+          # The same app, for everyone on the PC (in Program Files).
+          npm run tauri bundle -- --target ${{ matrix.target }} --bundles nsis --no-binary-patching --config "$RUNNER_TEMP/tauri-config.json" \
+            --config '{"bundle":{"createUpdaterArtifacts":false,"windows":{"nsis":{"installMode":"perMachine"}}}}'
+          mv "$(ls "$bundle"/*-setup.exe)" "$work/everyone.exe"
+          ls -l "$work"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installers-${{ matrix.arch }}
+          path: windows/installers
+          if-no-files-found: error
+          retention-days: 1
+
+  windows-sign-installers:
+    name: Sign the Windows installers
+    needs: [version, windows-installers]
+    runs-on: ${{ needs.version.outputs.signing && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ needs.version.outputs.signing == 'release-signing' && 360 || 15 }}
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installers-x64
+          path: windows/installers/x64
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installers-arm64
+          path: windows/installers/arm64
+
+      - name: Sign them
+        if: needs.version.outputs.signing != ''
+        uses: ./.github/actions/signpath
+        with:
+          name: installers
+          folder: windows/installers
+          policy: ${{ needs.version.outputs.signing }}
+          version: ${{ needs.version.outputs.version }}
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installers-signed
+          path: windows/installers
+          if-no-files-found: error
+          retention-days: 1
+
+  # Tributary's setup, with the two installers inside it.
+  windows-setup:
+    name: ${{ matrix.name }} setup
+    needs: [version, windows-sign-installers]
+    runs-on: ${{ matrix.os }}
+    # The setup took 2 minutes; built without its cache, about 10.
+    timeout-minutes: 30
+    # The same as the program's (above).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            arch: x64
+          - name: Windows ARM
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            arch: arm64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installers-signed
+          path: windows/installers
+
+      - name: Build the setup
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          work=windows/installers/${{ matrix.arch }}
+          npm run setup:build
+          TRIBUTARY_INSTALLER="$(cygpath -w "$PWD/$work/just-me.exe")" \
+          TRIBUTARY_INSTALLER_ALL="$(cygpath -w "$PWD/$work/everyone.exe")" \
+          TRIBUTARY_VERSION="$VERSION" TAURI_CONFIG="{\"version\":\"$VERSION\"}" \
+            cargo build --release --manifest-path src-tauri/Cargo.toml -p tributary-setup --features custom-protocol --target ${{ matrix.target }}
+          mkdir -p windows/setup
+          cp "src-tauri/target/${{ matrix.target }}/release/tributary-setup.exe" "windows/setup/Tributary_${VERSION}_${{ matrix.arch }}-setup.exe"
+          ls -l windows/setup
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-setup-${{ matrix.arch }}
+          path: windows/setup
+          if-no-files-found: error
+          retention-days: 1
+
+  # The setups are signed by SignPath like the layers inside them, then signed for updates:
+  # the signature installed copies check is of the file as it's published, so after SignPath's.
+  # Then they're the release's Windows files.
+  windows-sign-setup:
+    name: Sign the Windows setups
+    needs: [version, windows-setup]
+    runs-on: ${{ needs.version.outputs.signing && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ needs.version.outputs.signing == 'release-signing' && 360 || 15 }}
+    # The signing key for updates, like the build jobs'.
+    environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && 'release' || 'test-build' }}
+    # SignPath reads the job and the files it signs from the run; the attestations (below)
+    # need a token to sign with, and where they're kept.
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-setup-x64
+          path: windows/setup/x64
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-setup-arm64
+          path: windows/setup/arm64
+
+      - name: Sign them
+        if: needs.version.outputs.signing != ''
+        uses: ./.github/actions/signpath
+        with:
+          name: setup
+          folder: windows/setup
+          policy: ${{ needs.version.outputs.signing }}
+          version: ${{ needs.version.outputs.version }}
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+
+      - name: Sign them for updates
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            for arch in x64 arm64; do
+              npm run tauri signer sign -- --app-version "$VERSION" "windows/setup/$arch/Tributary_${VERSION}_${arch}-setup.exe"
+            done
+          fi
+          ls -lR windows/setup
+
+      # Where each file came from, as for the other systems' (see the build jobs).
+      - name: Attest where the setups came from
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            windows/setup/x64/*
+            windows/setup/arm64/*
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tributary-x86_64-pc-windows-msvc
+          path: windows/setup/x64
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tributary-aarch64-pc-windows-msvc
+          path: windows/setup/arm64
           if-no-files-found: error
 
   # Tributary's Flatpak (flatpak/), made from the Linux job's .deb on the GNOME runtime: in
@@ -578,7 +885,7 @@ jobs:
   # release's files can't change once releases are immutable.
   beta:
     if: github.ref == 'refs/heads/develop'
-    needs: [version, build]
+    needs: [version, build, windows-sign-setup]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -655,7 +962,7 @@ jobs:
   # beta channel points at it too.
   release:
     if: github.ref == 'refs/heads/main'
-    needs: [version, build]
+    needs: [version, build, windows-sign-setup]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
