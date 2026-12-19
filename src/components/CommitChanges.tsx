@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { CommitRow, FileChange, FileDiff } from "../api";
-import { allOpen, FIRST_FILES, isOpen, lineCount, LONG_LINES, NO_FOLDS, stepTo, toggled, type Folds } from "../lib/commitChanges";
+import { ALL_KEY, allOpen, FIRST_FILES, isOpen, lineCount, LONG_LINES, stepTo, storedAll, toggled, type Folds } from "../lib/commitChanges";
 import { commitTargets, type DiffTarget } from "../lib/diffTargets";
 import { loadDiff } from "../lib/fileDiffs";
 import { changedPictures } from "../lib/embeddedPictures";
@@ -36,25 +36,33 @@ interface Props {
   notify?: (text: string) => void;
 }
 
-/** The folds chosen for one commit: another one starts afresh. */
-type FoldsOf = { id: string; folds: Folds; long: ReadonlySet<string>; drawn: number };
+/**
+ * What's chosen for one commit, which another one starts without: the files opened or folded
+ * one at a time, the long ones shown anyway, and how many files are drawn.
+ */
+type ChosenOf = { id: string; chosen: Folds["chosen"]; long: ReadonlySet<string>; drawn: number };
+
+const afresh = (id: string): ChosenOf => ({ id, chosen: new Map(), long: new Set(), drawn: FIRST_FILES });
 
 /**
  * The details panel's Changes tab: every file's changes in a commit (or stash), one after
  * another, each under its name, which stays at the top while its lines scroll by. A file
- * folds to its name and opens again with a click, or all of them at once. A file's changes
- * are read when it comes near the view, so a big commit shows quickly. [ and ] go to the
- * previous and next file.
+ * folds to its name and opens again with a click, or all of them at once: that stays for the
+ * commits after it, and after a restart, so going through the history can show just their
+ * files' names. A file's changes are read when it comes near the view, so a big commit shows
+ * quickly. [ and ] go to the previous and next file.
  */
 export function CommitChanges({ repoPath, commit, files, total, error, filter, onOpenFile, onFileMenu, notify }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<FoldsOf>({ id: commit.id, folds: NO_FOLDS, long: new Set(), drawn: FIRST_FILES });
-  const current = state.id === commit.id ? state : { id: commit.id, folds: NO_FOLDS, long: new Set<string>(), drawn: FIRST_FILES };
-  const update = (change: Partial<FoldsOf>) => setState({ ...current, ...change });
+  const [stored, setStored] = useStoredState<unknown>(ALL_KEY, null);
+  const [state, setState] = useState<ChosenOf>(() => afresh(commit.id));
+  const current = state.id === commit.id ? state : afresh(commit.id);
+  const update = (change: Partial<ChosenOf>) => setState({ ...current, ...change });
+  const folds: Folds = { all: storedAll(stored), chosen: current.chosen };
   const count = total ?? 0;
   const targets = useMemo(() => commitTargets(commit.id, files, commit.kind === "stash"), [commit.id, commit.kind, files]);
   const shown = targets.slice(0, current.drawn);
-  const everyOpen = allOpen(current.folds, targets.map((target) => target.file.path), count);
+  const everyOpen = allOpen(folds, targets.map((target) => target.file.path), count);
 
   // A new commit starts at its top.
   useEffect(() => {
@@ -103,7 +111,10 @@ export function CommitChanges({ repoPath, commit, files, total, error, filter, o
         {targets.length > 0 && (
           <Button
             kind="outline"
-            onClick={() => update({ folds: { all: !everyOpen, chosen: new Map() } })}
+            onClick={() => {
+              setStored(!everyOpen);
+              update({ chosen: new Map() });
+            }}
             title={everyOpen ? t("commitChanges.foldEveryFileToItsName") : t("commitChanges.openEveryFilesChanges")}
           >
             <span className="button-label">{everyOpen ? t("commitChanges.collapseAll") : t("commitChanges.expandAll")}</span>
@@ -125,8 +136,8 @@ export function CommitChanges({ repoPath, commit, files, total, error, filter, o
               repoPath={repoPath}
               target={target}
               root={scroller}
-              open={isOpen(current.folds, target.file.path, count)}
-              onToggle={() => update({ folds: toggled(current.folds, target.file.path, count) })}
+              open={isOpen(folds, target.file.path, count)}
+              onToggle={() => update({ chosen: toggled(folds, target.file.path, count).chosen })}
               showLong={current.long.has(target.file.path)}
               onShowLong={() => update({ long: new Set([...current.long, target.file.path]) })}
               onOpen={onOpenFile && (() => onOpenFile(target.file))}
