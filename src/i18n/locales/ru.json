@@ -2489,6 +2489,7 @@
   "activityPanel.noGitCommandsYet": "Команд Git пока нет.",
   "activityPanel.background": "в фоне",
   "activityPanel.copyTheCommand": "Скопировать команду",
+  "activityPanel.copyTheOutput": "Скопировать вывод",
   "activityPanel.noOutput": "(нет вывода)",
   "activityPanel.yourOwnCommandsAndWhatThey": "Ваши команды и их вывод.",
   "activityPanel.noCustomCommandsHaveRun": "Вы ещё не запускали пользовательские команды. Добавьте их в разделе «Настройки → Пользовательские команды».",

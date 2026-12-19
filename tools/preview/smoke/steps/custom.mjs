@@ -6,7 +6,8 @@
 // toolbar's Open menu,
 // a quiet one asking for a value from the command palette, one that came with imported
 // settings (saved before there was a choice of what it does), stopping one that's running,
-// one that fails, one that opens a file and one that opens a web page, and one put in a
+// one that runs a while before it prints (no box until it does; the command copied from its
+// row, what it printed from its box, and the same in the Git commands tab), one that fails, one that opens a file and one that opens a web page, and one put in a
 // branch's menu itself, with a long one cut short under Custom commands. A program's arguments
 // in boxes of their own (changed, added, filled in from { }, moved by dragging or the arrow keys,
 // taken out), a file typed as the program (run by the program that opens it, or opened as a
@@ -619,6 +620,88 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     expect((await page.getByRole("alertdialog").count()) === 0, "it warned again");
     await waiting.nth(1).getByRole("button", { name: "Stop Wait a while" }).click();
     await waiting.nth(1).locator(".activity-badge", { hasText: "stopped" }).waitFor({ timeout: 10_000 });
+  });
+
+  await step("opens a running command's box once it prints, and copies the command from its row and what it printed from its box", async () => {
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("tributary.customCommands")));
+    await setting(page, "customCommands", [
+      ...stored,
+      { id: "later", name: "Print in a moment", kind: "run", program: "sh", args: ["-c", "sleep 3; echo ready; sleep 30"], places: ["palette"], repositories: [], quiet: false, confirm: false, direct: false },
+    ]);
+    // What's copied, where the step can read it.
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text) => void (window.__written = text) } }));
+    const written = () => page.evaluate(() => window.__written);
+    await command("Print in a moment");
+    await page.getByRole("alertdialog", { name: "Run a command you imported?" }).getByRole("button", { name: "Run" }).click();
+    const later = run("Print in a moment");
+    await later.locator(".activity-badge", { hasText: "running" }).waitFor({ timeout: 5000 });
+    const toggle = later.locator(".activity-toggle");
+    // Nothing printed yet: no empty box under it, though it opened by itself.
+    expect((await later.locator(".activity-output").count()) === 0, "an empty box shows under a command that hasn't printed anything");
+    expect((await toggle.getAttribute("aria-expanded")) === "false", "its row says its output is shown");
+    // Its row's copy button: beside the command line, shown when you point at the row or reach it with the keyboard.
+    const copy = later.getByRole("button", { name: "Copy the command" });
+    // Its opacity once it's `want`, or after a second: WebKit takes a moment to see where the pointer is.
+    const opacity = async (want) => {
+      let value = "";
+      for (let tries = 0; tries < 20 && (value = await copy.evaluate((button) => getComputedStyle(button).opacity)) !== want; tries++) await page.waitForTimeout(50);
+      return value;
+    };
+    await panel.locator(".activity-header").hover({ position: { x: 4, y: 4 } });
+    let seen = await opacity("0");
+    expect(seen === "0", `the row's copy button shows (opacity ${seen}) with the pointer elsewhere`);
+    await toggle.hover({ position: { x: 20, y: 12 } });
+    seen = await opacity("1");
+    expect(seen === "1", `the row's copy button doesn't show (opacity ${seen}) with the pointer on the row`);
+    const line = await later.locator(".activity-command").boundingBox();
+    const button = await copy.boundingBox();
+    const after = button.x - (line.x + line.width);
+    expect(after >= 0 && after <= 12, `the copy button is ${after.toFixed(1)}px after the command line`);
+    expect(Math.abs(button.y + button.height / 2 - (line.y + line.height / 2)) <= 1, "the copy button isn't on the command line's line");
+    await copy.click();
+    const shownLine = await later.locator(".activity-command").innerText();
+    expect((await written()) === shownLine, `copied "${await written()}", not the command "${shownLine}"`);
+    expect((await toggle.getAttribute("aria-expanded")) === "false", "copying the command opened its output");
+    await accessible("a running custom command's row with its copy button");
+    // The keyboard: from the row to its copy button, which shows.
+    await page.mouse.move(4, 4);
+    seen = await opacity("0");
+    expect(seen === "0", `the row's copy button stayed (opacity ${seen}) when the pointer left`);
+    await toggle.focus();
+    await page.keyboard.press("Tab");
+    expect(await copy.evaluate((button) => document.activeElement === button), "Tab from the row didn't reach its copy button");
+    seen = await opacity("1");
+    expect(seen === "1", `the row's copy button doesn't show (opacity ${seen}) when the keyboard reaches it`);
+    // Once it prints, its box opens, with what it printed and a button that copies that.
+    const box = later.locator(".activity-output");
+    await box.locator("pre", { hasText: "ready" }).waitFor({ timeout: 15_000 });
+    expect((await toggle.getAttribute("aria-expanded")) === "true", "its row doesn't say its output is shown");
+    await box.getByRole("button", { name: "Copy the output" }).click();
+    expect((await written()) === "ready\n", `the box's button copied "${await written()}"`);
+    await later.getByRole("button", { name: "Stop Print in a moment" }).click();
+    await later.locator(".activity-badge", { hasText: "stopped" }).waitFor({ timeout: 10_000 });
+    expect((await box.count()) === 1, "its box closed when it was stopped");
+
+    // The Git commands tab the same: the command from its row, and what git printed from its box (nothing to copy when git printed nothing).
+    await panel.getByRole("tab", { name: "Git commands" }).click();
+    const entry = panel.locator(".activity-entry:not(.custom-run)").last();
+    await entry.locator(".activity-toggle").click({ position: { x: 20, y: 12 } });
+    const printed = entry.locator(".activity-output");
+    await printed.waitFor({ timeout: 5000 });
+    const text = await printed.locator("pre").innerText();
+    const copyOutput = printed.getByRole("button", { name: "Copy the output" });
+    if (text === "(no output)") expect((await copyOutput.count()) === 0, "there's a button that copies nothing");
+    else {
+      await copyOutput.click();
+      expect((await written()) === (await printed.locator("pre").textContent()), "the box's button copied something else than what git printed");
+    }
+    await entry.locator(".activity-toggle").hover({ position: { x: 20, y: 12 } });
+    await entry.getByRole("button", { name: "Copy the command" }).click();
+    const gitLine = await entry.locator(".activity-command").innerText();
+    expect(gitLine.startsWith("git ") && (await written()) === gitLine, `copied "${await written()}", not the command "${gitLine}"`);
+    await accessible("a git command's row and box with their copy buttons");
+    await panel.getByRole("tab", { name: "Custom commands" }).click();
+    await later.waitFor({ timeout: 5000 });
   });
 
   await step("says why a command failed, or couldn't start", async () => {

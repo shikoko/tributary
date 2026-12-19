@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import type { LogEntry } from "../api";
 import { copyText } from "../lib/clipboard";
 import { relativeTime } from "../lib/format";
@@ -67,10 +67,71 @@ function YourActions({ history, canUndo, onUndo }: Pick<Props, "history" | "canU
 
 const time = new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
+/**
+ * A command's row. Clicking it shows what the command printed, and a button that comes up
+ * beside the command line, when you point at the row, copies the line: a button of its own
+ * over the row's, as a button can't hold another. `label` is what the row says, read out for
+ * its button.
+ */
+function CommandRow({ line, label, title, expanded, onToggle, lead, trail }: { line: string; label: string; title: string; expanded: boolean; onToggle: () => void; lead: ReactNode; trail: ReactNode }) {
+  return (
+    <div className="activity-row">
+      <button className="activity-toggle" onClick={onToggle} aria-expanded={expanded} aria-label={label} title={title} />
+      <div className="activity-line">
+        {lead}
+        <code className="activity-command">{line}</code>
+        <Button kind="icon" size="small" className="activity-copy" onClick={() => copyText(line)} title={t("activityPanel.copyTheCommand")} aria-label={t("activityPanel.copyTheCommand")}>
+          <CopyIcon size={13} />
+        </Button>
+        <span className="spacer" />
+        {trail}
+      </div>
+    </div>
+  );
+}
+
+/** What a command printed, with a button that copies it (none when it printed nothing). */
+function Output({ output, children, more, scroller }: { output: string; children?: ReactNode; more?: ReactNode; scroller?: Ref<HTMLPreElement> }) {
+  return (
+    <div className="activity-output">
+      {output && (
+        <Button kind="icon" size="small" onClick={() => copyText(output)} title={t("activityPanel.copyTheOutput")} aria-label={t("activityPanel.copyTheOutput")}>
+          <CopyIcon size={13} />
+        </Button>
+      )}
+      {/* It scrolls when there's a lot: reachable with the keyboard, to scroll it with the arrow keys. */}
+      <pre ref={scroller} tabIndex={0}>
+        {output || children}
+      </pre>
+      {more}
+    </div>
+  );
+}
+
+/**
+ * The run whose output is open. One that opened by itself, as it started, waits for the
+ * command to print something: no empty box while it runs, nor once it ends having printed
+ * nothing (clicking its row then shows that it printed nothing).
+ */
+export interface OpenRun {
+  id: number;
+  waits: boolean;
+}
+
+/**
+ * Whether a run's output shows: it's the open one, and there's something to show (what it
+ * printed, or the code it failed with), or it has ended and wasn't left waiting.
+ */
+export function showsOutput(run: Pick<CustomRun, "id" | "output" | "status" | "code">, open: OpenRun | null): boolean {
+  if (open?.id !== run.id) return false;
+  const something = run.output !== "" || (run.code !== null && run.code !== 0);
+  return something || (run.status !== "running" && !open.waits);
+}
+
 /** The custom commands that ran, oldest first, each with what it printed; Stop for one that's running. */
-function CustomRuns({ runs, folder, open, setOpen, onStop }: { runs: CustomRun[]; folder: string; open: number | null; setOpen: (id: number | null) => void; onStop?: (id: number) => void }) {
+export function CustomRuns({ runs, folder, open, setOpen, onStop }: { runs: CustomRun[]; folder: string; open: OpenRun | null; setOpen: (open: OpenRun | null) => void; onStop?: (id: number) => void }) {
   const output = useRef<HTMLPreElement>(null);
-  const shown = runs.find((run) => run.id === open);
+  const shown = runs.find((run) => run.id === open?.id);
   // Follow what a running command prints.
   useEffect(() => {
     const element = output.current;
@@ -79,46 +140,113 @@ function CustomRuns({ runs, folder, open, setOpen, onStop }: { runs: CustomRun[]
   if (runs.length === 0) return <div className="activity-empty">{t("activityPanel.noCustomCommandsHaveRun")}</div>;
   return (
     <>
-      {runs.map((run) => (
-        <div key={run.id} className={`activity-entry custom-run${run.status === "failed" ? " failed" : ""}`}>
-          <div className="custom-run-line">
-            <button className="activity-line" onClick={() => setOpen(open === run.id ? null : run.id)} aria-expanded={open === run.id} title={run.folder}>
-              <span className="activity-time">{time.format(new Date(run.started))}</span>
-              <span className={`activity-status${run.status === "done" ? " ok" : ""}${run.status === "running" ? " running" : ""}`}>
-                {run.status === "running" ? <SpinnerIcon size={12} className="spin" /> : run.status === "done" ? <CheckIcon size={12} /> : <CloseIcon size={12} />}
-              </span>
-              <span className="custom-run-name">{run.name}</span>
-              <code className="activity-command">{run.line}</code>
-              {run.status === "running" && (
-                <span className="activity-badge custom-running">
-                  <span className="chip-text">{t("activityPanel.running")}</span>
-                </span>
+      {runs.map((run) => {
+        const expanded = showsOutput(run, open);
+        const started = time.format(new Date(run.started));
+        const badge = run.status === "running" ? t("activityPanel.running") : run.status === "stopped" ? t("activityPanel.stopped") : null;
+        const elsewhere = run.folder !== folder ? run.folder.split(/[\\/]/).pop() : null;
+        const took = run.ended === null ? "" : duration(run.ended - run.started);
+        return (
+          <div key={run.id} className={`activity-entry custom-run${run.status === "failed" ? " failed" : ""}`}>
+            <div className="custom-run-line">
+              <CommandRow
+                line={run.line}
+                label={[started, run.name, run.line, badge, elsewhere, took].filter(Boolean).join(" ")}
+                title={run.folder}
+                expanded={expanded}
+                onToggle={() => setOpen(expanded ? null : { id: run.id, waits: false })}
+                lead={
+                  <>
+                    <span className="activity-time">{started}</span>
+                    <span className={`activity-status${run.status === "done" ? " ok" : ""}${run.status === "running" ? " running" : ""}`}>
+                      {run.status === "running" ? <SpinnerIcon size={12} className="spin" /> : run.status === "done" ? <CheckIcon size={12} /> : <CloseIcon size={12} />}
+                    </span>
+                    <span className="custom-run-name">{run.name}</span>
+                  </>
+                }
+                trail={
+                  <>
+                    {badge && (
+                      <span className={`activity-badge${run.status === "running" ? " custom-running" : ""}`}>
+                        <span className="chip-text">{badge}</span>
+                      </span>
+                    )}
+                    {elsewhere && (
+                      <span className="activity-folder">
+                        <span className="chip-text">{elsewhere}</span>
+                      </span>
+                    )}
+                    <span className="activity-duration">{took}</span>
+                  </>
+                }
+              />
+              {run.status === "running" && onStop && (
+                <Button kind="secondary" size="small" className="custom-run-stop" onClick={() => onStop(run.id)} aria-label={t("activityPanel.stopName", { name: run.name })}>
+                  {t("activityPanel.stop")}
+                </Button>
               )}
-              {run.status === "stopped" && (
-                <span className="activity-badge">
-                  <span className="chip-text">{t("activityPanel.stopped")}</span>
-                </span>
-              )}
-              {run.folder !== folder && <span className="activity-folder">{run.folder.split(/[\\/]/).pop()}</span>}
-              <span className="activity-duration">{run.ended === null ? "" : duration(run.ended - run.started)}</span>
-            </button>
-            {run.status === "running" && onStop && (
-              <Button kind="secondary" size="small" className="custom-run-stop" onClick={() => onStop(run.id)} aria-label={t("activityPanel.stopName", { name: run.name })}>
-                {t("activityPanel.stop")}
-              </Button>
+            </div>
+            {expanded && (
+              <Output
+                output={run.output}
+                scroller={output}
+                more={run.code !== null && run.code !== 0 && <div className="custom-run-code">{t("activityPanel.exitCode", { code: String(run.code) })}</div>}
+              >
+                {run.status === "running" ? "" : t("activityPanel.noOutput")}
+              </Output>
             )}
           </div>
-          {open === run.id && (
-            <div className="activity-output">
-              <Button kind="icon" size="small" onClick={() => copyText(run.line)} title={t("activityPanel.copyTheCommand")} aria-label={t("activityPanel.copyTheCommand")}>
-                <CopyIcon size={13} />
-              </Button>
-              <pre ref={output}>{run.output || (run.status === "running" ? "" : t("activityPanel.noOutput"))}</pre>
-              {run.code !== null && run.code !== 0 && <div className="custom-run-code">{t("activityPanel.exitCode", { code: String(run.code) })}</div>}
-            </div>
-          )}
-        </div>
-      ))}
+        );
+      })}
+    </>
+  );
+}
+
+/** The git commands Tributary ran, newest at the bottom, each with what git printed. */
+export function GitCommands({ entries, onlyHere, open, setOpen }: { entries: LogEntry[]; onlyHere: boolean; open: number | null; setOpen: (id: number | null) => void }) {
+  if (entries.length === 0) return <div className="activity-empty">{t("activityPanel.noGitCommandsYet")}</div>;
+  return (
+    <>
+      {entries.map((entry) => {
+        const line = commandLine(entry);
+        const started = time.format(new Date(entry.started));
+        const badge = entry.background ? t("activityPanel.background") : null;
+        const elsewhere = onlyHere ? null : entry.folder.split(/[\\/]/).pop();
+        const took = duration(entry.durationMs);
+        return (
+          <div key={entry.id} className={`activity-entry${entry.success ? "" : " failed"}`}>
+            <CommandRow
+              line={line}
+              label={[started, line, badge, elsewhere, took].filter(Boolean).join(" ")}
+              title={entry.folder}
+              expanded={open === entry.id}
+              onToggle={() => setOpen(open === entry.id ? null : entry.id)}
+              lead={
+                <>
+                  <span className="activity-time">{started}</span>
+                  <span className={`activity-status${entry.success ? " ok" : ""}`}>{entry.success ? <CheckIcon size={12} /> : <CloseIcon size={12} />}</span>
+                </>
+              }
+              trail={
+                <>
+                  {badge && (
+                    <span className="activity-badge">
+                      <span className="chip-text">{badge}</span>
+                    </span>
+                  )}
+                  {elsewhere && (
+                    <span className="activity-folder">
+                      <span className="chip-text">{elsewhere}</span>
+                    </span>
+                  )}
+                  <span className="activity-duration">{took}</span>
+                </>
+              }
+            />
+            {open === entry.id && <Output output={entry.output}>{t("activityPanel.noOutput")}</Output>}
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -148,7 +276,7 @@ export function ActivityPanel({ entries, folder, onClear, onClose, history, canU
   const [listTab, setListTab] = useState<Tab>(tab);
   const way = useRef<1 | -1>(1);
   const leaving = useRef<Animation | null>(null);
-  const [openRun, setOpenRun] = useState<number | null>(null);
+  const [openRun, setOpenRun] = useState<OpenRun | null>(null);
   const runs = useCustomRuns();
   const list = useRef<HTMLDivElement>(null);
   const description = useRef<HTMLSpanElement>(null);
@@ -202,12 +330,13 @@ export function ActivityPanel({ entries, folder, onClear, onClose, history, canU
     if (description.current) animate(description.current, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-out" });
   }, [tab]);
 
-  // A custom command asked to be shown (it was just started, say): its tab, with it open.
+  // A custom command asked to be shown: its tab, with it open. Just started, its output
+  // shows once it prints something.
   const asked = runs.shown;
   useEffect(() => {
     if (!asked) return;
     setTab("custom");
-    setOpenRun(asked.id);
+    setOpenRun({ id: asked.id, waits: customRuns.get().runs.find((run) => run.id === asked.id)?.status === "running" });
   }, [asked]);
 
   // Follow new commands as they come in (your actions are newest first).
@@ -258,39 +387,7 @@ export function ActivityPanel({ entries, folder, onClear, onClose, history, canU
       <div className="activity-list" ref={list}>
         {listTab === "actions" && <YourActions history={history} canUndo={canUndo} onUndo={onUndo} />}
         {listTab === "custom" && <CustomRuns runs={runs.runs} folder={folder} open={openRun} setOpen={setOpenRun} onStop={onStopRun} />}
-        {listTab === "commands" && shown.length === 0 && <div className="activity-empty">{t("activityPanel.noGitCommandsYet")}</div>}
-        {listTab === "commands" && shown.map((entry) => (
-          <div key={entry.id} className={`activity-entry${entry.success ? "" : " failed"}`}>
-            <button
-              className="activity-line"
-              onClick={() => setOpen(open === entry.id ? null : entry.id)}
-              aria-expanded={open === entry.id}
-              title={entry.folder}
-            >
-              <span className="activity-time">{time.format(new Date(entry.started))}</span>
-              <span className={`activity-status${entry.success ? " ok" : ""}`}>
-                {entry.success ? <CheckIcon size={12} /> : <CloseIcon size={12} />}
-              </span>
-              <code className="activity-command">{commandLine(entry)}</code>
-              {entry.background && <span className="activity-badge">{t("activityPanel.background")}</span>}
-              {!onlyHere && <span className="activity-folder">{entry.folder.split(/[\\/]/).pop()}</span>}
-              <span className="activity-duration">{duration(entry.durationMs)}</span>
-            </button>
-            {open === entry.id && (
-              <div className="activity-output">
-                <Button
-                  kind="icon" size="small"
-                  onClick={() => copyText(commandLine(entry))}
-                  title={t("activityPanel.copyTheCommand")}
-                  aria-label={t("activityPanel.copyTheCommand")}
-                >
-                  <CopyIcon size={13} />
-                </Button>
-                <pre>{entry.output || t("activityPanel.noOutput")}</pre>
-              </div>
-            )}
-          </div>
-        ))}
+        {listTab === "commands" && <GitCommands entries={shown} onlyHere={onlyHere} open={open} setOpen={setOpen} />}
       </div>
     </section>
   );
