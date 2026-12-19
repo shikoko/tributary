@@ -739,6 +739,74 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await page.waitForFunction((narrow) => Math.round(document.querySelector(".details-frame").getBoundingClientRect().width) === narrow, narrow, { timeout: 5000 });
   });
 
+  await step("keeps Collapse all and Expand all in the Changes tab for the next commits, and remembers them", async () => {
+    await row("High-contrast theme").click();
+    const panel = page.locator(".details");
+    const frame = page.locator(".details-frame");
+    const narrow = await frame.evaluate((element) => Math.round(element.getBoundingClientRect().width));
+    await panel.getByRole("button", { name: /^Changes/ }).click();
+    const changes = panel.locator(".commit-changes");
+    const file = (name) => changes.locator(".changes-file", { hasText: name });
+    const showing = (summary) => changes.locator(".changes-summary", { hasText: summary }).waitFor({ timeout: 5000 });
+    const folds = async () => ({
+      open: await changes.locator(".changes-fold[aria-expanded='true']").count(),
+      folded: await changes.locator(".changes-fold[aria-expanded='false']").count(),
+    });
+    const stored = () => page.evaluate(() => localStorage.getItem("tributary.changes.all"));
+    await file("contrast.ts").locator(".diff-row.added").first().waitFor({ timeout: 10_000 });
+    // Collapse all: every file down to its name, and remembered.
+    await changes.getByRole("button", { name: "Collapse all" }).click();
+    await changes.locator(".diff-lines").first().waitFor({ state: "detached", timeout: 5000 });
+    expect((await stored()) === "false", `remembered as ${await stored()}`);
+    // Another commit shows its files folded too, with nothing of their changes read.
+    await row("Add a theme picker").click();
+    await showing("Add a theme picker");
+    await file("theme.tsx").waitFor({ timeout: 5000 });
+    let now = await folds();
+    expect(now.open === 0 && now.folded > 0, `the next commit has ${now.open} files open and ${now.folded} folded`);
+    expect((await changes.locator(".changes-body").count()) === 0, "a folded file shows its changes");
+    await changes.getByRole("button", { name: "Expand all" }).waitFor({ timeout: 5000 });
+    await accessible("a commit's files folded to their names, from the commit before");
+    // A file opened by itself is only for its commit.
+    await file("theme.tsx").locator(".changes-fold").click();
+    await file("theme.tsx").locator(".diff-row").first().waitFor({ timeout: 10_000 });
+    await row("High-contrast theme").click();
+    await showing("High-contrast theme");
+    await file("contrast.ts").waitFor({ timeout: 5000 });
+    now = await folds();
+    expect(now.open === 0 && now.folded === 3, `back on the first commit, ${now.open} files open and ${now.folded} folded`);
+    // Going through the history with the arrow keys keeps them folded.
+    await row("High-contrast theme").locator(".summary").click();
+    await page.keyboard.press("ArrowDown");
+    await changes.locator(".changes-summary", { hasNotText: "High-contrast theme" }).waitFor({ timeout: 5000 });
+    await changes.locator(".changes-file").first().waitFor({ timeout: 5000 });
+    now = await folds();
+    expect(now.open === 0 && now.folded > 0, `a step down the history, ${now.open} files open and ${now.folded} folded`);
+    // The Details tab and back: still folded.
+    await row("High-contrast theme").click();
+    await panel.getByRole("button", { name: "Details", exact: true }).click();
+    await panel.locator(".file", { hasText: "logo.svg" }).first().waitFor({ timeout: 5000 });
+    await panel.getByRole("button", { name: /^Changes/ }).click();
+    await file("contrast.ts").waitFor({ timeout: 5000 });
+    now = await folds();
+    expect(now.open === 0, `after the Details tab, ${now.open} files open`);
+    // Expand all: open for the next commits, and remembered.
+    await changes.getByRole("button", { name: "Expand all" }).click();
+    await file("contrast.ts").locator(".diff-row.added").first().waitFor({ timeout: 10_000 });
+    expect((await stored()) === "true", `remembered as ${await stored()}`);
+    await row("Add a theme picker").click();
+    await showing("Add a theme picker");
+    await file("theme.tsx").locator(".diff-row").first().waitFor({ timeout: 10_000 });
+    now = await folds();
+    expect(now.folded === 0 && now.open > 0, `after Expand all, the next commit has ${now.folded} files folded`);
+    await changes.getByRole("button", { name: "Collapse all" }).waitFor({ timeout: 5000 });
+    // Back to the details, at their own width (the steps after expect them).
+    await row("High-contrast theme").click();
+    await panel.getByRole("button", { name: "Details", exact: true }).click();
+    await panel.locator(".file", { hasText: "logo.svg" }).first().waitFor({ timeout: 5000 });
+    await page.waitForFunction((narrow) => Math.round(document.querySelector(".details-frame").getBoundingClientRect().width) === narrow, narrow, { timeout: 5000 });
+  });
+
   await step("folds a commit's people and details to a line each, for every commit, and opens them again", async () => {
     await row("High-contrast theme").click();
     const panel = page.locator(".details");

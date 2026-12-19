@@ -12,7 +12,11 @@ export const LONG_LINES = 500;
 /** How many files are drawn at first; the rest come with a button. */
 export const FIRST_FILES = 200;
 
-/** Which files are open: everything set at once (Expand all, Collapse all), then each one chosen since. */
+/**
+ * Which files are open: everything set at once (Expand all, Collapse all), then each one chosen
+ * since. The first stays for every commit and is remembered (ALL_KEY); the files chosen one at
+ * a time are only for the commit they're in.
+ */
 export interface Folds {
   /** Expand all (true), Collapse all (false), or neither yet (null: how many files there are decides). */
   all: boolean | null;
@@ -21,6 +25,14 @@ export interface Folds {
 }
 
 export const NO_FOLDS: Folds = { all: null, chosen: new Map() };
+
+/** Where Expand all or Collapse all is remembered, for every commit (Settings' export takes it along). */
+export const ALL_KEY = "changes.all";
+
+/** Expand all or Collapse all, as remembered: anything else in there (from a later version) is neither. */
+export function storedAll(stored: unknown): boolean | null {
+  return typeof stored === "boolean" ? stored : null;
+}
 
 /** Whether a file is open, out of `count` files. */
 export function isOpen(folds: Folds, path: string, count: number): boolean {

@@ -33,6 +33,9 @@ describe("moving settings", () => {
         // Identities go along; which repository was given which is this computer's.
         "tributary.identities": '[{"id":"work","label":"Work","name":"Maya Chen","email":"maya@acme-studio.example"}]',
         "tributary.identities.used": '{"/Users/maya/feast":"work"}',
+        // How the details panel shows a commit goes along: its folded parts, and Collapse all.
+        "tributary.details.folded": '["people"]',
+        "tributary.changes.all": "false",
         "other.thing": "1",
       }),
       new Date("2026-11-09T10:00:00Z"),
@@ -41,6 +44,8 @@ describe("moving settings", () => {
       zoom: "1.1",
       "pins:/Users/maya/feast": '["refs/heads/main"]',
       identities: '[{"id":"work","label":"Work","name":"Maya Chen","email":"maya@acme-studio.example"}]',
+      "details.folded": '["people"]',
+      "changes.all": "false",
     });
     expect(file.exported).toBe("2026-11-09T10:00:00.000Z");
   });
