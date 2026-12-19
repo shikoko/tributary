@@ -270,6 +270,7 @@ commands! {
         remote_state(path: String) -> repo::RemoteState;
         commits_between(path: String, from: String, to: String) -> repo::NewCommits;
         diagnostics(path: Option<String>) -> diagnostics::Diagnostics;
+        custom_program_runs(path: String, program: String) -> bool;
     }
     // Quick, and can't fail.
     sync {

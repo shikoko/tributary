@@ -51,8 +51,8 @@ static RUNNING: Mutex<Vec<Running>> = Mutex::new(Vec::new());
 /// - an absolute path, as it is;
 /// - `~/…`, in the home folder;
 /// - a relative path (with a slash), in the repository's `folder`, like `./tools/deploy.sh`;
-/// - a name alone, found on the `PATH` (on Windows, also with `.exe`, `.cmd`, `.bat` or
-///   `.com` after it), like `npm`.
+/// - a name alone, found on the `PATH` (on Windows, with `.exe`, `.cmd`, `.bat` or `.com`
+///   after it, as Windows finds programs), like `npm`.
 pub fn resolve(
     program: &str,
     folder: &Path,
@@ -81,21 +81,67 @@ pub fn resolve(
         .ok_or_else(|| format!("Couldn't find {program} on this computer.").into())
 }
 
-/// Where `name` is on the `PATH` (`path`), trying Windows' program extensions after a name
-/// without one.
+/// Where `name` is on the `PATH` (`path`). On Windows a name without an extension is a
+/// program's with one of `PROGRAM_EXTENSIONS` after it, never a file with no extension: Node
+/// puts a shell script called `npm` beside `npm.cmd`, and only `npm.cmd` runs.
 fn on_path(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
-    let mut names = vec![OsString::from(name)];
-    if cfg!(windows) && Path::new(name).extension().is_none() {
-        names.extend(
-            [".exe", ".cmd", ".bat", ".com"].map(|ext| OsString::from(format!("{name}{ext}"))),
-        );
-    }
+    let names = if cfg!(windows) && Path::new(name).extension().is_none() {
+        PROGRAM_EXTENSIONS
+            .iter()
+            .map(|ext| OsString::from(format!("{name}.{ext}")))
+            .collect()
+    } else {
+        vec![OsString::from(name)]
+    };
     std::env::split_paths(path?).find_map(|folder| {
         names
             .iter()
             .map(|name| folder.join(name))
             .find(|candidate| candidate.is_file())
     })
+}
+
+/// The files Windows runs as programs, by their extension.
+const PROGRAM_EXTENSIONS: [&str; 4] = ["exe", "cmd", "bat", "com"];
+
+/// Whether `program` (as typed in Settings, its values filled in) can be run, as far as can be
+/// told before running it: not when it's a folder, or a file that can't run by itself, like a
+/// document (`Feast.uproject`) or, on Linux and macOS, a file that isn't marked as a program.
+/// When it can't be told (it isn't there, or isn't found yet), it can.
+pub fn can_run(program: &str, folder: &Path, path: Option<&OsStr>, home: Option<&Path>) -> bool {
+    let typed = program.trim();
+    let relative = !Path::new(typed).is_absolute()
+        && !typed.starts_with('~')
+        && (typed.contains('/') || typed.contains('\\'));
+    // One in the repository, with no repository to look in.
+    if relative && !folder.is_dir() {
+        return true;
+    }
+    let Ok(resolved) = resolve(typed, folder, path, home) else {
+        return true;
+    };
+    match std::fs::metadata(&resolved) {
+        Ok(found) if found.is_dir() => false,
+        Ok(found) => runs_by_itself(&resolved, &found),
+        Err(_) => true,
+    }
+}
+
+/// Whether the file at `path` is a program: by its extension on Windows, and by whether it's
+/// marked as one on Linux and macOS.
+#[cfg(windows)]
+fn runs_by_itself(path: &Path, _: &std::fs::Metadata) -> bool {
+    path.extension().and_then(OsStr::to_str).is_some_and(|ext| {
+        PROGRAM_EXTENSIONS
+            .iter()
+            .any(|one| ext.eq_ignore_ascii_case(one))
+    })
+}
+
+#[cfg(not(windows))]
+fn runs_by_itself(_: &Path, found: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    found.permissions().mode() & 0o111 != 0
 }
 
 /// The command that starts `program` with `args` in `folder`: with the computer's
@@ -165,7 +211,7 @@ impl Utf8Stream {
 }
 
 /// The home folder, for `~/…` programs.
-fn home() -> Option<PathBuf> {
+pub fn home() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
@@ -576,6 +622,69 @@ mod tests {
             "Couldn't find no-such-tool on this computer."
         );
         let _ = std::fs::remove_dir_all(&bin);
+    }
+
+    #[test]
+    fn finds_a_windows_program_by_its_extension_not_a_file_without_one() {
+        if !cfg!(windows) {
+            return;
+        }
+        let bin = Scratch::new("path-npm");
+        // As Node installs it: a shell script, and the program Windows runs.
+        std::fs::write(bin.path().join("npm"), "#!/bin/sh").unwrap();
+        std::fs::write(bin.path().join("npm.cmd"), "").unwrap();
+        let path = std::env::join_paths([bin.path()]).unwrap();
+        let found = resolve("npm", Path::new("C:\\work"), Some(&path), None).unwrap();
+        assert_eq!(found, bin.path().join("npm.cmd"));
+    }
+
+    #[test]
+    fn tells_a_program_from_a_file_or_a_folder() {
+        let repo = Scratch::new("can-run");
+        let program = if cfg!(windows) {
+            "build.bat"
+        } else {
+            "build.sh"
+        };
+        std::fs::write(repo.path().join(program), "").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(
+                repo.path().join(program),
+                std::fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
+        }
+        std::fs::write(repo.path().join("Feast.uproject"), "{}").unwrap();
+        std::fs::create_dir_all(repo.path().join("Tools")).unwrap();
+        let folder = repo.path();
+        let whole = |name: &str| folder.join(name).display().to_string();
+
+        assert!(can_run(&whole(program), folder, None, None));
+        assert!(can_run(&format!("./{program}"), folder, None, None));
+        // A document, by its whole path or in the repository, and a folder: not programs.
+        assert!(!can_run(&whole("Feast.uproject"), folder, None, None));
+        assert!(!can_run("./Feast.uproject", folder, None, None));
+        assert!(!can_run(&whole("Tools"), folder, None, None));
+        // What isn't there, or can't be looked for, is left to the run to say.
+        assert!(can_run(&whole("gone.exe"), folder, None, None));
+        assert!(can_run("no-such-tool", folder, None, None));
+        assert!(can_run(
+            "./Feast.uproject",
+            &folder.join("gone"),
+            None,
+            None
+        ));
+        assert!(can_run("   ", folder, None, None));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_not_marked_as_a_program_cant_run() {
+        let repo = Scratch::new("not-marked");
+        std::fs::write(repo.path().join("notes.sh"), "echo hi").unwrap();
+        assert!(!can_run("./notes.sh", repo.path(), None, None));
     }
 
     #[test]
