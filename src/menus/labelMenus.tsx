@@ -24,6 +24,7 @@ import {
   MergeIcon,
   NotesIcon } from "../components/Icons";
 import { worktreeOf, splitRemoteBranch, headSide, canResetTo, type MenuContext } from "./context";
+import { customCommandItems } from "./customCommandItems";
 import { group, sections } from "./groups";
 import { mergeItems, visibilityItems, webItems } from "./shared";
 import { stashMenu } from "./commitMenus";
@@ -303,10 +304,23 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
       onSelect: () => ctx.open({ kind: "deleteRemoteBranch", name }),
     });
   }
+  // For a custom command: the branch's name (a remote one's without its remote), and the
+  // remote it goes with (the one it tracks, or one that has it).
+  const tracked = pill.local
+    ? labelledRows(snapshot)
+        .flatMap((row) => row.refs)
+        .find((ref) => ref.kind === "branch" && ref.name === pill.name && ref.upstream)?.upstream
+    : pill.name;
+  const custom = customCommandItems(ctx, "branch", {
+    kind: "branch",
+    branch: pill.local ? pill.name : splitRemoteBranch(pill.name, snapshot.remotes).branch,
+    sha: commit.id,
+    remote: tracked ? splitRemoteBranch(tracked, snapshot.remotes).remote : (pill.remotes[0] ?? null),
+  });
   return sections(
     top,
     [...(pill.current ? [] : mergeInto([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset])), ...compare],
-    [...showAndHide([highlight, ...rewritten, ...visibilityItems(ctx, pill)]), ...group(t("labelMenus.renameProtectOrDelete"), <PencilIcon />, manage)],
+    [...showAndHide([highlight, ...rewritten, ...visibilityItems(ctx, pill)]), ...group(t("labelMenus.renameProtectOrDelete"), <PencilIcon />, manage), ...custom],
     webItems(ctx, pill),
     [
       {

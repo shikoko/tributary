@@ -29,6 +29,10 @@ import { useDiffToolRows } from "../components/DiffToolRows";
 import { useAiRows } from "../components/AiSettingsRows";
 import { settingsSections } from "./settingsSections";
 import { IdentityDialog } from "../components/IdentityDialog";
+import { CustomCommandDialog } from "../components/CustomCommandDialog";
+import { RunCustomCommandDialog } from "../components/RunCustomCommandDialog";
+import type { CustomCommands } from "./useCustomCommands";
+import type { CommandValues } from "../lib/customCommands";
 import { blankIdentity, type Identity } from "../lib/identities";
 import type { Identities } from "./useIdentities";
 import { accountsOn, BITBUCKET_ORG, forgejoName, GITHUB_COM, GITLAB_COM, openSignIn, type Accounts, type Forge } from "./useAccounts";
@@ -64,6 +68,10 @@ interface Props {
   onEditIdentity: (edit: IdentityEdit | null) => void;
   /** A new identity started from the open repository was saved: use it there. */
   onUseIdentity: (identity: Identity) => void;
+  /** Your custom commands, the one being made or changed, and the one asking before it runs. */
+  customCommands: CustomCommands;
+  /** What a custom command would fill in in the open repository (for its window's preview); null with none open. */
+  commandSample: CommandValues | null;
   toast: ToastMessage | null;
   notify: (toast: ToastMessage) => void;
   hideToast: () => void;
@@ -84,7 +92,7 @@ export function AppOverlays(props: Props) {
   const { overlays, menu, preferences, updates, notify } = props;
   const { theme } = useContext(ThemeContext);
   const { open, hide, show } = overlays;
-  const { accounts } = props;
+  const { accounts, customCommands: custom } = props;
   const { github, gitlab, bitbucket, forgejo } = accounts;
   const signIn = openSignIn(accounts, show);
   // Signed in there already, with a token that works: a sign-in adds another account.
@@ -169,6 +177,10 @@ export function AppOverlays(props: Props) {
               list: props.identities.list,
               onEdit: (identity) => props.onEditIdentity(identity ? { identity, isNew: false } : { identity: blankIdentity(), isNew: true }),
             },
+            customCommands: {
+              list: custom.list,
+              onEdit: (command) => custom.edit(command),
+            },
             accounts: {
               github: github.status,
               githubError: github.error,
@@ -214,6 +226,43 @@ export function AppOverlays(props: Props) {
               else notify({ text: isNew ? t("appOverlays.addedTheIdentityIdentitylabel", { identityLabel: identity.label }) : t("appOverlays.savedTheIdentityIdentitylabel", { identityLabel: identity.label }) });
             });
           }}
+        />
+      )}
+      {custom.editing && (
+        <CustomCommandDialog
+          // A fresh window for each command.
+          key={custom.editing.command.id}
+          command={custom.editing.command}
+          isNew={custom.editing.isNew}
+          others={custom.list}
+          sample={props.commandSample}
+          onCancel={custom.closeEdit}
+          onRemove={
+            custom.editing.isNew
+              ? undefined
+              : () => {
+                  const { command } = custom.editing!;
+                  custom.remove(command.id);
+                  custom.closeEdit();
+                  notify({ text: t("customCommands.removedTheCustomCommandName", { name: command.name }) });
+                }
+          }
+          onSave={(command) => {
+            const { isNew } = custom.editing!;
+            custom.save(command);
+            custom.closeEdit();
+            notify({ text: isNew ? t("customCommands.addedTheCustomCommandName", { name: command.name }) : t("customCommands.savedTheCustomCommandName", { name: command.name }) });
+          }}
+        />
+      )}
+      {custom.asking && (
+        <RunCustomCommandDialog
+          key={custom.asking.command.id}
+          command={custom.asking.command}
+          values={custom.asking.values}
+          imported={custom.asking.imported}
+          onRun={custom.answer}
+          onCancel={custom.cancelAsk}
         />
       )}
       {open.signIn && (

@@ -23,6 +23,8 @@ import type { RepositorySettings } from "./useRepositorySettings";
 import type { RepoError } from "./useRepository";
 import { t } from "../i18n";
 import { pushDestinations } from "../lib/pushDestinations";
+import { useCustomCommandsHere } from "./useCustomCommands";
+import { commandRepository } from "../menus/customCommandItems";
 
 interface Options {
   snapshot: RepoSnapshot;
@@ -87,6 +89,7 @@ export function useRepositoryMenus({
   const requests = useContext(PullRequestsContext);
   const ciStates = useContext(CiStatesContext);
   const openApps = useOpenApps();
+  const custom = useCustomCommandsHere();
   const run = (action: Action) => act(action);
   const ctx: MenuContext = {
     snapshot,
@@ -133,6 +136,15 @@ export function useRepositoryMenus({
     openWorktree: openTab,
     compare: compare,
     notify: (text) => notify({ text }),
+    customCommands: custom
+      ? {
+          list: custom.list,
+          addresses: custom.addressesOf(snapshot.path),
+          pick: (command, target) => void custom.pick(command, target, commandRepository(snapshot)),
+          add: (place) => custom.edit(null, place),
+          manage: custom.openSettings,
+        }
+      : undefined,
   };
   const fileMenuContext: FileMenuContext = {
     snapshot,

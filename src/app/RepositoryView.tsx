@@ -79,6 +79,7 @@ import { RepoAccountChip } from "../components/RepoAccountChip";
 import { IdentityChip } from "../components/IdentityChip";
 import type { RepoAccountControl } from "./useRepoAccount";
 import type { RepoIdentityControl } from "./useIdentities";
+import { useCustomCommandsHere } from "./useCustomCommands";
 import type { Missing } from "./useMissing";
 import { accountOn, type Identity } from "../lib/identities";
 import type { SignedInAccount } from "./useAccounts";
@@ -159,6 +160,7 @@ export function RepositoryView(props: Props) {
   const { sidebarOpen, setSidebarOpen, sidebarWidth, setSidebarWidth, detailsWidth, setDetailsWidth, activityOpen, setActivityOpen } = preferences;
   // Where the history starts across the window, for the search box to start there too. It
   // moves with the sidebar (shown, hidden, a strip, resized) and the window.
+  const customCommands = useCustomCommandsHere();
   const centerPane = useRef<HTMLDivElement>(null);
   const [historyLeft, setHistoryLeft] = useState<number | null>(null);
   useEffect(() => {
@@ -877,6 +879,7 @@ export function RepositoryView(props: Props) {
             void act(entry.undo, { confirmed: true }).then((done) => done && props.history.markUndone(snapshot.path, entry.id));
           }}
           onClearHistory={() => props.history.clear(snapshot.path)}
+          onStopRun={customCommands?.stop}
         />
       )}
       <StatusBar

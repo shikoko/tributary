@@ -19,8 +19,11 @@ export type SettingRow =
       set: (value: string) => void;
       disabled?: boolean;
     }
-  /** `id` tells rows with the same label apart; `icon` goes before the label (an account's picture, say). */
-  | { kind: "custom"; label: string; hint?: string; content: ReactNode; id?: string; icon?: ReactNode }
+  /**
+   * `id` tells rows with the same label apart; `icon` goes before the label (an account's
+   * picture, say); `code` goes under it, before the hint, as code (a command line, say).
+   */
+  | { kind: "custom"; label: string; hint?: string; content: ReactNode; id?: string; icon?: ReactNode; code?: string }
   /** Opens section `to`, one inside this one, as its name in the list does. */
   | { kind: "page"; label: string; hint?: string; to: string }
   /** Something of its own across the whole width, with no label beside it. */
@@ -167,6 +170,7 @@ function SettingRowView({ row, onOpen }: { row: SettingRow; onOpen: (section: st
         ) : (
           <span>{row.label}</span>
         )}
+        {row.kind === "custom" && row.code && <code className="settings-hint settings-code">{row.code}</code>}
         {row.hint && <span className="settings-hint">{row.hint}</span>}
       </div>
       <div className="settings-control">

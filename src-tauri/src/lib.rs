@@ -19,6 +19,7 @@ pub mod ci_log;
 pub mod codeowners;
 pub mod commands;
 mod conditional;
+pub mod custom_commands;
 pub mod diagnostics;
 pub mod error;
 pub mod forgejo;

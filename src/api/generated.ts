@@ -722,6 +722,32 @@ export type CloneOptions = {
 };
 
 /**
+ * How a custom command ended.
+ */
+export type CommandEnd = {
+  /**
+   * Its exit code: none when it was stopped, or ended by a signal.
+   */
+  code: number | null;
+  /**
+   * It was stopped from Tributary.
+   */
+  stopped: boolean;
+};
+
+/**
+ * Some of what a running custom command printed: the payload of a `custom-command-output`
+ * event.
+ */
+export type CommandOutput = {
+  /**
+   * The run's id, as `run_custom_command` was given it.
+   */
+  id: number;
+  text: string;
+};
+
+/**
  * Every command the frontend can call: what it takes (its arguments, as the frontend
  * sends them) and what it gives back. Made from the command list
  * (src-tauri/src/commands/list.rs).
@@ -988,6 +1014,7 @@ export type Commands = {
   cancel_action: { args: { path?: string | null }; returns: boolean };
   activity_log: { args: Record<string, never>; returns: Array<LogEntry> };
   answer_git_prompt: { args: { id: number; answer?: GitPromptAnswer | null }; returns: void };
+  stop_custom_command: { args: { id: number }; returns: boolean };
   watch_repository: { args: { path: string }; returns: void };
   stop_watching: { args: Record<string, never>; returns: void };
   run_action: { args: { path: string; action: Action }; returns: Outcome };
@@ -1000,6 +1027,10 @@ export type Commands = {
   download_update: { args: Record<string, never>; returns: void };
   restart_to_update: { args: Record<string, never>; returns: boolean };
   third_party_notices: { args: Record<string, never>; returns: ThirdPartyNotices };
+  run_custom_command: {
+    args: { id: number; path: string; program: string; args: Array<string> };
+    returns: CommandEnd;
+  };
 };
 
 export type CommitBrief = { id: string; summary: string; time: number };

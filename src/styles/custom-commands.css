@@ -1,0 +1,169 @@
+/* Custom commands: their window (the program, its arguments one on each line, and what it
+   would run), the window that asks before one runs, and their runs in the Activity panel. */
+.custom-command-dialog,
+.run-custom-command {
+  width: min(540px, 100%);
+}
+
+.custom-command-dialog .dialog-form,
+.run-custom-command .dialog-form {
+  gap: var(--space-12);
+}
+
+/* What's typed as code: the program, and each argument. */
+.custom-code {
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+}
+
+.custom-program {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.custom-program input {
+  flex: 1;
+  min-width: 0;
+}
+
+textarea.custom-args {
+  height: auto;
+  min-height: 58px;
+  padding: var(--space-6) var(--space-10);
+  resize: vertical;
+  line-height: 1.6;
+}
+
+/* "Add:" and the values it puts in the arguments. */
+.custom-inserts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-2);
+}
+
+.custom-inserts-label {
+  margin-right: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.custom-insert {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+}
+
+.custom-insert:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.custom-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.custom-group-title {
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+}
+
+.custom-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6) var(--space-16);
+}
+
+.custom-preview-label {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+/* Exactly what runs, as it would be typed in a terminal. */
+.custom-line {
+  margin: 0;
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.run-custom-command .custom-imported {
+  margin-top: 0;
+}
+
+/* A command's line in Settings, under its name. */
+.settings-code {
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* In the Activity panel: each run, with Stop beside one that's running. */
+.custom-run-line {
+  display: flex;
+  align-items: center;
+}
+
+.custom-run-line .activity-line {
+  flex: 1;
+  min-width: 0;
+}
+
+.custom-run-name {
+  flex: none;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.activity-status.running {
+  color: var(--accent-text);
+}
+
+.activity-badge.custom-running {
+  color: var(--accent-text);
+}
+
+.custom-run-stop {
+  flex: none;
+  margin-right: var(--space-14);
+}
+
+.custom-run .activity-output pre {
+  max-height: 240px;
+}
+
+.custom-run-code {
+  margin-top: var(--space-6);
+  color: var(--danger-text);
+  font-size: var(--type-xs);
+}
+
+.custom-run .activity-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+}

@@ -284,6 +284,7 @@ commands! {
         cancel_action(path: Option<String>) -> bool;
         activity_log() -> Vec<git::LogEntry>;
         answer_git_prompt(id: u64, answer: Option<git::askpass::GitPromptAnswer>) -> ();
+        stop_custom_command(id: u64) -> bool;
     }
     // Need the app itself: its window, its events, or the files it's installed with.
     app {
@@ -296,6 +297,7 @@ commands! {
         download_update() -> ();
         restart_to_update() -> bool;
         third_party_notices() -> Notices;
+        run_custom_command(id: u64, path: String, program: String, args: Vec<String>) -> crate::custom_commands::CommandEnd;
     }
 }
 

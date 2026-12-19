@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Action, CommitRow, RepoSnapshot } from "../api";
 import type { MenuItem } from "../components/ContextMenu";
+import type { CommandTarget, CustomCommand } from "../lib/customCommands";
 import type { RefPill } from "../lib/refs";
 import { commitMenu } from "./commitMenus";
 import type { MenuContext, OpenDialog } from "./context";
@@ -104,6 +105,7 @@ const commit = (id: string, more: Partial<CommitRow> = {}) =>
 
 const HEAD = "8257b84aaaaaaa";
 const exported = commit("e1e1e1e1e1e1", { refs: [{ kind: "branch", name: "feature/export", current: false }] as CommitRow["refs"] });
+const older = commit("c0ffee00c0ffee", { summary: "Use the editor kit's faster rendering", authorName: "Priya Nair", authorEmail: "priya@example.com" });
 
 function context(options: { canChange?: boolean; head?: string | null; bisect?: boolean; staged?: number; hasChecks?: boolean; webRemote?: boolean; rewritable?: CommitRow[] | string } = {}) {
   const ran: Action[] = [];
@@ -363,8 +365,6 @@ describe("a tag's menu, grouped", () => {
 });
 
 describe("a commit's menu, grouped", () => {
-  const older = commit("c0ffee00c0ffee", { summary: "Use the editor kit's faster rendering", authorName: "Priya Nair", authorEmail: "priya@example.com" });
-
   it("keeps what's used most at the top, and folds the rest into a few rows", () => {
     const { ctx } = context({ staged: 1 });
     const items = commitMenu(ctx, older);
@@ -501,5 +501,118 @@ describe("a commit's menu, grouped", () => {
     find(items, "Show checks").onSelect();
     expect(calls).toEqual(["showChecks"]);
     expectTidy(items);
+  });
+});
+
+// ---------- custom commands in them ----------
+
+const deploy: CustomCommand = {
+  id: "deploy",
+  name: "Deploy to staging",
+  program: "./tools/deploy.sh",
+  args: ["staging", "{branch}"],
+  places: ["branch", "palette"],
+  repository: null,
+  quiet: false,
+  confirm: true,
+};
+const check: CustomCommand = { ...deploy, id: "check", name: "Check this commit", program: "npm", args: ["run", "check", "--", "{sha}"], places: ["commit"] };
+const release: CustomCommand = { ...deploy, id: "release", name: "Start a release", args: ["{ask:Version}", "{remote}"], places: ["commit", "branch"] };
+const elsewhere: CustomCommand = { ...deploy, id: "website", name: "Publish the website", places: ["commit", "branch"], repository: "/work/website" };
+
+/** A menu's context with custom commands, and what was asked of them. */
+function withCommands(list: CustomCommand[], options: Parameters<typeof context>[0] = {}) {
+  const made = context(options);
+  const picked: { command: string; target: CommandTarget }[] = [];
+  const asked: string[] = [];
+  made.ctx.customCommands = {
+    list,
+    addresses: { origin: "git@github.com:acme-studio/notebook.git" },
+    pick: (command, target) => picked.push({ command: command.id, target }),
+    add: (place) => asked.push(`add ${place}`),
+    manage: () => asked.push("manage"),
+  };
+  return { ...made, picked, asked };
+}
+
+describe("custom commands in the menus", () => {
+  it("aren't there without them, so other menus stay as they were", () => {
+    const { ctx } = context();
+    expect(labels(commitMenu(ctx, exported))).not.toContain("Custom commands");
+    expect(labels(pillMenu(ctx, branch("feature/export", true), exported))).not.toContain("Custom commands");
+  });
+
+  it("offer to set one up when there are none for the menu, after a line at the end", () => {
+    const { ctx, asked } = withCommands([deploy]);
+    const items = commitMenu(ctx, exported);
+    const last = items[items.length - 1];
+    expect(last.label).toBe("Set up a custom command…");
+    expect(last.separated).toBe(true);
+    last.onSelect();
+    expect(asked).toEqual(["add commit"]);
+    expectTidy(items);
+  });
+
+  it("put a commit's commands in a submenu, each showing what it would run, with Edit after a line", () => {
+    const { ctx, picked, asked } = withCommands([check, release, deploy, elsewhere]);
+    const items = commitMenu(ctx, older);
+    expect(items[items.length - 1].label).toBe("Custom commands");
+    expect(items[items.length - 1].separated).toBe(true);
+    const custom = inside(items, "Custom commands");
+    // Only those for the commit menu in this repository, and "…" on one that asks first.
+    expect(labels(custom)).toEqual(["Check this commit", "Start a release…", "Edit custom commands…"]);
+    expect(linesAbove(custom)).toEqual(["Edit custom commands…"]);
+    expect(find(custom, "Check this commit").detail).toBe(`npm run check -- ${older.id}`);
+    expect(find(custom, "Start a release…").detail).toBe("./tools/deploy.sh '<Version>' git@github.com:acme-studio/notebook.git");
+    find(custom, "Check this commit").onSelect();
+    expect(picked).toEqual([{ command: "check", target: { kind: "commit", sha: older.id } }]);
+    find(custom, "Edit custom commands…").onSelect();
+    expect(asked).toEqual(["manage"]);
+    expectTidy(items);
+  });
+
+  it("put a branch's commands in a submenu after Rename, protect or delete, filled in with that branch", () => {
+    const { ctx, picked } = withCommands([deploy, release]);
+    const items = pillMenu(ctx, branch("feature/export", true), exported);
+    expect(labels(items).indexOf("Custom commands")).toBe(labels(items).indexOf("Rename, protect or delete") + 1);
+    const custom = inside(items, "Custom commands");
+    expect(find(custom, "Deploy to staging").detail).toBe("./tools/deploy.sh staging feature/export");
+    find(custom, "Deploy to staging").onSelect();
+    expect(picked[0]).toEqual({ command: "deploy", target: { kind: "branch", branch: "feature/export", sha: exported.id, remote: "origin" } });
+    expectTidy(items);
+  });
+
+  it("give a remote branch's name without its remote, and that remote", () => {
+    const { ctx, picked } = withCommands([deploy]);
+    const remoteOnly = commit("f2f2f2f2", { refs: [{ kind: "remote", name: "origin/feature/sync-later", current: false }] as CommitRow["refs"] });
+    const custom = inside(pillMenu(ctx, { ...branch("origin/feature/sync-later", false), remotes: ["origin"] }, remoteOnly), "Custom commands");
+    expect(find(custom, "Deploy to staging").detail).toBe("./tools/deploy.sh staging feature/sync-later");
+    find(custom, "Deploy to staging").onSelect();
+    expect(picked[0].target).toEqual({ kind: "branch", branch: "feature/sync-later", sha: remoteOnly.id, remote: "origin" });
+  });
+
+  it("use the remote a branch tracks", () => {
+    const { ctx, picked } = withCommands([deploy]);
+    const tracking = commit("abab1212", { refs: [{ kind: "branch", name: "feature/fork-work", current: false, upstream: "fork/feature/fork-work" }] as CommitRow["refs"] });
+    ctx.snapshot = { ...ctx.snapshot, remotes: ["origin", "fork"], commits: [...ctx.snapshot.commits, tracking] };
+    find(inside(pillMenu(ctx, branch("feature/fork-work", true), tracking), "Custom commands"), "Deploy to staging").onSelect();
+    expect(picked[0].target).toMatchObject({ branch: "feature/fork-work", remote: "fork" });
+  });
+
+  it("can't run one that needs a value that isn't there, and say why", () => {
+    const { ctx } = withCommands([{ ...check, args: ["{branch}"] }], { head: null });
+    const custom = inside(commitMenu(ctx, older), "Custom commands");
+    const item = find(custom, "Check this commit");
+    expect(item.disabled).toBe(true);
+    expect(item.detail).toBe("Needs a branch checked out");
+  });
+
+  it("stay there when nothing can be changed: they're the person's own", () => {
+    const { ctx } = withCommands([check]);
+    const items = commitMenu(ctx, older);
+    expect(find(inside(items, "Custom commands"), "Check this commit").disabled).toBe(false);
+    const locked = commitMenu(withCommands([check], { canChange: false }).ctx, older);
+    expect(find(locked, "Custom commands").disabled).toBeFalsy();
+    expect(find(inside(locked, "Custom commands"), "Check this commit").disabled).toBe(false);
   });
 });
