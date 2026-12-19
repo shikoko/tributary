@@ -54,7 +54,13 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
   const page = await context.newPage();
   if (likeAMac) await page.addInitScript(macFocus);
   const errors = [];
+  // TEMPORARY diagnostics: everything the page said, with when.
+  const said = [];
+  const started = Date.now();
+  page.on("console", (message) => said.push(`${Date.now() - started}ms console.${message.type()}: ${message.text().slice(0, 300)}`));
+  page.on("requestfailed", (request) => said.push(`${Date.now() - started}ms request failed: ${request.method()} ${request.url()} ${request.failure()?.errorText} ${request.postData()?.slice(0, 200)}`));
   page.on("pageerror", (error) => {
+    said.push(`${Date.now() - started}ms pageerror: ${String(error).slice(0, 300)}`);
     if (!CUT_OFF.test(String(error))) errors.push(String(error));
   });
   await page.addInitScript((pick) => {
@@ -85,6 +91,7 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
       const said = String(error.message ?? error).split("\n");
       const short = said.length > 8 ? [...said.slice(0, 3), "…", ...said.slice(-4)] : said;
       log(`  ✗ ${title}\n      ${short.join("\n      ")}`);
+      log(`      at ${Date.now() - started}ms; the page said, last:\n        ${said.slice(-25).join("\n        ")}`);
       await screenshot();
       await session.recover();
       return;
@@ -102,7 +109,7 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
       .evaluate(() =>
         [...document.querySelectorAll(".dialog, [role='dialog'], [role='menu'], .diff-view")]
           .filter((element) => element.getClientRects().length > 0)
-          .map((element) => element.innerText.replace(/\s+/g, " ").trim().slice(0, 300)),
+          .map((element) => element.innerText.replace(/\s+/g, " ").trim().slice(0, 3000)),
       )
       .catch(() => []);
     for (const text of open) log(`      left open: ${text}`);
