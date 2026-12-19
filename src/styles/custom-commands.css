@@ -10,8 +10,8 @@
   gap: var(--space-12);
 }
 
-/* What's typed as code: the program, and each argument. */
-.custom-code {
+/* What's typed as code: the program, and each argument (over the inputs' own font). */
+.custom-command-dialog .custom-code {
   font-family: var(--mono);
   font-size: var(--type-sm);
 }
