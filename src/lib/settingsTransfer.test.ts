@@ -58,4 +58,43 @@ describe("moving settings", () => {
     expect(storage.getItem("tributary.pins:/home/x/other")).toBe("[2]");
     expect(() => applySettings({ app: "Other" }, storage, [])).toThrow();
   });
+
+  it("takes custom commands along, but not which ones have run here, so imported ones ask first", () => {
+    const deploy = { id: "deploy", name: "Deploy to staging", program: "./tools/deploy.sh", args: ["staging", "{branch}"], places: ["branch"], repository: null, quiet: false, confirm: false };
+    const file = collectSettings(
+      memory({
+        "tributary.customCommands": JSON.stringify([deploy]),
+        "tributary.customCommands.trusted": JSON.stringify(['["./tools/deploy.sh","staging","{branch}"]']),
+      }),
+    );
+    expect(Object.keys(file.settings)).toEqual(["customCommands"]);
+    // Nor taken from a file that has it.
+    const storage = memory();
+    applySettings({ ...file, settings: { ...file.settings, "customCommands.trusted": '["anything"]' } }, storage, []);
+    expect(storage.getItem("tributary.customCommands.trusted")).toBeNull();
+    expect(JSON.parse(storage.getItem("tributary.customCommands")!)).toEqual([deploy]);
+  });
+
+  it("puts a command kept to one repository on the repository with the same folder name", () => {
+    const command = (id: string, repository: string | null) => ({ id, name: id, program: "make", args: [], places: ["commit"], repository, quiet: false, confirm: true });
+    const storage = memory();
+    const result = applySettings(
+      {
+        app: "Tributary",
+        version: 1,
+        exported: "",
+        settings: { customCommands: JSON.stringify([command("a", "/Users/maya/feast"), command("b", "/Users/maya/garden"), command("c", null), { broken: true }]) },
+      },
+      storage,
+      ["C:\\Projects\\feast"],
+    );
+    expect(result).toEqual({ settings: 1, repositories: 1 });
+    const saved = JSON.parse(storage.getItem("tributary.customCommands")!) as { id: string; repository: string | null }[];
+    // Anything malformed is left out.
+    expect(saved.map((one) => [one.id, one.repository])).toEqual([
+      ["a", "C:\\Projects\\feast"],
+      ["b", "/Users/maya/garden"],
+      ["c", null],
+    ]);
+  });
 });

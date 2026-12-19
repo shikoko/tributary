@@ -1,0 +1,25 @@
+// Custom commands (Settings → Custom commands): a program run in a repository's folder, with
+// its arguments as they are and never through a shell, what it prints, and stopping it.
+import { listen } from "@tauri-apps/api/event";
+import { invoke } from "./invoke";
+import type { CommandEnd, CommandOutput } from "./generated";
+export type { CommandEnd, CommandOutput };
+
+/**
+ * Run `program` with `args` in the repository at `path`, as run `id` (any number not used by
+ * another run that's going). Resolves to how it ended once it has; what it prints comes to
+ * `onCustomCommandOutput` meanwhile.
+ */
+export function runCustomCommand(id: number, path: string, program: string, args: string[]): Promise<CommandEnd> {
+  return invoke("run_custom_command", { id, path, program, args });
+}
+
+/** Stop run `id`, and what it started; resolves to false when it isn't running. */
+export function stopCustomCommand(id: number): Promise<boolean> {
+  return invoke("stop_custom_command", { id });
+}
+
+/** Calls `handler` with what each running custom command prints, as it comes. */
+export function onCustomCommandOutput(handler: (output: CommandOutput) => void): Promise<() => void> {
+  return listen<CommandOutput>("custom-command-output", (event) => handler(event.payload));
+}

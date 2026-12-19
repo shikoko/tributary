@@ -5,7 +5,7 @@ import { activityLog, onActivity, onOpenFolder, onRepoChanged, stopWatching, wat
 import { ACTIVITY_SIZE } from "./constants";
 
 /** Call `listen` once, and its unlisten when the component goes away (even if that's before it resolved). */
-function useSubscription(listen: () => Promise<() => void>) {
+export function useSubscription(listen: () => Promise<() => void>) {
   useEffect(() => {
     let stop: (() => void) | undefined;
     let disposed = false;

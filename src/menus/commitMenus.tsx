@@ -38,6 +38,7 @@ import {
   SplitCommitIcon,
   SquashIcon } from "../components/Icons";
 import { worktreeOf, canResetTo, splitRemoteBranch, commitLabel, headSide, type MenuContext } from "./context";
+import { customCommandItems } from "./customCommandItems";
 import { group, sections } from "./groups";
 import { moveHereItem } from "./moveItems";
 import { t } from "../i18n";
@@ -340,12 +341,18 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
       onSelect: () => ctx.open({ kind: "reset", target: commit }),
     },
   ];
-  return sections(top, here, doing, [
-    ...group(t("commitMenus.changeThisCommit"), <PencilIcon />, change, { showsWhy: true }),
-    ...group(t("commitMenus.highlight"), <EyeIcon />, highlight),
-    ...group(t("commitMenus.saveOrCopyAsAPatch"), <DownloadIcon />, patch, { showsWhy: true }),
-    ...group(t("commitMenus.resetValueToHere", { value: snapshot.headBranch ?? "HEAD" }), <ResetIcon />, reset),
-  ]);
+  return sections(
+    top,
+    here,
+    doing,
+    [
+      ...group(t("commitMenus.changeThisCommit"), <PencilIcon />, change, { showsWhy: true }),
+      ...group(t("commitMenus.highlight"), <EyeIcon />, highlight),
+      ...group(t("commitMenus.saveOrCopyAsAPatch"), <DownloadIcon />, patch, { showsWhy: true }),
+      ...group(t("commitMenus.resetValueToHere", { value: snapshot.headBranch ?? "HEAD" }), <ResetIcon />, reset),
+    ],
+    customCommandItems(ctx, "commit", { kind: "commit", sha: commit.id }),
+  );
 }
 
 /** Right-click on the uncommitted changes row. */

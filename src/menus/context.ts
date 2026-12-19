@@ -7,6 +7,7 @@ import { type RefPill } from "../lib/refs";
 import { shortId } from "../lib/format";
 import type { SquashPlan } from "../lib/squash";
 import type { CompareRequest } from "../app/useComparison";
+import type { CommandPlace, CommandTarget, CustomCommand } from "../lib/customCommands";
 
 /** Dialogs the app can show. */
 export type OpenDialog =
@@ -159,6 +160,21 @@ export interface MenuContext {
   compare: (request: CompareRequest) => void;
   /** Say what was done, like "Copied the commit as a patch". */
   notify: (text: string) => void;
+  /** Custom commands (Settings → Custom commands); none offered without. */
+  customCommands?: CustomCommandMenu;
+}
+
+/** What the menus need for custom commands. */
+export interface CustomCommandMenu {
+  list: CustomCommand[];
+  /** The repository's remotes' addresses, by name, as far as they're known. */
+  addresses: Record<string, string>;
+  /** Run a command picked on `target` (asking first when it should). */
+  pick: (command: CustomCommand, target: CommandTarget) => void;
+  /** Make a new command, offered in `place`. */
+  add: (place: CommandPlace) => void;
+  /** Settings → Custom commands. */
+  manage: () => void;
 }
 
 /** What to call a commit when comparing: its (first) local branch, or its short id. */

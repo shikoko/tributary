@@ -24,7 +24,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tributary_lib::actions::{self, Action};
 use tributary_lib::error::{Error, Result};
-use tributary_lib::{commands, git};
+use tributary_lib::{commands, custom_commands, git};
 
 #[derive(Deserialize)]
 struct Request {
@@ -141,6 +141,8 @@ fn own(command: &str, args: &Value) -> Option<Result<Value>> {
             Value::Null
         }),
         "take_recovery_note" => Ok(Value::Null),
+        // What it prints goes out as the preview's events.
+        "run_custom_command" => run_custom_command(args),
         _ => return None,
     })
 }
@@ -160,6 +162,24 @@ fn clone_repository(args: &Value) -> Result<Value> {
     let options = optional(args, "options")?.unwrap_or_default();
     let folder = actions::clone_repository(&url, &parent, &name, &options, &progress)?;
     to_json(folder.display().to_string())
+}
+
+fn run_custom_command(args: &Value) -> Result<Value> {
+    let id: u64 = arg(args, "id")?;
+    let path: PathBuf = arg(args, "path")?;
+    let program: String = arg(args, "program")?;
+    let command_args: Vec<String> = arg(args, "args")?;
+    to_json(custom_commands::run(
+        id,
+        &path,
+        &program,
+        &command_args,
+        &|text| {
+            send(
+                &json!({ "event": "custom-command-output", "payload": custom_commands::CommandOutput { id, text } }),
+            );
+        },
+    )?)
 }
 
 fn third_party_notices() -> Result<Value> {

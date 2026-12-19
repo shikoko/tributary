@@ -65,7 +65,10 @@ import { useRepository } from "./app/useRepository";
 import { useRepositorySettings } from "./app/useRepositorySettings";
 import { useRepoAccount } from "./app/useRepoAccount";
 import { useIdentities, useRepoIdentity } from "./app/useIdentities";
-import { IDENTITIES_SECTION } from "./app/settingsSections";
+import { CUSTOM_COMMANDS_SECTION, IDENTITIES_SECTION } from "./app/settingsSections";
+import { CustomCommandsContext, useCustomCommands } from "./app/useCustomCommands";
+import { commandRepository } from "./menus/customCommandItems";
+import { valuesFor } from "./lib/customCommands";
 import type { IdentityEdit } from "./app/AppOverlays";
 import { blankIdentity } from "./lib/identities";
 import { useSearch } from "./app/useSearch";
@@ -282,6 +285,12 @@ export default function App() {
   const repoIdentity = useRepoIdentity(snapshot?.path ?? null, identities, setToast, () => {
     repoAccount.refresh();
     prs.refresh(true);
+  });
+  // Your own commands, in the menus and the palette: what they print goes to the Activity panel.
+  const customCommands = useCustomCommands({
+    notify: setToast,
+    showActivity: () => preferences.setActivityOpen(true),
+    openSettings: () => openSettings(CUSTOM_COMMANDS_SECTION),
   });
   // A new identity from what the repository commits as now, its account there included.
   const newIdentityHere = () => {
@@ -588,6 +597,12 @@ export default function App() {
           setHidden: settings.setHidden,
           openSettings: () => openSettings(),
           highlightMine: highlight.highlightMine,
+          customCommands: {
+            list: customCommands.list,
+            pick: (command) => void customCommands.pick(command, { kind: "head" }, commandRepository(snapshot)),
+            add: () => customCommands.edit(null, "palette"),
+            manage: customCommands.openSettings,
+          },
         })
       : [...startCommands(menuBarContext), ...(tabbing.canReopen ? [reopenTabCommand(menuBarContext)] : []), settingsCommand(menuBarContext), ...helpCommandsFor(menuBarContext), ...aboutCommandsFor(menuBarContext)].map((c) => ({
           id: c.id,
@@ -614,6 +629,7 @@ export default function App() {
     <CiStatesContext.Provider value={ciStates}>
     <ProfilePictures.Provider value={preferences.profilePictures ? repoPath : null}>
       <PullRequestsContext.Provider value={prLookup}>
+      <CustomCommandsContext.Provider value={customCommands}>
         <div className="app">
           {showTabBar && (
             <TabBar
@@ -760,6 +776,8 @@ export default function App() {
             identityEdit={identityEdit}
             onEditIdentity={setIdentityEdit}
             onUseIdentity={(identity) => void repoIdentity.use(identity)}
+            customCommands={customCommands}
+            commandSample={snapshot ? valuesFor(commandRepository(snapshot), { kind: "head" }, customCommands.addressesOf(snapshot.path)) : null}
             toast={toast}
             notify={setToast}
             hideToast={hideToast}
@@ -770,6 +788,7 @@ export default function App() {
           {/* With a repository open, its status bar says where a link goes. */}
           {!snapshot && <LinkPreview />}
         </div>
+      </CustomCommandsContext.Provider>
       </PullRequestsContext.Provider>
     </ProfilePictures.Provider>
     </CiStatesContext.Provider>

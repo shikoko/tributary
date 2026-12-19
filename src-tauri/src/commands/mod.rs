@@ -1372,6 +1372,35 @@ pub fn cancel_action(path: Option<String>) -> bool {
     git::cancel(path.as_deref().map(std::path::Path::new))
 }
 
+/// Stop the custom command running as `id` (see `run_custom_command`), and what it started.
+/// False when it isn't running.
+#[tauri::command]
+pub fn stop_custom_command(id: u64) -> bool {
+    crate::custom_commands::stop(id)
+}
+
+/// Run a custom command (Settings → Custom commands): `program`, with `args` exactly as they
+/// are and never through a shell, in the repository at `path`. What it prints comes as
+/// `custom-command-output` events with `id` until it ends; `stop_custom_command` stops it.
+#[tauri::command]
+pub async fn run_custom_command(
+    app: AppHandle,
+    id: u64,
+    path: String,
+    program: String,
+    args: Vec<String>,
+) -> Result<crate::custom_commands::CommandEnd> {
+    blocking(move || {
+        crate::custom_commands::run(id, &PathBuf::from(&path), &program, &args, &|text| {
+            let _ = app.emit(
+                "custom-command-output",
+                crate::custom_commands::CommandOutput { id, text },
+            );
+        })
+    })
+    .await
+}
+
 /// Answer a question git asked (a `git-prompt` event): with what was typed, or None when it
 /// was cancelled.
 #[tauri::command]
