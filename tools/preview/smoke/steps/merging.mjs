@@ -2,8 +2,72 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { decodePng } from "../../../e2e/png.mjs";
 
-export default async function ({ page, demos, folder, locks, step, accessible, expect, dismissToast, row, scrollList, openNotebook }) {
+/**
+ * Where the search box's kind of search ("Everything") is drawn in its box, in `page`'s own
+ * screen pixels: the rows of the box above its capitals and below them, and the row of their
+ * baseline and of the baseline of what's typed beside it (the box's placeholder). The words are
+ * swapped for H's for it, in their own font and place (flat on the baseline, as tall as
+ * capitals), and put back. The box's rows are those, in a column just after the H's, unlike
+ * the search box's background above it; a row is the H's where, between their ends, one pixel
+ * differs from the next by at least half the most any does. Their baseline is the last such
+ * row. The rows above them are what's left of the box over the capitals' height in whole
+ * screen pixels (the name's own height, --cap-pixels), as in centred.mjs: their top row is
+ * only partly covered, and with the font hinted, as on the CI's Linux, it can be too faint to
+ * count.
+ */
+async function searchKindRows(page) {
+  const scale = await page.evaluate(() => devicePixelRatio);
+  const where = await page.evaluate(() => {
+    const label = document.querySelector(".search-mode-label");
+    const input = document.querySelector(".search input");
+    window.__searchKind = [label.firstChild.data, input.placeholder];
+    label.firstChild.data = "HH";
+    input.placeholder = "HH";
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const words = range.getBoundingClientRect();
+    const box = label.parentElement.getBoundingClientRect();
+    const capitals = label.getBoundingClientRect().height;
+    // The placeholder's H's, from where the box's words start, as wide as the name's.
+    const typed = input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft);
+    return { top: box.top, bottom: box.bottom, left: words.left, right: words.right, typed, capitals };
+  });
+  let shot;
+  try {
+    shot = decodePng(await page.screenshot());
+  } finally {
+    await page.evaluate(() => {
+      const [name, placeholder] = window.__searchKind;
+      document.querySelector(".search-mode-label").firstChild.data = name;
+      document.querySelector(".search input").placeholder = placeholder;
+    });
+  }
+  const difference = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  const column = Math.round((where.right + 4) * scale);
+  const outside = shot.at(column, Math.round((where.top - 2) * scale));
+  let [top, bottom] = Array(2).fill(Math.round(((where.top + where.bottom) / 2) * scale));
+  while (difference(shot.at(column, top - 1), outside) > 6) top--;
+  while (difference(shot.at(column, bottom + 1), outside) > 6) bottom++;
+  /** The last row of the H's between `left` and `right` (CSS pixels): their baseline. */
+  const baseline = (left, right) => {
+    const rows = [];
+    for (let y = top; y <= bottom; y++) {
+      let sharpest = 0;
+      for (let x = Math.ceil(left * scale) + 1; x < Math.floor(right * scale); x++) sharpest = Math.max(sharpest, difference(shot.at(x, y), shot.at(x - 1, y)));
+      rows.push(sharpest);
+    }
+    const full = Math.max(...rows);
+    return bottom - [...rows].reverse().findIndex((value) => value >= full / 2);
+  };
+  const last = baseline(where.left, where.right);
+  const height = bottom - top + 1;
+  const below = bottom - last;
+  return { height, above: height - below - Math.round(where.capitals * scale), below, baseline: last, typedBaseline: baseline(where.typed, where.typed + where.right - where.left) };
+}
+
+export default async function ({ browserName, browser, userAgent, preview, page, demos, folder, locks, step, accessible, expect, dismissToast, row, scrollList, openNotebook }) {
   await openNotebook();
 
   await step("starts bisecting from the menu bar, from the newest tag before the checked-out commit", async () => {
@@ -321,6 +385,60 @@ export default async function ({ page, demos, folder, locks, step, accessible, e
     await box.press("Escape");
     await page.getByLabel("Search in").selectOption("everything");
     await box.press("Escape");
+  });
+
+  await step("keeps the kind of search in the middle of its box, on the line of what's typed beside it, at 100% to 200%", async () => {
+    // The menu's own words were centred by the font's whole line, and drawn high in its box:
+    // at 150%, in the app's window on Windows, "Everything" had 9 screen pixels of the box
+    // above it and 11 below (12 and 15 at 200%). Where the room is an odd number of pixels
+    // (at 100% and 200%), the extra one is above, never below, and the name is on the baseline
+    // of what's typed beside it. In a browser of its own at each scale, as a display set to it
+    // gives one (a page scaled by Playwright is laid out in CSS pixels, and rounds otherwise),
+    // with the window's content a pixel lower too: where the box starts, on an odd or an even
+    // screen pixel, decides which way things round. The option is Chromium's.
+    if (browserName !== "chromium") return;
+    for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
+      const scaled = await browser.browserType().launch({ args: [`--force-device-scale-factor=${scale}`, "--window-size=1440,860"] });
+      try {
+        const page = await scaled.newPage({ viewport: null, userAgent });
+        await page.addInitScript((pick) => {
+          window.__PREVIEW__ = { pick, pullRequests: [] };
+          localStorage.setItem("tributary.fetch.auto", "false");
+          localStorage.setItem("tributary.whatsNew.seen", JSON.stringify("999.0.0"));
+          localStorage.setItem("tributary.tours.off", "true");
+          localStorage.setItem("tributary.ai.offered", "true");
+        }, demos.notebook);
+        await page.goto(preview.url);
+        await page.getByText("Open repository").first().click();
+        await page.waitForSelector(".commit-row");
+        await page.evaluate(() => document.fonts.ready);
+        expect((await page.evaluate(() => devicePixelRatio)) === scale, `the page's scale is ${await page.evaluate(() => devicePixelRatio)}, not ${scale}`);
+        await page.mouse.move(700, 855);
+        const found = [];
+        for (const lower of [0, 1]) {
+          await page.evaluate((lower) => {
+            const root = document.getElementById("root");
+            root.style.marginTop = lower ? `${lower}px` : "";
+            root.style.height = lower ? `calc(100% - ${lower}px)` : "";
+          }, lower);
+          for (const kind of ["everything", "messages", "code"]) {
+            const menu = page.getByLabel("Search in");
+            await menu.selectOption(kind);
+            await menu.blur();
+            await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"), null, { timeout: 3000 }).catch(() => {});
+            const { height, above, below, baseline, typedBaseline } = await searchKindRows(page);
+            const whole = Number.isInteger(22 * scale);
+            const name = `${kind}${lower ? ", a pixel lower" : ""}`;
+            if (Math.abs(above - below) > 1 || (whole && above < below)) found.push(`${name}: ${above} above, ${below} below (of ${height})`);
+            if (whole && baseline !== typedBaseline) found.push(`${name}: its baseline is on row ${baseline}, what's typed beside it on row ${typedBaseline}`);
+          }
+          await page.getByLabel("Search in").selectOption("everything");
+        }
+        expect(found.length === 0, `at ${scale * 100}%: ${found.join("; ")}`);
+      } finally {
+        await scaled.close();
+      }
+    }
   });
 
   await step("searches everything at once, and lists what it found by kind beside the history", async () => {

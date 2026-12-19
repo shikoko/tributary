@@ -160,10 +160,10 @@ export function Toolbar(props: Props) {
 
       <div className="search" role="search">
         <SearchIcon size={14} />
-        {/* As wide as the kind chosen, not the longest one: the hidden copy of its name
-            sizes the box, and the menu lies over it. */}
+        {/* As wide as the kind chosen, not the longest one: its name shows in the box and
+            sizes it, and the menu lies over it with its own words hidden (repository.css). */}
         <span className="search-mode-box">
-          <span className="search-mode-size" aria-hidden="true">
+          <span className="search-mode-label" aria-hidden="true">
             {MODES.find((entry) => entry.mode === search.mode)?.label}
           </span>
           <select
