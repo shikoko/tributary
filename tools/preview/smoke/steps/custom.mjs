@@ -1,8 +1,11 @@
-// The smoke test: custom commands. Setting one up from a commit's menu, running it from
-// there (asking first, then not), what it printed in the Activity panel's Custom commands
-// tab, Settings → Custom commands, a quiet one asking for a value from the command palette,
-// one that came with imported settings, stopping one that's running, one that fails, and one
-// put in a branch's menu itself, with a long one cut short under Custom commands.
+// The smoke test: custom commands. Setting one up step by step in Settings from a commit's
+// menu (the values offered after a "{", a value Tributary doesn't know, Try it), running it
+// from there (asking first, then not), what it printed in the Activity panel's Custom
+// commands tab, a saved one's summary and changing one part of it, the toolbar's Open menu,
+// a quiet one asking for a value from the command palette, one that came with imported
+// settings (saved before there was a choice of what it does), stopping one that's running,
+// one that fails, one that opens a file and one that opens a web page, and one put in a
+// branch's menu itself, with a long one cut short under Custom commands.
 import { execFileSync } from "node:child_process";
 
 /** Change a stored setting as the app does, so every place showing it follows. */
@@ -15,7 +18,7 @@ const setting = (page, key, value) =>
     [key, value],
   );
 
-export default async function ({ page, demos, step, accessible, expect, row, openNotebook }) {
+export default async function ({ page, demos, step, accessible, expect, dismissToast, row, openNotebook }) {
   const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" }).trim();
   await openNotebook();
   const menu = page.locator(".context-menu").first();
@@ -34,39 +37,143 @@ export default async function ({ page, demos, step, accessible, expect, row, ope
   };
   /** A run in the Activity panel's Custom commands tab, by its command's name. */
   const run = (name) => panel.locator(".custom-run", { has: page.locator(".custom-run-name", { hasText: name }) });
+  const settings = page.getByRole("alertdialog", { name: "Settings" });
+  const next = () => settings.getByRole("button", { name: "Next" }).click();
+  const heading = (name) => settings.getByRole("heading", { name }).waitFor({ timeout: 5000 });
+  const openSettings = async () => {
+    await page.keyboard.press("Control+,");
+    await settings.getByRole("tab", { name: "Custom commands", exact: true }).click();
+  };
+  const closeSettings = async () => {
+    await settings.getByRole("button", { name: "Done" }).click();
+    await settings.waitFor({ state: "detached", timeout: 5000 });
+  };
+  /** A new command that runs a program, from Settings → Custom commands: its line, where it's started, and its name. */
+  const make = async (name, line, places, more = async () => {}) => {
+    await settings.getByRole("button", { name: "Add a custom command" }).click();
+    await heading("What should it do?");
+    await next();
+    await settings.getByRole("combobox", { name: "Command line" }).fill(line);
+    await next();
+    await heading("Where do you want to start it?");
+    for (const [place, on] of Object.entries(places)) await settings.getByRole("checkbox", { name: new RegExp(`^${place}`) }).setChecked(on);
+    await more();
+    await next();
+    await settings.getByRole("textbox", { name: "Name" }).fill(name);
+    await settings.getByRole("button", { name: "Save" }).click();
+    await page.locator(".toast", { hasText: `Added the custom command ${name}` }).waitFor({ timeout: 5000 });
+    await dismissToast();
+  };
 
-  await step("offers to set up a custom command in a commit's menu, and makes one in its window", async () => {
+  await step("offers to set up a custom command in a commit's menu, and makes one step by step in Settings", async () => {
     await row("Fix the note counter in the sidebar").click({ button: "right" });
     await menu.waitFor({ timeout: 5000 });
-    const setUp = menu.getByRole("menuitem", { name: "Set up a custom command…" });
-    await setUp.click();
-    const dialog = page.getByRole("alertdialog", { name: "New command" });
-    await dialog.waitFor({ timeout: 5000 });
-    // Offered where it was asked for.
-    expect(await dialog.getByRole("checkbox", { name: "The commit menu" }).isChecked(), "the commit menu isn't ticked");
-    expect(!(await dialog.getByRole("checkbox", { name: "The branch menu" }).isChecked()), "the branch menu is ticked");
-    expect(await dialog.getByRole("checkbox", { name: "Ask before it runs" }).isChecked(), "it doesn't ask first");
-    // Saving without a name says so.
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await dialog.getByText("Give it a name.").waitFor({ timeout: 5000 });
-    await dialog.getByRole("textbox", { name: "Name" }).fill("Show the commit");
-    await dialog.getByRole("textbox", { name: "Program" }).fill("git");
-    const args = dialog.getByRole("textbox", { name: "Arguments, one on each line" });
-    await args.fill("show\n--no-patch\n--format=%H %s");
-    // A value from the buttons goes on its own line, as each argument has one.
-    await args.press("End");
-    await dialog.getByRole("button", { name: "SHA", exact: true }).click();
-    expect((await args.inputValue()) === "show\n--no-patch\n--format=%H %s\n{sha}", `the arguments are ${JSON.stringify(await args.inputValue())}`);
-    // What it would run in the open repository, quoted as a terminal would need.
+    await menu.getByRole("menuitem", { name: "Set up a custom command…" }).click();
+    await settings.waitFor({ timeout: 5000 });
+    // 1. What it does: running a program, unless another is picked.
+    await heading("What should it do?");
+    const steps = settings.getByRole("list", { name: "Steps" });
+    expect((await steps.getByRole("listitem").count()) === 4, "there aren't four steps");
+    expect((await settings.getByRole("radio", { name: /^Run a program/ }).getAttribute("aria-checked")) === "true", "running a program isn't picked");
+    // The arrow keys pick another, as in any choice of one.
+    await settings.getByRole("radio", { name: /^Run a program/ }).focus();
+    await page.keyboard.press("ArrowUp");
+    expect((await settings.getByRole("radio", { name: /^Open a web page/ }).getAttribute("aria-checked")) === "true", "the arrow didn't pick the one above");
+    await page.keyboard.press("ArrowDown");
+    await accessible("a new custom command's first step");
+    await next();
+
+    // 2. What it runs: one line, as in a terminal. Not without one.
+    await heading("What should it run?");
+    const line = settings.getByRole("combobox", { name: "Command line" });
+    await next();
+    await settings.getByRole("alert").filter({ hasText: "Choose the program it runs." }).waitFor({ timeout: 5000 });
+    await line.fill('git show --no-patch "--format=%H %s"');
+    // A value from the buttons goes in as an argument of its own, explained when the pointer is on it.
+    const sha = settings.getByRole("button", { name: "Commit SHA {sha}" });
+    await sha.hover();
+    await settings.locator(".setup-explained", { hasText: "is the commit you right-click" }).waitFor({ timeout: 5000 });
+    await sha.click();
+    expect((await line.inputValue()) === 'git show --no-patch "--format=%H %s" {sha}', `the line is ${await line.inputValue()}`);
+    // A "{" offers the values Tributary fills in, narrowed as it's typed.
+    await line.press("End");
+    await line.pressSequentially(" {");
+    const offers = settings.getByRole("listbox", { name: "Values Tributary fills in" });
+    await offers.waitFor({ timeout: 5000 });
+    expect((await offers.getByRole("option").count()) === 6, `${await offers.getByRole("option").count()} values offered`);
+    await accessible("the values offered after a {");
+    await line.pressSequentially("bra");
+    expect((await offers.getByRole("option").count()) === 1, "typing didn't narrow the values");
+    await line.press("Enter");
+    await offers.waitFor({ state: "detached", timeout: 5000 });
+    expect((await line.inputValue()).endsWith(" {branch}"), `the line is ${await line.inputValue()}`);
+    // One Tributary doesn't know, with the one most likely meant.
+    await line.press("End");
+    await line.pressSequentially(" {repoPath}");
+    await settings.getByText("Tributary doesn't know {repoPath}. Did you mean {folder}?").waitFor({ timeout: 5000 });
+    await settings.getByRole("button", { name: "Use {folder}" }).click();
+    expect((await line.inputValue()).endsWith(" {branch} {folder}"), `the line is ${await line.inputValue()}`);
+    await line.fill('git show --no-patch "--format=%H %s" {sha}');
+    // The program, then its arguments, filled in on the open repository.
     const head = git("rev-parse", "HEAD");
-    await dialog.locator(".custom-line", { hasText: `git show --no-patch '--format=%H %s' ${head}` }).waitFor({ timeout: 5000 });
-    await dialog.getByText("On main, it runs:").waitFor({ timeout: 5000 });
-    await accessible("a new custom command's window");
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await dialog.waitFor({ state: "detached", timeout: 5000 });
+    await settings.getByText("On main, it runs:").waitFor({ timeout: 5000 });
+    await settings.locator(".setup-preview-name", { hasText: "git" }).waitFor({ timeout: 5000 });
+    await settings.getByText("With these 4 arguments").waitFor({ timeout: 5000 });
+    await settings.locator(".setup-arg-list li").nth(3).locator(".setup-filled", { hasText: head }).waitFor({ timeout: 5000 });
+    // Trying it shows what it printed, there and then.
+    await settings.getByRole("button", { name: "Try it" }).click();
+    const subject = git("log", "-1", "--format=%s");
+    await settings.getByLabel("What it printed").filter({ hasText: `${head} ${subject}` }).waitFor({ timeout: 15_000 });
+    await settings.getByText("It worked", { exact: true }).waitFor({ timeout: 5000 });
+    await accessible("a new custom command's second step");
+    await next();
+
+    // 3. Where it's started: the commit's menu, as it was set up from there, each with a picture.
+    await heading("Where do you want to start it?");
+    expect(await settings.getByRole("checkbox", { name: /^A commit's menu/ }).isChecked(), "a commit's menu isn't ticked");
+    expect(!(await settings.getByRole("checkbox", { name: /^A branch's menu/ }).isChecked()), "a branch's menu is ticked");
+    expect(!(await settings.getByRole("checkbox", { name: /^The command palette/ }).isChecked()), "the command palette is ticked");
+    expect((await settings.locator(".place-picture").count()) === 4, "a place has no picture");
+    // Each picture's menus are all in it, however long the command's name.
+    const cut = await settings.locator(".place-picture").evaluateAll((pictures) =>
+      pictures.flatMap((picture) => {
+        const edge = picture.getBoundingClientRect();
+        return [...picture.querySelectorAll(".context-menu, .palette")]
+          .filter((one) => {
+            const box = one.getBoundingClientRect();
+            return box.left < edge.left - 1 || box.right > edge.right + 1 || box.bottom > edge.bottom + 1;
+          })
+          .map((one) => one.textContent.slice(0, 40));
+      }),
+    );
+    expect(cut.length === 0, `cut off in a picture: ${cut.join("; ")}`);
+    // Not none.
+    await settings.getByRole("checkbox", { name: /^A commit's menu/ }).uncheck();
+    await next();
+    await settings.getByRole("alert").filter({ hasText: "Pick at least one place to start it from." }).waitFor({ timeout: 5000 });
+    await settings.getByRole("checkbox", { name: /^A commit's menu/ }).check();
+    await accessible("a new custom command's third step");
+    await next();
+
+    // 4. Its name, and how it runs.
+    await heading("What should it be called?");
+    expect(await settings.getByRole("checkbox", { name: /^Ask before it runs/ }).isChecked(), "it doesn't ask first");
+    await settings.getByRole("button", { name: "Save" }).click();
+    await settings.getByRole("alert").filter({ hasText: "Give it a name." }).waitFor({ timeout: 5000 });
+    await settings.getByRole("textbox", { name: "Name" }).fill("Show the commit");
+    await accessible("a new custom command's last step");
+    // Back keeps what was typed.
+    await settings.getByRole("button", { name: "Back" }).click();
+    await heading("Where do you want to start it?");
+    await next();
+    expect((await settings.getByRole("textbox", { name: "Name" }).inputValue()) === "Show the commit", "going back lost the name");
+    await settings.getByRole("button", { name: "Save" }).click();
     await page.locator(".toast", { hasText: "Added the custom command Show the commit" }).waitFor({ timeout: 5000 });
+    // Back at the list, with it in.
+    await settings.locator(".settings-code", { hasText: 'git show --no-patch "--format=%H %s" {sha}' }).waitFor({ timeout: 5000 });
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("tributary.customCommands")));
-    expect(stored.length === 1 && JSON.stringify(stored[0].args) === JSON.stringify(["show", "--no-patch", "--format=%H %s", "{sha}"]), `saved ${JSON.stringify(stored)}`);
+    expect(stored.length === 1 && stored[0].kind === "run" && JSON.stringify(stored[0].args) === JSON.stringify(["show", "--no-patch", "--format=%H %s", "{sha}"]), `saved ${JSON.stringify(stored)}`);
+    await closeSettings();
     // Only in the commit menu: a branch's label still offers to set one up.
     await page.locator(".commit-row .ref-pill", { hasText: "feature/themes" }).first().click({ button: "right" });
     await menu.getByRole("menuitem", { name: "Set up a custom command…" }).waitFor({ timeout: 5000 });
@@ -81,14 +188,14 @@ export default async function ({ page, demos, step, accessible, expect, row, ope
     await submenu.waitFor({ timeout: 5000 });
     const item = submenu.getByRole("menuitem", { name: /^Show the commit/ });
     // Each one shows what it would run on this commit, its SHA short, and all of it on hover.
-    expect(((await item.textContent()) ?? "").includes(`git show --no-patch '--format=%H %s' ${fixed.slice(0, 7)}`), `the item says ${await item.textContent()}`);
-    expect((await item.getAttribute("title")) === `git show --no-patch '--format=%H %s' ${fixed}`, `on hover it says ${await item.getAttribute("title")}`);
+    expect(((await item.textContent()) ?? "").includes(`git show --no-patch "--format=%H %s" ${fixed.slice(0, 7)}`), `the item says ${await item.textContent()}`);
+    expect((await item.getAttribute("title")) === `git show --no-patch "--format=%H %s" ${fixed}`, `on hover it says ${await item.getAttribute("title")}`);
     await submenu.getByRole("menuitem", { name: "Edit custom commands…" }).waitFor({ timeout: 5000 });
     await accessible("a commit's Custom commands submenu", page, { within: ".context-menu" });
     await item.click();
     const ask = page.getByRole("alertdialog", { name: "Show the commit?" });
     await ask.getByText("Tributary will run this in notebook:").waitFor({ timeout: 5000 });
-    await ask.locator(".custom-line", { hasText: `git show --no-patch '--format=%H %s' ${fixed}` }).waitFor({ timeout: 5000 });
+    await ask.locator(".custom-line", { hasText: `git show --no-patch "--format=%H %s" ${fixed}` }).waitFor({ timeout: 5000 });
     await accessible("asking before a custom command runs");
     await ask.getByRole("button", { name: "Run" }).click();
     await ask.waitFor({ state: "detached", timeout: 5000 });
@@ -115,39 +222,38 @@ export default async function ({ page, demos, step, accessible, expect, row, ope
   });
 
   await step("lists the commands in Settings, and runs a quiet one that asks for a value from the command palette", async () => {
-    await page.keyboard.press("Control+,");
-    await page.getByRole("alertdialog", { name: "Settings" }).getByRole("tab", { name: "Custom commands", exact: true }).click();
-    const settings = page.locator(".settings");
-    await settings.locator(".settings-code", { hasText: "git show --no-patch '--format=%H %s' {sha}" }).waitFor({ timeout: 5000 });
-    await settings.getByText("In the commit menu. Runs without asking.").waitFor({ timeout: 5000 });
+    await openSettings();
+    const list = page.locator(".settings");
+    await list.locator(".settings-code", { hasText: 'git show --no-patch "--format=%H %s" {sha}' }).waitFor({ timeout: 5000 });
+    await list.getByText("In the commit menu. Runs without asking.").waitFor({ timeout: 5000 });
     await settings.getByRole("button", { name: "Add a custom command" }).click();
-    const dialog = page.getByRole("alertdialog", { name: "New command" });
-    await dialog.getByRole("textbox", { name: "Name" }).fill("Find branches");
-    await dialog.getByRole("textbox", { name: "Program" }).fill("git");
-    const args = dialog.getByRole("textbox", { name: "Arguments, one on each line" });
-    await args.fill("branch\n--list\n");
-    await args.press("End");
+    await heading("What should it do?");
+    await next();
+    const line = settings.getByRole("combobox", { name: "Command line" });
+    await line.fill("git branch --list");
     // "Ask me…" puts in a value to type each time, its label chosen to type over.
-    await dialog.getByRole("button", { name: "Ask me…" }).click();
+    await settings.getByRole("button", { name: "Ask me…" }).click();
     await page.keyboard.type("Pattern");
-    expect((await args.inputValue()) === "branch\n--list\n{ask:Pattern}", `the arguments are ${JSON.stringify(await args.inputValue())}`);
-    await dialog.locator(".custom-line", { hasText: "git branch --list '<Pattern>'" }).waitFor({ timeout: 5000 });
-    await dialog.getByRole("checkbox", { name: "The commit menu" }).uncheck();
-    await dialog.getByRole("checkbox", { name: "The branch menu" }).uncheck();
-    await dialog.getByText("It isn't in any menu yet.").waitFor({ timeout: 5000 });
-    await dialog.getByRole("checkbox", { name: "The command palette" }).check();
-    await dialog.getByRole("combobox", { name: "When it runs" }).selectOption({ label: "Run quietly, tell me when it's done" });
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await dialog.waitFor({ state: "detached", timeout: 5000 });
-    await settings.getByText("In the command palette. Asks for “Pattern” first. Runs quietly.").waitFor({ timeout: 5000 });
+    expect((await line.inputValue()) === "git branch --list {ask:Pattern}", `the line is ${JSON.stringify(await line.inputValue())}`);
+    await settings.locator(".setup-unfilled", { hasText: "<Pattern>" }).waitFor({ timeout: 5000 });
+    await next();
+    // Set up in Settings: in the command palette, unless another is picked.
+    expect(await settings.getByRole("checkbox", { name: /^The command palette/ }).isChecked(), "the command palette isn't ticked");
+    // Only in a commit's or a branch's menu can it be in the menu itself.
+    expect((await settings.getByRole("checkbox", { name: "Put it in the menu itself, not under Custom commands" }).count()) === 0, "it can be in a menu it isn't in");
+    await next();
+    await settings.getByRole("textbox", { name: "Name" }).fill("Find branches");
+    await settings.getByRole("combobox", { name: "When it runs" }).selectOption({ label: "Run quietly, tell me when it's done" });
+    await settings.getByRole("textbox", { name: "Name" }).press("Enter");
+    await page.locator(".toast", { hasText: "Added the custom command Find branches" }).waitFor({ timeout: 5000 });
+    await list.getByText("In the command palette. Asks for “Pattern” first. Runs quietly.").waitFor({ timeout: 5000 });
     await accessible("Settings, Custom commands");
-    await page.getByRole("button", { name: "Done" }).click();
-    await settings.waitFor({ state: "detached", timeout: 5000 });
+    await closeSettings();
 
     await command("Find branches…");
     const ask = page.getByRole("alertdialog", { name: "Find branches" });
     await ask.getByRole("textbox", { name: "Pattern" }).fill("feature/*");
-    await ask.locator(".custom-line", { hasText: "git branch --list 'feature/*'" }).waitFor({ timeout: 5000 });
+    await ask.locator(".custom-line", { hasText: "git branch --list feature/*" }).waitFor({ timeout: 5000 });
     await accessible("asking for a custom command's value");
     await ask.getByRole("button", { name: "Run" }).click();
     // Quiet: a message when it's done, with a way to what it printed.
@@ -157,8 +263,55 @@ export default async function ({ page, demos, step, accessible, expect, row, ope
     await run("Find branches").locator(".activity-output pre", { hasText: "feature/themes" }).waitFor({ timeout: 5000 });
   });
 
+  await step("shows a saved command's parts, each with Change, and puts it in the toolbar's Open menu", async () => {
+    await openSettings();
+    const list = page.locator(".settings");
+    await settings.getByRole("button", { name: "Edit the custom command Show the commit" }).click();
+    await heading("Show the commit");
+    await settings.getByText("In the commit menu. Runs without asking.").waitFor({ timeout: 5000 });
+    for (const part of ["What it does", "What it runs", "Where you start it", "Name and options"]) await settings.getByRole("button", { name: `Change ${part}` }).waitFor({ timeout: 5000 });
+    // The same cards as when it was set up.
+    await settings.getByText("With these 4 arguments").waitFor({ timeout: 5000 });
+    expect((await settings.locator(".place-picture").count()) === 1, "it shows a place it isn't in");
+    await accessible("a custom command's summary");
+    // Changing a part opens its own screen; Cancel leaves it as it was.
+    await settings.getByRole("button", { name: "Change What it runs" }).click();
+    const line = settings.getByRole("combobox", { name: "Command line" });
+    expect((await line.inputValue()) === 'git show --no-patch "--format=%H %s" {sha}', `the line is ${await line.inputValue()}`);
+    await line.fill("git show");
+    await settings.getByRole("button", { name: "Cancel" }).click();
+    await heading("Show the commit");
+    await settings.getByText("With these 4 arguments").waitFor({ timeout: 5000 });
+    // Where it's started: the toolbar's Open menu too.
+    await settings.getByRole("button", { name: "Change Where you start it" }).click();
+    await heading("Where do you want to start it?");
+    await settings.getByRole("checkbox", { name: /^The toolbar's Open menu/ }).check();
+    await accessible("changing where a custom command is started");
+    await settings.getByRole("button", { name: "Save" }).click();
+    await heading("Show the commit");
+    await settings.getByText("In the Open menu and the commit menu. Runs without asking.").waitFor({ timeout: 5000 });
+    expect((await settings.locator(".place-picture").count()) === 2, "the summary's pictures didn't follow");
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("tributary.customCommands")));
+    const saved = stored.find((one) => one.name === "Show the commit");
+    expect(JSON.stringify(saved.places) === JSON.stringify(["open", "commit"]) && saved.args.length === 4, `saved ${JSON.stringify(saved)}`);
+    await settings.locator(".setup-back").click();
+    await list.getByText("In the Open menu and the commit menu. Runs without asking.").waitFor({ timeout: 5000 });
+    await closeSettings();
+
+    // In the toolbar's Open menu, after the apps: it runs on the commit checked out.
+    const head = git("rev-parse", "HEAD");
+    await page.getByRole("button", { name: "Open the repository elsewhere" }).click();
+    const item = menu.getByRole("menuitem", { name: "Show the commit" });
+    await item.waitFor({ timeout: 5000 });
+    expect((await item.getAttribute("title")) === `git show --no-patch "--format=%H %s" ${head}`, `on hover it says ${await item.getAttribute("title")}`);
+    await accessible("the toolbar's Open menu with a custom command in it", page, { within: ".context-menu" });
+    await item.click();
+    await run("Show the commit").nth(3).locator(".activity-output pre", { hasText: head }).waitFor({ timeout: 15_000 });
+  });
+
   await step("warns before the first run of an imported command, and stops one that's running", async () => {
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("tributary.customCommands")));
+    // As the version before this saved them: without what they do, so they run a program.
     const imported = (id, name, program, args, more = {}) => ({ id, name, program, args, places: ["palette"], repository: null, quiet: false, confirm: false, ...more });
     await setting(page, "customCommands", [
       ...stored,
@@ -208,34 +361,99 @@ export default async function ({ page, demos, step, accessible, expect, row, ope
     await panel.getByText("No custom commands have run yet.").waitFor({ timeout: 5000 });
   });
 
+  await step("opens a file with its own app, and a web page in the browser, from the toolbar's Open menu", async () => {
+    await page.context().route("https://example.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Example</title>" }));
+    await openSettings();
+    const list = page.locator(".settings");
+    // A file.
+    await settings.getByRole("button", { name: "Add a custom command" }).click();
+    await settings.getByRole("radio", { name: /^Open a file/ }).click();
+    await settings.getByRole("list", { name: "Steps" }).getByText("What it opens").waitFor({ timeout: 5000 });
+    await next();
+    await heading("Which file should it open?");
+    await next();
+    await settings.getByRole("alert").filter({ hasText: "Choose the file it opens." }).waitFor({ timeout: 5000 });
+    const file = settings.getByRole("combobox", { name: "File" });
+    await file.fill("no-such-file.md");
+    await settings.getByRole("button", { name: "Try it" }).click();
+    await settings.getByRole("alert").filter({ hasText: "no-such-file.md isn't there." }).waitFor({ timeout: 5000 });
+    await file.fill("README.md");
+    await settings.locator(".setup-preview", { hasText: "README.md" }).getByText("in the repository's folder").waitFor({ timeout: 5000 });
+    await settings.getByRole("button", { name: "Try it" }).click();
+    await settings.getByRole("status").filter({ hasText: "Opened README.md" }).waitFor({ timeout: 5000 });
+    await accessible("a custom command that opens a file");
+    await next();
+    await settings.getByRole("checkbox", { name: /^The command palette/ }).uncheck();
+    await settings.getByRole("checkbox", { name: /^The toolbar's Open menu/ }).check();
+    await next();
+    // Named after what it opens, ready to keep or change; nothing to say about how it runs.
+    expect((await settings.getByRole("textbox", { name: "Name" }).inputValue()) === "Open README.md", "it isn't named after the file");
+    expect((await settings.getByRole("combobox", { name: "When it runs" }).count()) === 0, "it asks how a file runs");
+    await settings.getByRole("button", { name: "Save" }).click();
+    await page.locator(".toast", { hasText: "Added the custom command Open README.md" }).waitFor({ timeout: 5000 });
+    await list.getByText("In the Open menu.", { exact: true }).waitFor({ timeout: 5000 });
+
+    // A web page, with the branch in its address.
+    await settings.getByRole("button", { name: "Add a custom command" }).click();
+    await settings.getByRole("radio", { name: /^Open a web page/ }).click();
+    await next();
+    await heading("Which web page should it open?");
+    const address = settings.getByRole("combobox", { name: "Address" });
+    await address.fill("example.com/tree/");
+    await next();
+    await settings.getByRole("alert").filter({ hasText: "A web page's address starts with https:// or http://." }).waitFor({ timeout: 5000 });
+    await address.fill("https://example.com/tree/");
+    await settings.getByRole("button", { name: "Branch {branch}" }).click();
+    expect((await address.inputValue()) === "https://example.com/tree/{branch}", `the address is ${await address.inputValue()}`);
+    await settings.locator(".setup-preview", { hasText: "example.com" }).locator(".setup-filled", { hasText: "main" }).waitFor({ timeout: 5000 });
+    await accessible("a custom command that opens a web page");
+    await next();
+    await settings.getByRole("checkbox", { name: /^The command palette/ }).uncheck();
+    await settings.getByRole("checkbox", { name: /^The toolbar's Open menu/ }).check();
+    await next();
+    expect((await settings.getByRole("textbox", { name: "Name" }).inputValue()) === "Open example.com", "it isn't named after the site");
+    await settings.getByRole("checkbox", { name: /^Ask before it opens/ }).uncheck();
+    await settings.getByRole("button", { name: "Save" }).click();
+    await page.locator(".toast", { hasText: "Added the custom command Open example.com" }).waitFor({ timeout: 5000 });
+    await list.getByText("In the Open menu. Opens without asking.").waitFor({ timeout: 5000 });
+    await closeSettings();
+
+    // From the Open menu: the file asks first, then opens with its app.
+    await page.getByRole("button", { name: "Open the repository elsewhere" }).click();
+    await menu.getByRole("menuitem", { name: "Open README.md" }).click();
+    const ask = page.getByRole("alertdialog", { name: "Open README.md?" });
+    await ask.getByText("Tributary will open this file with its app:").waitFor({ timeout: 5000 });
+    await ask.locator(".custom-line", { hasText: "README.md" }).waitFor({ timeout: 5000 });
+    await accessible("asking before a custom command opens a file");
+    await ask.getByRole("button", { name: "Open" }).click();
+    await page.locator(".toast", { hasText: "Opened README.md" }).waitFor({ timeout: 5000 });
+    await dismissToast();
+    // The page opens straight away, filled in.
+    await page.getByRole("button", { name: "Open the repository elsewhere" }).click();
+    const popup = page.waitForEvent("popup", { timeout: 5000 });
+    await menu.getByRole("menuitem", { name: "Open example.com" }).click();
+    const opened = await popup;
+    await opened.waitForURL("https://example.com/tree/main", { timeout: 5000 });
+    await opened.close();
+  });
+
   await step("puts a command in a branch's menu itself, keeps Custom commands last, and cuts a long one short with all of it on hover", async () => {
     const themes = git("rev-parse", "feature/themes");
     await page.keyboard.press("Control+,");
     await page.getByRole("alertdialog", { name: "Settings" }).getByRole("tab", { name: "Custom commands", exact: true }).click();
-    const settings = page.locator(".settings");
-    const make = async (name, program, lines, direct) => {
-      await settings.getByRole("button", { name: "Add a custom command" }).click();
-      const dialog = page.getByRole("alertdialog", { name: "New command" });
-      await dialog.getByRole("textbox", { name: "Name" }).fill(name);
-      await dialog.getByRole("textbox", { name: "Program" }).fill(program);
-      await dialog.getByRole("textbox", { name: "Arguments, one on each line" }).fill(lines);
-      const inMenu = dialog.getByRole("checkbox", { name: "Put it in the menu itself, not under Custom commands" });
-      // Only for a command in the commit or branch menu.
-      await dialog.getByRole("checkbox", { name: "The commit menu" }).uncheck();
-      await dialog.getByRole("checkbox", { name: "The branch menu" }).uncheck();
-      expect(await inMenu.isDisabled(), "it can be in a menu it isn't in");
-      await dialog.getByRole("checkbox", { name: "The branch menu" }).check();
-      expect(await inMenu.isEnabled(), "it can't be in the branch menu itself");
-      if (direct) await inMenu.check();
-      await accessible("a custom command's window");
-      await dialog.getByRole("button", { name: "Save" }).click();
-      await dialog.waitFor({ state: "detached", timeout: 5000 });
+    const list = page.locator(".settings");
+    const direct = async () => {
+      const inMenu = settings.getByRole("checkbox", { name: "Put it in the menu itself, not under Custom commands" });
+      await inMenu.check();
+      await accessible("where a custom command is started, in the menu itself");
     };
-    await make("Show the branch", "git", "log\n-1\n--format=%H %s\n{branch}", true);
-    await settings.getByText("In the branch menu. In the menu itself, not under Custom commands.").waitFor({ timeout: 5000 });
-    await make("List the tags on it", "git", "for-each-ref\n--sort=-creatordate\n--format=%(refname:short) %(objectname:short) %(subject)\n--contains={sha}\nrefs/tags/", false);
-    await page.getByRole("button", { name: "Done" }).click();
-    await settings.waitFor({ state: "detached", timeout: 5000 });
+    await make("Show the branch", 'git log -1 "--format=%H %s" {branch}', { "The command palette": false, "A branch's menu": true }, direct);
+    await list.getByText("In the branch menu. In the menu itself, not under Custom commands.").waitFor({ timeout: 5000 });
+    await make("List the tags on it", 'git for-each-ref --sort=-creatordate "--format=%(refname:short) %(objectname:short) %(subject)" --contains={sha} refs/tags/', {
+      "The command palette": false,
+      "A branch's menu": true,
+    });
+    await closeSettings();
 
     // Right-clicking a label selects its row and a resting pointer opens its card: from the top left.
     await page.mouse.move(5, 5);
@@ -245,9 +463,9 @@ export default async function ({ page, demos, step, accessible, expect, row, ope
       [...root.querySelectorAll(".menu-item")].filter((item) => item.closest(".context-menu") === root).map((item) => ({ text: item.querySelector(".menu-label")?.textContent, title: item.getAttribute("title") })),
     );
     expect(top.at(-1).text === "Custom commands", `the menu ends with ${top.at(-1).text}`);
-    const direct = top.at(-2);
-    expect(direct.text === "Show the branch", `before Custom commands is ${direct.text}`);
-    expect(direct.title === "git log -1 '--format=%H %s' feature/themes", `its title is ${direct.title}`);
+    const own = top.at(-2);
+    expect(own.text === "Show the branch", `before Custom commands is ${own.text}`);
+    expect(own.title === 'git log -1 "--format=%H %s" feature/themes', `its title is ${own.title}`);
     await accessible("a branch's menu with a custom command in it");
     await menu.getByRole("menuitem", { name: "Custom commands" }).hover();
     const long = submenu.getByRole("menuitem", { name: /^List the tags on it/ });
@@ -266,7 +484,7 @@ export default async function ({ page, demos, step, accessible, expect, row, ope
     // It runs from the menu itself.
     await menu.getByRole("menuitem", { name: "Show the branch", exact: true }).click();
     const ask = page.getByRole("alertdialog", { name: "Show the branch?" });
-    await ask.locator(".custom-line", { hasText: "git log -1 '--format=%H %s' feature/themes" }).waitFor({ timeout: 5000 });
+    await ask.locator(".custom-line", { hasText: 'git log -1 "--format=%H %s" feature/themes' }).waitFor({ timeout: 5000 });
     await ask.getByRole("button", { name: "Run" }).click();
     await run("Show the branch").locator(".activity-output pre", { hasText: themes }).waitFor({ timeout: 15_000 });
   });

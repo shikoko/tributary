@@ -1,8 +1,10 @@
 // Custom commands in the commit and branch menus: a "Custom commands" submenu with those
-// offered there, each showing what it would run, and a way to change them.
+// offered there, each showing what it would run, and a way to change them. In the toolbar's
+// Open menu, those offered there, by name.
 import type { RepoSnapshot } from "../api";
 import type { MenuItem } from "../components/ContextMenu";
 import { GearIcon, TerminalIcon } from "../components/Icons";
+import { KindIcon } from "../components/PlacePicture";
 import { commandsFor, missingValue, placeholdersOf, previewLine, shortLine, valuesFor, type CommandRepository, type CommandTarget, type CustomCommand } from "../lib/customCommands";
 import type { MenuContext } from "./context";
 import { t } from "../i18n";
@@ -32,7 +34,7 @@ export function customCommandItems(ctx: MenuContext, place: "commit" | "branch",
     return {
       // One that asks for something first says so, like a dialog's item.
       label: placeholdersOf(command).asks.length > 0 ? `${command.name}…` : command.name,
-      icon: <TerminalIcon />,
+      icon: <KindIcon kind={command.kind} />,
       // In the menu itself, only its name, like the menu's own items.
       detail: missing ?? (inMenu ? undefined : short),
       title: missing ? undefined : line,
@@ -52,4 +54,23 @@ export function customCommandItems(ctx: MenuContext, place: "commit" | "branch",
       ],
     },
   ];
+}
+
+/**
+ * The commands offered in the toolbar's Open menu, by name (each with all it does when the
+ * pointer rests on it), run on the repository as it is: its checked-out branch and commit.
+ */
+export function openMenuCommandItems(commands: CustomCommand[], repository: CommandRepository, addresses: Record<string, string>, pick: (command: CustomCommand) => void): MenuItem[] {
+  const values = valuesFor(repository, { kind: "head" }, addresses);
+  return commandsFor(commands, "open", repository.path).map((command) => {
+    const missing = missingValue(command, values);
+    return {
+      label: placeholdersOf(command).asks.length > 0 ? `${command.name}…` : command.name,
+      icon: <KindIcon kind={command.kind} />,
+      detail: missing ?? undefined,
+      title: missing ? undefined : previewLine(command, values),
+      disabled: missing !== null,
+      onSelect: () => pick(command),
+    };
+  });
 }

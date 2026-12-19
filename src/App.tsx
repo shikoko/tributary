@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { forgetAvatars, openInApp, setAsideBranches, takeRecoveryNote, WORKTREE_ID, type Action, type PullRequest } from "./api";
+import { forgetAvatars, openInApp, setAsideBranches, takeRecoveryNote, WORKTREE_ID, type Action, type PullRequest, type RepoSnapshot } from "./api";
 import { useOpenApps } from "./lib/apps";
 import { useLfsLocks } from "./lib/locks";
 import { isPatchFile } from "./lib/patches";
@@ -68,7 +68,7 @@ import { useIdentities, useRepoIdentity } from "./app/useIdentities";
 import { CUSTOM_COMMANDS_SECTION, IDENTITIES_SECTION } from "./app/settingsSections";
 import { CustomCommandsContext, useCustomCommands } from "./app/useCustomCommands";
 import { commandRepository } from "./menus/customCommandItems";
-import { valuesFor } from "./lib/customCommands";
+import { siteName, webRemote } from "./lib/weblinks";
 import type { IdentityEdit } from "./app/AppOverlays";
 import { blankIdentity } from "./lib/identities";
 import { useSearch } from "./app/useSearch";
@@ -777,7 +777,8 @@ export default function App() {
             onEditIdentity={setIdentityEdit}
             onUseIdentity={(identity) => void repoIdentity.use(identity)}
             customCommands={customCommands}
-            commandSample={snapshot ? valuesFor(commandRepository(snapshot), { kind: "head" }, customCommands.addressesOf(snapshot.path)) : null}
+            commandRepository={snapshot ? commandRepository(snapshot) : null}
+            commandSite={snapshot ? siteOf(snapshot) : "GitHub"}
             toast={toast}
             notify={setToast}
             hideToast={hideToast}
@@ -798,4 +799,10 @@ export default function App() {
     </BranchSyncContext.Provider>
     </ThemeContext.Provider>
   );
+}
+
+/** The website a repository is on, like "GitHub" (GitHub when it isn't on one). */
+function siteOf(snapshot: RepoSnapshot): string {
+  const remote = webRemote(snapshot);
+  return remote ? siteName(remote) : "GitHub";
 }

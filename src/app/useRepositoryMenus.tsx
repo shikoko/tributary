@@ -24,7 +24,7 @@ import type { RepoError } from "./useRepository";
 import { t } from "../i18n";
 import { pushDestinations } from "../lib/pushDestinations";
 import { useCustomCommandsHere } from "./useCustomCommands";
-import { commandRepository } from "../menus/customCommandItems";
+import { commandRepository, openMenuCommandItems } from "../menus/customCommandItems";
 
 interface Options {
   snapshot: RepoSnapshot;
@@ -183,6 +183,9 @@ export function useRepositoryMenus({
       reveal: () => revealItemInDir(snapshot.path).catch((e) => setError({ message: String(e) })),
       openIn: (app) => openInApp(app.id, snapshot.path).catch((e) => notify({ text: String(e) })),
       notify: (text) => notify({ text }),
+      custom: custom
+        ? openMenuCommandItems(custom.list, commandRepository(snapshot), custom.addressesOf(snapshot.path), (command) => void custom.pick(command, { kind: "head" }, commandRepository(snapshot)))
+        : [],
     });
   return { ctx, fileMenuContext, worktreeContext, submoduleContext, openMenu };
 }

@@ -2,7 +2,8 @@
 //! Settings → Custom commands and run from a commit's or a branch's menu. Each one is started
 //! directly, in the repository's folder, with its arguments exactly as they are: never through
 //! a shell, so a value filled into an argument (a branch's name) can't do anything but be that
-//! argument. What it prints is passed on as it comes, and it can be stopped.
+//! argument. What it prints is passed on as it comes, and it can be stopped. A command can
+//! also open a file with the app it opens with when it's double-clicked.
 
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
@@ -341,9 +342,187 @@ pub fn stop(id: u64) -> bool {
     true
 }
 
+/// The file a custom command opens, as it was typed in Settings (its values filled in):
+/// - an absolute path, as it is;
+/// - `~/…`, in the home folder;
+/// - anything else, in the repository's `folder`, like `Feast.uproject` or
+///   `docs/guide.pdf`.
+///
+/// It has to be there.
+pub fn resolve_file(file: &str, folder: &Path, home: Option<&Path>) -> Result<PathBuf> {
+    let file = file.trim();
+    if file.is_empty() {
+        return Err("There's no file to open.".into());
+    }
+    let path = if let Some(rest) = file.strip_prefix("~/").or_else(|| file.strip_prefix("~\\")) {
+        home.ok_or("There's no home folder to find the file in.")?
+            .join(rest)
+    } else if Path::new(file).is_absolute() {
+        PathBuf::from(file)
+    } else {
+        folder.join(file)
+    };
+    if !path.exists() {
+        return Err(format!("{} isn't there.", path.display()).into());
+    }
+    Ok(path)
+}
+
+/// How long to wait to hear whether the file's app could be found, before leaving it to
+/// open. (On Windows the shell opens it, and says straight away.)
+#[cfg(not(windows))]
+const OPENING: Duration = Duration::from_secs(3);
+
+/// Open `file` (see [`resolve_file`]) for a custom command run in the repository at
+/// `folder`, with the app it opens with when it's double-clicked. Gives back the file opened.
+pub fn open_file(folder: &Path, file: &str) -> Result<PathBuf> {
+    if !folder.is_dir() {
+        return Err(format!("There's no folder {}.", folder.display()).into());
+    }
+    let path = resolve_file(file, folder, home().as_deref())?;
+    open_with_its_app(&path)?;
+    Ok(path)
+}
+
+/// Open `path` with its app: through Windows itself, or `open` on macOS and `xdg-open` on
+/// Linux (on the computer itself, from the Flatpak).
+fn open_with_its_app(path: &Path) -> Result<()> {
+    #[cfg(windows)]
+    {
+        tauri_plugin_opener::open_path(path, None::<&str>)
+            .map_err(|e| format!("Couldn't open {}: {e}", path.display()).into())
+    }
+    #[cfg(not(windows))]
+    {
+        let opener = if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        let mut command = crate::host::program(opener);
+        command.arg(path);
+        let mut command = crate::host::on_host(command);
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        let mut child = command
+            .spawn()
+            .map_err(|e| format!("Couldn't open {}: {e}", path.display()))?;
+        // It usually hands the file to its app and ends at once: when it can't, it says why.
+        let started = Instant::now();
+        while started.elapsed() < OPENING {
+            let ended = child
+                .try_wait()
+                .map_err(|e| format!("Couldn't open {}: {e}", path.display()))?;
+            if let Some(status) = ended {
+                if status.success() {
+                    return Ok(());
+                }
+                let mut said = String::new();
+                if let Some(mut stderr) = child.stderr.take() {
+                    let _ = stderr.read_to_string(&mut said);
+                }
+                let said = said.trim();
+                return Err(if said.is_empty() {
+                    format!("Couldn't find an app to open {}.", path.display())
+                } else {
+                    format!("Couldn't open {}: {said}", path.display())
+                }
+                .into());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // Still going (it's the app itself, say): it's left to it, and reaped once it ends.
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An empty folder of its own for a test, removed when it's done with.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("tributary-cc-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Scratch(path)
+        }
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn finds_a_file_to_open_in_the_repository_at_home_or_where_it_says() {
+        let folder = Scratch::new("files");
+        let home = Scratch::new("home");
+        std::fs::write(folder.path().join("Feast.uproject"), "{}").unwrap();
+        std::fs::create_dir(folder.path().join("docs")).unwrap();
+        std::fs::write(folder.path().join("docs").join("guide.pdf"), "").unwrap();
+        std::fs::write(home.path().join("notes.txt"), "").unwrap();
+
+        // A name alone is in the repository, not on the PATH.
+        assert_eq!(
+            resolve_file("  Feast.uproject ", folder.path(), Some(home.path())).unwrap(),
+            folder.path().join("Feast.uproject")
+        );
+        assert_eq!(
+            resolve_file("docs/guide.pdf", folder.path(), Some(home.path())).unwrap(),
+            folder.path().join("docs/guide.pdf")
+        );
+        assert_eq!(
+            resolve_file("./docs/guide.pdf", folder.path(), Some(home.path())).unwrap(),
+            folder.path().join("./docs/guide.pdf")
+        );
+        assert_eq!(
+            resolve_file("~/notes.txt", folder.path(), Some(home.path())).unwrap(),
+            home.path().join("notes.txt")
+        );
+        let whole = folder.path().join("Feast.uproject");
+        assert_eq!(
+            resolve_file(&whole.display().to_string(), Path::new("/elsewhere"), None).unwrap(),
+            whole
+        );
+        // A folder opens too (in the file manager).
+        assert_eq!(
+            resolve_file("docs", folder.path(), None).unwrap(),
+            folder.path().join("docs")
+        );
+    }
+
+    #[test]
+    fn says_why_a_file_cant_be_opened() {
+        let folder = Scratch::new("missing");
+        let missing = resolve_file("Missing.uproject", folder.path(), None).unwrap_err();
+        assert!(
+            missing.to_string().contains("Missing.uproject"),
+            "{missing}"
+        );
+        assert!(missing.to_string().contains("isn't there"), "{missing}");
+        assert!(resolve_file("   ", folder.path(), None).is_err());
+        let homeless = resolve_file("~/notes.txt", folder.path(), None).unwrap_err();
+        assert!(homeless.to_string().contains("home folder"), "{homeless}");
+        let nowhere = open_file(&folder.path().join("gone"), "Feast.uproject").unwrap_err();
+        assert!(
+            nowhere.to_string().contains("There's no folder"),
+            "{nowhere}"
+        );
+    }
 
     #[test]
     fn finds_a_program_in_the_repository_on_the_path_or_at_home() {

@@ -1031,6 +1031,7 @@ export type Commands = {
     args: { id: number; path: string; program: string; args: Array<string> };
     returns: CommandEnd;
   };
+  open_custom_file: { args: { path: string; file: string }; returns: string };
 };
 
 export type CommitBrief = { id: string; summary: string; time: number };

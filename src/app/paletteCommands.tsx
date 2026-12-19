@@ -21,6 +21,7 @@ import { commandsIn, shortcutLabel } from "./appCommand";
 import type { AppMenuDefinition } from "./appMenus";
 import type { Focus } from "./constants";
 import type { Preferences } from "./usePreferences";
+import { KindIcon } from "../components/PlacePicture";
 import { t } from "../i18n";
 
 /** What the command palette needs from the app. */
@@ -117,7 +118,7 @@ export function paletteCommands(ctx: PaletteContext): Command[] {
       add({
         id: `custom:${command.id}`,
         label: asks ? `${command.name}…` : command.name,
-        icon: <TerminalIcon />,
+        icon: <KindIcon kind={command.kind} />,
         group,
         keywords: typedLine(command),
         run: () => custom.pick(command),

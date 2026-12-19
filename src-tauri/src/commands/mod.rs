@@ -1401,6 +1401,18 @@ pub async fn run_custom_command(
     .await
 }
 
+/// Open `file` for a custom command that opens a file, in the repository at `path`: with the
+/// app it opens with when it's double-clicked. A relative `file` is in the repository. Gives
+/// back the file opened.
+#[tauri::command]
+pub async fn open_custom_file(path: String, file: String) -> Result<String> {
+    blocking(move || {
+        crate::custom_commands::open_file(&PathBuf::from(&path), &file)
+            .map(|opened| opened.display().to_string())
+    })
+    .await
+}
+
 /// Answer a question git asked (a `git-prompt` event): with what was typed, or None when it
 /// was cancelled.
 #[tauri::command]

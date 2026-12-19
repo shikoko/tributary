@@ -509,6 +509,7 @@ describe("a commit's menu, grouped", () => {
 const deploy: CustomCommand = {
   id: "deploy",
   name: "Deploy to staging",
+  kind: "run",
   program: "./tools/deploy.sh",
   args: ["staging", "{branch}"],
   places: ["branch", "palette"],
@@ -568,7 +569,7 @@ describe("custom commands in the menus", () => {
     expect(find(custom, "Check this commit").title).toBe(`npm run check -- ${older.id}`);
     // Longer than fits: cut in the middle.
     expect(find(custom, "Start a release…").detail).toBe("./tools/deploy.sh … git@github.com:acme-studio/notebook.git");
-    expect(find(custom, "Start a release…").title).toBe("./tools/deploy.sh '<Version>' git@github.com:acme-studio/notebook.git");
+    expect(find(custom, "Start a release…").title).toBe("./tools/deploy.sh <Version> git@github.com:acme-studio/notebook.git");
     find(custom, "Check this commit").onSelect();
     expect(picked).toEqual([{ command: "check", target: { kind: "commit", sha: older.id } }]);
     find(custom, "Edit custom commands…").onSelect();

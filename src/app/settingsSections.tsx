@@ -5,7 +5,7 @@ import { describeForkRun, type ForkSyncEvery } from "../lib/forks";
 import { SshKeys } from "../components/SshKeys";
 import { SIDEBAR_SECTIONS } from "../components/sidebar/WorkLists";
 import { describeRun, nextRun, type ScheduleDays } from "../lib/schedule";
-import type { SettingRow, SettingsSection } from "../components/SettingsDialog";
+import type { SettingRow, SettingsPage, SettingsSection } from "../components/SettingsDialog";
 import type { BitbucketStatus, GitHubStatus, GitLabStatus } from "../api";
 import { accountsOn, avatarName, BITBUCKET_ORG, CODEBERG, FORGEJO_SECTION, forgejoName, GITHUB_COM, GITLAB_COM, siteName, type Forge, type ForgejoServer, type SignedInAccount } from "./useAccounts";
 import { Avatar } from "../components/Avatar";
@@ -57,11 +57,13 @@ interface Options {
     /** Change one, or (null) make a new one. */
     onEdit: (identity: Identity | null) => void;
   };
-  /** Your own commands, in the commit and branch menus and the command palette. */
+  /** Your own commands, in the menus and the command palette. */
   customCommands: {
     list: CustomCommand[];
     /** Change one, or (null) make a new one. */
     onEdit: (command: CustomCommand | null) => void;
+    /** One being made or changed, on a page of its own in place of the list. */
+    page?: SettingsPage;
   };
   /** Which diff and merge tools git opens. */
   diffTools: SettingRow[];
@@ -650,6 +652,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, iden
       title: t("customCommands.customCommands"),
       icon: <TerminalIcon size={15} />,
       intro: t("settingsSections.yourOwnCommandsLikeATeam"),
+      page: customCommands.page,
       rows: [
         ...customCommands.list.map(
           (command): SettingRow => ({
