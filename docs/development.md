@@ -194,7 +194,7 @@ A merge into `main` makes a release. To make one:
    - Whoever prepares the release ticks what they've checked: the version, develop's latest checks (the smoke test in WebKit and the desktop end-to-end tests on Windows among them), the notes, the recordings, What's New in both themes, the update notes and release page, and develop's latest beta build.
    - The maintainer's items need real computers: the latest beta on Windows and on macOS, at the display scales they use.
    - Tick a box only once it's done, with a line under it saying how when that isn't obvious.
-3. Merge it with **Create a merge commit**. The merge starts the Build workflow on `main`, which signs the installers with the key in the protected `release` environment (if the environment asks for approval, open the run, choose **Review deployments**, tick **release** and approve).
+3. Merge it with **Create a merge commit**. The merge starts the Build workflow on `main`, which signs the installers with the key in the protected `release` environment (if the environment asks for approval, open the run, choose **Review deployments**, tick **release** and approve). Once `SIGN_RELEASES` is on, approve the three signing requests SignPath emails about as they come, a few minutes apart (see [Code signing on Windows](#code-signing-on-windows)).
 4. When it finishes, the release is published on its own: it's made as a draft with the installers attached, given its `latest.json`, then published, so nobody is offered it before it can be installed. From then on, Tributary offers the update to everyone running an older version, and to the copies that get betas. Publishing tags the release, and the next version counts from there. Betas count from it as soon as it's merged: a pull request merged into `develop` while the release is being built gets a beta of the version after it. A feature merged then, after 0.3.0, is `0.4.0-beta.1`, not `0.3.0-beta.5`, which copies on 0.3.0 would never be offered.
 5. The last step of the build checks what was published, the way Tributary sees it (`.github/scripts/check-release.sh`): the release is the latest one, its `latest.json` is this version's and every platform's file downloads, the update window's notes have no pictures, and the pictures on the release page load. If it fails, the release is out but something in it needs fixing; the run's errors say what.
 
@@ -218,17 +218,25 @@ and put the public key in `tauri.conf.json`. Apps signed with the old key can't 
 
 ### Code signing on Windows
 
-The Windows files are code-signed by [SignPath](https://signpath.io), with SignPath Foundation's certificate for open-source projects (the policy is on the website, `site/code-signing.html`). The Build workflow sends them to SignPath from each Windows job, a layer at a time, as each is put inside the next:
+The Windows files are code-signed by [SignPath](https://signpath.io), with SignPath Foundation's certificate for open-source projects (the policy is on the website, `site/code-signing.html`). They're made in three layers, each put inside the next, and SignPath signs each layer before it goes in the next one:
 
 1. the program (`tributary.exe`) and the uninstall window (`tributary-uninstall.exe`);
 2. the two installers made around them (just for you, and for everyone on the PC);
 3. the setup that carries the installers, which is what people download. It's signed for updates after this, so the update signature covers SignPath's.
 
-What SignPath may sign is the project's artifact configuration, kept in `.github/signpath/artifact-configuration.xml`: only those files, named so, with Tributary's name and the build's version in them. It's pasted into the SignPath project (Artifact Configurations → the default one → Edit). Change both together: SignPath refuses a request that doesn't match.
+The Build workflow makes each layer in a job of its own, for x64 and for ARM (**Windows**, **Windows installers**, **Windows setup**, and the same for **Windows ARM**), and signs it in the job after (**Sign the Windows programs**, **… installers**, **… setups**), with both processors' files in one signing request. A release is three signing requests, one for each layer, a few minutes apart. When a build doesn't sign, those jobs pass the files on as they are, so betas go through the same jobs. None of the Windows jobs waits for the macOS or Linux builds: re-running one of those, as when the Mac build got no runner, doesn't sign anything again. `.github/scripts/build-workflow.test.mjs` checks how the jobs fit together.
+
+What gets signed, and with what (`.github/scripts/signing-policy.mjs`):
+
+- **Releases** (builds of `main`), once the `SIGN_RELEASES` repository variable is `true` (**Settings → Secrets and variables → Actions → Variables**): SignPath Foundation's certificate. SignPath holds each signing request until the maintainer approves it in SignPath, and emails a link to it. Each Sign job waits up to almost six hours, a job's longest run. While the variable isn't `true`, releases aren't code-signed.
+- **A build started by hand** (**Actions → Build → Run workflow**) with **Sign the Windows files with SignPath's test certificate** ticked: SignPath's test certificate, which Windows doesn't trust, to try the signing on a branch. Never on `main`, since that build is a release.
+- **Betas** aren't code-signed. Everyone's first copy of Tributary is a release, downloaded from the web, which is when Windows checks the signature; betas arrive inside the app as updates.
+
+If a release's Sign job runs out of time, or a signing request is denied, nothing is published. **Re-run failed jobs** sends the layer again, as a new request to approve (deny the old one in SignPath if it's still waiting). If SignPath refuses a request because it comes from a re-run, start a new build of `main` by hand instead: **Actions → Build → Run workflow**, branch `main`.
+
+What SignPath may sign is the project's artifact configuration, kept in `.github/signpath/artifact-configuration.xml`: only those files, named so, with Tributary's name and the build's version in them, in a folder for each processor (`x64`, `arm64`). It's pasted into the SignPath project (Artifact Configurations → the default one → Edit). Change both together: SignPath refuses a request that doesn't match.
 
 The token SignPath's CI user signs in with is the `SIGNPATH_API_TOKEN` repository secret.
-
-For now it signs only with SignPath's test certificate, which Windows doesn't trust, when a build is started by hand: **Actions → Build → Run workflow**, with **Sign the Windows files with SignPath's test certificate** ticked. Releases will be signed with the real certificate, once SignPath has issued it, and each signing request will need the maintainer's approval in SignPath.
 
 The NSIS installers' own `uninstall.exe`, which the uninstall window runs, isn't signed: the installer writes it out as it installs.
 
