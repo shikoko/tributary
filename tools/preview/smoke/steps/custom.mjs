@@ -138,6 +138,28 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await page.keyboard.press("Enter");
     await palette.waitFor({ state: "detached", timeout: 5000 });
   };
+  /** Starts counting the calls to the backend's `command`: the function it gives back stops, and says how many there were. */
+  const counting = (command) => {
+    let count = 0;
+    const listener = (request) => {
+      if (!request.url().endsWith("/__preview/invoke")) return;
+      try {
+        if (JSON.parse(request.postData() ?? "{}").command === command) count++;
+      } catch {}
+    };
+    page.on("request", listener);
+    return () => {
+      page.off("request", listener);
+      return count;
+    };
+  };
+  /** The studio was opened before: Tributary knows it, from its recent repositories. */
+  const studioOpenedBefore = () =>
+    page.evaluate((repo) => {
+      const key = "tributary.recentRepositories";
+      const recent = JSON.parse(localStorage.getItem(key) ?? "[]");
+      if (!recent.some((one) => one.path === repo.path)) localStorage.setItem(key, JSON.stringify([...recent, repo]));
+    }, { path: demos.studio, name: basename(demos.studio) });
   /** A run in the Activity panel's Custom commands tab, by its command's name. */
   const run = (name) => panel.locator(".custom-run", { has: page.locator(".custom-run-name", { hasText: name }) });
   const settings = page.getByRole("alertdialog", { name: "Settings" });
@@ -752,6 +774,12 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await settings.getByRole("button", { name: "Add a custom command" }).click();
     await heading("What should it do?");
     await next();
+    // The remotes' addresses (for {remote}) are read once for the page, not again each time
+    // the window is drawn: reading them runs git, which the Activity panel lists, which draws it.
+    const reads = counting("remotes");
+    await page.waitForTimeout(1500);
+    const read = reads();
+    expect(read <= 1, `it read the remotes ${read} times in 1.5 seconds`);
     const line = settings.getByRole("combobox", { name: "Command line" });
     await line.fill("git log -1 --format=%s");
     const boxes = settings.getByRole("list", { name: "Arguments" });
@@ -855,6 +883,9 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     const uproject = join(dirname(demos.notebook), "Feast.uproject");
     writeFileSync(uproject, "{}\n");
     const quoted = (text) => (/\s/.test(text) ? `"${text}"` : text);
+    // For the next step, which goes on from this one's command: Settings reads the
+    // repositories Tributary knows when it's drawn.
+    await studioOpenedBefore();
     await openSettings();
     await settings.getByRole("button", { name: "Add a custom command" }).click();
     await heading("What should it do?");
@@ -904,11 +935,8 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
   await step("keeps a command to the repositories picked from the ones Tributary knows, or another folder", async () => {
     const notebook = basename(demos.notebook);
     const studio = basename(demos.studio);
-    // The studio was opened before.
-    await page.evaluate((repo) => {
-      const key = "tributary.recentRepositories";
-      localStorage.setItem(key, JSON.stringify([...JSON.parse(localStorage.getItem(key) ?? "[]"), repo]));
-    }, { path: demos.studio, name: studio });
+    // The studio was opened before (it's in Settings from the last step's start).
+    await studioOpenedBefore();
     // Going on from the last step's new command, at its name, if it's still there.
     if (!(await settings.getByRole("textbox", { name: "Name" }).count())) {
       await openSettings();

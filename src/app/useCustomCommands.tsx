@@ -92,12 +92,16 @@ export function useCustomCommands({ notify, showActivity, openSettings }: Option
   };
   const remove = (id: string) => setStored((now: unknown) => readCommands(now).filter((one) => one.id !== id));
 
-  /** Read the repository's remotes' addresses (again). */
-  const readAddresses = async (path: string): Promise<Record<string, string>> => {
+  /**
+   * Read the repository's remotes' addresses (again). The same function on every render: a
+   * custom command's page in Settings reads them each time it's given a new one, and reading
+   * them is a git command, which the Activity panel shows, which renders this again.
+   */
+  const readAddresses = useCallback(async (path: string): Promise<Record<string, string>> => {
     const found = Object.fromEntries((await remotes(path).catch(() => [])).map((remote) => [remote.name, remote.url]));
     addresses.current.set(path, found);
     return found;
-  };
+  }, []);
 
   /**
    * Open the file or web page `command` opens, with `values`: resolves to what opened (the
