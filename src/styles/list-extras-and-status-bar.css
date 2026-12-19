@@ -293,6 +293,37 @@
   flex: 1;
 }
 
+/* The panel's name, what its tab shows and the checkbox's words, trimmed to their capitals
+   as the tabs' and the Clear button's words are (see .button-label), so they're all on one
+   line in the header's middle. Centred by their whole line instead, they were a pixel above
+   the tabs' words (two screen pixels at 150% and 200%). Each stays on one line, as a
+   trimmed box is one line tall: what the tab shows is cut short with an ellipsis where the
+   header hasn't room for it (its tooltip has all of it), clipped sideways only, as the tails
+   of letters like "g" reach below the trimmed box. */
+.activity-title,
+.activity-about,
+.activity-only-here {
+  text-box: trim-both cap alphabetic;
+  height: var(--cap-pixels);
+  align-content: unsafe end;
+  white-space: nowrap;
+}
+
+.activity-title {
+  flex: none;
+}
+
+.activity-about {
+  min-width: 0;
+  overflow-x: clip;
+  overflow-y: visible;
+  text-overflow: ellipsis;
+}
+
+.activity-header .checkbox {
+  flex: none;
+}
+
 .checkbox.small {
   gap: var(--space-6);
   font-size: var(--type-sm);

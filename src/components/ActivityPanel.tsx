@@ -157,10 +157,12 @@ export function ActivityPanel({ entries, folder, onClear, onClose, history, canU
     if (element) element.scrollTop = tab === "actions" ? 0 : element.scrollHeight;
   }, [shown.length, history.length, runs.runs.length, tab]);
 
+  const about = tab === "actions" ? t("activityPanel.whatYouDidHereWithUndo") : tab === "commands" ? t("activityPanel.everyGitCommandTributaryRunsAnd") : t("activityPanel.yourOwnCommandsAndWhatThey");
+
   return (
     <section className="activity-panel" aria-label={t("common.activity")}>
       <header className="activity-header">
-        <strong>{t("common.activity")}</strong>
+        <strong className="activity-title">{t("common.activity")}</strong>
         <div className="diff-switch" role="tablist" aria-label={t("common.show")}>
           <button role="tab" className={tab === "actions" ? "selected" : undefined} aria-selected={tab === "actions"} onClick={() => setTab("actions")}>
             <span className="button-label">{t("activityPanel.yourActions")}</span>
@@ -172,14 +174,14 @@ export function ActivityPanel({ entries, folder, onClear, onClose, history, canU
             <span className="button-label">{t("customCommands.customCommands")}</span>
           </button>
         </div>
-        <span className="muted">
-          {tab === "actions" ? t("activityPanel.whatYouDidHereWithUndo") : tab === "commands" ? t("activityPanel.everyGitCommandTributaryRunsAnd") : t("activityPanel.yourOwnCommandsAndWhatThey")}
+        <span className="muted activity-about" title={about}>
+          {about}
         </span>
         <span className="spacer" />
         {tab === "commands" && (
           <label className="checkbox small">
             <input type="checkbox" checked={onlyHere} onChange={(event) => setOnlyHere(event.target.checked)} />
-            {t("activityPanel.thisRepositoryOnly")}
+            <span className="activity-only-here">{t("activityPanel.thisRepositoryOnly")}</span>
           </label>
         )}
         <Button
