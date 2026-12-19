@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tributary · Git, beautifully clear</title>
-<meta name="description" content="A fast, friendly git client for macOS, Windows and Linux. A commit graph that's a pleasure to read, Undo for almost everything, pull requests in the app on GitHub, GitLab and Codeberg, your forks synced in one click, and first-class big files: Git LFS, locks and art you can see in a diff.">
+<meta name="description" content="A fast, friendly git client for macOS, Windows and Linux. A commit graph that's a pleasure to read, Undo for almost everything, pull requests in the app on GitHub, GitLab, Bitbucket and Codeberg, your forks synced in one click, and first-class big files: Git LFS, locks and art you can see in a diff.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 <link rel="stylesheet" href="site.css">
@@ -27,8 +27,11 @@
     <a href="#reviews" style="--c: var(--l4)"><i></i>Reviews</a>
     <a href="#hosts" style="--c: var(--l2)"><i></i>Hosts</a>
     <a href="#forks" style="--c: var(--l5)"><i></i>Forks</a>
+    <a class="more" href="#commands" style="--c: var(--l3)"><i></i>Commands</a>
+    <a class="more" href="#identities" style="--c: var(--l4)"><i></i>Identities</a>
     <a href="#search" style="--c: var(--l1)"><i></i>Search</a>
     <a href="#simple" style="--c: var(--l3)"><i></i>Simple mode</a>
+    <a class="more" href="#languages" style="--c: var(--l1)"><i></i>Languages</a>
   </nav>
   <div class="nav-end">
     <a class="icon-btn" href="https://github.com/shikoko/tributary" aria-label="Tributary on GitHub" title="Source on GitHub">
@@ -74,6 +77,74 @@
 
   <svg id="journey" aria-hidden="true"></svg>
   <div id="features"></div>
+
+  <!-- ======================= Works with ======================= -->
+  <!-- The logos are Simple Icons' (CC0), in assets/logos/. -->
+  <section class="works reveal" aria-label="What Tributary works with">
+    <div class="works-in">
+      <div>
+        <h2><a href="#hosts">Works with</a></h2>
+        <ul>
+          <li><img src="assets/logos/github.svg" width="18" height="18" alt="">GitHub</li><li><img src="assets/logos/gitlab.svg" width="18" height="18" alt="">GitLab</li><li><img src="assets/logos/bitbucket.svg" width="18" height="18" alt="">Bitbucket</li><li><img src="assets/logos/codeberg.svg" width="18" height="18" alt="">Codeberg</li><li><img src="assets/logos/forgejo.svg" width="18" height="18" alt="">Forgejo</li><li><img src="assets/logos/jira.svg" width="18" height="18" alt="">Jira</li><li><img src="assets/logos/linear.svg" width="18" height="18" alt="">Linear</li><li><img src="assets/logos/git.svg" width="18" height="18" alt="">Any git server</li>
+        </ul>
+      </div>
+      <div>
+        <h2><a href="#download">Runs on</a></h2>
+        <ul>
+          <li><img src="assets/logos/windows.svg" width="18" height="18" alt="">Windows <small>x64, ARM and WSL</small></li><li><img src="assets/logos/apple.svg" width="18" height="18" alt="">macOS</li><li><img src="assets/logos/linux.svg" width="18" height="18" alt="">Linux</li><li><img src="assets/logos/fedora.svg" width="18" height="18" alt="">Fedora</li>
+        </ul>
+      </div>
+      <div>
+        <h2><a href="#languages">Speaks</a></h2>
+        <ul class="langs">
+          <li lang="en">English</li><li lang="zh-CN">简体中文</li><li lang="fr">Français</li><li lang="ru">Русский</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= New lately ======================= -->
+  <section class="lately" id="new" style="--c: var(--l4); --ct: var(--t4)">
+    <div class="lately-head reveal">
+      <div>
+        <span class="kicker"><i></i>New lately</span>
+        <h2>Something new every week.</h2>
+      </div>
+      <p>The latest things Tributary has learned. To have them first, turn on <b>Get beta versions</b> in <b>Help → About Tributary</b>.</p>
+      <div class="nl-nav">
+        <button type="button" class="icon-btn" id="nl-back" aria-label="Back" aria-controls="nl-row" disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button type="button" class="icon-btn" id="nl-more" aria-label="More" aria-controls="nl-row"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+    </div>
+    <div class="nl-row reveal" id="nl-row" style="--d: .08s" tabindex="0" aria-label="New lately">
+        <article class="nl-card">
+          <div class="nl-pic"><img src="assets/img/new/custom-commands.webp" width="1200" height="750" loading="lazy" alt="Deploy to staging chosen from a branch's Custom commands, confirmed, and what it printed shown in the Activity panel"></div>
+          <div class="nl-txt"><span class="nl-ver" data-version="0.26.0">0.26</span><h3>Your own commands</h3><p>Your scripts in a branch's or a commit's menu, and in the command palette.</p></div>
+        </article>
+        <article class="nl-card">
+          <div class="nl-pic"><img src="assets/img/new/move-a-branch.webp" width="1200" height="750" loading="lazy" alt="A branch's label dragged onto another commit, and Move testing here chosen from the menu that opens"></div>
+          <div class="nl-txt"><span class="nl-ver" data-version="0.26.0">0.26</span><h3>Move a branch</h3><p>Drag a branch's label onto another commit to move it there.</p></div>
+        </article>
+        <article class="nl-card">
+          <div class="nl-pic"><img src="assets/img/new/pick-for-a-release.webp" width="1200" height="750" loading="lazy" alt="The commits develop has and main doesn't, searched for by a list of ticket IDs, then cherry-picked onto main"></div>
+          <div class="nl-txt"><span class="nl-ver" data-version="0.26.0">0.26</span><h3>Pick commits for a release</h3><p>See what a branch is missing, find commits by their ticket IDs, and cherry-pick them together.</p></div>
+        </article>
+        <article class="nl-card">
+          <div class="nl-pic"><img src="assets/img/new/ask-for-a-passphrase.webp" width="1200" height="750" loading="lazy" alt="Fetch asks to unlock an SSH key: the passphrase is typed, hidden, and the fetch goes through"></div>
+          <div class="nl-txt"><span class="nl-ver" data-version="0.25.0">0.25</span><h3>Passwords when git asks</h3><p>Your SSH key's passphrase, or an HTTPS password, in a small window. Never kept.</p></div>
+        </article>
+        <article class="nl-card">
+          <div class="nl-pic"><img src="assets/img/new/copy-from-the-changes.webp" width="1200" height="750" loading="lazy" alt="Code selected in a file's changes, then copied as a patch from the right-click menu"></div>
+          <div class="nl-txt"><span class="nl-ver" data-version="0.25.0">0.25</span><h3>Copy code from a diff</h3><p>Without the line numbers or the + and − signs, or as a patch.</p></div>
+        </article>
+        <article class="nl-card">
+          <div class="nl-pic"><img src="assets/img/new/bitbucket.webp" width="1200" height="750" loading="lazy" alt="A Bitbucket pull request with its pipelines and tasks: a task is ticked off, and it's merged with Fast-forward"></div>
+          <div class="nl-txt"><span class="nl-ver" data-version="0.24.0">0.24</span><h3>Bitbucket Cloud</h3><p>Pull requests, tasks and Pipelines, in the app.</p></div>
+        </article>
+    </div>
+    <p class="nl-foot reveal">Every change, with a clip of it working, is in the <a href="https://github.com/shikoko/tributary/releases">release notes</a>.</p>
+  </section>
+
 
   <!-- ======================= 1. Graph ======================= -->
   <section class="feat wide" id="graph" style="--c: var(--l1); --ct: var(--t1)">
@@ -241,7 +312,7 @@
     <div class="feat-head reveal">
       <span class="kicker"><i></i>Pull requests</span>
       <h2>Pull requests and checks, in the app.</h2>
-      <p>Reviews, checks and comments sit next to your code. Each check is a stream that flows into one river, in the colour of how they went. Run a failed one again, then merge. On GitHub, GitLab and Codeberg.</p>
+      <p>Reviews, checks and comments sit next to your code. Each check is a stream that flows into one river, in the colour of how they went. Run a failed one again, then merge. On GitHub, GitLab, Bitbucket and Codeberg.</p>
     </div>
     <div class="demo pr reveal" id="pr" style="--d: .08s">
       <div class="demo-bar">
@@ -278,9 +349,9 @@
   <!-- ======================= 5b. Where your code lives ======================= -->
   <section class="feat split" id="hosts" style="--c: var(--l2); --ct: var(--t2)">
     <div class="feat-head reveal">
-      <span class="kicker"><i></i>GitHub, GitLab, Codeberg and more</span>
+      <span class="kicker"><i></i>GitHub, GitLab, Bitbucket and more</span>
       <h2>Wherever your code lives.</h2>
-      <p>Tributary is git, so it works with any server git can reach. On GitHub, GitLab, Codeberg and other Forgejo servers it does more: sign in, clone from your list, and see pull requests, checks and issues in the app.</p>
+      <p>Tributary is git, so it works with any server git can reach. On GitHub, GitLab, Bitbucket, Codeberg and other Forgejo servers it does more: sign in, clone from your list, and see pull requests, checks and issues in the app.</p>
       <ul class="points">
         <li><b>Your company's server too.</b> GitLab on your own domain, or any Forgejo server.</li>
         <li><b>Jira and Linear.</b> Issue keys in messages link to their issues, wherever the code is.</li>
@@ -304,9 +375,9 @@
     <div class="feat-head reveal">
       <span class="kicker"><i></i>Your forks</span>
       <h2>Every fork up to date, in one click.</h2>
-      <p>Your forks on GitHub, GitLab and Codeberg, in one list: what each has of its own, and how far its original has moved on. Sync them all together, or let them keep up by themselves every hour or every day.</p>
+      <p>Your forks on GitHub, GitLab, Bitbucket and Codeberg, in one list: what each has of its own, and how far its original has moved on. Sync them all together, or let them keep up by themselves every hour or every day.</p>
       <ul class="points">
-        <li><b>One list, every site.</b> Filter to GitHub, GitLab or Codeberg, with each fork's site beside its name.</li>
+        <li><b>One list, every site.</b> Filter to one site, with each fork's site beside its name.</li>
         <li><b>Your own commits stay.</b> On GitHub a fork with changes of its own gets a merge commit.</li>
         <li><b>Merges explained.</b> When a site can't merge one by itself, it says what to do, with a link.</li>
       </ul>
@@ -325,6 +396,111 @@
       <div class="fk-table">
         <div class="fk-row fk-head" aria-hidden="true"><span>Fork</span><span class="fk-bars-h">Its own · New</span><span class="fk-upd">Updated</span><span>Auto</span><span></span></div>
         <ul class="fk-list" id="fk-list" aria-label="Your forks"></ul>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ======================= Custom commands ======================= -->
+  <section class="feat split flip" id="commands" style="--c: var(--l3); --ct: var(--t3)">
+    <div class="feat-head reveal">
+      <span class="kicker"><i></i>Custom commands</span>
+      <h2>Your own commands, in the menus.</h2>
+      <p>Add the scripts you run every day, like a deploy or a build. Run them from a branch's or a commit's menu, or from the command palette. Tributary fills in the branch, and shows what they print.</p>
+      <ul class="points">
+        <li><b>Set up step by step.</b> Choose what it runs, where it shows and what it's given, in Settings.</li>
+        <li><b>Asks first, if you like.</b> Handy for anything that deploys or deletes.</li>
+        <li><b>For every repository, or one.</b> A command can belong to just one repository.</li>
+      </ul>
+      <p class="try">Try it: click <button type="button" class="q" id="cc-try"><span class="t">feature/sync</span></button> and pick one of its custom commands.</p>
+    </div>
+    <div class="demo cc reveal" id="cc" style="--d: .1s">
+      <div class="demo-bar">
+        <span class="win"><i></i><i></i><i></i></span>
+        <span class="demo-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 5-12 3-12 7.6"/></svg>notebook</span>
+      </div>
+      <div class="cc-body">
+        <div class="mini-rows">
+          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"><span class="mini-pill head" style="--c: var(--l1)">main</span></span><span class="mini-dot"></span><span class="mini-msg">Prepare the 0.3 release notes</span><span class="mini-when">2 days ago</span></div>
+          <div class="mini-row sel" style="--c: var(--l2)"><span class="mini-lbl"><button type="button" class="mini-pill" id="cc-label" style="--c: var(--l2)" aria-haspopup="menu" aria-expanded="false" aria-controls="cc-menu">feature/sync</button></span><span class="mini-dot"></span><span class="mini-msg">Sync notebooks between devices</span><span class="mini-when">2 days ago</span></div>
+          <div class="mini-row" style="--c: var(--l2)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Keep the sync running in the background</span><span class="mini-when">3 days ago</span></div>
+          <div class="mini-row" style="--c: var(--l3)"><span class="mini-lbl"><span class="mini-pill" style="--c: var(--l3)">feature/themes</span></span><span class="mini-dot"></span><span class="mini-msg">High-contrast theme</span><span class="mini-when">3 days ago</span></div>
+          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Fix the note counter in the sidebar</span><span class="mini-when">4 days ago</span></div>
+          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Add a theme picker</span><span class="mini-when">4 days ago</span></div>
+          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"><span class="mini-pill" style="--c: var(--l5)">v0.2.8</span></span><span class="mini-dot"></span><span class="mini-msg">Speed up opening large notebooks</span><span class="mini-when">5 days ago</span></div>
+        </div>
+        <div class="menu cc-menu" id="cc-menu" role="menu" aria-label="feature/sync">
+          <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 5-12 3-12 7.6"/></svg><span>Check out feature/sync</span></div>
+          <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><path d="M6 7.2v9.6M16 6v8M12 10h8"/></svg><span>New branch from feature/sync…</span></div>
+          <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14M12 20V9M7.5 13.5 12 9l4.5 4.5"/></svg><span>Push feature/sync to origin</span></div>
+          <hr>
+          <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 7.7v8.6M8 6.5c4 0 8 1.5 8 5.5"/></svg><span>Merge into main</span><span class=mi-sub><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></div>
+          <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg><span>Compare with main</span></div>
+          <hr>
+          <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16Z"/></svg><span>Rename, protect or delete</span><span class=mi-sub><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></div>
+          <button type="button" class="mi" role="menuitem" id="cc-group" aria-haspopup="menu" aria-expanded="false" aria-controls="cc-sub"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17"/></svg><span>Custom commands</span><span class="mi-sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button>
+        </div>
+        <div class="menu cc-sub" id="cc-sub" role="menu" aria-label="Custom commands">
+          <button type="button" class="mi" role="menuitem" data-cmd="deploy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17"/></svg><span class="mi-two"><span>Deploy to staging</span><small>./tools/deploy.sh staging feature/sync</small></span></button>
+          <button type="button" class="mi" role="menuitem" data-cmd="build"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17"/></svg><span class="mi-two"><span>Open the build page</span><small>./tools/open-build.sh feature/sync</small></span></button>
+          <hr>
+          <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg><span>Edit custom commands…</span></div>
+        </div>
+        <div class="cc-ask" id="cc-ask" role="dialog" aria-modal="false" aria-labelledby="cc-ask-h">
+          <h4 id="cc-ask-h">Deploy to staging?</h4>
+          <p>Tributary will run this in notebook:</p>
+          <code>./tools/deploy.sh staging feature/sync</code>
+          <div class="cc-ask-btns">
+            <button type="button" class="btn-s" id="cc-cancel"><span class="t">Cancel</span></button>
+            <button type="button" class="btn-s primary" id="cc-run"><span class="t">Run</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="cc-out">
+        <div class="cc-out-head">
+          <b>Activity</b>
+          <span class="seg" aria-hidden="true"><button type="button" tabindex="-1">Your actions</button><button type="button" tabindex="-1">Git commands</button><button type="button" tabindex="-1" class="on">Custom commands</button></span>
+        </div>
+        <div class="cc-last" id="cc-last" aria-live="polite"></div>
+        <pre class="cc-log" id="cc-log"></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= Identities and accounts ======================= -->
+  <section class="feat split" id="identities" style="--c: var(--l4); --ct: var(--t4)">
+    <div class="feat-head reveal">
+      <span class="kicker"><i></i>Identities and accounts</span>
+      <h2>Work and personal, kept apart.</h2>
+      <p>Keep the name and email on your commits, how they're signed, your SSH key and your accounts together, as Work and Personal. Choose one for a repository, and git uses it there, in a terminal too.</p>
+      <ul class="points">
+        <li><b>Several accounts on one site.</b> A work and a personal GitHub account at once, or GitLab, Bitbucket and Forgejo ones.</li>
+        <li><b>The right account by itself.</b> Each repository uses the one that can push to it.</li>
+        <li><b>Always in view.</b> The status bar says which identity a repository uses, and switches it.</li>
+      </ul>
+      <p class="try">Try it: click <b>Work</b> in the status bar and choose another identity.</p>
+    </div>
+    <div class="demo idd reveal" id="idd" style="--d: .1s">
+      <div class="demo-bar">
+        <span class="win"><i></i><i></i><i></i></span>
+        <span class="demo-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 5-12 3-12 7.6"/></svg>acme-website</span>
+      </div>
+      <div class="id-body">
+        <div class="mini-rows">
+          <div class="mini-row sel" style="--c: var(--l1)"><span class="mini-lbl"><span class="mini-pill head" style="--c: var(--l1)">main</span></span><span class="mini-dot"></span><span class="mini-msg">Prepare the 0.3 release notes</span><span class="mini-when"></span></div>
+          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Use the editor kit's faster rendering</span><span class="mini-when"></span></div>
+          <div class="mini-row" style="--c: var(--l5)"><span class="mini-lbl"><span class="mini-pill" style="--c: var(--l5)">…/themes</span></span><span class="mini-dot"></span><span class="mini-msg">High-contrast theme</span><span class="mini-when"></span></div>
+          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Fix the note counter in the sidebar</span><span class="mini-when"></span></div>
+          <div class="mini-row" style="--c: var(--l5)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Add a theme picker</span><span class="mini-when"></span></div>
+        </div>
+        <div class="id-card" id="id-card" aria-live="polite"></div>
+        <div class="menu id-menu" id="id-menu" role="menu" aria-label="Identity for acme-website"></div>
+      </div>
+      <div class="id-status">
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 5-12 3-12 7.6"/></svg>main</span>
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6 3.8 3.8 0 0 1-.8 7.4Z"/></svg>origin/main</span>
+        <button type="button" class="id-chip" id="id-chip" aria-haspopup="menu" aria-expanded="false" aria-controls="id-menu"></button>
+        <span class="id-fetched">Fetched just now</span>
       </div>
     </div>
   </section>
@@ -402,6 +578,25 @@
     <p class="hint reveal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3.5v11.2l2.6-2.4 1.9 4.5 2.1-.9-1.9-4.4h3.6Z"/></svg>Flip the switch at the top of the window.</p>
   </section>
 
+
+  <!-- ======================= Languages ======================= -->
+  <section class="feat wide" id="languages" style="--c: var(--l1); --ct: var(--t1)">
+    <div class="feat-head reveal">
+      <span class="kicker"><i></i>Languages</span>
+      <h2>In your language.</h2>
+      <p>Tributary is in English, Chinese (Simplified), French and Russian. It follows your computer's language, or choose one in Settings or on the start screen.</p>
+    </div>
+    <div class="lg-pick reveal"><div class="seg" id="lg-pick" role="radiogroup" aria-label="Language"></div></div>
+    <div class="demo lg reveal" id="lg" style="--d: .08s">
+      <div class="demo-bar">
+        <span class="win"><i></i><i></i><i></i></span>
+        <span class="demo-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 5-12 3-12 7.6"/></svg>notebook</span>
+      </div>
+      <div class="lg-app" id="lg-app" aria-live="polite"></div>
+    </div>
+    <p class="hint reveal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.3 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.3-3.5-8.5s1.1-6.1 3.5-8.5Z"/></svg>The words are the app's own.</p>
+  </section>
+
   <!-- ======================= Download ======================= -->
   <section class="download" id="download">
     <div class="dl-mark" id="dl-mark" aria-hidden="true"><svg viewBox="0 0 200 232" width="200" height="232"><g class="base"><path class="stem" d="M97 36V102H103V36Z"/><svg x="36" y="100" width="128" height="128" viewBox="100 100 824 824"><defs><linearGradient id="dl-bg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#1c2333"/><stop offset="1" stop-color="#0b0e14"/></linearGradient><linearGradient id="dl-branch" gradientUnits="userSpaceOnUse" x1="0" y1="924" x2="0" y2="330"><stop offset="0" stop-color="#ff4f9a"/><stop offset="1" stop-color="#8f6bff"/></linearGradient><mask id="dl-holes" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect width="1024" height="1024" fill="#fff"/><circle cx="380" cy="330" r="40"/><circle cx="380" cy="760" r="30"/></mask><clipPath id="dl-clip"><path d="M924 512C924 922 922 924 512 924C102 924 100 922 100 512C100 102 102 100 512 100C922 100 924 102 924 512Z"/></clipPath></defs><path d="M924 512C924 922 922 924 512 924C102 924 100 922 100 512C100 102 102 100 512 100C922 100 924 102 924 512Z" fill="url(#dl-bg)"/><g clip-path="url(#dl-clip)"><g mask="url(#dl-holes)"><g fill="none" stroke-width="96"><path d="M700 1060V700C700 520 380 520 380 330" stroke="url(#dl-branch)"/><path d="M380 1060V-40" stroke="#fff"/></g><circle cx="380" cy="330" r="104" fill="#fff"/><circle cx="380" cy="760" r="76" fill="#fff"/></g></g><path d="M924 512C924 922 922 924 512 924C102 924 100 922 100 512C100 102 102 100 512 100C922 100 924 102 924 512Z" fill="none" stroke="rgb(255 255 255 / 0.14)" stroke-width="6"/></svg></g><g class="lanes" fill="none" stroke-width="3" stroke-linecap="round"><path d="M0 36H100" stroke="#1fb5ff"/><path d="M200 36H100" stroke="#8f6bff"/></g><g class="m"><circle class="halo" cx="100" cy="36" r="40"/><circle cx="100" cy="36" r="17" class="mc"/><circle cx="100" cy="36" r="6.5" class="md"/></g></svg></div>
@@ -419,7 +614,7 @@
         <span class="plat-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1"/><rect x="13" y="13" width="7.5" height="7.5" rx="1"/></svg></span>
         <b>Windows</b>
         <span class="f">x64-setup.exe · arm64-setup.exe</span>
-        <span class="t">Installs in your user folder. No administrator needed.</span>
+        <span class="t">Installs in your user folder. No administrator needed. Opens repositories inside WSL too.</span>
         <span class="go">Download <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></span>
       </a>
       <a class="plat reveal" data-os="linux" href="https://github.com/shikoko/tributary/releases/latest" style="--d: .16s">
@@ -429,6 +624,18 @@
         <span class="t">Runs on most distributions from 2022 on.</span>
         <span class="go">Download <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></span>
       </a>
+    </div>
+
+    <div class="fedora reveal">
+      <span class="plat-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12.6 17V10.6a2.4 2.4 0 0 1 2.4-2.4M9.6 12.6h5.4"/></svg></span>
+      <div class="fedora-txt">
+        <h3>Fedora</h3>
+        <p><span data-from="0.26.0">From 0.26.0 on: </span>install it with dnf, which keeps it up to date with the rest of your system. Other systems that use .rpm files can install <a href="https://github.com/shikoko/tributary/releases/latest">the release's .rpm</a>.</p>
+      </div>
+      <div class="cmd">
+        <code id="dnf-cmd"><span>sudo dnf copr enable shikoko/tributary</span><span>sudo dnf install tributary</span></code>
+        <button type="button" class="btn-s" id="dnf-copy" aria-label="Copy the commands"><span class="t">Copy</span></button>
+      </div>
     </div>
     <p class="after also" data-also hidden></p>
     <p class="after reveal">Made by one person in their spare time. <a href="https://github.com/shikoko/tributary">Star it on GitHub</a> if you like it. Windows code signing (being set up): free code signing provided by <a href="https://signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>. How the downloads are signed: the <a href="code-signing.html">code signing policy</a>.</p>
