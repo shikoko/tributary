@@ -1,6 +1,6 @@
 // What's new in 0.26.0, for What's New and the release page (see clips.mjs).
 import { execFileSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEMO_IDENTITY, demoEnv } from "../demo.mjs";
 
@@ -244,6 +244,92 @@ export default {
       git(["reset", "-q", "--keep", main]);
       if (staged.length) git(["add", "--", ...staged]);
       git(["branch", "-D", "-q", "develop"]);
+    }
+  },
+
+  /**
+   * A custom command, Deploy to staging, set up already: the notebook's feature/themes label's
+   * menu has it under Custom commands, with the line it would run. Picked, it asks first,
+   * showing exactly what runs, and what the script prints shows in the Activity panel.
+   */
+  async "custom-commands"({ open, point, pause, demos, record }) {
+    const env = { ...process.env, ...demoEnv(demos), ...DEMO_IDENTITY };
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8", env }).trim();
+    const main = git("rev-parse", "main");
+    // The team's script, committed on its own (the demo's staged changes stay as they are).
+    mkdirSync(join(demos.notebook, "tools"), { recursive: true });
+    const script = join(demos.notebook, "tools", "deploy.sh");
+    writeFileSync(
+      script,
+      [
+        "#!/bin/sh",
+        "# Deploys a branch to a server: ./tools/deploy.sh staging feature/themes",
+        'echo "Deploying $2 to $1"',
+        'sleep 0.5; echo "Building the notebook app…"',
+        'sleep 0.8; echo "  built 38 files in 2.4 s"',
+        'sleep 0.4; echo "Uploading to $1.notebook.example.com…"',
+        'sleep 0.8; echo "  uploaded 38 files"',
+        'echo "Done: $1 runs $2 at $(git rev-parse --short "$2")"',
+        'echo "https://$1.notebook.example.com"',
+        "",
+      ].join("\n"),
+    );
+    chmodSync(script, 0o755);
+    git("add", "tools/deploy.sh");
+    git("commit", "-q", "-m", "Add a script that deploys a branch", "--", "tools/deploy.sh");
+    const commands = [
+      { id: "deploy", name: "Deploy to staging", program: "./tools/deploy.sh", args: ["staging", "{branch}"], places: ["branch", "palette"], repository: null, quiet: false, confirm: true },
+      { id: "build", name: "Open the build page", program: "./tools/open-build.sh", args: ["{branch}"], places: ["branch"], repository: null, quiet: true, confirm: false },
+    ];
+    const trusted = commands.map((command) => JSON.stringify([command.program, ...command.args]));
+    const page = await open(demos.notebook, { ...WINDOW, storage: { ...WINDOW.storage, "tributary.customCommands": commands, "tributary.customCommands.trusted": trusted } });
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const label = page.locator(".commit-row .ref-pill", { hasText: /themes$/ }).first();
+      await label.waitFor({ timeout: 15_000 });
+      const menu = page.locator(".context-menu").first();
+      const group = menu.getByRole("menuitem", { name: "Custom commands" });
+      const deploy = menu.locator(".context-menu").getByRole("menuitem", { name: /^Deploy to staging/ });
+      const ask = page.getByRole("alertdialog", { name: "Deploy to staging?" });
+      await page.waitForTimeout(900);
+      await rest(page, CORNER);
+      await record(
+        page,
+        // The whole window: the branch's menu, the question, and the Activity panel below.
+        { x: 0, y: 0, width: WINDOW.width, height: WINDOW.height },
+        async () => {
+          await pause(page, 600);
+          await point(page, label, { pace: BRISK });
+          await pause(page, 300);
+          await page.mouse.click(page.pointerAt.x, page.pointerAt.y, { button: "right" });
+          await group.waitFor({ timeout: 5000 });
+          await pause(page, 700);
+          await point(page, group, { pace: BRISK });
+          await deploy.waitFor({ timeout: 5000 });
+          await pause(page, 500);
+          // Along the submenu's row, then down to the command: the submenu stays open.
+          const at = await deploy.boundingBox();
+          await point(page, { x: at.x + 40, y: page.pointerAt.y }, { pace: BRISK });
+          await point(page, deploy, { pace: BRISK });
+          await pause(page, 1400);
+          await page.mouse.click(page.pointerAt.x, page.pointerAt.y);
+          await ask.waitFor({ timeout: 5000 });
+          await pause(page, 1600);
+          const run = ask.getByRole("button", { name: "Run" });
+          await point(page, run, { pace: BRISK });
+          await pause(page, 300);
+          await page.mouse.click(page.pointerAt.x, page.pointerAt.y);
+          await page.locator(".activity-panel .custom-run .activity-status.ok").waitFor({ timeout: 15_000 });
+          await point(page, CORNER, { pace: BRISK });
+          await pause(page, 2400);
+        },
+        // Deployed: the end fades back to the start. The whole window, a little smaller.
+        { fadeBack: true, width: 980 },
+      );
+    } finally {
+      await page.close();
+      git("reset", "-q", "--keep", main);
+      rmSync(join(demos.notebook, "tools"), { recursive: true, force: true });
     }
   },
 };
