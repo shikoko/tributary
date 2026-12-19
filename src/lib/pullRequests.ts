@@ -137,6 +137,28 @@ export function suggestRequest(branch: string, commits: CommitMessage[]): { titl
   return { title: titleFromBranch(branch), body: commits.map((commit) => `- ${commit.summary}`).join("\n") };
 }
 
+/** What a new pull request is opened with: its title, description and who's asked to review it. */
+export interface RequestForm {
+  title: string;
+  body: string;
+  reviewers: string[];
+}
+
+/**
+ * A new pull request's title, description and reviewers once they're suggested again, for
+ * another branch to merge into: each one still as it was suggested takes the new suggestion,
+ * and one that's been changed stays. Reviewers no longer among `owners` (of the files it
+ * changes now) are dropped, as they're no longer shown to untick.
+ */
+export function resuggest(now: RequestForm, was: RequestForm, next: RequestForm, owners: string[]): RequestForm {
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((name) => b.includes(name));
+  return {
+    title: now.title === was.title ? next.title : now.title,
+    body: now.body === was.body ? next.body : now.body,
+    reviewers: same(now.reviewers, was.reviewers) ? next.reviewers : now.reviewers.filter((name) => owners.includes(name)),
+  };
+}
+
 /** "2 failed, 1 running, 5 passed": how a request's checks went, worst first. */
 export function summarizeChecks(checks: RequestCheck[]): string {
   const count = (state: RequestCheck["state"]) => checks.filter((check) => check.state === state).length;

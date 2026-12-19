@@ -1,7 +1,7 @@
 // GitHub: signing in, and open pull requests.
 import { invoke } from "./invoke";
-import type { CheckLog, CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, RequestTask, ReviewVerdict } from "./generated";
-export type { CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, RequestTask, ReviewVerdict };
+import type { CheckLog, CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestChanges, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, RequestTask, ReviewVerdict } from "./generated";
+export type { CheckState, CommitChecks, CommitMessage, CommitRuns, Forge, Job, JobGroup, Run, GitHubAccount, GitHubStatus, LineSide, MergeMethod, MergeRequestOptions, NewRequest, NewRequestInfo, PullRequest, RequestChange, RequestChanges, RequestCheck, RequestComment, RequestConversation, RequestDetails, RequestReview, RequestTask, ReviewVerdict };
 
 /** Who's signed in to GitHub: the account `login`, else the one git uses there by default. */
 export function gitHubStatus(login?: string): Promise<GitHubStatus> {
@@ -28,6 +28,11 @@ export function pullRequests(path: string): Promise<PullRequest[]> {
 /** `branch`: its name on the remote; `local`: the local branch, if there is one. */
 export function newRequestInfo(path: string, branch: string, local: string | null): Promise<NewRequestInfo> {
   return invoke("new_request_info", { path, branch, local });
+}
+
+/** What a new request for `branch` would bring into `base` on `remote`, when another branch to merge into is picked. */
+export function requestChanges(path: string, remote: string, branch: string, local: string | null, base: string): Promise<RequestChanges> {
+  return invoke("request_changes", { path, remote, branch, local, base });
 }
 
 /** Open a pull request (GitHub) or merge request (GitLab). */

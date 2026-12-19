@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RequestCheck, RequestDetails } from "../api";
-import { anyRunning, byStart, forgeSite, opensWhy, requestChecksUrl, rerunHint, rerunLabel, requestNoun, requestNumber, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch, whyHint, whyTitle } from "./pullRequests";
+import { anyRunning, byStart, forgeSite, opensWhy, requestChecksUrl, rerunHint, rerunLabel, requestNoun, requestNumber, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, resuggest, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch, whyHint, whyTitle } from "./pullRequests";
 
 describe("suggestRequest", () => {
   it("uses a single commit's message", () => {
@@ -18,6 +18,36 @@ describe("suggestRequest", () => {
     expect(suggestRequest("feature/sync-retry", commits)).toEqual({ title: "Sync retry", body: "- Add a sync client\n- Retry failed requests" });
     expect(titleFromBranch("main")).toBe("Main");
     expect(titleFromBranch("art/barber_v2")).toBe("Barber v2");
+  });
+});
+
+describe("resuggest", () => {
+  // Into main it brings four commits; into dev, only the last.
+  const intoMain = { title: "Cleanup", body: "- Add a menu\n- Add a door\n- Add a lamp\n- Tidy the hall", reviewers: ["@maya", "@theo"] };
+  const intoDev = { title: "Tidy the hall", body: "Moved the coats.", reviewers: ["@theo"] };
+
+  it("follows another branch when nothing has been changed", () => {
+    expect(resuggest(intoMain, intoMain, intoDev, ["@theo"])).toEqual(intoDev);
+  });
+
+  it("keeps a title or description that's been typed in, and updates the other", () => {
+    expect(resuggest({ ...intoMain, title: "Tidy up before the release" }, intoMain, intoDev, ["@theo"])).toEqual({ ...intoDev, title: "Tidy up before the release" });
+    expect(resuggest({ ...intoMain, body: "" }, intoMain, intoDev, ["@theo"])).toEqual({ ...intoDev, body: "" });
+  });
+
+  it("keeps the reviewers picked, while they're still owners of what it changes", () => {
+    expect(resuggest({ ...intoMain, reviewers: ["@theo"] }, intoMain, intoDev, ["@theo", "@lena"])).toEqual(intoDev);
+    expect(resuggest({ ...intoMain, reviewers: [] }, intoMain, { ...intoDev, reviewers: ["@lena"] }, ["@lena"]).reviewers).toEqual([]);
+    expect(resuggest({ ...intoMain, reviewers: ["@maya"] }, intoMain, intoDev, ["@theo"]).reviewers).toEqual([]);
+    // Ticked in another order is still as suggested.
+    expect(resuggest({ ...intoMain, reviewers: ["@theo", "@maya"] }, intoMain, intoDev, ["@theo"]).reviewers).toEqual(["@theo"]);
+  });
+
+  it("follows back and forth until something is changed", () => {
+    const there = resuggest(intoMain, intoMain, intoDev, ["@theo"]);
+    expect(resuggest(there, intoDev, intoMain, ["@maya", "@theo"])).toEqual(intoMain);
+    const typed = { ...there, title: "Hall" };
+    expect(resuggest(typed, intoDev, intoMain, ["@maya", "@theo"]).title).toBe("Hall");
   });
 });
 

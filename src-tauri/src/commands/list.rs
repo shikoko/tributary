@@ -219,6 +219,7 @@ commands! {
         avatars(path: String, emails: Vec<String>) -> std::collections::HashMap<String, Option<String>>;
         pull_requests(path: String) -> Vec<github::PullRequest>;
         new_request_info(path: String, branch: String, local: Option<String>) -> crate::requests::NewRequestInfo;
+        request_changes(path: String, remote: String, branch: String, local: Option<String>, base: String) -> crate::requests::RequestChanges;
         create_pull_request(path: String, request: crate::requests::NewRequest) -> github::PullRequest;
         pull_request_details(path: String, number: u64) -> crate::requests::RequestDetails;
         request_conversation(path: String, number: u64) -> crate::reviews::Conversation;
