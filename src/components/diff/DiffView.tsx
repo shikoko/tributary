@@ -24,6 +24,7 @@ import { Loader } from "../Loader";
 import { Button } from "../ui/Button";
 import { CommitBar } from "./CommitBar";
 import { t } from "../../i18n";
+import { SwitchHighlight } from "../SwitchHighlight";
 
 interface Props {
   repoPath: string;
@@ -276,6 +277,7 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
         </div>
         {both && (
           <div className="diff-switch" role="group" aria-label={t("diffView.showAs")}>
+            <SwitchHighlight on={showMedia} />
             <button className={showMedia ? "selected" : undefined} onClick={() => setAsText(false)} aria-pressed={showMedia}>
               <span className="button-label">{picture ? t("diffView.picture") : "3D"}</span>
             </button>

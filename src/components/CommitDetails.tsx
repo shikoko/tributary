@@ -30,6 +30,7 @@ import { DetailsSection } from "./DetailsSection";
 import { detailsSummary, peopleSummary } from "../lib/detailsParts";
 import { locale, t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { SwitchHighlight } from "./SwitchHighlight";
 
 
 interface Props {
@@ -184,6 +185,7 @@ export function CommitDetailsPanel(props: Props) {
         <header className="details-header">
           {props.onTab && !props.editing ? (
             <div className="diff-switch details-tabs" role="group" aria-label={t("common.show")}>
+              <SwitchHighlight on={changes} />
               <button className={changes ? undefined : "selected"} aria-pressed={!changes} onClick={() => props.onTab?.("details")} title={t(commit.kind === "stash" ? "commitDetails.theStashsMessageWhoMade" : "commitDetails.theCommitsMessageWhoMade")}>
                 <span className="button-label">{t("commitDetails.details")}</span>
               </button>

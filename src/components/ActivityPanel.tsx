@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { LogEntry } from "../api";
 import { copyText } from "../lib/clipboard";
 import { relativeTime } from "../lib/format";
 import type { HistoryEntry } from "../lib/history";
 import { useCustomRuns, customRuns, type CustomRun } from "../lib/customRuns";
+import { animate } from "../lib/motion";
+import { ENTER_EASE, ENTER_MS, LEAVE_MS, direction, enterFrames, leaveFrames } from "../lib/switchSlide";
 import { CheckIcon, CloseIcon, CopyIcon, RevertIcon, SpinnerIcon } from "./Icons";
+import { SwitchHighlight } from "./SwitchHighlight";
 import { Button } from "./ui/Button";
 import { locale, t } from "../i18n";
 
@@ -134,14 +137,70 @@ function duration(ms: number): string {
 }
 
 /** The git commands Tributary ran, newest at the bottom, with what git printed. */
+const TABS = ["actions", "commands", "custom"] as const;
+type Tab = (typeof TABS)[number];
+
 export function ActivityPanel({ entries, folder, onClear, onClose, history, canUndo, onUndo, onClearHistory, onStopRun }: Props) {
   const [open, setOpen] = useState<number | null>(null);
   const [onlyHere, setOnlyHere] = useState(true);
-  const [tab, setTab] = useState<"actions" | "commands" | "custom">("actions");
+  const [tab, setTab] = useState<Tab>("actions");
+  // The tab whose list is shown: the picked one, once the last one's list has faded out.
+  const [listTab, setListTab] = useState<Tab>(tab);
+  const way = useRef<1 | -1>(1);
+  const leaving = useRef<Animation | null>(null);
   const [openRun, setOpenRun] = useState<number | null>(null);
   const runs = useCustomRuns();
   const list = useRef<HTMLDivElement>(null);
+  const description = useRef<HTMLSpanElement>(null);
   const shown = onlyHere ? entries.filter((entry) => entry.folder === folder) : entries;
+
+  // Another tab picked: its words show at once, and the list there fades out, a little way
+  // back from the side of the tab picked, before the picked tab's comes in. Picked again while
+  // it fades, the tab picked last comes in; the list's own tab again, it stays.
+  const target = useRef<Tab>(tab);
+  useEffect(() => {
+    target.current = tab;
+    if (listTab === tab) {
+      leaving.current?.cancel();
+      leaving.current = null;
+      return;
+    }
+    way.current = direction(TABS, listTab, tab);
+    if (leaving.current) return;
+    const element = list.current;
+    const animation = element && animate(element, leaveFrames(way.current), { duration: LEAVE_MS, easing: "ease-in", fill: "forwards" });
+    if (!animation) {
+      setListTab(tab);
+      return;
+    }
+    leaving.current = animation;
+    animation.finished.then(
+      () => {
+        if (leaving.current === animation) setListTab(target.current);
+      },
+      () => {},
+    );
+  }, [tab, listTab]);
+
+  // The picked tab's list glides in from its side as it fades in, and what the tab shows fades in.
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    leaving.current?.cancel();
+    leaving.current = null;
+    if (list.current) animate(list.current, enterFrames(way.current), { duration: ENTER_MS, easing: ENTER_EASE });
+  }, [listTab]);
+  const firstTab = useRef(true);
+  useLayoutEffect(() => {
+    if (firstTab.current) {
+      firstTab.current = false;
+      return;
+    }
+    if (description.current) animate(description.current, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-out" });
+  }, [tab]);
 
   // A custom command asked to be shown (it was just started, say): its tab, with it open.
   const asked = runs.shown;
@@ -154,8 +213,8 @@ export function ActivityPanel({ entries, folder, onClear, onClose, history, canU
   // Follow new commands as they come in (your actions are newest first).
   useEffect(() => {
     const element = list.current;
-    if (element) element.scrollTop = tab === "actions" ? 0 : element.scrollHeight;
-  }, [shown.length, history.length, runs.runs.length, tab]);
+    if (element) element.scrollTop = listTab === "actions" ? 0 : element.scrollHeight;
+  }, [shown.length, history.length, runs.runs.length, listTab]);
 
   const about = tab === "actions" ? t("activityPanel.whatYouDidHereWithUndo") : tab === "commands" ? t("activityPanel.everyGitCommandTributaryRunsAnd") : t("activityPanel.yourOwnCommandsAndWhatThey");
 
@@ -164,6 +223,7 @@ export function ActivityPanel({ entries, folder, onClear, onClose, history, canU
       <header className="activity-header">
         <strong className="activity-title">{t("common.activity")}</strong>
         <div className="diff-switch" role="tablist" aria-label={t("common.show")}>
+          <SwitchHighlight on={tab} />
           <button role="tab" className={tab === "actions" ? "selected" : undefined} aria-selected={tab === "actions"} onClick={() => setTab("actions")}>
             <span className="button-label">{t("activityPanel.yourActions")}</span>
           </button>
@@ -174,7 +234,7 @@ export function ActivityPanel({ entries, folder, onClear, onClose, history, canU
             <span className="button-label">{t("customCommands.customCommands")}</span>
           </button>
         </div>
-        <span className="muted activity-about" title={about}>
+        <span className="muted activity-about" title={about} ref={description}>
           {about}
         </span>
         <span className="spacer" />
@@ -196,10 +256,10 @@ export function ActivityPanel({ entries, folder, onClear, onClose, history, canU
         </Button>
       </header>
       <div className="activity-list" ref={list}>
-        {tab === "actions" && <YourActions history={history} canUndo={canUndo} onUndo={onUndo} />}
-        {tab === "custom" && <CustomRuns runs={runs.runs} folder={folder} open={openRun} setOpen={setOpenRun} onStop={onStopRun} />}
-        {tab === "commands" && shown.length === 0 && <div className="activity-empty">{t("activityPanel.noGitCommandsYet")}</div>}
-        {tab === "commands" && shown.map((entry) => (
+        {listTab === "actions" && <YourActions history={history} canUndo={canUndo} onUndo={onUndo} />}
+        {listTab === "custom" && <CustomRuns runs={runs.runs} folder={folder} open={openRun} setOpen={setOpenRun} onStop={onStopRun} />}
+        {listTab === "commands" && shown.length === 0 && <div className="activity-empty">{t("activityPanel.noGitCommandsYet")}</div>}
+        {listTab === "commands" && shown.map((entry) => (
           <div key={entry.id} className={`activity-entry${entry.success ? "" : " failed"}`}>
             <button
               className="activity-line"
