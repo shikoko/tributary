@@ -320,7 +320,7 @@ pub fn stop(id: u64) -> bool {
     // Its process group (see `command`): what it started, like a script's own commands.
     #[cfg(unix)]
     {
-        let _ = Command::new("kill")
+        let _ = crate::host::program("kill")
             .args(["-TERM", "--", &format!("-{pid}")])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
