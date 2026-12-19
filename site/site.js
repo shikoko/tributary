@@ -182,7 +182,8 @@
         return kept;
       });
   };
-  Promise.all([releaseOf(), archOf])
+  const latest = releaseOf();
+  Promise.all([latest, archOf])
     .then(([release, arch]) => {
       const file = (system, which) => release.assets.find((a) => FILES[system][which].test(a.name));
       $$("[data-dl] .btn, [data-plats] .plat").forEach((link) => {
@@ -215,6 +216,17 @@
       also.hidden = false;
     })
     .catch(() => { /* the buttons keep the release's page */ });
+  // What's new since the latest release says so ("0.26 beta"), and words about a release
+  // still to come ("From 0.26.0 on") go once it's out.
+  const versionOf = (tag) => String(tag || "").replace(/^v/, "").split("-")[0].split(".").map((n) => parseInt(n, 10) || 0);
+  const atLeast = (a, b) => { for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return true; };
+  latest
+    .then((release) => {
+      const out = versionOf(release.tag);
+      $$("[data-from]").forEach((n) => { if (atLeast(out, versionOf(n.dataset.from))) n.hidden = true; });
+      $$(".nl-ver[data-version]").forEach((n) => { if (!atLeast(out, versionOf(n.dataset.version))) n.textContent += " beta"; });
+    })
+    .catch(() => { /* left as written */ });
 
   // Scroll-triggered entrances.
   const revealIO = "IntersectionObserver" in window
@@ -412,7 +424,7 @@
   const jsvg = $("#journey"), dlMark = $("#dl-mark");
   /** Where the download mark's commit is, in its own pixels (index.html draws the same, for no script). */
   const MARK = { cx: 100, cy: 36 };
-  const JOURNEY = ["graph", "theming", "undo", "art", "big-files", "reviews", "hosts", "forks", "search", "simple"];
+  const JOURNEY = ["new", "graph", "theming", "undo", "art", "big-files", "reviews", "hosts", "forks", "commands", "identities", "search", "simple", "languages"];
   let JY = null;
   /** A polyline with each corner rounded by its own radius (radii[i] for pts[i + 1]). */
   function roundedEach(pts, radii) {
@@ -2017,7 +2029,7 @@
     }
     input.addEventListener("input", () => search(input.value));
     input.addEventListener("focus", () => auto.stop());
-    $$(".try .q").forEach((b) => b.addEventListener("click", () => { auto.stop(); input.value = b.dataset.q; search(input.value); input.focus(); }));
+    $$(".try .q[data-q]").forEach((b) => b.addEventListener("click", () => { auto.stop(); input.value = b.dataset.q; search(input.value); input.focus(); }));
     addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         const r = card.getBoundingClientRect();
@@ -2028,7 +2040,7 @@
     // Each query it types, and each suggested one, finds something of every kind.
     const everyKind = (q) => KINDS.every(([k]) => DATA[k].some((row) => row[0].toLowerCase().includes(q)));
     const QUERIES = ["sync", "door", "tavern", "theme"].filter(everyKind);
-    $$(".try .q").forEach((b) => { if (!everyKind(b.dataset.q)) console.warn("A suggested search finds too little: " + b.dataset.q); });
+    $$(".try .q[data-q]").forEach((b) => { if (!everyKind(b.dataset.q)) console.warn("A suggested search finds too little: " + b.dataset.q); });
     if (RM) { input.value = "sync"; search("sync"); } else search("");
     const auto = autoplay(card, async (t) => {
       for (let k = 0; ; k++) {
@@ -2133,17 +2145,17 @@
       { id: "gh", name: "GitHub", url: "git@github.com:inkwell/notebook.git", pr: "#24", note: "Signed in with a token, or in the browser with Git Credential Manager." },
       { id: "gl", name: "GitLab", url: "git@gitlab.example.com:inkwell/notebook.git", pr: "!24", note: "gitlab.com, or your company's own GitLab server." },
       { id: "fj", name: "Codeberg", url: "https://codeberg.org/inkwell/notebook.git", pr: "#24", note: "Codeberg, and any other Forgejo server you sign in to." },
-      { id: "bb", name: "Bitbucket", url: "git@bitbucket.org:inkwell/notebook.git", pr: null, note: "Everything git does, and links to the website." },
+      { id: "bb", name: "Bitbucket", url: "git@bitbucket.org:inkwell/notebook.git", pr: "#24", note: "Bitbucket Cloud, signed in with your Atlassian account and an API token." },
       { id: "any", name: "Any git server", url: "ssh://git@git.example.com/notebook.git", pr: null, note: "Over SSH or HTTPS, with your own keys and credentials." },
     ];
     const ROWS = [
       { ic: ICON.branch, t: "Clone, fetch, pull and push", on: { gh: 1, gl: 1, fj: 1, bb: 1, any: 1 } },
       { ic: ICON.info, t: "Open commits, branches and tags on the website", on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
-      { ic: ICON.user, t: "Sign in, and clone from your list of repositories", on: { gh: 1, gl: 1, fj: 1 } },
-      { ic: ICON.merge, t: (h) => (h === "gl" ? "Merge requests" : "Pull requests") + ", reviews and merging", on: { gh: 1, gl: 1, fj: 1 } },
-      { ic: ICON.check, t: (h) => (h === "gl" ? "Pipelines" : "Checks") + " on every commit" + (h === "fj" ? "" : ", and why one failed"), on: { gh: 1, gl: 1, fj: 1 } },
+      { ic: ICON.user, t: "Sign in, and clone from your list of repositories", on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
+      { ic: ICON.merge, t: (h) => (h === "gl" ? "Merge requests" : "Pull requests") + (h === "bb" ? ", tasks and merging" : ", reviews and merging"), on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
+      { ic: ICON.check, t: (h) => (h === "gl" || h === "bb" ? "Pipelines" : "Checks") + " on every commit" + (h === "fj" ? "" : ", and why one failed"), on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
       { ic: ICON.file, t: (h) => (h === "gh" || h === "gl" || h === "fj" ? "Its issues, or Jira and Linear" : "Jira and Linear issues"), on: { gh: 1, gl: 1, fj: 1, bb: 1, any: 1 } },
-      { ic: ICON.refresh, t: "Your forks, synced with their originals", on: { gh: 1, gl: 1, fj: 1 } },
+      { ic: ICON.refresh, t: "Your forks, synced with their originals", on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
     ];
     const items = ROWS.map(() => el("li", null, null, list));
     let cur = -1;
@@ -2179,13 +2191,13 @@
   }
 
   /* =========================================================
-     Forks: your forks on GitHub, GitLab and Codeberg in one list,
+     Forks: your forks on GitHub, GitLab, Bitbucket and Codeberg in one list,
      with a filter by site, how far each is behind its original,
      and Sync for one or all (the app's ForksView).
      ========================================================= */
   function initForks() {
     const fk = $("#fk"), listEl = $("#fk-list"), sum = $("#fk-sum"), allBtn = $("#fk-all"), filters = $("#fk-filters");
-    const SITES = { gh: "GitHub", gl: "GitLab", cb: "Codeberg" };
+    const SITES = { gh: "GitHub", gl: "GitLab", bb: "Bitbucket", cb: "Codeberg" };
     const GH = '<svg viewBox="0 0 24 24" class="fk-gh"><path d="M12 2.2a9.9 9.9 0 0 0-3.13 19.3c.5.09.68-.21.68-.48v-1.7c-2.77.6-3.35-1.18-3.35-1.18-.45-1.15-1.11-1.46-1.11-1.46-.9-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.9.83.1-.65.35-1.08.63-1.33-2.21-.25-4.54-1.1-4.54-4.93 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.5 9.5 0 0 1 5 0c1.9-1.29 2.74-1.02 2.74-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.56 4.92.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A9.9 9.9 0 0 0 12 2.2Z"/></svg>';
     const FORKS = [
       { name: "lantern-ui", site: "gh", from: "lanternkit/lantern-ui", branch: "main", own: 2, behind: 41, upd: "Oct 9, 2026", auto: false,
@@ -2199,6 +2211,8 @@
         news: [["Add the box-drawing characters", "LF", "today"], ["Kern the capital W", "DR", "4 days ago"]] },
       { name: "river-shaders", site: "gl", from: "riverstone-games/river-shaders", branch: "main", own: 4, behind: 12, upd: "Sep 24, 2026", auto: false, merge: true,
         news: [["Foam on the river's edge", "LF", "yesterday"]] },
+      { name: "tavern-sounds", site: "bb", from: "riverstone-games/tavern-sounds", branch: "main", own: 0, behind: 5, upd: "Nov 30, 2026", auto: false,
+        news: [["Softer rain on the roof", "RB", "today"], ["Louder door creak", "TP", "2 days ago"]] },
       { name: "glyph-maps", site: "cb", from: "ferns/glyph-maps", branch: "main", own: 0, behind: 1, upd: "Nov 29, 2026", auto: true,
         news: [["Map the Greek letters", "TP", "today"]] },
     ];
@@ -2211,7 +2225,7 @@
     // The filter: All, then each site with how many forks it has.
     const counts = { all: FORKS.length };
     FORKS.forEach((f) => (counts[f.site] = (counts[f.site] || 0) + 1));
-    const fbtns = ["all", "gh", "gl", "cb"].map((k) => {
+    const fbtns = ["all", "gh", "gl", "bb", "cb"].map((k) => {
       const b = el("button", null, `${k === "all" ? "All" : SITES[k]} <span>${counts[k]}</span>`, filters);
       b.type = "button"; b.setAttribute("role", "radio"); b.dataset.k = k;
       b.addEventListener("click", () => { auto.stop(); setFilter(k); });
@@ -2316,9 +2330,308 @@
     }, 0.4);
   }
 
+  /* =========================================================
+     New lately: a row of cards, moved a card at a time by the
+     buttons beside the heading, or scrolled sideways.
+     ========================================================= */
+  function initLately() {
+    const row = $("#nl-row"), back = $("#nl-back"), more = $("#nl-more");
+    if (!row) return;
+    const step = () => {
+      const card = $(".nl-card", row);
+      return card ? card.offsetWidth + (parseFloat(getComputedStyle(row).columnGap) || 0) : row.clientWidth;
+    };
+    const update = () => {
+      back.disabled = row.scrollLeft <= 4;
+      more.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4;
+    };
+    back.addEventListener("click", () => row.scrollBy({ left: -step(), behavior: RM ? "auto" : "smooth" }));
+    more.addEventListener("click", () => row.scrollBy({ left: step(), behavior: RM ? "auto" : "smooth" }));
+    let raf = 0;
+    row.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; update(); }); }, { passive: true });
+    addEventListener("resize", update);
+    update();
+  }
+
+  /* =========================================================
+     Custom commands: a branch's menu, its Custom commands, a
+     command that asks first, and what it prints in Activity.
+     ========================================================= */
+  function initCommands() {
+    const cc = $("#cc"), label = $("#cc-label"), menu = $("#cc-menu"), group = $("#cc-group"), sub = $("#cc-sub");
+    const ask = $("#cc-ask"), runBtn = $("#cc-run"), cancel = $("#cc-cancel"), last = $("#cc-last"), log = $("#cc-log"), tryBtn = $("#cc-try");
+    if (!cc) return;
+    const CMDS = {
+      deploy: {
+        name: "Deploy to staging", line: "./tools/deploy.sh staging feature/sync", asks: true,
+        out: ["Deploying feature/sync to staging", "Building the notebook app…", "  built 38 files in 2.4 s", "Uploading to staging.notebook.example.com…", "  uploaded 38 files", "Done: staging runs feature/sync at 4be1c07"],
+      },
+      build: {
+        name: "Open the build page", line: "./tools/open-build.sh feature/sync", asks: false,
+        out: ["Opening https://builds.example.com/notebook/feature/sync"],
+      },
+    };
+    const item = (k) => $(`[data-cmd="${k}"]`, sub);
+    const light = (it) => { $$(".mi.on", cc).forEach((m) => m !== group && m.classList.remove("on")); if (it) it.classList.add("on"); };
+    function openSub(on) {
+      sub.classList.toggle("open", on);
+      group.classList.toggle("on", on);
+      group.setAttribute("aria-expanded", on);
+      if (!on) light(null);
+    }
+    function openMenu(on) {
+      menu.classList.toggle("open", on);
+      label.setAttribute("aria-expanded", on);
+      if (!on) openSub(false);
+    }
+    function openAsk(on) { ask.classList.toggle("open", on); }
+    let runs = 0;
+    const sleep = (ms) => new Promise((res) => setTimeout(res, RM ? 0 : ms));
+    function status(c, state) {
+      last.innerHTML = `<span class="${state}">${state === "ok" ? ICON.check : ICON.spin}</span><b>${esc(c.name)}</b><code>${esc(c.line)}</code>`;
+    }
+    async function run(key, t) {
+      const c = CMDS[key], me = ++runs;
+      status(c, "busy");
+      log.innerHTML = "";
+      for (const line of c.out) {
+        const ms = line.startsWith("  ") ? 380 : 620;
+        if (t) await wait(ms, t); else await sleep(ms);
+        if (me !== runs) return;
+        el("span", null, esc(line), log);
+      }
+      status(c, "ok");
+    }
+    function choose(key) {
+      openMenu(false);
+      if (CMDS[key].asks) { openAsk(true); runBtn.focus({ preventScroll: true }); }
+      else run(key);
+    }
+    // The visitor's own clicks.
+    const toggleMenu = () => { auto.stop(); openAsk(false); openMenu(!menu.classList.contains("open")); if (menu.classList.contains("open")) group.focus({ preventScroll: true }); };
+    label.addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
+    if (tryBtn) tryBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
+    // Pointing at it opens it already, so a click only ever opens it.
+    group.addEventListener("click", (e) => { e.stopPropagation(); auto.stop(); openSub(true); item("deploy").focus({ preventScroll: true }); });
+    group.addEventListener("mouseenter", () => { if (menu.classList.contains("open")) openSub(true); });
+    $$("[data-cmd]", sub).forEach((b) => {
+      b.addEventListener("click", (e) => { e.stopPropagation(); auto.stop(); choose(b.dataset.cmd); });
+      b.addEventListener("mouseenter", () => light(b));
+    });
+    cancel.addEventListener("click", () => { auto.stop(); openAsk(false); label.focus({ preventScroll: true }); });
+    runBtn.addEventListener("click", () => { auto.stop(); openAsk(false); run("deploy"); });
+    cc.addEventListener("click", (e) => { if (!e.target.closest(".menu")) openMenu(false); });
+    cc.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (ask.classList.contains("open")) openAsk(false);
+      else if (sub.classList.contains("open")) { openSub(false); group.focus({ preventScroll: true }); return; }
+      else openMenu(false);
+      label.focus({ preventScroll: true });
+    });
+    // What ran last, before the visitor came.
+    status(CMDS.build, "ok");
+    CMDS.build.out.forEach((line) => el("span", null, esc(line), log));
+    const press = async (b, t) => { b.classList.remove("press"); void b.offsetWidth; b.classList.add("press"); await wait(160, t); b.classList.remove("press"); };
+    const auto = autoplay(cc, async (t) => {
+      for (;;) {
+        openAsk(false); openMenu(false);
+        await wait(1300, t);
+        openMenu(true);
+        await wait(800, t);
+        light(group); openSub(true);
+        await wait(700, t);
+        light(item("deploy"));
+        await wait(700, t);
+        openMenu(false); openAsk(true);
+        await wait(1500, t);
+        await press(runBtn, t);
+        openAsk(false);
+        await run("deploy", t);
+        await wait(3200, t);
+        openMenu(true);
+        await wait(700, t);
+        light(group); openSub(true);
+        await wait(600, t);
+        light(item("build"));
+        await wait(700, t);
+        openMenu(false);
+        await run("build", t);
+        await wait(3200, t);
+      }
+    }, 0.35);
+  }
+
+  /* =========================================================
+     Identities: Work and Personal, each with its own name,
+     email, signing key, SSH key and accounts. The status bar
+     says which one a repository uses, and switches it.
+     ========================================================= */
+  function initIdentities() {
+    const idd = $("#idd"), card = $("#id-card"), menu = $("#id-menu"), chip = $("#id-chip");
+    if (!idd) return;
+    const IDS = [
+      {
+        name: "Work", ini: "W", color: "var(--l4)",
+        rows: [["Name", "Maya Chen"], ["Email", "maya@acme-studio.example"], ["Signing", "<code>SSH · id_ed25519_work</code>"], ["Pushes with", "<code>~/.ssh/id_ed25519_work</code>"], ["GitHub", "maya-acme"], ["GitLab", "maya.chen · gitlab.acme.example"]],
+        caption: "maya@acme-studio.example · GitHub account maya-acme, which can push here",
+      },
+      {
+        name: "Personal", ini: "P", color: "var(--l2)",
+        rows: [["Name", "Maya Chen"], ["Email", "maya.chen@example.com"], ["Signing", "<code>SSH · id_ed25519</code>"], ["Pushes with", "<code>~/.ssh/id_ed25519</code>"], ["GitHub", "maya-chen"], ["Codeberg", "mayac"]],
+        caption: "maya.chen@example.com · GitHub account maya-chen, which has no access to this repository",
+      },
+    ];
+    const badge = (id, d) => `<span class="av" style="--a:${id.color};width:${d}px;height:${d}px;font-size:${Math.round(d * 0.5)}px"><span class="ini">${id.ini}</span></span>`;
+    const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    const items = IDS.map((id, i) => {
+      const b = el("button", "mi", `<span class="tick"></span><span class="mi-two"><b>${esc(id.name)}</b><small>${esc(id.caption)}</small></span>`, menu);
+      b.type = "button"; b.setAttribute("role", "menuitemradio");
+      b.addEventListener("click", (e) => { e.stopPropagation(); auto.stop(); pick(i); openMenu(false); chip.focus({ preventScroll: true }); });
+      b.addEventListener("mouseenter", () => light(b));
+      return b;
+    });
+    el("hr", null, null, menu);
+    el("div", "mi", '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.2-4 4-5.5 7.5-5.5s6.3 1.5 7.5 5.5"/></svg><span>New identity…</span>', menu).setAttribute("role", "presentation");
+    el("div", "mi", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16Z"/></svg><span>Manage identities…</span>', menu).setAttribute("role", "presentation");
+    const light = (it) => items.forEach((b) => b.classList.toggle("on", b === it));
+    let cur = -1;
+    function fill(i) {
+      const id = IDS[i];
+      card.innerHTML = `<h4>${badge(id, 20)}${esc(id.name)}</h4><dl>${id.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
+    }
+    function pick(i) {
+      if (i === cur) return;
+      const first = cur < 0;
+      cur = i;
+      const id = IDS[i];
+      chip.innerHTML = `${badge(id, 18)}<span>${esc(id.name)}</span>`;
+      chip.setAttribute("aria-label", `Identity: ${id.name}. Choose another`);
+      items.forEach((b, j) => { b.setAttribute("aria-checked", j === i); $(".tick", b).outerHTML = j === i ? TICK : '<span class="tick"></span>'; });
+      if (first || RM) { fill(i); return; }
+      card.classList.add("swap");
+      setTimeout(() => { fill(i); card.classList.remove("swap"); }, 200);
+    }
+    function openMenu(on) {
+      menu.classList.toggle("open", on);
+      chip.setAttribute("aria-expanded", on);
+      if (!on) light(null);
+    }
+    chip.addEventListener("click", (e) => {
+      e.stopPropagation(); auto.stop();
+      const on = !menu.classList.contains("open");
+      openMenu(on);
+      if (on) items[cur].focus({ preventScroll: true });
+    });
+    idd.addEventListener("click", (e) => { if (!e.target.closest(".menu")) openMenu(false); });
+    idd.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.classList.contains("open")) { openMenu(false); chip.focus({ preventScroll: true }); } });
+    pick(0);
+    const press = async (b, t) => { b.classList.remove("press"); void b.offsetWidth; b.classList.add("press"); await wait(160, t); b.classList.remove("press"); };
+    const auto = autoplay(idd, async (t) => {
+      for (;;) {
+        await wait(1800, t);
+        await press(chip, t); openMenu(true);
+        await wait(900, t);
+        const next = (cur + 1) % IDS.length;
+        light(items[next]);
+        await wait(1400, t);
+        pick(next); openMenu(false);
+        await wait(2600, t);
+      }
+    }, 0.35);
+  }
+
+  /* =========================================================
+     Languages: the same window in each of the app's languages,
+     with the app's own words (src/i18n/locales).
+     ========================================================= */
+  function initLanguages() {
+    const lg = $("#lg"), pick = $("#lg-pick"), app = $("#lg-app");
+    if (!lg) return;
+    const LANGS = [
+      { id: "en", name: "English", fetch: "Fetch", pull: "Pull", push: "Push", bt: "Branch / Tag", graph: "Graph", msg: "Message", date: "Date", wip: "Uncommitted changes", staged: "Staged", today: "Today", yday: "Yesterday", commit: "Commit 3 files" },
+      { id: "zh-CN", name: "简体中文", fetch: "抓取", pull: "拉取", push: "推送", bt: "分支 / 标签", graph: "提交图", msg: "消息", date: "日期", wip: "未提交的更改", staged: "已暂存", today: "今天", yday: "昨天", commit: "提交 3 个文件" },
+      { id: "fr", name: "Français", fetch: "Récupérer", pull: "Tirer", push: "Pousser", bt: "Branche / Tag", graph: "Graphe", msg: "Message", date: "Date", wip: "Modifications non commitées", staged: "Indexés", today: "Aujourd’hui", yday: "Hier", commit: "Commit 3 fichiers" },
+      { id: "ru", name: "Русский", fetch: "Получить", pull: "Подтянуть", push: "Отправить", bt: "Ветка / Метка", graph: "Граф", msg: "Сообщение", date: "Дата", wip: "Незакоммиченные изменения", staged: "В индексе", today: "Сегодня", yday: "Вчера", commit: "Коммит 3 файла" },
+    ];
+    const day = (lang) => {
+      try { return new Intl.DateTimeFormat(lang, { month: "short", day: "numeric" }).format(new Date(2026, 11, 14)); } catch (e) { return "Dec 14"; }
+    };
+    const ROWS = [
+      ["main", "--l1", true, "Prepare the 0.3 release notes", "today"],
+      ["feature/sync", "--l2", false, "Sync notebooks between devices", "yday"],
+      [null, "--l1", false, "Fix the note counter in the sidebar", "yday"],
+      ["v0.2.8", "--l5", false, "Speed up opening large notebooks", "day"],
+    ];
+    const FILES = ["src/sync/queue.ts", "src/sync/store.ts", "CHANGELOG.md"];
+    const btns = LANGS.map((L, i) => {
+      const b = el("button", null, esc(L.name), pick);
+      b.type = "button"; b.lang = L.id; b.setAttribute("role", "radio");
+      b.addEventListener("click", () => { auto.stop(); show(i); });
+      return b;
+    });
+    function html(L) {
+      const when = (w) => (w === "day" ? day(L.id) : L[w]);
+      const pill = (name, c, head) => (name ? `<span class="mini-pill${head ? " head" : ""}" style="--c: var(${c})">${esc(name)}</span>` : "");
+      return `<div>
+          <div class="lg-tools"><span class="tb"><span class="t">${esc(L.fetch)}</span></span><span class="tb"><span class="t">${esc(L.pull)}</span></span><span class="tb"><span class="t">${esc(L.push)}</span> <b>1</b></span></div>
+          <div class="lg-head"><span>${esc(L.bt)}</span><span>${esc(L.graph)}</span><span>${esc(L.msg)}</span><span>${esc(L.date)}</span></div>
+          <div class="mini-rows">
+            <div class="mini-row" style="--c: var(--l3)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg"><i>${esc(L.wip)}</i></span><span class="mini-when"></span></div>
+            ${ROWS.map(([name, c, head, m, w], r) => `<div class="mini-row${r === 0 ? " sel" : ""}" style="--c: var(${name === "feature/sync" ? "--l2" : "--l1"})"><span class="mini-lbl">${pill(name, c, head)}</span><span class="mini-dot"></span><span class="mini-msg">${esc(m)}</span><span class="mini-when">${esc(when(w))}</span></div>`).join("")}
+          </div>
+        </div>
+        <div class="lg-side">
+          <h4>${esc(L.staged)} · 3</h4>
+          ${FILES.map((f) => `<div class="lg-file"><i>M</i>${esc(f)}</div>`).join("")}
+          <div class="lg-msg">Retry the sync when the network comes back</div>
+          <span class="lg-go">${esc(L.commit)}</span>
+        </div>`;
+    }
+    let cur = -1;
+    function show(i) {
+      if (i === cur) return;
+      const first = cur < 0;
+      cur = i;
+      btns.forEach((b, j) => { b.classList.toggle("on", j === i); b.setAttribute("aria-checked", j === i); });
+      const put = () => { app.lang = LANGS[i].id; app.innerHTML = html(LANGS[i]); };
+      if (first || RM) { put(); return; }
+      app.classList.add("swap");
+      setTimeout(() => { put(); app.classList.remove("swap"); }, 200);
+    }
+    show(0);
+    const auto = autoplay(lg, async (t) => {
+      for (;;) {
+        await wait(2600, t);
+        show((cur + 1) % LANGS.length);
+      }
+    }, 0.4);
+  }
+
+  /* =========================================================
+     Download: the Fedora commands, copied in one click.
+     ========================================================= */
+  function initFedora() {
+    const btn = $("#dnf-copy"), code = $("#dnf-cmd");
+    if (!btn || !code) return;
+    const label = $(".t", btn);
+    let back = 0;
+    const say = (text) => { label.textContent = text; clearTimeout(back); back = setTimeout(() => (label.textContent = "Copy"), 1800); };
+    btn.addEventListener("click", () => {
+      const text = $$("span", code).map((s) => s.textContent).join("\n");
+      const done = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text) : Promise.reject(new Error("no clipboard"));
+      done.then(() => say("Copied"), () => {
+        // No clipboard: select the commands, for the visitor to copy.
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const sel = getSelection();
+        sel.removeAllRanges(); sel.addRange(range);
+      });
+    });
+  }
+
   /* ---- Start ---- */
   function safe(fn) { try { fn(); } catch (e) { console.error(e); } }
-  safe(initGraph); safe(initTheming); safe(initUndo); safe(initArt); safe(initModel); safe(initBigFiles); safe(initPR); safe(initHosts); safe(initForks); safe(initSearch); safe(initSimple);
+  safe(initGraph); safe(initTheming); safe(initUndo); safe(initArt); safe(initModel); safe(initBigFiles); safe(initPR); safe(initHosts); safe(initForks); safe(initCommands); safe(initIdentities); safe(initSearch); safe(initSimple); safe(initLanguages); safe(initLately); safe(initFedora);
 
   let raf = 0;
   addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateHero(); updateJourney(); spy(); }); }, { passive: true });
