@@ -735,9 +735,11 @@ function ArgumentBoxes({ args, onArgs, sample }: { args: string[]; onArgs: (args
   };
   const remove = (index: number, focus: boolean) => {
     carets.current.clear();
-    if (index === args.length) setAdding(false);
-    else onArgs(args.filter((_, at) => at !== index));
-    if (focus) focusNext.current = rows.length > 1 ? { index: Math.min(index, rows.length - 2), on: "box" } : { index: 0, on: "add" };
+    // One added and not typed in yet goes too, as it does when the focus leaves it.
+    setAdding(false);
+    if (index < args.length) onArgs(args.filter((_, at) => at !== index));
+    const left = index < args.length ? args.length - 1 : args.length;
+    if (focus) focusNext.current = left > 0 ? { index: Math.min(index, left - 1), on: "box" } : { index: 0, on: "add" };
   };
   const move = (from: number, to: number) => {
     if (to < 0 || to >= args.length || from >= args.length) return;
@@ -836,6 +838,10 @@ function ArgumentBoxes({ args, onArgs, sample }: { args: string[]; onArgs: (args
                   aria-label={t("commandSetup.moveArgumentNumber", { number })}
                   title={t("commandSetup.dragItOrUseTheArrowKeys")}
                   disabled={index >= args.length || args.length < 2}
+                  // Pressing a button in a box's row (its handle, { } or ×) leaves the focus in
+                  // the box, as a Mac does anyway (a click doesn't focus a button there): an
+                  // empty box goes when the focus leaves its row.
+                  onMouseDown={(event) => event.preventDefault()}
                   onPointerDown={(event) => startDrag(event, index)}
                   onPointerMove={dragTo}
                   onPointerUp={drop}
@@ -903,7 +909,13 @@ function ArgumentBoxes({ args, onArgs, sample }: { args: string[]; onArgs: (args
                   onOpen={(open) => setMenu(open ? index : null)}
                   onPick={(name) => put(index, name)}
                 />
-                <button type="button" className="setup-arg-remove" aria-label={t("commandSetup.takeOutArgumentNumber", { number })} onClick={() => remove(index, true)}>
+                <button
+                  type="button"
+                  className="setup-arg-remove"
+                  aria-label={t("commandSetup.takeOutArgumentNumber", { number })}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => remove(index, true)}
+                >
                   <CloseIcon size={12} />
                 </button>
                 {fills && (
@@ -978,7 +990,10 @@ function ValueMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => onOpen(!open)}
+        // The focus stays in the argument's box until the menu takes it (see ArgumentBoxes),
+        // and comes back here when this closes the menu, from its first item.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => (open ? close() : onOpen(true))}
       >
         <BracesIcon size={13} />
       </button>

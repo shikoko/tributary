@@ -138,6 +138,28 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await page.keyboard.press("Enter");
     await palette.waitFor({ state: "detached", timeout: 5000 });
   };
+  /** Starts counting the calls to the backend's `command`: the function it gives back stops, and says how many there were. */
+  const counting = (command) => {
+    let count = 0;
+    const listener = (request) => {
+      if (!request.url().endsWith("/__preview/invoke")) return;
+      try {
+        if (JSON.parse(request.postData() ?? "{}").command === command) count++;
+      } catch {}
+    };
+    page.on("request", listener);
+    return () => {
+      page.off("request", listener);
+      return count;
+    };
+  };
+  /** The studio was opened before: Tributary knows it, from its recent repositories. */
+  const studioOpenedBefore = () =>
+    page.evaluate((repo) => {
+      const key = "tributary.recentRepositories";
+      const recent = JSON.parse(localStorage.getItem(key) ?? "[]");
+      if (!recent.some((one) => one.path === repo.path)) localStorage.setItem(key, JSON.stringify([...recent, repo]));
+    }, { path: demos.studio, name: basename(demos.studio) });
   /** A run in the Activity panel's Custom commands tab, by its command's name. */
   const run = (name) => panel.locator(".custom-run", { has: page.locator(".custom-run-name", { hasText: name }) });
   const settings = page.getByRole("alertdialog", { name: "Settings" });
@@ -752,10 +774,17 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await settings.getByRole("button", { name: "Add a custom command" }).click();
     await heading("What should it do?");
     await next();
+    // The remotes' addresses (for {remote}) are read once for the page, not again each time
+    // the window is drawn: reading them runs git, which the Activity panel lists, which draws it.
+    const reads = counting("remotes");
+    await page.waitForTimeout(1500);
+    const read = reads();
+    expect(read <= 1, `it read the remotes ${read} times in 1.5 seconds`);
     const line = settings.getByRole("combobox", { name: "Command line" });
     await line.fill("git log -1 --format=%s");
     const boxes = settings.getByRole("list", { name: "Arguments" });
     const box = (number) => boxes.getByRole("textbox", { name: `Argument ${number}`, exact: true });
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
     const is = async (want) => {
       await settled(line, want);
       const now = await line.inputValue();
@@ -771,8 +800,15 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await page.keyboard.type("--no-merges");
     await is("git log -2 --format=%s --no-merges");
     await page.keyboard.press("Enter");
-    // A value from its { } menu, with what it fills in as here.
-    await settings.getByRole("button", { name: "Put a value in argument 5" }).click();
+    expect((await focused()) === "Argument 5", `Enter put the focus on ${await focused()}`);
+    // A value from its { } menu, with what it fills in as here. Pressing { } leaves the focus in
+    // the new box, which goes once the focus leaves its row: on a Mac, a click doesn't focus a
+    // button (mac-focus.mjs does the same on other systems).
+    const put = await settings.getByRole("button", { name: "Put a value in argument 5" }).boundingBox();
+    await page.mouse.move(put.x + put.width / 2, put.y + put.height / 2);
+    await page.mouse.down();
+    expect((await focused()) === "Argument 5", `pressing { } put the focus on ${await focused()}`);
+    await page.mouse.up();
     const values = settings.getByRole("menu", { name: "Put a value in argument 5" });
     await values.waitFor({ timeout: 5000 });
     expect((await values.getByRole("menuitem").count()) === 6, `${await values.getByRole("menuitem").count()} values offered`);
@@ -787,6 +823,12 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await page.keyboard.press("Escape");
     await settings.getByRole("menu").waitFor({ state: "detached", timeout: 5000 });
     expect(await settings.isVisible(), "Escape closed Settings");
+    // Its { } closes it again, with the focus on { }.
+    await settings.getByRole("button", { name: "Put a value in argument 1" }).click();
+    await settings.getByRole("menu", { name: "Put a value in argument 1" }).waitFor({ timeout: 5000 });
+    await settings.getByRole("button", { name: "Put a value in argument 1" }).click();
+    await settings.getByRole("menu").waitFor({ state: "detached", timeout: 5000 });
+    expect((await focused()) === "Put a value in argument 1", `closing the menu put the focus on ${await focused()}`);
     // Moved with the arrow keys on its handle, which keeps the focus.
     await settings.getByRole("button", { name: "Move argument 5" }).focus();
     await page.keyboard.press("ArrowUp");
@@ -805,6 +847,19 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await is("git log -2 --format=%s {branch}");
     expect((await boxes.getByRole("listitem").count()) === 4, `${await boxes.getByRole("listitem").count()} boxes`);
     await accessible("a program's arguments, each in a box");
+    // One emptied and taken out goes alone, not with the one after it.
+    await box(2).fill("");
+    await is('git log "" --format=%s {branch}');
+    await settings.getByRole("button", { name: "Take out argument 2" }).click();
+    await is("git log --format=%s {branch}");
+    expect((await focused()) === "Argument 2", `taking one out put the focus on ${await focused()}`);
+    // A new one taken out before anything's typed in it: the focus goes to the one before.
+    await settings.getByRole("button", { name: "Add an argument" }).click();
+    await box(4).waitFor({ timeout: 5000 });
+    await settings.getByRole("button", { name: "Take out argument 4" }).click();
+    await box(4).waitFor({ state: "detached", timeout: 5000 });
+    expect((await focused()) === "Argument 3", `taking out the new one put the focus on ${await focused()}`);
+    await is("git log --format=%s {branch}");
     // Typed in the line, the boxes follow.
     await line.fill('git log "--format=%h %s"');
     expect((await box(2).inputValue()) === "--format=%h %s", `the second box is ${await box(2).inputValue()}`);
@@ -828,6 +883,9 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     const uproject = join(dirname(demos.notebook), "Feast.uproject");
     writeFileSync(uproject, "{}\n");
     const quoted = (text) => (/\s/.test(text) ? `"${text}"` : text);
+    // For the next step, which goes on from this one's command: Settings reads the
+    // repositories Tributary knows when it's drawn.
+    await studioOpenedBefore();
     await openSettings();
     await settings.getByRole("button", { name: "Add a custom command" }).click();
     await heading("What should it do?");
@@ -877,11 +935,8 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
   await step("keeps a command to the repositories picked from the ones Tributary knows, or another folder", async () => {
     const notebook = basename(demos.notebook);
     const studio = basename(demos.studio);
-    // The studio was opened before.
-    await page.evaluate((repo) => {
-      const key = "tributary.recentRepositories";
-      localStorage.setItem(key, JSON.stringify([...JSON.parse(localStorage.getItem(key) ?? "[]"), repo]));
-    }, { path: demos.studio, name: studio });
+    // The studio was opened before (it's in Settings from the last step's start).
+    await studioOpenedBefore();
     // Going on from the last step's new command, at its name, if it's still there.
     if (!(await settings.getByRole("textbox", { name: "Name" }).count())) {
       await openSettings();

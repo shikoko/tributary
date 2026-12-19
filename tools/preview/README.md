@@ -97,7 +97,10 @@ npm install --no-save playwright axe-core && npx playwright install chromium
 (`npx playwright install webkit` first), on a Mac or on Linux; the checks run it that way on Linux for a pull
 request into develop, and on a Mac for each merge into develop and for a release. In WebKit the page is told it's
 on Linux, as Playwright's WebKit says it's a Mac on Linux too: on a Mac, Tributary's menus are in the Mac's own
-menu bar, which a page in a browser hasn't got, and the steps open them from the window's.
+menu bar, which a page in a browser hasn't got, and the steps open them from the window's. On Linux, WebKit's
+clicks also move the focus as they do on a Mac (`smoke/mac-focus.mjs`): there, pressing a button doesn't focus
+it, so the focus leaves the box it was in for the dialog around it, and a step that only fails on a Mac fails on
+a pull request's run too.
 
 The steps are in `smoke/steps`, a file for each area of the app (history, changes, merging, graph,
 tabs, files, requests, app, work, remote, views). Each file runs in a worker process with a browser
