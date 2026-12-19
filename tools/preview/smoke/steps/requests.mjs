@@ -15,37 +15,56 @@ const github = (root) =>
 
 /**
  * The pull request badges in `screenshot` off the middle of their branch's label, or whose
- * checks' icon is off the middle of the badge: each one's name and the rows of pixels above
- * and below it. Off the middle is more rows on one side than one more than the other (where
- * the room left is odd, it can't be shared evenly). `badges` are where each badge, its icon
- * and its label (when it's in one, at full strength) are, in CSS pixels. The badge's colour is
- * taken just inside its top, above the icon; a row is the badge's where most of it is that
- * colour, and the icon's where, between the row's ends (the corners are round), a pixel
- * differs from it by at least half the most any does. The label's rows are those of its colour
- * in the gap just before the badge.
+ * checks' icon or number is off the middle of the badge: each one's name and the rows of
+ * pixels above and below it. Off the middle is more rows on one side than one more than the
+ * other (where the room left is odd, it can't be shared evenly). Where the badge is a whole
+ * number of screen pixels tall, its number has to be in the same place in every badge too:
+ * when it can't be in the middle, a row nearer the bottom (5 rows above it and 4 below at
+ * 150%), never nearer the top. `badges` are where each badge, its icon, its number (when it
+ * shows) and its label (when it's in one, at full strength) are, in CSS pixels. The badge's
+ * colour is taken just inside its top, above the icon; a row is the badge's where most of it
+ * is that colour, and the icon's or the number's where, between the row's ends (the corners
+ * are round), a pixel differs from it by at least half the most any does. The label's rows
+ * are those of its colour in the gap just before the badge.
  */
 function badgesOffMiddle(screenshot, badges, scale) {
   const difference = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
   const found = [];
-  for (const { name, box, icon, label } of badges) {
+  for (const { name, box, icon, number, label } of badges) {
     const [left, right] = [Math.floor(box.left * scale), Math.ceil(box.right * scale)];
     const fill = screenshot.at(Math.round(((icon.left + icon.right) / 2) * scale), Math.round((box.top + 1) * scale));
     const rows = [];
     for (let y = Math.floor(box.top * scale) - 2; y < Math.ceil(box.bottom * scale) + 2; y++) {
       const filled = [];
       for (let x = left; x < right; x++) if (difference(screenshot.at(x, y), fill) < 30) filled.push(x);
-      if (filled.length < (right - left) * 0.3) continue;
-      let ink = 0;
-      const [from, to] = [Math.max(Math.floor(icon.left * scale), filled[0] + 1), Math.min(Math.ceil(icon.right * scale), filled.at(-1))];
-      for (let x = from; x < to; x++) ink = Math.max(ink, difference(screenshot.at(x, y), fill));
-      rows.push({ y, ink });
+      if (filled.length >= (right - left) * 0.3) rows.push({ y, first: filled[0], last: filled.at(-1) });
     }
-    const full = Math.max(...rows.map((row) => row.ink));
-    const first = rows.findIndex((row) => row.ink >= full / 2);
-    const below = [...rows].reverse().findIndex((row) => row.ink >= full / 2);
-    if (full < 90 || first < 0) found.push(`${name}: no icon found`);
-    else if (Math.abs(first - below) > 1) found.push(`${name}'s icon: ${first} above, ${below} below (of ${rows.length})`);
-    if (!label || !rows.length) continue;
+    if (!rows.length) {
+      found.push(`${name}: no badge found`);
+      continue;
+    }
+    /** The rows above and below what's drawn between `from` and `to`, in the badge. */
+    const around = ({ left: from, right: to }) => {
+      const ink = rows.map(({ y, first, last }) => {
+        let most = 0;
+        for (let x = Math.max(Math.floor(from * scale), first + 1); x < Math.min(Math.ceil(to * scale), last); x++) most = Math.max(most, difference(screenshot.at(x, y), fill));
+        return most;
+      });
+      const full = Math.max(...ink);
+      if (full < 90) return null;
+      return [ink.findIndex((value) => value >= full / 2), [...ink].reverse().findIndex((value) => value >= full / 2)];
+    };
+    const iconRows = around(icon);
+    if (!iconRows) found.push(`${name}: no icon found`);
+    else if (Math.abs(iconRows[0] - iconRows[1]) > 1) found.push(`${name}'s icon: ${iconRows[0]} above, ${iconRows[1]} below (of ${rows.length})`);
+    const numberRows = number && around(number);
+    if (number && !numberRows) found.push(`${name}: no number found`);
+    else if (numberRows) {
+      const [above, below] = numberRows;
+      const whole = Math.abs((box.bottom - box.top) * scale - Math.round((box.bottom - box.top) * scale)) < 0.01;
+      if (Math.abs(above - below) > 1 || (whole && above < below)) found.push(`${name}'s number: ${above} above, ${below} below (of ${rows.length})`);
+    }
+    if (!label) continue;
     const x = Math.round((box.left - 2) * scale);
     const labelFill = screenshot.at(x, Math.round(((label.top + label.bottom) / 2) * scale));
     const inLabel = (y) => difference(screenshot.at(x, y), labelFill) < 20;
@@ -123,11 +142,12 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     }
   });
 
-  await step("keeps pull request badges in the middle of their labels, and their icons in the middle of them, at 125% to 200%", async () => {
+  await step("keeps pull request badges in the middle of their labels, and their icons and numbers in the middle of them, at 125% to 200%", async () => {
     // At 150%, in the app's window on Windows, the cross on a commit list's label was a screen
     // pixel low in its badge: 6 pixels of the badge above it and 4 below. And the badge sat
     // high in its label, in the commit list and in a commit's details: 4 pixels of the label
-    // above it and 6 below (6 and 8 at 200%). A page given its scale by Playwright, as above, is
+    // above it and 6 below (6 and 8 at 200%). Moved down, it left its number behind: 4 pixels
+    // of the badge above the number and 5 below, where it had been 5 and 4. A page given its scale by Playwright, as above, is
     // laid out in CSS pixels and rounds otherwise (the cross was in the middle there), so this
     // is a browser of its own at each scale, as a display set to it gives one. With the window's
     // content a pixel lower too: where a badge starts, on an odd or an even screen pixel,
@@ -164,12 +184,14 @@ export default async function ({ browserName, page, demos, folder, preview, brow
             [...document.querySelectorAll(".commit-list .pr-badge.with-icon, .sidebar-item .pr-badge.with-icon, .details-refs .pr-badge.with-icon")].flatMap((badge) => {
               const box = badge.getBoundingClientRect();
               const icon = badge.querySelector(".pr-check-icon").getBoundingClientRect();
+              const digits = badge.querySelector(".pr-number");
+              const number = getComputedStyle(digits).display === "none" ? null : digits.getBoundingClientRect();
               if (box.top < 0 || box.bottom > innerHeight || box.right > innerWidth) return [];
               // A label faded with its row has too little colour to tell from the row's.
               const pill = badge.closest(".ref-pill");
               const label = pill && getComputedStyle(pill).opacity === "1" ? pill.getBoundingClientRect() : null;
               const where = badge.closest(".sidebar") ? "the sidebar's" : badge.closest(".details") ? "the details'" : "a label's";
-              return [{ name: `${where} ${badge.getAttribute("aria-label")}`, box: { top: box.top, bottom: box.bottom, left: box.left, right: box.right }, icon: { left: icon.left, right: icon.right }, label: label && { top: label.top, bottom: label.bottom } }];
+              return [{ name: `${where} ${badge.getAttribute("aria-label")}`, box: { top: box.top, bottom: box.bottom, left: box.left, right: box.right }, icon: { left: icon.left, right: icon.right }, number: number && { left: number.left, right: number.right }, label: label && { top: label.top, bottom: label.bottom } }];
             }),
           );
           const measured = (where) => badges.some((badge) => badge.name.startsWith(where));
