@@ -86,11 +86,51 @@
   color: var(--text-faint);
 }
 
+/* An item with a caption under its name (ContextMenu's detail). The room between the name's
+   foot and the caption's capitals, and above and below the two, is whole screen pixels (a
+   hundredth of a pixel over --space-6 and --space-2, so a half rounds up at 125% and 175%
+   whatever the browser's arithmetic makes of 1/1.25), so each line lands on the same pixels
+   wherever the menu opens: 6px at 100%, 9 screen pixels at 150%. With a pixel's gap and the
+   caption's own line height, they were 4px apart, 6 or 7 screen pixels at 150% depending on
+   where the menu was. */
 .menu-text {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: round(nearest, calc(var(--space-6) + 0.01px), var(--device-pixel, 1px));
+  padding-block: round(nearest, calc(var(--space-2) + 0.01px), var(--device-pixel, 1px));
   min-width: 0;
+}
+
+/* The name as tall as its capitals in whole screen pixels (--cap-pixels): its flex: 1, for
+   the width it has in a row, made it the height of its capitals as they are here, a fraction
+   of a pixel taller, so what came under it was off whole pixels. */
+.menu-text > .menu-label {
+  flex: none;
+}
+
+/* Trimmed to its capitals as the name is (.menu-label), so the room between them is the gap,
+   and the two lines are in the item's middle. With the room above and below its line, they
+   were high in it: 8px above them and 13 below at 100%. */
+.menu-text > .menu-detail {
+  text-box: trim-both cap alphabetic;
+  height: var(--cap-pixels);
+  align-content: unsafe end;
+}
+
+/* The icon beside the two lines, in their middle. Where the room around it is an odd number
+   of screen pixels it can't be, and was drawn half a pixel above or below it depending on
+   where the menu opened: moved down by that half pixel (by position, as a translate would
+   blur it), it's always half a pixel low, on whole screen pixels from the lines. The lines'
+   height counts the name's capitals (the root's size, so 1rcap) and the caption's (1cap, at
+   its size here). Icons without their size in --icon-size stay where they are. */
+.menu-item:has(> .menu-text) > .menu-icon > svg {
+  --menu-lines: calc(
+    2 * round(nearest, calc(var(--space-2) + 0.01px), var(--device-pixel, 1px)) + round(nearest, 1rcap, var(--device-pixel, 1px)) +
+      round(nearest, calc(var(--space-6) + 0.01px), var(--device-pixel, 1px)) + round(nearest, 1cap, var(--device-pixel, 1px))
+  );
+  position: relative;
+  top: calc(mod(var(--menu-lines) - var(--icon-size, var(--menu-lines)), 2 * var(--device-pixel, 1px)) / 2);
+  font-size: var(--type-xs);
 }
 
 .menu-detail {
