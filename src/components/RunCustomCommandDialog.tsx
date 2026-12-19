@@ -48,7 +48,7 @@ export function RunCustomCommandDialog({ command, values, imported, onRun, onCan
             {t("common.cancel")}
           </Button>
           <Button kind="primary" onClick={run} autoFocus={asks.length === 0}>
-            {t("runCustomCommandDialog.run")}
+            {command.kind === "run" ? t("runCustomCommandDialog.run") : t("common.open")}
           </Button>
         </>
       }
@@ -77,9 +77,17 @@ export function RunCustomCommandDialog({ command, values, imported, onRun, onCan
           </Field>
         ))}
         <div className="custom-group">
-          {!imported && <span className="custom-preview-label">{t("runCustomCommandDialog.tributaryWillRunThisIn", { repository: values.repository })}</span>}
+          {!imported && (
+            <span className="custom-preview-label">
+              {command.kind === "run"
+                ? t("runCustomCommandDialog.tributaryWillRunThisIn", { repository: values.repository })
+                : command.kind === "file"
+                  ? t("runCustomCommandDialog.tributaryWillOpenThisFile")
+                  : t("runCustomCommandDialog.tributaryWillOpenThisPage")}
+            </span>
+          )}
           <pre className="custom-line">{line}</pre>
-          {imported && <span className="custom-preview-label">{t("runCustomCommandDialog.itRunsInRepository", { repository: values.repository })}</span>}
+          {imported && command.kind === "run" && <span className="custom-preview-label">{t("runCustomCommandDialog.itRunsInRepository", { repository: values.repository })}</span>}
         </div>
         {!imported && command.confirm && asks.length === 0 && (
           <label className="checkbox">

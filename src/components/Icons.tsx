@@ -77,6 +77,19 @@ export const CodeIcon = (p: IconProps) => (
 );
 
 /** A prompt in a window: a terminal. */
+export const FileIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 1.75h5.25l2.75 3v9.5H4z" />
+    <path d="M9.25 1.75v3H12" />
+  </Icon>
+);
+
+export const PlayIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 3.25v9.5L12.5 8z" />
+  </Icon>
+);
+
 export const TerminalIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.75" />

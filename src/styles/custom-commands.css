@@ -1,87 +1,17 @@
-/* Custom commands: their window (the program, its arguments one on each line, and what it
-   would run), the window that asks before one runs, and their runs in the Activity panel. */
-.custom-command-dialog,
+/* Custom commands: the window that asks before one runs, and their runs in the Activity
+   panel. (Setting one up is in command-setup.css.) */
 .run-custom-command {
   width: min(540px, 100%);
 }
 
-.custom-command-dialog .dialog-form,
 .run-custom-command .dialog-form {
   gap: var(--space-12);
-}
-
-/* What's typed as code: the program, and each argument (over the inputs' own font). */
-.custom-command-dialog .custom-code {
-  font-family: var(--mono);
-  font-size: var(--type-sm);
-}
-
-.custom-program {
-  display: flex;
-  gap: var(--space-8);
-}
-
-.custom-program input {
-  flex: 1;
-  min-width: 0;
-}
-
-textarea.custom-args {
-  height: auto;
-  min-height: 58px;
-  padding: var(--space-6) var(--space-10);
-  resize: vertical;
-  line-height: 1.6;
-}
-
-/* "Add:" and the values it puts in the arguments. */
-.custom-inserts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-6);
-  margin-top: var(--space-2);
-}
-
-.custom-inserts-label {
-  margin-right: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--type-xs);
-}
-
-.custom-insert {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--bg);
-  color: var(--text-secondary);
-  font-size: var(--type-xs);
-}
-
-.custom-insert:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-hover);
-  color: var(--text);
 }
 
 .custom-group {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-}
-
-.custom-group-title {
-  color: var(--text-secondary);
-  font-size: var(--type-sm);
-}
-
-.custom-checks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6) var(--space-16);
 }
 
 .custom-preview-label {

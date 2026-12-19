@@ -95,7 +95,7 @@ export const customRuns = {
 
 /** The runs, and the one asked to be shown, kept up to date. */
 export function useCustomRuns(): State {
-  return useSyncExternalStore(customRuns.subscribe, customRuns.get);
+  return useSyncExternalStore(customRuns.subscribe, customRuns.get, customRuns.get);
 }
 
 /** Words in a line that says what went wrong. */

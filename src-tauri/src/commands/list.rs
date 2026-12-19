@@ -298,6 +298,7 @@ commands! {
         restart_to_update() -> bool;
         third_party_notices() -> Notices;
         run_custom_command(id: u64, path: String, program: String, args: Vec<String>) -> crate::custom_commands::CommandEnd;
+        open_custom_file(path: String, file: String) -> String;
     }
 }
 

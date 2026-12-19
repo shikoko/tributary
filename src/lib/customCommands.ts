@@ -1,11 +1,20 @@
-// Custom commands: people's own programs and scripts (a team's deploy script, say), set up in
-// Settings and run from the commit and branch menus or the command palette. Tributary starts
-// the program itself, in the repository's folder, with each argument as it is: never through
-// a shell, so a branch's name can't do anything but be an argument.
+// Custom commands: people's own programs and scripts (a team's deploy script, say), files to
+// open and web pages, set up in Settings and started from the command palette, the toolbar's
+// Open menu, or a commit's or branch's menu. Tributary starts a program itself, in the
+// repository's folder, with each argument as it is: never through a shell, so a branch's name
+// can't do anything but be an argument.
 import { t, list } from "../i18n";
 
-/** Where a command can be offered. */
-export type CommandPlace = "commit" | "branch" | "palette";
+/** What a command does: run a program, open a file with its app, or open a web page. */
+export type CommandKind = "run" | "file" | "web";
+
+export const KINDS: readonly CommandKind[] = ["file", "web", "run"];
+
+/** Where a command can be offered: the command palette, the toolbar's Open menu, a commit's menu, a branch's menu. */
+export type CommandPlace = "commit" | "branch" | "palette" | "open";
+
+/** Every place, in the order they're offered when setting one up. */
+export const PLACES: readonly CommandPlace[] = ["palette", "open", "commit", "branch"];
 
 /** What Settings keeps for one custom command. */
 export interface CustomCommand {
@@ -13,9 +22,14 @@ export interface CustomCommand {
   id: string;
   /** What it's called in the menus, like "Deploy to staging". */
   name: string;
-  /** The program or script, like "./tools/deploy.sh" (a relative one is in the repository). */
+  /** What it does (commands saved before there was a choice run a program). */
+  kind: CommandKind;
+  /**
+   * The program or script, like "./tools/deploy.sh" (a relative one is in the repository);
+   * for a file, the file (like "{folder}/Feast.uproject"); for a web page, its address.
+   */
   program: string;
-  /** Its arguments, each one passed as it is, with values like {branch} filled in. */
+  /** Its arguments, each one passed as it is, with values like {branch} filled in (none for a file or a web page). */
   args: string[];
   /** Where it's offered. */
   places: CommandPlace[];
@@ -60,18 +74,20 @@ export interface CommandValues {
 }
 
 /** A new command, still to be filled in. */
-export function blankCommand(repository: string | null): CustomCommand {
-  return { id: newCommandId(), name: "", program: "", args: [], places: ["commit", "branch"], repository, quiet: false, confirm: true, direct: false };
+export function blankCommand(repository: string | null, kind: CommandKind = "run"): CustomCommand {
+  return { id: newCommandId(), name: "", kind, program: "", args: [], places: ["palette"], repository, quiet: false, confirm: true, direct: false };
 }
 
 export function newCommandId(): string {
   return `command-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/** A value in braces, "{branch}" or "{ask:Version}" (or one Tributary doesn't know, like "{repo_path}"), or a brace written twice. */
+const BRACED = /\{\{|\}\}|\{([a-zA-Z][\w.-]*)(?::([^{}]*))?\}/g;
+
 /** Each {…} in `text`: its name, or "ask" with its label. "{{" and "}}" are a brace. */
 function* braced(text: string): Generator<{ at: number; length: number; name: string; label?: string }> {
-  const pattern = /\{\{|\}\}|\{([a-zA-Z]+)(?::([^{}]*))?\}/g;
-  for (const match of text.matchAll(pattern)) {
+  for (const match of text.matchAll(BRACED)) {
     if (match[0] === "{{" || match[0] === "}}") continue;
     yield { at: match.index, length: match[0].length, name: match[1], label: match[2] };
   }
@@ -103,23 +119,108 @@ export function placeholdersOf(command: Pick<CustomCommand, "program" | "args">)
 
 /** `text` with its values filled in; what's missing (or asked for but not typed yet) is shown as `missing` gives it. */
 export function fill(text: string, values: CommandValues, missing: (name: string) => string = (name) => `{${name}}`): string {
-  let out = "";
+  return fillParts(text, values, missing)
+    .map((part) => part.text)
+    .join("");
+}
+
+/** A piece of `text` with its values filled in: as typed, a value filled in, or one that's missing (shown as `missing` gives it). */
+export interface FilledPart {
+  text: string;
+  kind: "typed" | "value" | "missing";
+}
+
+/** `text` with its values filled in, in pieces, to show which parts are values. */
+export function fillParts(text: string, values: CommandValues, missing: (name: string) => string = (name) => `{${name}}`): FilledPart[] {
+  const parts: FilledPart[] = [];
+  const add = (piece: string, kind: FilledPart["kind"]) => {
+    if (piece === "" && kind === "typed") return;
+    const last = parts[parts.length - 1];
+    if (last && last.kind === "typed" && kind === "typed") last.text += piece;
+    else parts.push({ text: piece, kind });
+  };
   let from = 0;
-  const pattern = /\{\{|\}\}|\{([a-zA-Z]+)(?::([^{}]*))?\}/g;
-  for (const match of text.matchAll(pattern)) {
-    out += text.slice(from, match.index);
+  for (const match of text.matchAll(BRACED)) {
+    add(text.slice(from, match.index), "typed");
     from = match.index + match[0].length;
-    if (match[0] === "{{") out += "{";
-    else if (match[0] === "}}") out += "}";
+    if (match[0] === "{{") add("{", "typed");
+    else if (match[0] === "}}") add("}", "typed");
     else if (match[1] === "ask") {
       const label = askLabel(match[2]);
-      out += label in values.asked ? values.asked[label] : missing(`ask:${label}`);
+      if (label in values.asked) add(values.asked[label], "value");
+      else add(missing(`ask:${label}`), "missing");
     } else if ((PLACEHOLDERS as readonly string[]).includes(match[1]) && match[2] === undefined) {
       const value = values[match[1] as Placeholder];
-      out += value ?? missing(match[1]);
-    } else out += match[0];
+      if (value === null) add(missing(match[1]), "missing");
+      else add(value, "value");
+    } else add(match[0], "typed");
   }
-  return out + text.slice(from);
+  add(text.slice(from), "typed");
+  return parts;
+}
+
+/** Names people give the values Tributary fills in, from other tools and by guessing, all lower case without "_" or "-". */
+const ALIASES: Record<Placeholder, readonly string[]> = {
+  sha: ["commit", "commitid", "commitsha", "commithash", "hash", "rev", "revision", "oid", "id"],
+  branch: ["branchname", "ref", "refname", "currentbranch", "headbranch", "headref"],
+  remote: ["remoteurl", "remoteaddress", "url", "origin", "originurl", "upstream", "upstreamurl"],
+  folder: [
+    "repopath",
+    "repodir",
+    "repofolder",
+    "repositorypath",
+    "repositorydir",
+    "repositoryfolder",
+    "path",
+    "dir",
+    "directory",
+    "cwd",
+    "pwd",
+    "workdir",
+    "workingdir",
+    "workingdirectory",
+    "worktree",
+    "root",
+    "rootdir",
+    "toplevel",
+    "projectdir",
+    "projectpath",
+    "projectfolder",
+    "folderpath",
+  ],
+  repository: ["repo", "reponame", "repositoryname", "name", "project", "projectname", "foldername"],
+};
+
+/** How many letters are different between `a` and `b` (added, left out or changed). */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+
+/** The value someone most likely meant by a name Tributary doesn't know: {folder} for {repoPath}, {branch} for {brnach}. */
+export function suggestPlaceholder(name: string): Placeholder | null {
+  const plain = name.toLowerCase().replace(/[_.\s-]/g, "");
+  for (const placeholder of PLACEHOLDERS) if (plain === placeholder || ALIASES[placeholder].includes(plain)) return placeholder;
+  // A slip of the keyboard: a letter or two out.
+  const close = PLACEHOLDERS.filter((placeholder) => distance(plain, placeholder) <= (placeholder.length > 4 ? 2 : 1));
+  return close.length === 1 ? close[0] : null;
+}
+
+/** `text` with every {`from`} changed to {`to`}. */
+export function renamePlaceholder(text: string, from: string, to: string): string {
+  let out = "";
+  let at = 0;
+  for (const found of braced(text)) {
+    if (found.name !== from || found.label !== undefined) continue;
+    out += `${text.slice(at, found.at)}{${to}}`;
+    at = found.at + found.length;
+  }
+  return out + text.slice(at);
 }
 
 /** Why a command can't run with `values`: a value it needs that isn't there. */
@@ -136,26 +237,101 @@ export function prepare(command: Pick<CustomCommand, "program" | "args">, values
   return { program: fill(command.program.trim(), values, () => ""), args: command.args.map((arg) => fill(arg, values, () => "")) };
 }
 
-/** An argument as it would be typed in a terminal, to show it. */
-export function shown(arg: string): string {
-  if (arg === "") return "''";
-  return /^[\w@%+=:,./\\~-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
+/**
+ * A command line in its pieces, the program first, as a terminal splits it: at spaces, with
+ * quotes ("…" or '…') keeping spaces, or the other quote, in one piece. A backslash is only
+ * a backslash, as in Windows' paths. A quote that isn't closed goes on to the end.
+ */
+export function splitLine(line: string): string[] {
+  const pieces: string[] = [];
+  let piece = "";
+  let started = false;
+  let quote: string | null = null;
+  for (const char of line) {
+    if (quote) {
+      if (char === quote) quote = null;
+      else piece += char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      started = true;
+    } else if (/\s/.test(char)) {
+      if (started) pieces.push(piece);
+      piece = "";
+      started = false;
+    } else {
+      piece += char;
+      started = true;
+    }
+  }
+  if (started) pieces.push(piece);
+  return pieces;
 }
 
-/** The command line, to show: the program and its quoted arguments. */
+/** Whether `line` has a quote that isn't closed. */
+export function openQuote(line: string): boolean {
+  let quote: string | null = null;
+  for (const char of line) {
+    if (quote) {
+      if (char === quote) quote = null;
+    } else if (char === '"' || char === "'") quote = char;
+  }
+  return quote !== null;
+}
+
+/** A piece as it's typed on a command line: as it is, or in quotes when it's empty or has a space or a quote in it. */
+export function shown(piece: string): string {
+  if (piece !== "" && !/[\s"']/.test(piece)) return piece;
+  if (!piece.includes('"')) return `"${piece}"`;
+  if (!piece.includes("'")) return `'${piece}'`;
+  // Both quotes: each " on its own, in the other quotes.
+  return piece
+    .split('"')
+    .map((part) => `"${part}"`)
+    .join(`'"'`);
+}
+
+/** Pieces as one command line, as `splitLine` reads it back. */
+export function joinLine(pieces: string[]): string {
+  return pieces.map(shown).join(" ");
+}
+
+/** The command line, to show: the program and its arguments, quoted where they need it. */
 export function commandLine(program: string, args: string[]): string {
-  return [shown(program), ...args.map(shown)].join(" ");
+  return joinLine([program, ...args]);
 }
 
-/** What a command runs, as typed: its placeholders as they are. */
-export function typedLine(command: Pick<CustomCommand, "program" | "args">): string {
-  return [command.program.trim(), ...command.args.map((arg) => (/\s/.test(arg) || arg === "" ? shown(arg) : arg))].join(" ");
+/** What a command runs or opens, as typed: its placeholders as they are. */
+export function typedLine(command: Pick<CustomCommand, "kind" | "program" | "args">): string {
+  return command.kind === "run" ? commandLine(command.program.trim(), command.args) : command.program.trim();
 }
 
-/** What a command will run with `values`, to show it: values asked for and not typed yet are shown as <Label>. */
-export function previewLine(command: Pick<CustomCommand, "program" | "args">, values: CommandValues): string {
+/** A command's program and arguments from the line they were typed as. */
+export function fromLine(line: string): { program: string; args: string[] } {
+  const [program = "", ...args] = splitLine(line);
+  return { program, args };
+}
+
+/** What a command will run or open with `values`, to show it: values asked for and not typed yet are shown as <Label>. */
+export function previewLine(command: Pick<CustomCommand, "kind" | "program" | "args">, values: CommandValues): string {
   const missing = (name: string) => (name.startsWith("ask:") ? `<${name.slice(4)}>` : `{${name}}`);
+  if (command.kind !== "run") return fill(command.program.trim(), values, missing);
   return commandLine(fill(command.program.trim(), values, missing), command.args.map((arg) => fill(arg, values, missing)));
+}
+
+/** A program's file name and the folder it's in ("" for one found by its name alone, "." for one at the top of the repository). */
+export function programParts(program: string): { name: string; folder: string } {
+  const path = program.trim();
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  if (cut < 0) return { name: path, folder: "" };
+  const folder = path.slice(0, cut);
+  return { name: path.slice(cut + 1), folder: folder === "" ? path.slice(0, 1) : folder };
+}
+
+/** Where a program is, by how it's written: a whole path, in the home folder, in the repository, or found by its name. */
+export function programPlace(program: string): "path" | "repository" | "search" {
+  const path = program.trim();
+  if (/^([a-zA-Z]:[\\/]|[\\/]|~[\\/]|\{folder\})/.test(path)) return "path";
+  return /[\\/]/.test(path) ? "repository" : "search";
 }
 
 /**
@@ -175,11 +351,6 @@ export function shortLine(line: string, max = 64): string {
   const cut = tail.search(/[ /\\]/);
   if (cut >= 0 && cut < tail.length / 3) tail = tail.slice(cut + 1);
   return `${head.trimEnd()} … ${tail.trimStart()}`;
-}
-
-/** Arguments from the box that has one on each line: blank lines are left out, the rest kept as typed. */
-export function argsFromLines(text: string): string[] {
-  return text.split(/\r?\n/).filter((line) => line.trim() !== "");
 }
 
 /** Whether a command is offered in `place`, in the repository at `folder`. */
@@ -204,24 +375,54 @@ export function folderName(path: string): string {
   return path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? path;
 }
 
-/** What a command runs, to know a command that hasn't run here before: its program and arguments, as typed. */
-export function fingerprint(command: Pick<CustomCommand, "program" | "args">): string {
-  return JSON.stringify([command.program.trim(), ...command.args]);
+/**
+ * What a command runs, to know a command that hasn't run here before: its program and
+ * arguments as typed, or the file or page it opens.
+ */
+export function fingerprint(command: Pick<CustomCommand, "kind" | "program" | "args">): string {
+  return command.kind === "run" ? JSON.stringify([command.program.trim(), ...command.args]) : JSON.stringify([command.kind, command.program.trim()]);
+}
+
+/** A place in a hint, like "the commit menu". */
+function placeName(place: CommandPlace): string {
+  if (place === "commit") return t("customCommands.theCommitMenu");
+  if (place === "branch") return t("customCommands.theBranchMenu");
+  if (place === "open") return t("customCommands.theOpenMenu");
+  return t("customCommands.theCommandPalette");
 }
 
 /** A command's hint in Settings: where it's offered, and how it runs. */
 export function describeCommand(command: CustomCommand): string {
-  const places = command.places.map((place) =>
-    place === "commit" ? t("customCommands.theCommitMenu") : place === "branch" ? t("customCommands.theBranchMenu") : t("customCommands.theCommandPalette"),
-  );
+  const places = PLACES.filter((place) => command.places.includes(place)).map(placeName);
   const parts = [places.length > 0 ? t("customCommands.inPlaces", { places: list(places) }) : t("customCommands.notInAnyMenu")];
   if (command.direct && inAMenu(command)) parts.push(t("customCommands.inTheMenuItself"));
   if (command.repository) parts.push(t("customCommands.onlyInRepository", { repository: folderName(command.repository) }));
   const { asks } = placeholdersOf(command);
   if (asks.length > 0) parts.push(t("customCommands.asksForLabelsFirst", { labels: list(asks.map((label) => `“${label}”`)) }));
-  if (command.quiet) parts.push(t("customCommands.runsQuietly"));
-  if (!command.confirm && asks.length === 0) parts.push(t("customCommands.runsWithoutAsking"));
+  if (command.quiet && command.kind === "run") parts.push(t("customCommands.runsQuietly"));
+  if (!command.confirm && asks.length === 0) parts.push(command.kind === "run" ? t("customCommands.runsWithoutAsking") : t("customCommands.opensWithoutAsking"));
   return parts.join(" ");
+}
+
+/** How a command is set to run, in a few words each: "Only in studio", "Shows what it prints", "Asks before it runs". */
+export function optionWords(command: CustomCommand): string[] {
+  const words = [command.repository ? t("customCommands.onlyInName", { repository: folderName(command.repository) }) : t("customCommands.inEveryRepository")];
+  if (command.kind === "run") words.push(command.quiet ? t("customCommands.runsQuietlyAndSaysWhen") : t("customCommands.showsWhatItPrints"));
+  if (command.kind === "run") words.push(command.confirm ? t("customCommands.asksBeforeItRuns") : t("customCommands.runsWithoutAskingShort"));
+  else words.push(command.confirm ? t("customCommands.asksBeforeItOpens") : t("customCommands.opensWithoutAskingShort"));
+  return words;
+}
+
+/** A name for a command that opens a file or a web page: "Open Feast.uproject", "Open ci.example.com". */
+export function suggestedName(command: Pick<CustomCommand, "kind" | "program">): string {
+  const what = command.program.trim();
+  if (!what || command.kind === "run") return "";
+  if (command.kind === "web") {
+    const host = /^https?:\/\/([^/?#\s{}]+)/i.exec(what)?.[1];
+    return host ? t("customCommands.openName", { name: host.replace(/^www\./i, "") }) : "";
+  }
+  const name = folderName(what);
+  return name && !/[{}]/.test(name) ? t("customCommands.openName", { name }) : "";
 }
 
 /** Whether it's in the commit or branch menu, where it can be in the menu itself. */
@@ -229,33 +430,68 @@ export function inAMenu(command: Pick<CustomCommand, "places">): boolean {
   return command.places.includes("commit") || command.places.includes("branch");
 }
 
-/** Why a command can't be saved, or null. */
-export function commandProblem(command: CustomCommand, others: CustomCommand[]): string | null {
-  const name = command.name.trim();
-  if (!name) return t("customCommandDialog.giveItAName");
-  if (others.some((other) => other.id !== command.id && other.name.trim().toLowerCase() === name.toLowerCase())) {
-    return t("customCommandDialog.anotherCommandIsCalledName", { name: `“${name}”` });
+/** The parts of a command, in the order they're set up: what it does, what it runs, where it's started, and its name. */
+export type CommandStep = "kind" | "what" | "places" | "name";
+
+export const STEPS: readonly CommandStep[] = ["kind", "what", "places", "name"];
+
+/** Why a command's `step` isn't ready, or null. */
+export function stepProblem(command: CustomCommand, step: CommandStep, others: CustomCommand[]): string | null {
+  if (step === "what") {
+    const what = command.program.trim();
+    if (command.kind === "file") return what ? null : t("customCommands.chooseTheFileItOpens");
+    if (command.kind === "web") {
+      if (!what) return t("customCommands.typeTheAddressOfThePage");
+      return /^(https?:\/\/|\{)/i.test(what) ? null : t("customCommands.theAddressStartsWithHttps");
+    }
+    return what ? null : t("customCommandDialog.chooseTheProgramItRuns");
   }
-  if (!command.program.trim()) return t("customCommandDialog.chooseTheProgramItRuns");
+  if (step === "places") return command.places.length > 0 ? null : t("customCommands.pickAtLeastOnePlace");
+  if (step === "name") {
+    const name = command.name.trim();
+    if (!name) return t("customCommandDialog.giveItAName");
+    if (others.some((other) => other.id !== command.id && other.name.trim().toLowerCase() === name.toLowerCase())) {
+      return t("customCommandDialog.anotherCommandIsCalledName", { name: `“${name}”` });
+    }
+  }
   return null;
+}
+
+/** Why a command can't be saved, or null: the first of its steps that isn't ready. */
+export function commandProblem(command: CustomCommand, others: CustomCommand[]): string | null {
+  for (const step of STEPS) {
+    const problem = stepProblem(command, step, others);
+    if (problem) return problem;
+  }
+  return null;
+}
+
+/** The step a problem from `commandProblem` is in, to go back to it. */
+export function problemStep(command: CustomCommand, others: CustomCommand[]): CommandStep | null {
+  return STEPS.find((step) => stepProblem(command, step, others) !== null) ?? null;
 }
 
 /** Commands read from settings (perhaps imported, or from an older version): anything malformed is left out. */
 export function readCommands(value: unknown): CustomCommand[] {
   if (!Array.isArray(value)) return [];
-  const places = new Set<CommandPlace>(["commit", "branch", "palette"]);
+  const places = new Set<CommandPlace>(PLACES);
+  const kinds = new Set<CommandKind>(KINDS);
   return value.flatMap((item): CustomCommand[] => {
     if (!item || typeof item !== "object") return [];
-    const { id, name, program, args, repository } = item as Record<string, unknown>;
+    const { id, name, kind, program, args, repository } = item as Record<string, unknown>;
     if (typeof id !== "string" || typeof name !== "string" || typeof program !== "string") return [];
     if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")) return [];
+    // One from a newer version that does something this one doesn't know: left out, rather than run as a program.
+    if (kind !== undefined && !kinds.has(kind as CommandKind)) return [];
     const where = Array.isArray((item as { places?: unknown }).places) ? ((item as { places: unknown[] }).places.filter((place) => places.has(place as CommandPlace)) as CommandPlace[]) : [];
     return [
       {
         id,
         name,
+        // Saved before there was a choice: it runs a program.
+        kind: (kind as CommandKind | undefined) ?? "run",
         program,
-        args: args as string[],
+        args: kind === "file" || kind === "web" ? [] : (args as string[]),
         places: where,
         repository: typeof repository === "string" ? repository : null,
         quiet: (item as { quiet?: unknown }).quiet === true,

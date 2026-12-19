@@ -29,10 +29,10 @@ import { useDiffToolRows } from "../components/DiffToolRows";
 import { useAiRows } from "../components/AiSettingsRows";
 import { settingsSections } from "./settingsSections";
 import { IdentityDialog } from "../components/IdentityDialog";
-import { CustomCommandDialog } from "../components/CustomCommandDialog";
+import { CommandSetup } from "../components/CommandSetup";
 import { RunCustomCommandDialog } from "../components/RunCustomCommandDialog";
 import type { CustomCommands } from "./useCustomCommands";
-import type { CommandValues } from "../lib/customCommands";
+import type { CommandRepository } from "../lib/customCommands";
 import { blankIdentity, type Identity } from "../lib/identities";
 import type { Identities } from "./useIdentities";
 import { accountsOn, BITBUCKET_ORG, forgejoName, GITHUB_COM, GITLAB_COM, openSignIn, type Accounts, type Forge } from "./useAccounts";
@@ -70,8 +70,10 @@ interface Props {
   onUseIdentity: (identity: Identity) => void;
   /** Your custom commands, the one being made or changed, and the one asking before it runs. */
   customCommands: CustomCommands;
-  /** What a custom command would fill in in the open repository (for its window's preview); null with none open. */
-  commandSample: CommandValues | null;
+  /** The open repository, for a custom command being set up: what it would do there, and trying it; null with none open. */
+  commandRepository: CommandRepository | null;
+  /** The open repository's website, like "GitHub", for the pictures of its menus. */
+  commandSite: string;
   toast: ToastMessage | null;
   notify: (toast: ToastMessage) => void;
   hideToast: () => void;
@@ -180,6 +182,43 @@ export function AppOverlays(props: Props) {
             customCommands: {
               list: custom.list,
               onEdit: (command) => custom.edit(command),
+              page: custom.editing
+                ? {
+                    label: custom.editing.isNew ? t("customCommandDialog.newCommand") : custom.editing.command.name,
+                    // Esc: one step back, to the command's summary, or the list.
+                    onCancel: custom.editing.isNew || custom.editing.step === null ? custom.closeEdit : () => custom.editStep(null),
+                    content: (
+                      <CommandSetup
+                        // A fresh page for each command, and each part of one.
+                        key={`${custom.editing.command.id}:${custom.editing.isNew ? "new" : (custom.editing.step ?? "summary")}`}
+                        edit={custom.editing}
+                        others={custom.list}
+                        repository={props.commandRepository}
+                        addresses={props.commandRepository ? custom.addressesOf(props.commandRepository.path) : {}}
+                        readAddresses={custom.readAddresses}
+                        site={props.commandSite}
+                        onBack={custom.closeEdit}
+                        onStep={custom.editStep}
+                        tryIt={custom.tryIt}
+                        onStop={custom.stop}
+                        onRemove={() => {
+                          const { command } = custom.editing!;
+                          custom.remove(command.id);
+                          custom.closeEdit();
+                          notify({ text: t("customCommands.removedTheCustomCommandName", { name: command.name }) });
+                        }}
+                        onSave={(command) => {
+                          const { isNew } = custom.editing!;
+                          custom.save(command);
+                          // A new one: back to the list, with it in. A part changed: back to its summary.
+                          if (isNew) custom.closeEdit();
+                          else custom.edit(command);
+                          notify({ text: isNew ? t("customCommands.addedTheCustomCommandName", { name: command.name }) : t("customCommands.savedTheCustomCommandName", { name: command.name }) });
+                        }}
+                      />
+                    ),
+                  }
+                : undefined,
             },
             accounts: {
               github: github.status,
@@ -194,7 +233,10 @@ export function AppOverlays(props: Props) {
               onSignOut: accounts.signOut,
             },
           })}
-          onClose={() => hide("settings")}
+          onClose={() => {
+            hide("settings");
+            custom.closeEdit();
+          }}
         />
       )}
       {props.identityEdit && (
@@ -225,33 +267,6 @@ export function AppOverlays(props: Props) {
               else if (changed > 0) notify({ text: t("appOverlays.savedIdentitylabelCountRepositories", { count: changed, identityLabel: identity.label }) });
               else notify({ text: isNew ? t("appOverlays.addedTheIdentityIdentitylabel", { identityLabel: identity.label }) : t("appOverlays.savedTheIdentityIdentitylabel", { identityLabel: identity.label }) });
             });
-          }}
-        />
-      )}
-      {custom.editing && (
-        <CustomCommandDialog
-          // A fresh window for each command.
-          key={custom.editing.command.id}
-          command={custom.editing.command}
-          isNew={custom.editing.isNew}
-          others={custom.list}
-          sample={props.commandSample}
-          onCancel={custom.closeEdit}
-          onRemove={
-            custom.editing.isNew
-              ? undefined
-              : () => {
-                  const { command } = custom.editing!;
-                  custom.remove(command.id);
-                  custom.closeEdit();
-                  notify({ text: t("customCommands.removedTheCustomCommandName", { name: command.name }) });
-                }
-          }
-          onSave={(command) => {
-            const { isNew } = custom.editing!;
-            custom.save(command);
-            custom.closeEdit();
-            notify({ text: isNew ? t("customCommands.addedTheCustomCommandName", { name: command.name }) : t("customCommands.savedTheCustomCommandName", { name: command.name }) });
           }}
         />
       )}

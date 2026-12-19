@@ -7,6 +7,7 @@ import type { Preferences } from "./usePreferences";
 const command = (more: Partial<CustomCommand>): CustomCommand => ({
   id: "deploy",
   name: "Deploy to staging",
+  kind: "run",
   program: "./tools/deploy.sh",
   args: ["staging", "{branch}"],
   places: ["palette"],

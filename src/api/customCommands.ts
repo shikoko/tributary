@@ -23,3 +23,11 @@ export function stopCustomCommand(id: number): Promise<boolean> {
 export function onCustomCommandOutput(handler: (output: CommandOutput) => void): Promise<() => void> {
   return listen<CommandOutput>("custom-command-output", (event) => handler(event.payload));
 }
+
+/**
+ * Open `file` (a relative one is in the repository at `path`) with the app it opens with when
+ * it's double-clicked, for a custom command that opens a file. Resolves to the file opened.
+ */
+export function openCustomFile(path: string, file: string): Promise<string> {
+  return invoke("open_custom_file", { path, file });
+}

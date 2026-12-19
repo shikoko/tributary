@@ -66,10 +66,12 @@ describe("moving settings", () => {
 
   it("takes custom commands along, but not which ones have run here, so imported ones ask first", () => {
     // Put in the branch menu itself, which goes along too.
+    // Saved before there was a choice of what it does, so without one.
     const deploy = { id: "deploy", name: "Deploy to staging", program: "./tools/deploy.sh", args: ["staging", "{branch}"], places: ["branch"], repository: null, quiet: false, confirm: false, direct: true };
+    const open = { id: "open", name: "Open Feast", kind: "file", program: "Feast.uproject", args: [], places: ["open"], repository: null, quiet: false, confirm: true, direct: false };
     const file = collectSettings(
       memory({
-        "tributary.customCommands": JSON.stringify([deploy]),
+        "tributary.customCommands": JSON.stringify([deploy, open]),
         "tributary.customCommands.trusted": JSON.stringify(['["./tools/deploy.sh","staging","{branch}"]']),
       }),
     );
@@ -78,7 +80,7 @@ describe("moving settings", () => {
     const storage = memory();
     applySettings({ ...file, settings: { ...file.settings, "customCommands.trusted": '["anything"]' } }, storage, []);
     expect(storage.getItem("tributary.customCommands.trusted")).toBeNull();
-    expect(JSON.parse(storage.getItem("tributary.customCommands")!)).toEqual([deploy]);
+    expect(JSON.parse(storage.getItem("tributary.customCommands")!)).toEqual([{ ...deploy, kind: "run" }, open]);
   });
 
   it("puts a command kept to one repository on the repository with the same folder name", () => {

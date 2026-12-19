@@ -143,6 +143,8 @@ fn own(command: &str, args: &Value) -> Option<Result<Value>> {
         "take_recovery_note" => Ok(Value::Null),
         // What it prints goes out as the preview's events.
         "run_custom_command" => run_custom_command(args),
+        // The file is found as the app finds it, but not opened: the preview has no apps to open it with.
+        "open_custom_file" => open_custom_file(args),
         _ => return None,
     })
 }
@@ -180,6 +182,21 @@ fn run_custom_command(args: &Value) -> Result<Value> {
             );
         },
     )?)
+}
+
+fn open_custom_file(args: &Value) -> Result<Value> {
+    let path: PathBuf = arg(args, "path")?;
+    let file: String = arg(args, "file")?;
+    if !path.is_dir() {
+        return Err(Error::Message(format!(
+            "There's no folder {}.",
+            path.display()
+        )));
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let opened = custom_commands::resolve_file(&file, &path, home.as_deref())?;
+    eprintln!("Open with its app: {}", opened.display());
+    to_json(opened.display().to_string())
 }
 
 fn third_party_notices() -> Result<Value> {

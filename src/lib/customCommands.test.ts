@@ -1,14 +1,26 @@
 import { describe, expect, it } from "vitest";
 import {
-  argsFromLines,
   blankCommand,
   commandLine,
   commandProblem,
   commandsFor,
   describeCommand,
   fill,
+  fillParts,
   fingerprint,
   folderName,
+  fromLine,
+  joinLine,
+  openQuote,
+  optionWords,
+  problemStep,
+  programParts,
+  programPlace,
+  renamePlaceholder,
+  splitLine,
+  stepProblem,
+  suggestPlaceholder,
+  suggestedName,
   missingValue,
   moveCommands,
   offeredIn,
@@ -31,6 +43,7 @@ import {
 const command = (more: Partial<CustomCommand> = {}): CustomCommand => ({
   id: "deploy",
   name: "Deploy to staging",
+  kind: "run",
   program: "./tools/deploy.sh",
   args: ["staging", "{branch}"],
   places: ["branch", "palette"],
@@ -108,36 +121,168 @@ describe("running one", () => {
   });
 });
 
-describe("showing one", () => {
-  it("quotes what a terminal would need quoted", () => {
+describe("one command line", () => {
+  const BUILD = "C:\\Program Files\\Epic Games\\UE_5.8\\Engine\\Build\\BatchFiles\\Build.bat";
+
+  it("is split at spaces, as a terminal splits it", () => {
+    expect(splitLine("./tools/deploy.sh staging {branch}")).toEqual(["./tools/deploy.sh", "staging", "{branch}"]);
+    expect(splitLine("  npm   run   build  ")).toEqual(["npm", "run", "build"]);
+    expect(splitLine("")).toEqual([]);
+    expect(splitLine("   ")).toEqual([]);
+  });
+
+  it("keeps what's in quotes together, a Windows path's backslashes as they are", () => {
+    expect(splitLine(`"${BUILD}" FeastEditor Win64 Development -Project={folder}\\Feast.uproject`)).toEqual([
+      BUILD,
+      "FeastEditor",
+      "Win64",
+      "Development",
+      "-Project={folder}\\Feast.uproject",
+    ]);
+    expect(splitLine(`git commit -m 'a note' --author="Maya Chen"`)).toEqual(["git", "commit", "-m", "a note", "--author=Maya Chen"]);
+    // The other quote inside, and an empty piece.
+    expect(splitLine(`echo "it's" '"quoted"' ""`)).toEqual(["echo", "it's", '"quoted"', ""]);
+    // A quote that isn't closed goes on to the end.
+    expect(splitLine(`echo "two words`)).toEqual(["echo", "two words"]);
+  });
+
+  it("knows a quote that isn't closed", () => {
+    expect(openQuote(`echo "two words`)).toBe(true);
+    expect(openQuote(`echo it's`)).toBe(true);
+    expect(openQuote(`echo "it's"`)).toBe(false);
+    expect(openQuote("echo plain")).toBe(false);
+  });
+
+  it("is written back so it reads the same, quoting only what needs it", () => {
     expect(shown("feature/export")).toBe("feature/export");
     expect(shown("C:\\Tools\\deploy.cmd")).toBe("C:\\Tools\\deploy.cmd");
-    expect(shown("two words")).toBe("'two words'");
-    expect(shown("it's")).toBe(`'it'\\''s'`);
-    expect(shown("")).toBe("''");
-    expect(commandLine("git", ["log", "-1", "--format=%H %s"])).toBe("git log -1 '--format=%H %s'");
+    expect(shown("two words")).toBe('"two words"');
+    expect(shown("it's")).toBe(`"it's"`);
+    expect(shown('say "hi"')).toBe(`'say "hi"'`);
+    expect(shown("")).toBe('""');
+    expect(commandLine("git", ["log", "-1", "--format=%H %s"])).toBe('git log -1 "--format=%H %s"');
+    for (const pieces of [
+      [BUILD, "FeastEditor", "-Project={folder}\\Feast.uproject"],
+      ["echo", "", " padded ", "it's", 'say "hi"', `both ' and "`, '"', "'", "a\tb"],
+      ["wsl.exe", "-d", "Ubuntu-24.04", "--exec", "bash", "/home/fabio/taggle.sh", "."],
+    ]) {
+      expect(splitLine(joinLine(pieces))).toEqual(pieces);
+    }
   });
 
+  it("is read into the program and its arguments", () => {
+    expect(fromLine(`"${BUILD}" FeastEditor Win64`)).toEqual({ program: BUILD, args: ["FeastEditor", "Win64"] });
+    expect(fromLine("")).toEqual({ program: "", args: [] });
+  });
+
+  it("names a program by its file, and says where it is", () => {
+    expect(programParts(BUILD)).toEqual({ name: "Build.bat", folder: "C:\\Program Files\\Epic Games\\UE_5.8\\Engine\\Build\\BatchFiles" });
+    expect(programParts("./tools/deploy.sh")).toEqual({ name: "deploy.sh", folder: "./tools" });
+    expect(programParts("/deploy")).toEqual({ name: "deploy", folder: "/" });
+    expect(programParts("npm")).toEqual({ name: "npm", folder: "" });
+    expect(programPlace(BUILD)).toBe("path");
+    expect(programPlace("/usr/local/bin/deploy")).toBe("path");
+    expect(programPlace("~/bin/notify")).toBe("path");
+    expect(programPlace("{folder}/tools/deploy.sh")).toBe("path");
+    expect(programPlace("./tools/deploy.sh")).toBe("repository");
+    expect(programPlace("tools\\build.cmd")).toBe("repository");
+    expect(programPlace("npm")).toBe("search");
+  });
+});
+
+describe("showing one", () => {
   it("shows a command as it was typed in Settings, and as it would run in the menus", () => {
     const deploy = command({ args: ["staging", "{branch}", "a note", "{ask:Version}"] });
-    expect(typedLine(deploy)).toBe("./tools/deploy.sh staging {branch} 'a note' {ask:Version}");
-    expect(previewLine(deploy, values())).toBe("./tools/deploy.sh staging feature/export 'a note' '<Version>'");
-    expect(previewLine(deploy, values({ asked: { Version: "1.4.0" } }))).toBe("./tools/deploy.sh staging feature/export 'a note' 1.4.0");
+    expect(typedLine(deploy)).toBe('./tools/deploy.sh staging {branch} "a note" {ask:Version}');
+    expect(previewLine(deploy, values())).toBe('./tools/deploy.sh staging feature/export "a note" <Version>');
+    expect(previewLine(deploy, values({ asked: { Version: "1.4.0" } }))).toBe('./tools/deploy.sh staging feature/export "a note" 1.4.0');
   });
 
-  it("reads one argument from each line, leaving out blank ones", () => {
-    expect(argsFromLines("staging\n{branch}\n\n  \r\n--force ")).toEqual(["staging", "{branch}", "--force "]);
-    expect(argsFromLines("")).toEqual([]);
+  it("shows the file or the page a command opens, as it is", () => {
+    const file = command({ kind: "file", program: "{folder}/Feast Game.uproject", args: [] });
+    expect(typedLine(file)).toBe("{folder}/Feast Game.uproject");
+    expect(previewLine(file, values())).toBe("/work/notebook/Feast Game.uproject");
+    const web = command({ kind: "web", program: "https://ci.example.com/{repository}/tree/{branch}?tab=jobs&q=a b", args: [] });
+    expect(previewLine(web, values())).toBe("https://ci.example.com/notebook/tree/feature/export?tab=jobs&q=a b");
+  });
+
+  it("picks out the values it filled in, and what's missing", () => {
+    expect(fillParts("-Project={folder}\\Feast.uproject", values())).toEqual([
+      { text: "-Project=", kind: "typed" },
+      { text: "/work/notebook", kind: "value" },
+      { text: "\\Feast.uproject", kind: "typed" },
+    ]);
+    expect(fillParts("{{x}} {branch}:{ask:Version}", values({ branch: null }), (name) => `<${name}>`)).toEqual([
+      { text: "{x} ", kind: "typed" },
+      { text: "<branch>", kind: "missing" },
+      { text: ":", kind: "typed" },
+      { text: "<ask:Version>", kind: "missing" },
+    ]);
+    expect(fillParts("", values())).toEqual([]);
   });
 
   it("describes where it's offered and how it runs", () => {
-    expect(describeCommand(command())).toBe("In the branch menu and the command palette.");
+    expect(describeCommand(command())).toBe("In the command palette and the branch menu.");
+    expect(describeCommand(command({ places: ["commit", "open"] }))).toBe("In the Open menu and the commit menu.");
     expect(describeCommand(command({ places: [], repository: "/work/notebook", quiet: true }))).toBe("Not in any menu. Only in notebook. Runs quietly.");
     expect(describeCommand(command({ places: ["commit"], args: ["{ask:Version}", "{ask:Notes}"], confirm: false }))).toBe("In the commit menu. Asks for “Version” and “Notes” first.");
     expect(describeCommand(command({ places: ["commit"], confirm: false }))).toBe("In the commit menu. Runs without asking.");
-    expect(describeCommand(command({ direct: true }))).toBe("In the branch menu and the command palette. In the menu itself, not under Custom commands.");
+    expect(describeCommand(command({ direct: true }))).toBe("In the command palette and the branch menu. In the menu itself, not under Custom commands.");
+    // One that opens something opens without asking, and isn't quiet or not.
+    expect(describeCommand(command({ kind: "web", places: ["palette"], quiet: true, confirm: false }))).toBe("In the command palette. Opens without asking.");
     // Only the command palette: there's no menu for it to be in.
     expect(describeCommand(command({ places: ["palette"], direct: true }))).toBe("In the command palette.");
+  });
+});
+
+describe("its options, in a few words", () => {
+  it("say where it's offered, how it runs, and whether it asks first", () => {
+    expect(optionWords(command({ repository: "/work/studio" }))).toEqual(["Only in studio", "Shows what it prints", "Asks before it runs"]);
+    expect(optionWords(command({ quiet: true, confirm: false }))).toEqual(["In every repository", "Runs quietly, says when it's done", "Runs without asking"]);
+    expect(optionWords(command({ kind: "file", quiet: true }))).toEqual(["In every repository", "Asks before it opens"]);
+    expect(optionWords(command({ kind: "web", confirm: false }))).toEqual(["In every repository", "Opens without asking"]);
+  });
+
+  it("suggest a name for one that opens something", () => {
+    expect(suggestedName(command({ kind: "file", program: "{folder}/FeastOfTheForgotten.uproject" }))).toBe("Open FeastOfTheForgotten.uproject");
+    expect(suggestedName(command({ kind: "file", program: "C:\\Docs\\guide.pdf" }))).toBe("Open guide.pdf");
+    expect(suggestedName(command({ kind: "web", program: "https://www.ci.example.com/{repository}/{branch}" }))).toBe("Open ci.example.com");
+    // Nothing to go on.
+    expect(suggestedName(command({ kind: "file", program: "{folder}/{repository}.sln" }))).toBe("");
+    expect(suggestedName(command({ kind: "web", program: "{remote}" }))).toBe("");
+    expect(suggestedName(command({ kind: "run" }))).toBe("");
+    expect(suggestedName(command({ kind: "file", program: "  " }))).toBe("");
+  });
+});
+
+describe("a value Tributary doesn't know", () => {
+  it("is matched to the one most likely meant", () => {
+    for (const name of ["repoPath", "repo_path", "REPO-PATH", "path", "cwd", "workdir", "projectDir"]) expect(suggestPlaceholder(name), name).toBe("folder");
+    for (const name of ["commit", "hash", "commitHash", "rev"]) expect(suggestPlaceholder(name), name).toBe("sha");
+    for (const name of ["branchName", "branch_name", "ref", "currentBranch"]) expect(suggestPlaceholder(name), name).toBe("branch");
+    for (const name of ["remoteUrl", "url", "origin"]) expect(suggestPlaceholder(name), name).toBe("remote");
+    for (const name of ["repo", "repoName", "project"]) expect(suggestPlaceholder(name), name).toBe("repository");
+  });
+
+  it("is matched when a letter or two slipped", () => {
+    expect(suggestPlaceholder("brnach")).toBe("branch");
+    expect(suggestPlaceholder("foldr")).toBe("folder");
+    expect(suggestPlaceholder("Branches")).toBe("branch");
+    expect(suggestPlaceholder("shaa")).toBe("sha");
+    expect(suggestPlaceholder("repositry")).toBe("repository");
+  });
+
+  it("isn't matched to anything when nothing is close", () => {
+    expect(suggestPlaceholder("version")).toBeNull();
+    expect(suggestPlaceholder("HOME")).toBeNull();
+    expect(suggestPlaceholder("x")).toBeNull();
+  });
+
+  it("is found with other characters in its name, and can be changed to the right one everywhere", () => {
+    expect(placeholdersOf(command({ args: ["{repo_path}/x", "{repo.path}", "{ask:Version}"] })).unknown).toEqual(["{repo_path}", "{repo.path}"]);
+    expect(renamePlaceholder("{repoPath}\\Feast.uproject {repoPath} {{repoPath}} {repoPath:x}", "repoPath", "folder")).toBe("{folder}\\Feast.uproject {folder} {{repoPath}} {repoPath:x}");
+    // Left as typed when it's run.
+    expect(fill("{repo_path}", values())).toBe("{repo_path}");
   });
 });
 
@@ -203,6 +348,32 @@ describe("where one is offered", () => {
 });
 
 describe("saving one", () => {
+  it("needs what it opens: a file, or a web page's address", () => {
+    expect(commandProblem(command({ kind: "file", program: " " }), [])).toBe("Choose the file it opens.");
+    expect(commandProblem(command({ kind: "file", program: "Feast.uproject" }), [])).toBeNull();
+    expect(commandProblem(command({ kind: "web", program: "" }), [])).toBe("Type the address of the page it opens.");
+    expect(commandProblem(command({ kind: "web", program: "ci.example.com" }), [])).toBe("A web page's address starts with https:// or http://.");
+    expect(commandProblem(command({ kind: "web", program: "https://ci.example.com/{branch}" }), [])).toBeNull();
+    // One filled in from a value, whatever it turns out to be.
+    expect(commandProblem(command({ kind: "web", program: "{remote}" }), [])).toBeNull();
+  });
+
+  it("needs a place to start it from", () => {
+    expect(commandProblem(command({ places: [] }), [])).toBe("Pick at least one place to start it from.");
+    expect(stepProblem(command({ places: [] }), "places", [])).toBe("Pick at least one place to start it from.");
+    expect(stepProblem(command({ places: [] }), "name", [])).toBeNull();
+  });
+
+  it("checks each step on its own, and says which one isn't ready", () => {
+    const blank = command({ name: "", program: "", places: [] });
+    expect(stepProblem(blank, "kind", [])).toBeNull();
+    expect(stepProblem(blank, "what", [])).toBe("Choose the program it runs.");
+    expect(problemStep(blank, [])).toBe("what");
+    expect(problemStep({ ...blank, program: "make" }, [])).toBe("places");
+    expect(problemStep({ ...blank, program: "make", places: ["palette"] }, [])).toBe("name");
+    expect(problemStep(command(), [])).toBeNull();
+  });
+
   it("needs a name no other command has, and a program", () => {
     const others = [command({ id: "other", name: "Open the build page" })];
     expect(commandProblem(command({ name: "  " }), others)).toBe("Give it a name.");
@@ -213,16 +384,22 @@ describe("saving one", () => {
     expect(commandProblem(command({ id: "other", name: "Open the build page" }), others)).toBeNull();
   });
 
-  it("starts a new one in the commit and branch menus, asking first", () => {
+  it("starts a new one running a program, in the command palette, asking first", () => {
     const blank = blankCommand(null);
-    expect(blank).toMatchObject({ name: "", program: "", args: [], places: ["commit", "branch"], repository: null, quiet: false, confirm: true, direct: false });
+    expect(blank).toMatchObject({ name: "", kind: "run", program: "", args: [], places: ["palette"], repository: null, quiet: false, confirm: true, direct: false });
     expect(blank.id).not.toBe(blankCommand(null).id);
+    expect(blankCommand("/work/studio", "file")).toMatchObject({ kind: "file", repository: "/work/studio" });
   });
 
   it("knows a command by what it runs, not its name", () => {
     expect(fingerprint(command({ name: "Another name" }))).toBe(fingerprint(command()));
     expect(fingerprint(command({ args: ["production", "{branch}"] }))).not.toBe(fingerprint(command()));
     expect(fingerprint(command({ program: " ./tools/deploy.sh" }))).toBe(fingerprint(command()));
+    // What it does, too: opening a file isn't running it.
+    expect(fingerprint(command({ kind: "file", args: [] }))).not.toBe(fingerprint(command({ args: [] })));
+    expect(fingerprint(command({ kind: "file", args: [] }))).not.toBe(fingerprint(command({ kind: "web", args: [] })));
+    // One that runs a program is known as it was before there was a choice.
+    expect(fingerprint(command())).toBe(JSON.stringify(["./tools/deploy.sh", "staging", "{branch}"]));
   });
 });
 
@@ -238,7 +415,45 @@ describe("reading them from settings", () => {
       { id: "odd", name: "Odd", program: "make", args: ["test"], places: ["commit", "toolbar"], repository: 7, quiet: "yes" },
     ]);
     expect(read.map((one) => one.id)).toEqual(["deploy", "odd"]);
-    expect(read[1]).toEqual({ id: "odd", name: "Odd", program: "make", args: ["test"], places: ["commit"], repository: null, quiet: false, confirm: true, direct: false });
+    expect(read[1]).toEqual({ id: "odd", name: "Odd", kind: "run", program: "make", args: ["test"], places: ["commit"], repository: null, quiet: false, confirm: true, direct: false });
+  });
+
+  it("reads what each one does: one saved before there was a choice runs a program", () => {
+    const { kind: _kind, ...old } = command();
+    expect(readCommands([old])[0].kind).toBe("run");
+    expect(readCommands([command({ kind: "file", program: "Feast.uproject", args: [] })])[0].kind).toBe("file");
+    expect(readCommands([command({ kind: "web", program: "https://ci.example.com", args: [] })])[0].kind).toBe("web");
+    // A file or a page has no arguments.
+    expect(readCommands([command({ kind: "web", program: "https://ci.example.com", args: ["x"] })])[0].args).toEqual([]);
+    // Something a newer version does, which this one doesn't know: left out, rather than run.
+    expect(readCommands([{ ...command(), kind: "script" }])).toEqual([]);
+  });
+
+  it("keeps one saved by the version before as it was: what it runs, where, how, and that it's trusted", () => {
+    // As 0.26.0-beta.16 saves it: no kind, one argument on each line of the old window.
+    const saved = {
+      id: "open-in-unreal",
+      name: "Open in Unreal",
+      program: "C:\\Program Files\\Epic Games\\UE_5.8\\Engine\\Binaries\\Win64\\UnrealEditor.exe",
+      args: ["{folder}\\FeastOfTheForgotten.uproject", " -game ", "--title=Feast of the Forgotten", "it's \"quoted\""],
+      places: ["palette", "commit", "branch"],
+      repository: "D:\\Projects\\feast-of-the-forgotten",
+      quiet: true,
+      confirm: false,
+      direct: true,
+    };
+    const [read] = readCommands([saved]);
+    expect(read).toEqual({ ...saved, kind: "run" });
+    // Trusted by what it runs, worked out as before, so it doesn't ask again.
+    expect(fingerprint(read)).toBe(JSON.stringify([saved.program, ...saved.args]));
+    // Shown as one line, then saved again untouched: the same program and arguments.
+    expect(fromLine(typedLine(read))).toEqual({ program: saved.program, args: saved.args });
+    expect(prepare(read, values())).toEqual(prepare(saved, values()));
+    expect(readCommands(JSON.parse(JSON.stringify([read])))).toEqual([read]);
+  });
+
+  it("reads the toolbar's Open menu as a place", () => {
+    expect(readCommands([command({ places: ["open", "palette", "commit", "branch"] })])[0].places).toEqual(["open", "palette", "commit", "branch"]);
   });
 
   it("asks before running unless it was set not to", () => {

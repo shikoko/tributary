@@ -1,8 +1,9 @@
 // Custom commands, for the whole window: the list (with Tributary's other settings), making
-// and changing one, and running one from a menu or the command palette, asking first when
-// it should, with what it prints in the Activity panel or a message when it's done.
+// and changing one (in Settings too), and running one from a menu or the command palette,
+// asking first when it should, with what it prints in the Activity panel or a message when
+// it's done. One that opens a file or a web page just opens it.
 import { createContext, useCallback, useContext, useRef, useState } from "react";
-import { onCustomCommandOutput, remotes, runCustomCommand, stopCustomCommand } from "../api";
+import { onCustomCommandOutput, openCustomFile, remotes, runCustomCommand, stopCustomCommand } from "../api";
 import type { ToastMessage } from "../components/Toast";
 import { WarningIcon } from "../components/Icons";
 import {
@@ -10,7 +11,9 @@ import {
   TRUSTED_COMMANDS,
   blankCommand,
   commandLine,
+  fill,
   fingerprint,
+  folderName,
   missingValue,
   placeholdersOf,
   prepare,
@@ -18,20 +21,29 @@ import {
   valuesFor,
   type CommandPlace,
   type CommandRepository,
+  type CommandStep,
   type CommandTarget,
   type CommandValues,
   type CustomCommand,
 } from "../lib/customCommands";
 import { customRuns, whyItFailed } from "../lib/customRuns";
+import { openInBrowser } from "../lib/weblinks";
 import { useStoredState } from "../lib/settings";
 import { useSubscription } from "./useWindowEvents";
 import { t } from "../i18n";
 
-/** A command being made or changed, in its window. */
+/**
+ * A command being made or changed, in Settings: a new one step by step, or a saved one's
+ * summary (`step` null) or one of its parts (`step`), on a page of its own.
+ */
 export interface CommandEdit {
   command: CustomCommand;
   isNew: boolean;
+  step: CommandStep | null;
 }
+
+/** How trying a command from Settings went: its run (a program), or what opened, or why it couldn't. */
+export type TryOutcome = { run: number } | { opened: string } | { error: string };
 
 /** A command about to run that asks first: shown in its window (see RunCustomCommandDialog). */
 export interface CommandAsk {
@@ -87,9 +99,31 @@ export function useCustomCommands({ notify, showActivity, openSettings }: Option
     return found;
   };
 
-  /** Run it now: what it prints goes to the Activity panel, or (quiet) a message says how it went. */
+  /**
+   * Open the file or web page `command` opens, with `values`: resolves to what opened (the
+   * file, or the page's address), or rejects with why it couldn't.
+   */
+  const openIt = async (command: CustomCommand, values: CommandValues): Promise<string> => {
+    const what = fill(command.program.trim(), values, () => "");
+    if (command.kind === "web") {
+      if (!/^https?:\/\/\S/i.test(what)) throw new Error(t("customCommands.addressIsntAWebPage", { address: what || "“”" }));
+      openInBrowser(what);
+      return what;
+    }
+    return openCustomFile(values.folder, what);
+  };
+
+  /** Run it now: what it prints goes to the Activity panel, or (quiet) a message says how it went. A file or web page opens. */
   const launch = (command: CustomCommand, values: CommandValues) => {
     trust(command);
+    if (command.kind !== "run") {
+      openIt(command, values).then(
+        (opened) => notify({ text: t("customCommands.openedName", { name: command.kind === "web" ? command.name : folderName(opened) }) }),
+        (error: unknown) =>
+          notify({ text: t("customCommands.nameCouldntOpenError", { name: command.name, error: error instanceof Error ? error.message : String(error) }), icon: <WarningIcon size={14} /> }),
+      );
+      return;
+    }
     const { program, args } = prepare(command, values);
     const id = nextRunId();
     customRuns.start({ id, name: command.name, line: commandLine(program, args), folder: values.folder, quiet: command.quiet });
@@ -137,18 +171,53 @@ export function useCustomCommands({ notify, showActivity, openSettings }: Option
     else launch(command, values);
   };
 
+  /**
+   * Try `command` from Settings, on `repository` as it is (its checked-out commit and branch),
+   * with `asked` for the values it asks for: a program runs, what it prints kept as a run
+   * (in the Activity panel too); a file or web page opens.
+   */
+  const tryIt = async (command: CustomCommand, repository: CommandRepository, asked: Record<string, string> = {}): Promise<TryOutcome> => {
+    const { uses } = placeholdersOf(command);
+    const known = uses.has("remote") ? await readAddresses(repository.path) : (addresses.current.get(repository.path) ?? {});
+    const values = valuesFor(repository, { kind: "head" }, known, asked);
+    const missing = missingValue(command, values);
+    if (missing) return { error: missing };
+    if (command.kind !== "run") {
+      try {
+        return { opened: await openIt(command, values) };
+      } catch (error) {
+        return { error: error instanceof Error ? error.message : String(error) };
+      }
+    }
+    const { program, args } = prepare(command, values);
+    const id = nextRunId();
+    customRuns.start({ id, name: command.name.trim() || t("customCommands.customCommand"), line: commandLine(program, args), folder: values.folder, quiet: true });
+    runCustomCommand(id, values.folder, program, args).then(
+      (end) => customRuns.finish(id, end),
+      (error: unknown) => customRuns.finish(id, { code: null, stopped: false, error: error instanceof Error ? error.message : String(error) }),
+    );
+    return { run: id };
+  };
+
   return {
     list,
     save,
     remove,
     isTrusted,
     editing,
-    /** Change `command`, or make a new one (offered in `place`, perhaps). */
+    /**
+     * Change `command` in Settings (its summary), or make a new one, step by step (offered in
+     * `place`, when it's set up from there).
+     */
     edit: (command: CustomCommand | null, place?: CommandPlace) => {
-      if (command) setEditing({ command, isNew: false });
-      else setEditing({ command: { ...blankCommand(null), places: place ? [place] : ["commit", "branch"] }, isNew: true });
+      if (command) setEditing({ command, isNew: false, step: null });
+      else setEditing({ command: { ...blankCommand(null), places: [place ?? "palette"] }, isNew: true, step: null });
+      openSettings();
     },
+    /** Change one part of the command being changed (`step`), or go back to its summary (null). */
+    editStep: (step: CommandStep | null) => setEditing((now) => (now ? { ...now, step } : now)),
     closeEdit: () => setEditing(null),
+    tryIt,
     asking,
     /** Run the command asked about, with what was typed; `dontAskAgain`: it runs straight away from now on. */
     answer: (asked: Record<string, string>, dontAskAgain: boolean) => {

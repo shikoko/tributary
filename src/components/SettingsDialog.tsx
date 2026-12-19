@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { stepFocus } from "../lib/inputMode";
 import { Dialog } from "./Dialog";
 import { ChevronRightIcon, CloseIcon } from "./Icons";
@@ -45,6 +46,38 @@ export interface SettingsSection {
   /** A line under the title, about the whole section. */
   intro?: string;
   rows: SettingRow[];
+  /** A page of its own in place of the settings, for now (making a custom command, say). */
+  page?: SettingsPage;
+}
+
+/**
+ * A page shown in place of a section's settings, with buttons of its own at the bottom of
+ * the window (see `SettingsPageButtons`), like a custom command being set up.
+ */
+export interface SettingsPage {
+  /** What the page is, for the panel's name. */
+  label: string;
+  content: ReactNode;
+  /** Esc, or a click outside the window: back out of the page, rather than out of Settings. */
+  onCancel: () => void;
+}
+
+/** Where a page's buttons go (the bottom of the window), and closing Settings. */
+const PageContext = createContext<{ buttons: HTMLElement | null; close: () => void } | null>(null);
+
+/**
+ * A page's buttons, at the bottom of the Settings window in place of Done. Outside Settings
+ * (in a test, say) they're drawn where they are.
+ */
+export function SettingsPageButtons({ children }: { children: ReactNode }) {
+  const page = useContext(PageContext);
+  if (!page) return <div className="settings-page-buttons">{children}</div>;
+  return page.buttons ? createPortal(children, page.buttons) : null;
+}
+
+/** Closes the Settings window a page is in (nothing outside one). */
+export function useCloseSettings(): () => void {
+  return useContext(PageContext)?.close ?? (() => {});
 }
 
 /**
@@ -64,17 +97,24 @@ export function SettingsDialog({
   onClose: () => void;
 }) {
   const [chosen, setChosen] = useState(initial ?? sections[0]?.id);
+  const [buttons, setButtons] = useState<HTMLElement | null>(null);
   const section = sections.find((candidate) => candidate.id === chosen) ?? sections[0];
   const parent = section?.parent ? sections.find((candidate) => candidate.id === section.parent) : undefined;
+  const page = section?.page;
   return (
     <Dialog
       title={title}
       className="settings-window"
-      onCancel={onClose}
+      onCancel={page ? page.onCancel : onClose}
       buttons={
-        <Button kind="secondary" onClick={onClose} autoFocus>
-          {t("common.done")}
-        </Button>
+        page ? (
+          // The page's own buttons go in here.
+          <div ref={setButtons} className="settings-page-buttons" />
+        ) : (
+          <Button kind="secondary" onClick={onClose} autoFocus>
+            {t("common.done")}
+          </Button>
+        )
       }
     >
       <div className="settings">
@@ -115,7 +155,12 @@ export function SettingsDialog({
             ];
           })}
         </nav>
-        {section && (
+        {section && page && (
+          <section key={`${section.id}:page`} className="settings-panel settings-page" id="settings-panel" role="tabpanel" aria-label={page.label}>
+            <PageContext.Provider value={{ buttons, close: onClose }}>{page.content}</PageContext.Provider>
+          </section>
+        )}
+        {section && !page && (
           <section key={section.id} className="settings-panel" id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${section.id}`}>
             <h3>
               {parent && (
