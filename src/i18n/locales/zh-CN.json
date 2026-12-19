@@ -2243,6 +2243,7 @@
   "activityPanel.noGitCommandsYet": "尚未运行任何 Git 命令。",
   "activityPanel.background": "后台",
   "activityPanel.copyTheCommand": "复制命令",
+  "activityPanel.copyTheOutput": "复制输出",
   "activityPanel.noOutput": "（无输出）",
   "activityPanel.yourOwnCommandsAndWhatThey": "你运行的自定义命令及其输出。",
   "activityPanel.noCustomCommandsHaveRun": "尚未运行过自定义命令。可在“设置 → 自定义命令”中添加。",

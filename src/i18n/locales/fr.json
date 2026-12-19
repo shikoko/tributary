@@ -2407,6 +2407,7 @@
   "activityPanel.noGitCommandsYet": "Aucune commande Git pour l’instant.",
   "activityPanel.background": "arrière-plan",
   "activityPanel.copyTheCommand": "Copier la commande",
+  "activityPanel.copyTheOutput": "Copier la sortie",
   "activityPanel.noOutput": "(aucune sortie)",
   "activityPanel.yourOwnCommandsAndWhatThey": "Vos commandes et leur sortie.",
   "activityPanel.noCustomCommandsHaveRun": "Aucune commande personnalisée n’a encore été exécutée. Ajoutez-en dans Paramètres → Commandes personnalisées.",
