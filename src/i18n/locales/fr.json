@@ -2474,7 +2474,6 @@
   "customCommandDialog.itIsntInAnyMenu": "La commande ne figure encore dans aucun menu.",
   "customCommandDialog.putItInTheMenuItself": "Afficher directement dans le menu, hors du sous-menu « Commandes personnalisées »",
   "customCommandDialog.repositories": "Dépôts",
-  "customCommandDialog.onlyRepository": "Uniquement {repository}",
   "customCommandDialog.everyRepository": "Tous les dépôts",
   "customCommandDialog.whenItRuns": "À l’exécution",
   "customCommandDialog.showWhatItPrints": "Afficher la sortie",

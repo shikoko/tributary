@@ -513,14 +513,14 @@ const deploy: CustomCommand = {
   program: "./tools/deploy.sh",
   args: ["staging", "{branch}"],
   places: ["branch", "palette"],
-  repository: null,
+  repositories: [],
   quiet: false,
   direct: false,
   confirm: true,
 };
 const check: CustomCommand = { ...deploy, id: "check", name: "Check this commit", program: "npm", args: ["run", "check", "--", "{sha}"], places: ["commit"] };
 const release: CustomCommand = { ...deploy, id: "release", name: "Start a release", args: ["{ask:Version}", "{remote}"], places: ["commit", "branch"] };
-const elsewhere: CustomCommand = { ...deploy, id: "website", name: "Publish the website", places: ["commit", "branch"], repository: "/work/website" };
+const elsewhere: CustomCommand = { ...deploy, id: "website", name: "Publish the website", places: ["commit", "branch"], repositories: ["/work/website"] };
 
 /** A menu's context with custom commands, and what was asked of them. */
 function withCommands(list: CustomCommand[], options: Parameters<typeof context>[0] = {}) {

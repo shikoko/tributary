@@ -76,6 +76,13 @@ export const CodeIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Curly braces: a value put in, like {branch}. */
+export const BracesIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M6 2.75c-1.25 0-1.75.6-1.75 1.75v1.6c0 .9-.45 1.4-1.5 1.9 1.05.5 1.5 1 1.5 1.9v1.6c0 1.15.5 1.75 1.75 1.75M10 2.75c1.25 0 1.75.6 1.75 1.75v1.6c0 .9.45 1.4 1.5 1.9-1.05.5-1.5 1-1.5 1.9v1.6c0 1.15-.5 1.75-1.75 1.75" />
+  </Icon>
+);
+
 /** A prompt in a window: a terminal. */
 export const FileIcon = (p: IconProps) => (
   <Icon {...p}>

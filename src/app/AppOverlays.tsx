@@ -195,6 +195,7 @@ export function AppOverlays(props: Props) {
                         others={custom.list}
                         repository={props.commandRepository}
                         addresses={props.commandRepository ? custom.addressesOf(props.commandRepository.path) : {}}
+                        known={loadRecent()}
                         readAddresses={custom.readAddresses}
                         site={props.commandSite}
                         onBack={custom.closeEdit}

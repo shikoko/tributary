@@ -64,11 +64,11 @@ export function applySettings(file: unknown, storage: Storage, repositories: str
     } catch {
       continue;
     }
-    // Commands kept to one repository: to the one with the same folder name here.
+    // Commands kept to some repositories: to the ones with the same folder names here.
     if (key === CUSTOM_COMMANDS) {
       const saved = readCommands(JSON.parse(value));
       const commands = moveCommands(saved, repositories);
-      commands.forEach((command, index) => command.repository !== saved[index].repository && moved.add(command.repository!));
+      commands.forEach((command, index) => command.repositories.forEach((path, at) => path !== saved[index].repositories[at] && moved.add(path)));
       storage.setItem(PREFIX + key, JSON.stringify(commands));
       settings++;
       continue;

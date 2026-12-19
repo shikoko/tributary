@@ -2556,7 +2556,6 @@
   "customCommandDialog.itIsntInAnyMenu": "Пока не отображается ни в одном меню.",
   "customCommandDialog.putItInTheMenuItself": "Показывать прямо в меню, вне подменю «Пользовательские команды»",
   "customCommandDialog.repositories": "Репозитории",
-  "customCommandDialog.onlyRepository": "Только {repository}",
   "customCommandDialog.everyRepository": "Все репозитории",
   "customCommandDialog.whenItRuns": "При запуске",
   "customCommandDialog.showWhatItPrints": "Показывать вывод",

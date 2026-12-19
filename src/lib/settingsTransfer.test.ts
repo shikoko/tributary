@@ -67,8 +67,9 @@ describe("moving settings", () => {
   it("takes custom commands along, but not which ones have run here, so imported ones ask first", () => {
     // Put in the branch menu itself, which goes along too.
     // Saved before there was a choice of what it does, so without one.
+    // Kept to no repository the way it was before there could be several.
     const deploy = { id: "deploy", name: "Deploy to staging", program: "./tools/deploy.sh", args: ["staging", "{branch}"], places: ["branch"], repository: null, quiet: false, confirm: false, direct: true };
-    const open = { id: "open", name: "Open Feast", kind: "file", program: "Feast.uproject", args: [], places: ["open"], repository: null, quiet: false, confirm: true, direct: false };
+    const open = { id: "open", name: "Open Feast", kind: "file", program: "Feast.uproject", args: [], places: ["open"], repositories: [], quiet: false, confirm: true, direct: false };
     const file = collectSettings(
       memory({
         "tributary.customCommands": JSON.stringify([deploy, open]),
@@ -80,29 +81,33 @@ describe("moving settings", () => {
     const storage = memory();
     applySettings({ ...file, settings: { ...file.settings, "customCommands.trusted": '["anything"]' } }, storage, []);
     expect(storage.getItem("tributary.customCommands.trusted")).toBeNull();
-    expect(JSON.parse(storage.getItem("tributary.customCommands")!)).toEqual([{ ...deploy, kind: "run" }, open]);
+    const { repository: _repository, ...rest } = deploy;
+    expect(JSON.parse(storage.getItem("tributary.customCommands")!)).toEqual([{ ...rest, kind: "run", repositories: [] }, open]);
   });
 
-  it("puts a command kept to one repository on the repository with the same folder name", () => {
+  it("puts a command kept to some repositories on the repositories with the same folder names", () => {
+    // As it was saved before there could be several, and now.
     const command = (id: string, repository: string | null) => ({ id, name: id, program: "make", args: [], places: ["commit"], repository, quiet: false, confirm: true });
+    const several = { id: "d", name: "d", program: "make", args: [], places: ["commit"], repositories: ["/Users/maya/feast", "/Users/maya/notes"], quiet: false, confirm: true };
     const storage = memory();
     const result = applySettings(
       {
         app: "Tributary",
         version: 1,
         exported: "",
-        settings: { customCommands: JSON.stringify([command("a", "/Users/maya/feast"), command("b", "/Users/maya/garden"), command("c", null), { broken: true }]) },
+        settings: { customCommands: JSON.stringify([command("a", "/Users/maya/feast"), command("b", "/Users/maya/garden"), command("c", null), { broken: true }, several]) },
       },
       storage,
-      ["C:\\Projects\\feast"],
+      ["C:\\Projects\\feast", "C:\\Projects\\notes"],
     );
-    expect(result).toEqual({ settings: 1, repositories: 1 });
-    const saved = JSON.parse(storage.getItem("tributary.customCommands")!) as { id: string; repository: string | null }[];
+    expect(result).toEqual({ settings: 1, repositories: 2 });
+    const saved = JSON.parse(storage.getItem("tributary.customCommands")!) as { id: string; repositories: string[] }[];
     // Anything malformed is left out.
-    expect(saved.map((one) => [one.id, one.repository])).toEqual([
-      ["a", "C:\\Projects\\feast"],
-      ["b", "/Users/maya/garden"],
-      ["c", null],
+    expect(saved.map((one) => [one.id, one.repositories])).toEqual([
+      ["a", ["C:\\Projects\\feast"]],
+      ["b", ["/Users/maya/garden"]],
+      ["c", []],
+      ["d", ["C:\\Projects\\feast", "C:\\Projects\\notes"]],
     ]);
   });
 });

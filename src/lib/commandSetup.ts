@@ -1,6 +1,6 @@
-// Typing a custom command's line in Settings: the values offered after a "{", and putting a
-// value where the cursor is.
-import { openQuote, type Placeholder } from "./customCommands";
+// Typing a custom command's line in Settings: the values offered after a "{", putting a value
+// where the cursor is, and its arguments one by one.
+import { joinLine, openQuote, type CustomCommand, type Placeholder } from "./customCommands";
 
 /** The values offered, in the order they're offered: the ones people use most first, then "Ask me…". */
 export const OFFERED: readonly (Placeholder | "ask")[] = ["folder", "branch", "sha", "remote", "repository", "ask"];
@@ -55,4 +55,26 @@ export function insertValue(text: string, start: number, end: number, written: s
   // "Ask me…": its label selected, to type over.
   const ask = /^\{ask:([^{}]*)\}$/.exec(written);
   return { value, select: ask ? [at - 1 - ask[1].length, at - 1] : [at, at] };
+}
+
+/** `args` with the one at `from` moved to `to` (as it is when either isn't one of them). */
+export function moveArgument(args: string[], from: number, to: number): string[] {
+  if (from === to || from < 0 || to < 0 || from >= args.length || to >= args.length) return args;
+  const next = [...args];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
+/** Where a row dragged from `from` lands, its middle at `middle`: after every other row whose middle (`middles`, in order) is above it. */
+export function dropIndex(middles: number[], from: number, middle: number): number {
+  return middles.filter((other, index) => index !== from && other < middle).length;
+}
+
+/**
+ * The command line that runs `program` with what was typed as the program (a file that can't
+ * run by itself, like a .uproject) as its first argument, before the others.
+ */
+export function runWith(program: string, command: Pick<CustomCommand, "program" | "args">): string {
+  return joinLine([program, command.program.trim(), ...command.args]);
 }

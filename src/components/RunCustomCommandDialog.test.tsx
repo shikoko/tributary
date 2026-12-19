@@ -10,7 +10,7 @@ const deploy: CustomCommand = {
   program: "./tools/deploy.sh",
   args: ["staging", "{branch}"],
   places: ["branch", "palette"],
-  repository: null,
+  repositories: [],
   quiet: false,
   direct: false,
   confirm: true,

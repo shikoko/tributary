@@ -2310,7 +2310,6 @@
   "customCommandDialog.itIsntInAnyMenu": "尚未在任何菜单中显示。",
   "customCommandDialog.putItInTheMenuItself": "直接在菜单中显示此命令，不放在“自定义命令”子菜单里",
   "customCommandDialog.repositories": "仓库",
-  "customCommandDialog.onlyRepository": "仅 {repository}",
   "customCommandDialog.everyRepository": "所有仓库",
   "customCommandDialog.whenItRuns": "运行时",
   "customCommandDialog.showWhatItPrints": "显示输出",
