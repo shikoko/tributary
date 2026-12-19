@@ -159,6 +159,44 @@
   white-space: nowrap;
 }
 
+/* Closing the changes: a button with a border, set apart from the view's icons before it, with
+   the key that does it, Esc, before its cross. As tall as those icons' buttons: even, so the
+   key (even too, for its words at --type-xs: see --cap-pixels) is in its middle, and its words
+   in the key's, on whole screen pixels at 100%, 150% and 200%. The key stays when the changes
+   are narrow, as the tool button's name doesn't: it's the point. */
+.diff-header .diff-close {
+  height: 28px;
+  gap: var(--space-4);
+  /* Less after the cross, whose lines stand 4px inside its box. */
+  padding: 0 var(--space-2) 0 var(--space-4);
+}
+
+.diff-close-key {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--space-6);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  box-shadow: inset 0 -1px 0 var(--border);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  line-height: 1;
+}
+
+/* Trimmed to its capitals, so it sits in the key's middle (see .button-label). */
+.diff-close-key-label {
+  text-box: trim-both cap alphabetic;
+  height: var(--cap-pixels);
+  align-content: unsafe end;
+}
+
+.diff-close:hover .diff-close-key {
+  border-color: var(--border-hover);
+  color: var(--text-secondary);
+}
+
 /* When the changes are narrow, the tool button shows only its icon (its name is in the tooltip).
    (Only a button with an icon: one with just words keeps them.) */
 .diff-header {

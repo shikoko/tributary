@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { chosenIn, linesLabel, linesOf, NOTHING_CHOSEN, readAgain, type Chosen } from "../../lib/lineSelection";
 import { languageFor } from "../../lib/syntax";
 import type { Action, FileDiff, LineMode } from "../../api";
@@ -25,6 +25,9 @@ import { Button } from "../ui/Button";
 import { CommitBar } from "./CommitBar";
 import { t } from "../../i18n";
 import { SwitchHighlight } from "../SwitchHighlight";
+
+/** The key that closes the changes, as keyboards label it in every language. */
+const ESC = "Esc";
 
 interface Props {
   repoPath: string;
@@ -207,6 +210,7 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
   const both = Boolean(diff?.media && diff.hunks.length > 0);
   const showMedia = Boolean(diff?.media && !(both && asText));
   const tools = useDiffTools(repoPath);
+  const closeId = useId();
   const owners = useCodeOwners(repoPath, path);
   const tool = tools ? (conflicted ? tools.merge : tools.diff) : null;
   /** Open the file in the diff (or merge) tool, or choose one first. */
@@ -345,7 +349,16 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
             <BlameIcon size={15} />
           </Button>
         )}
-        <Button kind="icon" onClick={onClose} title={t("common.closeEsc")} aria-label={t("diffView.closeTheChanges")}>
+        {/* Set apart from the view's icons, with its key, so it's clear how to leave. Its name is
+            what it does, then the key it shows ("Close the changes Esc"): speech control finds a
+            button by the words on it. */}
+        <Button kind="outline" className="tool-button diff-close" onClick={onClose} title={t("common.closeEsc")} aria-labelledby={`${closeId}-name ${closeId}-key`}>
+          <span id={`${closeId}-name`} hidden>
+            {t("diffView.closeTheChanges")}
+          </span>
+          <kbd id={`${closeId}-key`} className="diff-close-key">
+            <span className="diff-close-key-label">{ESC}</span>
+          </kbd>
           <CloseIcon />
         </Button>
       </header>
