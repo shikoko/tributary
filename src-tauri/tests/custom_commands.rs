@@ -7,7 +7,6 @@ mod common;
 
 use std::cell::RefCell;
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use common::TempRepo;
 use tributary_lib::custom_commands::{self, CommandEnd};
@@ -122,6 +121,7 @@ fn says_when_it_cant_start() {
 mod scripts {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
 
     /// A script in the repository, at `tools/<name>`, that can be run.
     fn script(repo: &TempRepo, name: &str, body: &str) {
