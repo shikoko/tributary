@@ -14,17 +14,20 @@ const github = (root) =>
   );
 
 /**
- * The pull request badges in `screenshot` whose checks' icon doesn't have as many rows of the
- * badge's colour above it as below (or one more, where the room left can't be shared evenly):
- * each one's name and the two counts. `badges` are where each badge and its icon are, in CSS
- * pixels. The badge's colour is taken just inside its top, above the icon; a row is the
- * badge's where most of it is that colour, and the icon's where, between the row's ends
- * (the corners are round), a pixel differs from it by at least half the most any does.
+ * The pull request badges in `screenshot` off the middle of their branch's label, or whose
+ * checks' icon is off the middle of the badge: each one's name and the rows of pixels above
+ * and below it. Off the middle is more rows on one side than one more than the other (where
+ * the room left is odd, it can't be shared evenly). `badges` are where each badge, its icon
+ * and its label (when it's in one, at full strength) are, in CSS pixels. The badge's colour is
+ * taken just inside its top, above the icon; a row is the badge's where most of it is that
+ * colour, and the icon's where, between the row's ends (the corners are round), a pixel
+ * differs from it by at least half the most any does. The label's rows are those of its colour
+ * in the gap just before the badge.
  */
-function iconsOffMiddle(screenshot, badges, scale) {
+function badgesOffMiddle(screenshot, badges, scale) {
   const difference = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
   const found = [];
-  for (const { name, box, icon } of badges) {
+  for (const { name, box, icon, label } of badges) {
     const [left, right] = [Math.floor(box.left * scale), Math.ceil(box.right * scale)];
     const fill = screenshot.at(Math.round(((icon.left + icon.right) / 2) * scale), Math.round((box.top + 1) * scale));
     const rows = [];
@@ -35,13 +38,22 @@ function iconsOffMiddle(screenshot, badges, scale) {
       let ink = 0;
       const [from, to] = [Math.max(Math.floor(icon.left * scale), filled[0] + 1), Math.min(Math.ceil(icon.right * scale), filled.at(-1))];
       for (let x = from; x < to; x++) ink = Math.max(ink, difference(screenshot.at(x, y), fill));
-      rows.push(ink);
+      rows.push({ y, ink });
     }
-    const full = Math.max(...rows);
-    const first = rows.findIndex((ink) => ink >= full / 2);
-    const below = [...rows].reverse().findIndex((ink) => ink >= full / 2);
+    const full = Math.max(...rows.map((row) => row.ink));
+    const first = rows.findIndex((row) => row.ink >= full / 2);
+    const below = [...rows].reverse().findIndex((row) => row.ink >= full / 2);
     if (full < 90 || first < 0) found.push(`${name}: no icon found`);
-    else if (Math.abs(first - below) > 1) found.push(`${name}: ${first} above, ${below} below (of ${rows.length})`);
+    else if (Math.abs(first - below) > 1) found.push(`${name}'s icon: ${first} above, ${below} below (of ${rows.length})`);
+    if (!label || !rows.length) continue;
+    const x = Math.round((box.left - 2) * scale);
+    const labelFill = screenshot.at(x, Math.round(((label.top + label.bottom) / 2) * scale));
+    const inLabel = (y) => difference(screenshot.at(x, y), labelFill) < 20;
+    let [top, bottom] = [rows[0].y, rows.at(-1).y];
+    while (inLabel(top - 1)) top--;
+    while (inLabel(bottom + 1)) bottom++;
+    const [above, under] = [rows[0].y - top, bottom - rows.at(-1).y];
+    if (Math.abs(above - under) > 1) found.push(`${name} in its label: ${above} above, ${under} below (of ${bottom - top + 1})`);
   }
   return found;
 }
@@ -111,15 +123,17 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     }
   });
 
-  await step("keeps the checks' icon in the middle of its badge at 125%, 150% and 175%", async () => {
+  await step("keeps pull request badges in the middle of their labels, and their icons in the middle of them, at 125% to 200%", async () => {
     // At 150%, in the app's window on Windows, the cross on a commit list's label was a screen
-    // pixel low: 6 pixels of the badge above it and 4 below. A page given its scale by
-    // Playwright, as above, is laid out in CSS pixels and rounds otherwise (the cross was in
-    // the middle there), so this is a browser of its own at each scale, as a display set to it
-    // gives one. With the window's content a pixel lower too: where a badge starts, on an odd
-    // or an even screen pixel, decided which way it rounded. The option is Chromium's.
+    // pixel low in its badge: 6 pixels of the badge above it and 4 below. And the badge sat
+    // high in its label, in the commit list and in a commit's details: 4 pixels of the label
+    // above it and 6 below (6 and 8 at 200%). A page given its scale by Playwright, as above, is
+    // laid out in CSS pixels and rounds otherwise (the cross was in the middle there), so this
+    // is a browser of its own at each scale, as a display set to it gives one. With the window's
+    // content a pixel lower too: where a badge starts, on an odd or an even screen pixel,
+    // decided which way it rounded. The option is Chromium's.
     if (browserName !== "chromium") return;
-    for (const scale of [1.25, 1.5, 1.75]) {
+    for (const scale of [1.25, 1.5, 1.75, 2]) {
       const scaled = await browser.browserType().launch({ args: [`--force-device-scale-factor=${scale}`, "--window-size=1440,860"] });
       try {
         const page = await scaled.newPage({ viewport: null, userAgent });
@@ -135,6 +149,10 @@ export default async function ({ browserName, page, demos, folder, preview, brow
         await page.locator(".commit-list .pr-badge.success").first().waitFor({ timeout: 15_000 });
         await page.evaluate(() => document.fonts.ready);
         expect((await page.evaluate(() => devicePixelRatio)) === scale, `the page's scale is ${await page.evaluate(() => devicePixelRatio)}, not ${scale}`);
+        // The commit with #14's failed checks, so its details show the badge with its number.
+        await page.locator(".commit-row", { has: page.locator(".pr-badge.failure") }).first().click();
+        await page.locator(".details-refs .pr-badge").first().waitFor({ timeout: 5000 });
+        await page.mouse.move(700, 855);
         for (const lower of [0, 1]) {
           await page.evaluate((lower) => {
             const root = document.getElementById("root");
@@ -143,15 +161,20 @@ export default async function ({ browserName, page, demos, folder, preview, brow
           }, lower);
           await page.waitForFunction(`(${moving})() === 0`, null, { timeout: 3000 }).catch(() => {});
           const badges = await page.evaluate(() =>
-            [...document.querySelectorAll(".commit-list .pr-badge.with-icon, .sidebar-item .pr-badge.with-icon")].flatMap((badge) => {
+            [...document.querySelectorAll(".commit-list .pr-badge.with-icon, .sidebar-item .pr-badge.with-icon, .details-refs .pr-badge.with-icon")].flatMap((badge) => {
               const box = badge.getBoundingClientRect();
               const icon = badge.querySelector(".pr-check-icon").getBoundingClientRect();
               if (box.top < 0 || box.bottom > innerHeight || box.right > innerWidth) return [];
-              return [{ name: `${badge.closest(".sidebar") ? "the sidebar's" : "a label's"} ${badge.getAttribute("aria-label")}`, box: { top: box.top, bottom: box.bottom, left: box.left, right: box.right }, icon: { left: icon.left, right: icon.right } }];
+              // A label faded with its row has too little colour to tell from the row's.
+              const pill = badge.closest(".ref-pill");
+              const label = pill && getComputedStyle(pill).opacity === "1" ? pill.getBoundingClientRect() : null;
+              const where = badge.closest(".sidebar") ? "the sidebar's" : badge.closest(".details") ? "the details'" : "a label's";
+              return [{ name: `${where} ${badge.getAttribute("aria-label")}`, box: { top: box.top, bottom: box.bottom, left: box.left, right: box.right }, icon: { left: icon.left, right: icon.right }, label: label && { top: label.top, bottom: label.bottom } }];
             }),
           );
-          expect(badges.some((badge) => badge.name.startsWith("a label's")) && badges.some((badge) => badge.name.startsWith("the sidebar's")), `badges measured: ${badges.map((badge) => badge.name).join(", ")}`);
-          const found = iconsOffMiddle(decodePng(await page.screenshot()), badges, scale);
+          const measured = (where) => badges.some((badge) => badge.name.startsWith(where));
+          expect(measured("a label's") && measured("the sidebar's") && measured("the details'") && badges.filter((badge) => badge.label).length >= 2, `badges measured: ${badges.map((badge) => `${badge.name}${badge.label ? " (and its label)" : ""}`).join(", ")}`);
+          const found = badgesOffMiddle(decodePng(await page.screenshot()), badges, scale);
           expect(found.length === 0, `at ${scale * 100}%${lower ? ", a pixel lower" : ""}: ${found.join("; ")}`);
         }
       } finally {

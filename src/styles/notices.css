@@ -293,11 +293,17 @@
    the badge's colour goes on the nearest screen pixel. So the badge has to start on a whole
    pixel too, or the number sits half a pixel low in it: a screen pixel at 150% and 200%,
    where a pull request's number in the sidebar had 6 pixels above it and 3 below. Centred in the sidebar's
-   27px rows, or in a label's 19px inside, the 14px badge starts half a pixel down; a pixel
-   of margin below moves it up onto a whole one, as the toolbar's buttons and the commit
-   list's labels are (see .toolbar .tool-button and .refs-cell .ref-pill). */
-.sidebar-item .pr-badge,
-.ref-pill .pr-badge {
+   27px rows, the 14px badge starts half a pixel down; a pixel of margin below moves it up
+   onto a whole one, as the toolbar's buttons and the commit list's labels are (see
+   .toolbar .tool-button and .refs-cell .ref-pill).
+
+   Not in a branch's label: there that pixel put the badge above the label's middle at every
+   scale (in Windows at 150%, 4 screen pixels above it and 6 below; on a Mac, 6 and 8), and
+   without it the number stays in the badge's middle, in Chromium started at each scale and
+   in WebKit. In a label's 19px inside the room around the badge is odd at 100%, so it's a
+   pixel low there (4 above, 3 below, with the label's border), as the label's cloud and
+   laptop are. */
+.sidebar-item .pr-badge {
   margin-bottom: 1px;
 }
 
