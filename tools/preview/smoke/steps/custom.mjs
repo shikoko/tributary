@@ -134,6 +134,19 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     expect(!(await settings.getByRole("checkbox", { name: /^A branch's menu/ }).isChecked()), "a branch's menu is ticked");
     expect(!(await settings.getByRole("checkbox", { name: /^The command palette/ }).isChecked()), "the command palette is ticked");
     expect((await settings.locator(".place-picture").count()) === 4, "a place has no picture");
+    // Each picture's menus are all in it, however long the command's name.
+    const cut = await settings.locator(".place-picture").evaluateAll((pictures) =>
+      pictures.flatMap((picture) => {
+        const edge = picture.getBoundingClientRect();
+        return [...picture.querySelectorAll(".context-menu, .palette")]
+          .filter((one) => {
+            const box = one.getBoundingClientRect();
+            return box.left < edge.left - 1 || box.right > edge.right + 1 || box.bottom > edge.bottom + 1;
+          })
+          .map((one) => one.textContent.slice(0, 40));
+      }),
+    );
+    expect(cut.length === 0, `cut off in a picture: ${cut.join("; ")}`);
     // Not none.
     await settings.getByRole("checkbox", { name: /^A commit's menu/ }).uncheck();
     await next();

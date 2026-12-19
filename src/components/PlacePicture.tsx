@@ -218,23 +218,35 @@ function Scene({ place, name, kind, direct, site }: Props) {
  */
 export function PlacePicture(props: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.6);
+  const scene = useRef<HTMLDivElement>(null);
+  // Drawn at least WIDTH wide, wider when a row's menus need it (a long name, a longer language).
+  const [size, setSize] = useState({ scale: 0.6, width: WIDTH });
   useLayoutEffect(() => {
     const element = box.current;
-    if (!element) return;
+    const drawn = scene.current;
+    if (!element || !drawn) return;
     const fit = () => {
-      const width = element.clientWidth;
-      if (width > 0) setScale(width / WIDTH);
+      const room = element.clientWidth;
+      if (room <= 0) return;
+      const ratio = drawn.getBoundingClientRect().width / drawn.offsetWidth || 1;
+      const left = drawn.getBoundingClientRect().left;
+      const reach = Math.max(0, ...[...drawn.querySelectorAll<HTMLElement>(".place-menus .context-menu")].map((one) => (one.getBoundingClientRect().right - left) / ratio));
+      const width = Math.max(WIDTH, Math.ceil(reach) + 16);
+      setSize((now) => (now.width === width && now.scale === room / width ? now : { scale: room / width, width }));
     };
     fit();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(fit);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [props.place, props.name, props.direct, props.kind, props.site]);
   return (
     <div ref={box} className="place-picture" aria-hidden="true" inert>
-      <div className={`place-scene place-in-${props.place}`} style={{ width: WIDTH, height: HEIGHT, transform: `scale(${scale})` }}>
+      <div
+        ref={scene}
+        className={`place-scene place-in-${props.place}`}
+        style={{ width: size.width, height: Math.round((size.width * HEIGHT) / WIDTH), transform: `scale(${size.scale})` }}
+      >
         <Scene {...props} />
       </div>
     </div>
