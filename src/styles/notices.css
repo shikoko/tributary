@@ -247,9 +247,13 @@
 /* The checks' icon before the number: a spinner while they run (still, for people who ask
    their system for less motion), a tick or a cross once they're done. It shows the state
    when the badge's colour is close to its label's. 10px in a 14px badge: two pixels above
-   and below. */
+   and below. The badge's height is set for the icon, not for its number's capitals, so it
+   isn't moved down the half pixel that keeps an icon in line with words beside it
+   (buttons.css): here that put it off the middle, a screen pixel low at 150% and 175% (the
+   cross on a commit list's label had 6 pixels above it and 4 below). */
 .pr-check-icon {
   flex: none;
+  top: 0;
 }
 
 .pr-check-icon.spinning {
