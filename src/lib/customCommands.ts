@@ -25,6 +25,8 @@ export interface CustomCommand {
   quiet: boolean;
   /** Shows what it will run, and asks, before running it. */
   confirm: boolean;
+  /** In the commit and branch menus, it's an item of the menu itself, not under "Custom commands". */
+  direct: boolean;
 }
 
 /** Where the commands are kept (with Tributary's other settings, so they're exported too). */
@@ -59,7 +61,7 @@ export interface CommandValues {
 
 /** A new command, still to be filled in. */
 export function blankCommand(repository: string | null): CustomCommand {
-  return { id: newCommandId(), name: "", program: "", args: [], places: ["commit", "branch"], repository, quiet: false, confirm: true };
+  return { id: newCommandId(), name: "", program: "", args: [], places: ["commit", "branch"], repository, quiet: false, confirm: true, direct: false };
 }
 
 export function newCommandId(): string {
@@ -156,6 +158,25 @@ export function previewLine(command: Pick<CustomCommand, "program" | "args">, va
   return commandLine(fill(command.program.trim(), values, missing), command.args.map((arg) => fill(arg, values, missing)));
 }
 
+/**
+ * A command line cut to about `max` characters for a menu, with "…" in the middle: the program
+ * at the start, and more of the end, where the values filled in and the options usually are.
+ * Each side is cut where an argument, or a folder in a path, starts or ends.
+ */
+export function shortLine(line: string, max = 64): string {
+  if (line.length <= max) return line;
+  const room = max - 3;
+  // The start: two fifths at most, up to the last space in it (the program at least).
+  let head = line.slice(0, Math.floor(room * 0.4));
+  const space = head.lastIndexOf(" ");
+  if (space > 0) head = head.slice(0, space);
+  // The end: the rest, from the first space or "/" or "\\" in its first third.
+  let tail = line.slice(line.length - (room - head.length));
+  const cut = tail.search(/[ /\\]/);
+  if (cut >= 0 && cut < tail.length / 3) tail = tail.slice(cut + 1);
+  return `${head.trimEnd()} … ${tail.trimStart()}`;
+}
+
 /** Arguments from the box that has one on each line: blank lines are left out, the rest kept as typed. */
 export function argsFromLines(text: string): string[] {
   return text.split(/\r?\n/).filter((line) => line.trim() !== "");
@@ -194,12 +215,18 @@ export function describeCommand(command: CustomCommand): string {
     place === "commit" ? t("customCommands.theCommitMenu") : place === "branch" ? t("customCommands.theBranchMenu") : t("customCommands.theCommandPalette"),
   );
   const parts = [places.length > 0 ? t("customCommands.inPlaces", { places: list(places) }) : t("customCommands.notInAnyMenu")];
+  if (command.direct && inAMenu(command)) parts.push(t("customCommands.inTheMenuItself"));
   if (command.repository) parts.push(t("customCommands.onlyInRepository", { repository: folderName(command.repository) }));
   const { asks } = placeholdersOf(command);
   if (asks.length > 0) parts.push(t("customCommands.asksForLabelsFirst", { labels: list(asks.map((label) => `“${label}”`)) }));
   if (command.quiet) parts.push(t("customCommands.runsQuietly"));
   if (!command.confirm && asks.length === 0) parts.push(t("customCommands.runsWithoutAsking"));
   return parts.join(" ");
+}
+
+/** Whether it's in the commit or branch menu, where it can be in the menu itself. */
+export function inAMenu(command: Pick<CustomCommand, "places">): boolean {
+  return command.places.includes("commit") || command.places.includes("branch");
 }
 
 /** Why a command can't be saved, or null. */
@@ -234,6 +261,7 @@ export function readCommands(value: unknown): CustomCommand[] {
         quiet: (item as { quiet?: unknown }).quiet === true,
         // Asking is the safe side: only a command set not to ask doesn't.
         confirm: (item as { confirm?: unknown }).confirm !== false,
+        direct: (item as { direct?: unknown }).direct === true,
       },
     ];
   });

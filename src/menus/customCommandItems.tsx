@@ -3,7 +3,7 @@
 import type { RepoSnapshot } from "../api";
 import type { MenuItem } from "../components/ContextMenu";
 import { GearIcon, TerminalIcon } from "../components/Icons";
-import { commandsFor, missingValue, placeholdersOf, previewLine, valuesFor, type CommandRepository, type CommandTarget } from "../lib/customCommands";
+import { commandsFor, missingValue, placeholdersOf, previewLine, shortLine, valuesFor, type CommandRepository, type CommandTarget, type CustomCommand } from "../lib/customCommands";
 import type { MenuContext } from "./context";
 import { t } from "../i18n";
 
@@ -13,8 +13,10 @@ export function commandRepository(snapshot: RepoSnapshot): CommandRepository {
 }
 
 /**
- * The commands offered in the commit or branch menu, for `target`: in a submenu, with "Edit
- * custom commands…" after them, or, when there are none, one item to set one up.
+ * The commands offered in the commit or branch menu, for `target`: those set to be in the menu
+ * itself first, then a "Custom commands" submenu with the rest and "Edit custom commands…";
+ * when there are none, one item to set one up. Each shows what it would run, cut short, and
+ * all of it when the pointer rests on it.
  */
 export function customCommandItems(ctx: MenuContext, place: "commit" | "branch", target: CommandTarget): MenuItem[] {
   const custom = ctx.customCommands;
@@ -22,24 +24,31 @@ export function customCommandItems(ctx: MenuContext, place: "commit" | "branch",
   const commands = commandsFor(custom.list, place, ctx.snapshot.path);
   if (commands.length === 0) return [{ label: t("customCommands.setUpACustomCommand"), icon: <TerminalIcon />, onSelect: () => custom.add(place) }];
   const values = valuesFor(commandRepository(ctx.snapshot), target, custom.addresses);
+  const item = (command: CustomCommand, inMenu: boolean): MenuItem => {
+    const missing = missingValue(command, values);
+    const line = previewLine(command, values);
+    // Under its name, a commit's SHA short, as everywhere else, and the line cut short.
+    const short = shortLine(previewLine(command, { ...values, sha: values.sha?.slice(0, 7) ?? null }));
+    return {
+      // One that asks for something first says so, like a dialog's item.
+      label: placeholdersOf(command).asks.length > 0 ? `${command.name}…` : command.name,
+      icon: <TerminalIcon />,
+      // In the menu itself, only its name, like the menu's own items.
+      detail: missing ?? (inMenu ? undefined : short),
+      title: missing ? undefined : line,
+      disabled: missing !== null,
+      onSelect: () => custom.pick(command, target),
+    };
+  };
   return [
+    ...commands.filter((command) => command.direct).map((command) => item(command, true)),
     {
       label: t("customCommands.customCommands"),
       icon: <TerminalIcon />,
       onSelect: () => {},
       submenu: [
-        ...commands.map((command): MenuItem => {
-          const missing = missingValue(command, values);
-          return {
-            // One that asks for something first says so, like a dialog's item.
-            label: placeholdersOf(command).asks.length > 0 ? `${command.name}…` : command.name,
-            icon: <TerminalIcon />,
-            detail: missing ?? previewLine(command, values),
-            disabled: missing !== null,
-            onSelect: () => custom.pick(command, target),
-          };
-        }),
-        { label: t("customCommands.editCustomCommands"), icon: <GearIcon />, separated: true, onSelect: custom.manage },
+        ...commands.filter((command) => !command.direct).map((command) => item(command, false)),
+        { label: t("customCommands.editCustomCommands"), icon: <GearIcon />, separated: commands.some((command) => !command.direct), onSelect: custom.manage },
       ],
     },
   ];

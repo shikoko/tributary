@@ -4,6 +4,7 @@ import {
   argsFromLines,
   commandProblem,
   folderName,
+  inAMenu,
   placeholdersOf,
   previewLine,
   samePath,
@@ -238,6 +239,10 @@ export function CustomCommandDialog({ command: start, isNew, others, sample, onS
             ))}
           </span>
           {command.places.length === 0 && <span className="hint warning">{t("customCommandDialog.itIsntInAnyMenu")}</span>}
+          <label className="checkbox">
+            <input type="checkbox" checked={command.direct && inAMenu(command)} disabled={!inAMenu(command)} onChange={(event) => change({ direct: event.target.checked })} />
+            {t("customCommandDialog.putItInTheMenuItself")}
+          </label>
         </div>
         <div className="identity-pair">
           <Field label={t("customCommandDialog.repositories")}>

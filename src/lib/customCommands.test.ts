@@ -16,6 +16,8 @@ import {
   prepare,
   previewLine,
   readCommands,
+  shortLine,
+  inAMenu,
   remoteFor,
   samePath,
   shown,
@@ -34,6 +36,7 @@ const command = (more: Partial<CustomCommand> = {}): CustomCommand => ({
   places: ["branch", "palette"],
   repository: null,
   quiet: false,
+  direct: false,
   confirm: true,
   ...more,
 });
@@ -132,10 +135,53 @@ describe("showing one", () => {
     expect(describeCommand(command({ places: [], repository: "/work/notebook", quiet: true }))).toBe("Not in any menu. Only in notebook. Runs quietly.");
     expect(describeCommand(command({ places: ["commit"], args: ["{ask:Version}", "{ask:Notes}"], confirm: false }))).toBe("In the commit menu. Asks for “Version” and “Notes” first.");
     expect(describeCommand(command({ places: ["commit"], confirm: false }))).toBe("In the commit menu. Runs without asking.");
+    expect(describeCommand(command({ direct: true }))).toBe("In the branch menu and the command palette. In the menu itself, not under Custom commands.");
+    // Only the command palette: there's no menu for it to be in.
+    expect(describeCommand(command({ places: ["palette"], direct: true }))).toBe("In the command palette.");
+  });
+});
+
+describe("a long line in a menu", () => {
+  const wsl = "wsl.exe -d Ubuntu-24.04 --cd C:\\sources\\release-buddy --exec bash /home/fabio/sources/git-tools/Taggle/taggle.sh . 06a39b1 --dry-run";
+
+  it("stays whole when it fits", () => {
+    expect(shortLine("./tools/deploy.sh staging feature/themes")).toBe("./tools/deploy.sh staging feature/themes");
+    expect(shortLine("a".repeat(64))).toBe("a".repeat(64));
+  });
+
+  it("is cut in the middle, keeping the program and more of the end, where the values and options are", () => {
+    expect(shortLine(wsl)).toBe("wsl.exe -d Ubuntu-24.04 … Taggle/taggle.sh . 06a39b1 --dry-run");
+    expect(shortLine("./tools/tag-release.sh --repo notebook --branch feature/themes --commit 8000268 --notes docs/release-notes.md --dry-run")).toBe(
+      "./tools/tag-release.sh … docs/release-notes.md --dry-run",
+    );
+  });
+
+  it("is cut between arguments, or between a path's folders, not in a word", () => {
+    for (const line of [wsl, `npm run check -- ${"word ".repeat(30)}--last`, `./run.sh ${"/very/long/path".repeat(8)} --fast`]) {
+      const [head, tail] = shortLine(line).split(" … ");
+      expect(line.startsWith(head)).toBe(true);
+      expect(line.endsWith(tail)).toBe(true);
+      const after = line[line.length - tail.length - 1];
+      expect([" ", "/", "\\"]).toContain(after);
+    }
+  });
+
+  it("is never longer than asked, even with no spaces to cut at", () => {
+    for (const line of [wsl, "y".repeat(200), `${"z".repeat(100)} --last`]) {
+      for (const max of [40, 64, 90]) expect(shortLine(line, max).length).toBeLessThanOrEqual(max);
+    }
+    expect(shortLine("y".repeat(200), 21)).toBe(`${"y".repeat(7)} … ${"y".repeat(11)}`);
   });
 });
 
 describe("where one is offered", () => {
+  it("can be in the menu itself when it's in the commit or branch menu", () => {
+    expect(inAMenu(command({ places: ["commit"] }))).toBe(true);
+    expect(inAMenu(command({ places: ["branch", "palette"] }))).toBe(true);
+    expect(inAMenu(command({ places: ["palette"] }))).toBe(false);
+    expect(inAMenu(command({ places: [] }))).toBe(false);
+  });
+
   const everywhere = command({ id: "a", places: ["commit", "branch", "palette"] });
   const notebookOnly = command({ id: "b", places: ["commit"], repository: "/work/notebook/" });
   const elsewhere = command({ id: "c", places: ["commit"], repository: "/work/website" });
@@ -169,7 +215,7 @@ describe("saving one", () => {
 
   it("starts a new one in the commit and branch menus, asking first", () => {
     const blank = blankCommand(null);
-    expect(blank).toMatchObject({ name: "", program: "", args: [], places: ["commit", "branch"], repository: null, quiet: false, confirm: true });
+    expect(blank).toMatchObject({ name: "", program: "", args: [], places: ["commit", "branch"], repository: null, quiet: false, confirm: true, direct: false });
     expect(blank.id).not.toBe(blankCommand(null).id);
   });
 
@@ -192,13 +238,20 @@ describe("reading them from settings", () => {
       { id: "odd", name: "Odd", program: "make", args: ["test"], places: ["commit", "toolbar"], repository: 7, quiet: "yes" },
     ]);
     expect(read.map((one) => one.id)).toEqual(["deploy", "odd"]);
-    expect(read[1]).toEqual({ id: "odd", name: "Odd", program: "make", args: ["test"], places: ["commit"], repository: null, quiet: false, confirm: true });
+    expect(read[1]).toEqual({ id: "odd", name: "Odd", program: "make", args: ["test"], places: ["commit"], repository: null, quiet: false, confirm: true, direct: false });
   });
 
   it("asks before running unless it was set not to", () => {
     expect(readCommands([{ ...command(), confirm: undefined }])[0].confirm).toBe(true);
     expect(readCommands([{ ...command(), confirm: "no" }])[0].confirm).toBe(true);
     expect(readCommands([command({ confirm: false })])[0].confirm).toBe(false);
+  });
+
+  it("puts one in the menu itself only when it was set to", () => {
+    expect(readCommands([command()])[0].direct).toBe(false);
+    expect(readCommands([{ ...command(), direct: undefined }])[0].direct).toBe(false);
+    expect(readCommands([{ ...command(), direct: "yes" }])[0].direct).toBe(false);
+    expect(readCommands([command({ direct: true })])[0].direct).toBe(true);
   });
 
   it("moves a command kept to one repository to the one with the same folder name here", () => {

@@ -12,6 +12,7 @@ const deploy: CustomCommand = {
   places: ["branch", "palette"],
   repository: null,
   quiet: false,
+  direct: false,
   confirm: true,
 };
 
@@ -86,6 +87,18 @@ describe("a custom command's window", () => {
     expect(html).toMatch(/<input type="checkbox"[^>]*checked=""[^>]*\/>The command palette/);
     expect(html).not.toMatch(/<input type="checkbox"[^>]*checked=""[^>]*\/>The commit menu/);
     expect(words(render({ ...deploy, places: [] }))).toContain("It isn't in any menu yet.");
+  });
+
+  it("can put it in the menu itself, when it's in the commit or branch menu", () => {
+    const box = /<input type="checkbox"([^>]*)\/>Put it in the menu itself, not under Custom commands/;
+    expect(render(deploy)).toMatch(box);
+    expect(render(deploy).match(box)![1]).not.toContain("checked");
+    expect(render(deploy).match(box)![1]).not.toContain("disabled");
+    expect(render({ ...deploy, direct: true }).match(box)![1]).toContain('checked=""');
+    // Only in the command palette: there's no menu to put it in.
+    const palette = render({ ...deploy, places: ["palette"], direct: true }).match(box)![1];
+    expect(palette).toContain('disabled=""');
+    expect(palette).not.toContain("checked");
   });
 
   it("can be kept to the open repository, or the one it's kept to", () => {

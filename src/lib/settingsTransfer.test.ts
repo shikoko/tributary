@@ -60,7 +60,8 @@ describe("moving settings", () => {
   });
 
   it("takes custom commands along, but not which ones have run here, so imported ones ask first", () => {
-    const deploy = { id: "deploy", name: "Deploy to staging", program: "./tools/deploy.sh", args: ["staging", "{branch}"], places: ["branch"], repository: null, quiet: false, confirm: false };
+    // Put in the branch menu itself, which goes along too.
+    const deploy = { id: "deploy", name: "Deploy to staging", program: "./tools/deploy.sh", args: ["staging", "{branch}"], places: ["branch"], repository: null, quiet: false, confirm: false, direct: true };
     const file = collectSettings(
       memory({
         "tributary.customCommands": JSON.stringify([deploy]),

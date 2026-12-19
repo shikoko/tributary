@@ -24,6 +24,8 @@ export interface MenuItem {
   url?: string;
   /** A second, smaller line under the label (like whether a merge would conflict). */
   detail?: ReactNode;
+  /** Shown when the pointer rests on it, like the whole of a line cut short. */
+  title?: string;
   /** Opens these beside it, instead of doing something itself. */
   submenu?: MenuItem[];
 }
@@ -237,6 +239,7 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
                 aria-haspopup={item.submenu ? "menu" : undefined}
                 aria-expanded={item.submenu ? open?.index === index : undefined}
                 disabled={item.disabled}
+                title={item.title}
                 data-url={item.url}
                 onMouseEnter={(event) => {
                   window.clearTimeout(hover.current);
