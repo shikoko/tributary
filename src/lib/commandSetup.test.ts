@@ -29,7 +29,7 @@ describe("typing a {", () => {
   });
 
   it("replaces the rest of a value already there after the cursor", () => {
-    expect(complete("{fo|lder}/x".replace("|", ""), 0, 3, "folder", "Value").value).toBe("{folder}/x");
+    expect(complete("{folder}/x", 0, 3, "folder", "Value").value).toBe("{folder}/x");
     expect(complete("{brnach}", 0, 3, "branch", "Value").value).toBe("{branch}");
   });
 

@@ -369,7 +369,8 @@ pub fn resolve_file(file: &str, folder: &Path, home: Option<&Path>) -> Result<Pa
 }
 
 /// How long to wait to hear whether the file's app could be found, before leaving it to
-/// open.
+/// open. (On Windows the shell opens it, and says straight away.)
+#[cfg(not(windows))]
 const OPENING: Duration = Duration::from_secs(3);
 
 /// Open `file` (see [`resolve_file`]) for a custom command run in the repository at
