@@ -80,12 +80,12 @@ describe("a label's New branch item", () => {
     expect(opened).toEqual([{ kind: "newBranch", target: commit, from: "main" }]);
   });
 
-  it("comes after checking out and before renaming", () => {
+  it("comes after checking out and before merging", () => {
     const { ctx } = context();
     const labels = pillMenu(ctx, pill("main", "branch", true, ["origin"]), commit).map((item) => item.label);
     const at = labels.indexOf("New branch from main…");
     expect(at).toBeGreaterThan(labels.indexOf("Check out main"));
-    expect(at).toBeLessThan(labels.indexOf("Rename main…"));
+    expect(at).toBeLessThan(labels.indexOf("Merge into feature/offline-mode"));
   });
 
   it("starts a branch from a remote branch, named as it is there", () => {
