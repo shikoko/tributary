@@ -194,6 +194,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     // Two labels on that commit: the one that doesn't fit is a click away.
     await row("Tidy up the settings screen").locator(".ref-pill.more").click();
     await page.locator(".menu-item", { hasText: /origin\/(main|feature\/onboarding)/ }).first().click();
+    await page.locator(".menu-item", { hasText: /^Show and hide/ }).click();
     await page.locator(".menu-item", { hasText: /Highlight origin\/(main|feature\/onboarding)'s history/ }).waitFor({ timeout: 5000 });
     await page.keyboard.press("Escape");
     // A teammate merged main into feature/export: the local branch's label says it's behind.
@@ -206,6 +207,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
   await step("makes a tag in a dialog, and undoes it", async () => {
     await scrollList("end");
     await row("Add the note model").click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^New branch, tag or worktree/ }).click();
     await page.locator(".menu-item", { hasText: "New tag here" }).click();
     await page.getByPlaceholder("v1.2.0").fill("v0.0.9");
     await accessible("the new tag dialog");
@@ -224,6 +226,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     const tip = git("rev-parse", "main");
     const target = git("rev-parse", "main~2");
     await row("Fix the note counter in the sidebar").click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^Reset main to here/ }).click();
     const item = page.locator(".menu-item", { hasText: "Soft reset main to this commit" });
     await item.locator(".menu-detail", { hasText: "Keeps the changes of the commits after it" }).waitFor({ timeout: 5000 });
     await item.click();
@@ -253,6 +256,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     const tip = git("rev-parse", "main");
     const open = async () => {
       await row("Fix the note counter in the sidebar").click({ button: "right" });
+      await page.locator(".menu-item", { hasText: /^Change this commit/ }).click();
       await page.locator(".menu-item", { hasText: "Edit this commit's message…" }).click();
       // Off the list: resting on a row opens its preview, which can cover the details panel.
       await page.mouse.move(10, 10);
@@ -335,6 +339,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     const before = git("status", "--porcelain");
     const edit = async () => {
       await row("Fix the note counter in the sidebar").click({ button: "right" });
+      await page.locator(".menu-item", { hasText: /^Change this commit/ }).click();
       await page.locator(".menu-item", { hasText: "Edit this commit's contents…" }).click();
       // main is protected: its name is typed first.
       await page.getByLabel("Type main to confirm").fill("main");
@@ -393,6 +398,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
 
   await step("offers a hard reset from a branch label, and uses your own colours", async () => {
     await page.locator(".commit-list .ref-pill:is([title^='Branch feature/export (local'], [data-hint^='Branch feature/export (local'])").first().click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^Merge into main/ }).click();
     await page.locator(".menu-item", { hasText: "Hard reset main to feature/export…" }).waitFor({ timeout: 5000 });
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+,");

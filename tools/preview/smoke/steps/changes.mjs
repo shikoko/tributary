@@ -296,6 +296,7 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     const staged = git("diff", "--cached", "--name-only");
     expect(staged !== "", "nothing staged in the demo");
     await row("Fix the note counter in the sidebar").click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^Change this commit/ }).click();
     await page.locator(".menu-item", { hasText: "Fix up this commit with the staged changes" }).click();
     // main is protected: rewriting it is confirmed first.
     const dialog = page.getByRole("alertdialog");
@@ -352,6 +353,7 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     expect(git("log", "-1", "--format=%s") === "Welcome tour for new notebooks", `the last commit is ${git("log", "-1", "--format=%s")}`);
     // welcome-tour is protected here, to see that amending a commit no remote has doesn't ask.
     await page.locator(".sidebar .sidebar-item .sidebar-name").filter({ hasText: /^welcome-tour$/ }).first().click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^Rename, protect or delete/ }).click();
     await page.locator(".menu-item", { hasText: "Protect welcome-tour" }).click();
     await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
     const box = page.locator(".commit-box");
@@ -423,6 +425,7 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     git("push", "-q", "origin", "--delete", "welcome-tour");
     git("branch", "-q", "--unset-upstream");
     await page.locator(".sidebar .sidebar-item .sidebar-name").filter({ hasText: /^welcome-tour$/ }).first().click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^Rename, protect or delete/ }).click();
     await page.locator(".menu-item", { hasText: "Unprotect welcome-tour" }).click();
   });
 }
