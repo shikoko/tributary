@@ -985,15 +985,18 @@ export default async function ({ browserName, page, demos, preview, browser, use
     const size = page.viewportSize();
     await page.setViewportSize({ width: 900, height: 560 });
     try {
+      // Once the sidebar is a strip: for a moment before, the changes are narrower still.
+      await page.locator(".sidebar-strip").waitFor({ timeout: 5000 });
+      await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 5000 });
       await view.locator(".diff-header .tool-button:not(.diff-close) .button-label").first().waitFor({ state: "hidden", timeout: 5000 });
       expect(await key.isVisible(), "in the smallest window, the button that closes the changes lost its key");
-      const fits = await view.evaluate((view) => {
+      const room = await view.evaluate((view) => {
         const header = view.querySelector(".diff-header").getBoundingClientRect();
         const close = view.querySelector(".diff-close").getBoundingClientRect();
         const before = view.querySelector(".diff-close").previousElementSibling.getBoundingClientRect();
-        return close.right <= header.right && close.left >= before.right;
+        return { width: header.width, after: header.right - close.right, before: close.left - before.right };
       });
-      expect(fits, "in the smallest window, the button that closes the changes doesn't fit in the header");
+      expect(room.after >= 0 && room.before >= 0, `in the smallest window, the button that closes the changes doesn't fit in the header: ${JSON.stringify(room)}`);
     } finally {
       await restoreSize(size);
     }
