@@ -32,9 +32,10 @@ if (process.platform === "darwin" || browserName === "webkit") {
   await probe.close();
 }
 
-// WebKit on Linux focuses a button when it's clicked, as Chromium does; on a Mac it doesn't,
-// and that's the WebKit the Mac app's window uses. So off a Mac, its clicks move the focus as
-// a Mac's do (mac-focus.mjs), and a pull request's run (on Linux) finds what only fails there.
+// WebKit on Linux focuses a button when it's clicked, and Tab goes to it, as in Chromium; on a
+// Mac neither does, and that's the WebKit the Mac app's window uses. So off a Mac, its clicks
+// and Tab move the focus as a Mac's do (mac-focus.mjs), and a pull request's run (on Linux)
+// finds what only fails there.
 const likeAMac = browserName === "webkit" && process.platform !== "darwin";
 
 const name = basename(file, ".mjs");
