@@ -5,10 +5,11 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import { open } from "@tauri-apps/plugin-dialog";
 import type { CommandEdit, TryOutcome } from "../app/useCustomCommands";
 import { shortcutLabel } from "../app/appCommand";
-import { customProgramRuns } from "../api/customCommands";
+import { customProgramIsApp, customProgramRuns } from "../api/customCommands";
 import { OFFERED, braceAt, complete, dropIndex, folderRunsOn, insertValue, moveArgument, offersFor, runWith, slashAfterFolder, token } from "../lib/commandSetup";
 import {
   PLACES,
+  RUN_MODES,
   STEPS,
   describeCommand,
   fill,
@@ -19,11 +20,13 @@ import {
   joinLine,
   openQuote,
   optionWords,
+  pickedForYou,
   placeholdersOf,
   programParts,
   programPlace,
   renamePlaceholder,
   repositoryFrom,
+  runMode,
   samePath,
   shownRepository,
   stepProblem,
@@ -31,6 +34,7 @@ import {
   suggestedName,
   valueParts,
   valuesFor,
+  withRunMode,
   type CommandKind,
   type CommandPlace,
   type CommandRepository,
@@ -39,11 +43,12 @@ import {
   type CustomCommand,
   type FilledPart,
   type Placeholder,
+  type RunMode,
 } from "../lib/customCommands";
 import { useCustomRuns } from "../lib/customRuns";
 import { relativeTo } from "../lib/paths";
 import { isMac, isWindows } from "../lib/platform";
-import { BracesIcon, CheckIcon, ChevronLeftIcon, CloseIcon, FileIcon, FolderIcon, GripIcon, PlayIcon, PlusIcon, SearchIcon, WarningIcon } from "./Icons";
+import { ActivityIcon, BracesIcon, CheckIcon, ChevronLeftIcon, ClockIcon, CloseIcon, FileIcon, FolderIcon, GripIcon, PlayIcon, PlusIcon, SearchIcon, WarningIcon, WindowIcon } from "./Icons";
 import { KindIcon, PlacePicture } from "./PlacePicture";
 import { SettingsPageButtons, useCloseSettings } from "./SettingsDialog";
 import { Button } from "./ui/Button";
@@ -142,6 +147,29 @@ function useShown({ repository: open, addresses: openAddresses, readAddresses, r
   };
 }
 
+/**
+ * Whether `command`'s program opens a window of its own (an app, like an editor), as it would
+ * run in the repository its page tries it in: false until that's known, and when it can't be
+ * told.
+ */
+function useOpensAWindow(command: CustomCommand, shown: Shown): boolean {
+  const program = command.kind === "run" ? programToCheck(command.program, shown.values) : null;
+  const path = shown.repository?.path ?? "";
+  const [found, setFound] = useState<{ program: string; path: string; app: boolean } | null>(null);
+  useEffect(() => {
+    if (!program) return;
+    let current = true;
+    customProgramIsApp(path, program).then(
+      (app) => current && setFound({ program, path, app }),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [program, path]);
+  return found !== null && found.program === program && found.path === path && found.app;
+}
+
 /** The repository's name, to say where a try runs when the page doesn't show it: its values left unfilled, or another one's. */
 function triedIn({ repository, sample, named }: Shown): string | null {
   if (!repository) return null;
@@ -228,10 +256,11 @@ function StepScreen({
   /** Enter in a field: on to the next step, or save. */
   onEnter: () => void;
 }) {
+  const opensAWindow = useOpensAWindow(command, shown);
   if (step === "kind") return <KindStep kind={command.kind} onPick={(kind) => change({ kind })} />;
   if (step === "what") return <WhatStep command={command} change={change} shown={shown} tryIt={tryIt} onStop={onStop} onEnter={onEnter} />;
   if (step === "places") return <PlacesStep command={command} change={change} site={site} />;
-  return <NameStep command={command} change={change} repository={open} known={known} onEnter={onEnter} />;
+  return <NameStep command={command} change={change} repository={open} known={known} opensAWindow={opensAWindow} onEnter={onEnter} />;
 }
 
 // ---- Step 1: what it does ----
@@ -1587,12 +1616,15 @@ function NameStep({
   change,
   repository,
   known,
+  opensAWindow,
   onEnter,
 }: {
   command: CustomCommand;
   change: (part: Partial<CustomCommand>) => void;
   repository: CommandRepository | null;
   known: KnownRepository[];
+  /** Its program opens a window of its own. */
+  opensAWindow: boolean;
   onEnter: () => void;
 }) {
   return (
@@ -1622,24 +1654,7 @@ function NameStep({
             <RepositoryChips chosen={command.repositories} here={repository?.path ?? null} known={known} onChange={(repositories) => change({ repositories })} />
           </div>
         </div>
-        {command.kind === "run" && (
-          <div className="settings-row">
-            <div className="settings-label">
-              <span>{t("customCommandDialog.whenItRuns")}</span>
-            </div>
-            <div className="settings-control">
-              <select
-                className="settings-select"
-                aria-label={t("customCommandDialog.whenItRuns")}
-                value={command.quiet ? "quiet" : "shown"}
-                onChange={(event) => change({ quiet: event.target.value === "quiet" })}
-              >
-                <option value="shown">{t("customCommandDialog.showWhatItPrints")}</option>
-                <option value="quiet">{t("customCommandDialog.runQuietlyTellMeWhen")}</option>
-              </select>
-            </div>
-          </div>
-        )}
+        {command.kind === "run" && <RunModeCards command={command} opensAWindow={opensAWindow} change={change} />}
         <label className="settings-row setup-ask-row">
           <span className="settings-label">
             <span>{command.kind === "run" ? t("customCommandDialog.askBeforeItRuns") : t("commandSetup.askBeforeItOpens")}</span>
@@ -1651,6 +1666,67 @@ function NameStep({
         </label>
       </div>
     </>
+  );
+}
+
+const RUN_MODE_TEXT: Record<RunMode, { name: () => string; what: () => string; icon: ReactNode }> = {
+  output: {
+    name: () => t("commandSetup.showItsOutput"),
+    what: () => t("commandSetup.theActivityPanelOpensAndShows"),
+    icon: <ActivityIcon size={20} />,
+  },
+  background: {
+    name: () => t("commandSetup.runInTheBackground"),
+    what: () => t("commandSetup.nothingOpensAMessageSays"),
+    icon: <ClockIcon size={20} />,
+  },
+  app: {
+    name: () => t("commandSetup.anAppThatStaysOpen"),
+    what: () => t("commandSetup.forProgramsWithAWindow"),
+    icon: <WindowIcon size={20} />,
+  },
+};
+
+/**
+ * How a program runs, one of three cards: its output shown, in the background, or an app that
+ * stays open, which is picked for it when its program opens a window of its own (and says so).
+ */
+function RunModeCards({ command, opensAWindow, change }: { command: CustomCommand; opensAWindow: boolean; change: (part: Partial<CustomCommand>) => void }) {
+  const mode = runMode(command, opensAWindow);
+  const label = useId();
+  const pick = (each: RunMode) => change(withRunMode(each, opensAWindow));
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const group = event.currentTarget;
+    pick(RUN_MODES[(RUN_MODES.indexOf(mode) + step + RUN_MODES.length) % RUN_MODES.length]);
+    window.requestAnimationFrame(() => group.querySelector<HTMLElement>("[aria-checked=true]")?.focus());
+  };
+  return (
+    <div className="setup-run-modes">
+      <span className="setup-run-modes-label" id={label}>
+        {t("customCommandDialog.whenItRuns")}
+      </span>
+      <div className="setup-cards" role="radiogroup" aria-labelledby={label} onKeyDown={move}>
+        {RUN_MODES.map((each) => (
+          <button key={each} type="button" role="radio" aria-checked={each === mode} tabIndex={each === mode ? 0 : -1} className={`setup-card${each === mode ? " picked" : ""}`} onClick={() => pick(each)}>
+            <span className="setup-card-icon">{RUN_MODE_TEXT[each].icon}</span>
+            <span className="setup-card-text">
+              <span className="setup-card-name">
+                {RUN_MODE_TEXT[each].name()}
+                {each === "app" && pickedForYou(command, opensAWindow) && (
+                  <span className="setup-picked-for-you">
+                    <span className="chip-text">{t("commandSetup.pickedForYou")}</span>
+                  </span>
+                )}
+              </span>
+              <span className="setup-card-what">{RUN_MODE_TEXT[each].what()}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -1936,6 +2012,7 @@ function CommandSummary(props: CommandSetupProps) {
   const { command } = edit;
   const close = useCloseSettings();
   const shown = useShown(props, command);
+  const opensAWindow = useOpensAWindow(command, shown);
   const places = PLACES.filter((place) => command.places.includes(place));
   return (
     <TryScope>
@@ -1949,7 +2026,7 @@ function CommandSummary(props: CommandSetupProps) {
           </h3>
           <TryIt command={command} shown={shown} tryIt={tryIt} onStop={onStop} />
         </div>
-        <p className="setup-about">{describeCommand(command)}</p>
+        <p className="setup-about">{describeCommand(command, opensAWindow)}</p>
         <TryOutput />
         <Part title={t("commandSetup.whatItDoes")} onChange={() => onStep("kind")}>
           <KindCard kind={command.kind} />
@@ -1977,7 +2054,7 @@ function CommandSummary(props: CommandSetupProps) {
         <Part title={t("commandSetup.nameAndOptions")} onChange={() => onStep("name")}>
           <div className="setup-name-line">
             <span>{command.name}</span>
-            <span className="setup-about">{optionWords(command).join(" · ")}</span>
+            <span className="setup-about">{optionWords(command, opensAWindow).join(" · ")}</span>
           </div>
         </Part>
         <div className="setup-remove">

@@ -7,7 +7,7 @@ import { CustomRuns, GitCommands, showsOutput, type OpenRun } from "./ActivityPa
 const FOLDER = "/work/notebook";
 
 function aRun(more: Partial<CustomRun> = {}): CustomRun {
-  return { id: 1, name: "Open in Unreal", line: "UnrealEditor Notebook.uproject", folder: FOLDER, started: 0, ended: null, status: "running", code: null, output: "", quiet: false, ...more };
+  return { id: 1, name: "Open in Unreal", line: "UnrealEditor Notebook.uproject", folder: FOLDER, started: 0, ended: null, status: "running", code: null, output: "", quiet: false, app: false, ...more };
 }
 
 function anEntry(more: Partial<LogEntry> = {}): LogEntry {
@@ -104,6 +104,43 @@ describe("the Custom commands tab", () => {
 
   it("says when none have run", () => {
     expect(runs([], null)).toContain("No custom commands have run yet.");
+  });
+
+  it("shows an app that's still open as open, with no spinner and nothing to stop", () => {
+    const html = runs([aRun({ app: true, output: "LogInit: started\n" })], { id: 1, waits: true });
+    expect(html).toContain('class="activity-status ok open"');
+    expect(html).not.toContain("spin");
+    expect(html).toContain('<span class="activity-badge custom-open"><span class="chip-text">open</span></span>');
+    expect(html).not.toContain(">running<");
+    expect(buttons(html)).not.toContain("Stop Open in Unreal");
+    expect(buttons(html)[0]).toContain("Open in Unreal UnrealEditor Notebook.uproject open");
+    // Its output, as for any run.
+    expect(html).toContain("LogInit: started");
+    expect(buttons(html)).toContain("Copy the output");
+  });
+
+  it("shows an app that has closed as done, with how long it was open", () => {
+    const html = runs([aRun({ app: true, status: "done", code: 0, ended: 2 * 3600_000 + 14 * 60_000, output: "LogExit: Exiting.\n" })], { id: 1, waits: false });
+    expect(html).toContain('class="activity-status ok"');
+    expect(html).not.toContain("custom-open");
+    expect(html).not.toContain(">open<");
+    expect(html).toMatch(/<span class="activity-duration">[^<]+<\/span>/);
+    expect(html).not.toContain('<span class="activity-duration"></span>');
+    expect(html).toContain("LogExit: Exiting.");
+  });
+
+  it("shows an app that failed as failed, like any run", () => {
+    const html = runs([aRun({ app: true, status: "failed", code: 3, ended: 2000 })], { id: 1, waits: true });
+    expect(html).toContain('class="activity-status"');
+    expect(html).toContain("Exit code 3");
+    expect(html).not.toContain("custom-open");
+  });
+
+  it("still spins, with Stop, for a program that isn't an app", () => {
+    const html = runs([aRun({ app: false })], null);
+    expect(html).toContain('class="activity-status running"');
+    expect(html).toContain("activity-badge custom-running");
+    expect(buttons(html)).toContain("Stop Open in Unreal");
   });
 });
 

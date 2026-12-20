@@ -11,9 +11,10 @@
 // branch's menu itself, with a long one cut short under Custom commands. A program's arguments
 // in boxes of their own (changed, added, filled in from { }, moved by dragging or the arrow keys,
 // taken out), a file typed as the program (run by the program that opens it, or opened as a
-// file), and a command kept to some of the repositories Tributary knows.
+// file), a command kept to some of the repositories Tributary knows, and a program that opens a
+// window of its own, run as an app: picked for it, shown as open with its output until it closes.
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { decodePng } from "../../../e2e/png.mjs";
 
@@ -488,10 +489,15 @@ export default async function ({ browserName, page, demos, step, accessible, exp
     expect((await settings.getByRole("checkbox", { name: "Put it in the menu itself, not under Custom commands" }).count()) === 0, "it can be in a menu it isn't in");
     await next();
     await settings.getByRole("textbox", { name: "Name" }).fill("Find branches");
-    await settings.getByRole("combobox", { name: "When it runs" }).selectOption({ label: "Run quietly, tell me when it's done" });
+    // How it runs: three cards, its output shown unless another is picked (git doesn't open a window).
+    const modes = settings.getByRole("radiogroup", { name: "When it runs" });
+    expect(await modes.getByRole("radio", { name: /^Show its output/ }).isChecked(), "showing its output isn't picked");
+    expect((await modes.getByText("Picked for you").count()) === 0, "git is picked to be an app");
+    await modes.getByRole("radio", { name: /^Run in the background/ }).click();
+    expect(await modes.getByRole("radio", { name: /^Run in the background/ }).isChecked(), "running in the background isn't picked");
     await settings.getByRole("textbox", { name: "Name" }).press("Enter");
     await page.locator(".toast", { hasText: "Added the custom command Find branches" }).waitFor({ timeout: 5000 });
-    await list.getByText("In the command palette. Asks for “Pattern” first. Runs quietly.").waitFor({ timeout: 5000 });
+    await list.getByText("In the command palette. Asks for “Pattern” first. Runs in the background.").waitFor({ timeout: 5000 });
     await accessible("Settings, Custom commands");
     await closeSettings();
 
@@ -1179,6 +1185,84 @@ export default async function ({ browserName, page, demos, step, accessible, exp
     await settings.locator(".setup-preview .setup-filled", { hasText: "{folder}" }).waitFor({ timeout: 5000 });
     expect((await settings.locator(".setup-shown-in").count()) === 0, "it says which repository's values it shows");
     expect(JSON.stringify(await filled()) === JSON.stringify(["{folder}", "{branch}"]), `it fills in ${JSON.stringify(await filled())}`);
+    await settings.locator(".setup-back").click();
+    await closeSettings();
+  });
+
+  await step("runs a program that opens a window of its own as an app: picked for it, shown as open with its output until it closes", async () => {
+    // A program in a macOS app (Editor.app/Contents/MacOS), which Tributary takes for one on any
+    // system: it says it's ready, and stays open until it's told to close.
+    const app = join(dirname(demos.notebook), "apps", "Editor.app", "Contents", "MacOS");
+    const editor = join(app, "editor");
+    const quit = join(dirname(app), "quit");
+    mkdirSync(app, { recursive: true });
+    writeFileSync(editor, `#!/bin/sh\necho "Editor: ready in $1"\nwhile [ ! -f '${quit}' ]; do sleep 0.1; done\necho 'Editor: closing'\n`);
+    chmodSync(editor, 0o755);
+    await openSettings();
+    await settings.getByRole("button", { name: "Add a custom command" }).click();
+    await heading("What should it do?");
+    await next();
+    await settings.getByRole("combobox", { name: "Command line" }).fill(`${editor} {folder}`);
+    await next();
+    await heading("Where do you want to start it?");
+    await next();
+    await heading("What should it be called?");
+    await settings.getByRole("textbox", { name: "Name" }).fill("Open the editor");
+    // An app that stays open, picked for it, and it says so.
+    const modes = settings.getByRole("radiogroup", { name: "When it runs" });
+    const asApp = modes.getByRole("radio", { name: /^An app that stays open/ });
+    await modes.getByText("Picked for you").waitFor({ timeout: 5000 });
+    expect(await asApp.isChecked(), "it isn't picked to be an app");
+    expect((await modes.getByRole("radio", { checked: true }).count()) === 1, "more than one way it runs is picked");
+    await accessible("the three ways a command runs, an app picked for it");
+    // The arrow keys move between them, as in any group of choices.
+    await asApp.focus();
+    await page.keyboard.press("ArrowUp");
+    expect(await modes.getByRole("radio", { name: /^Run in the background/ }).isChecked(), "the up arrow didn't pick the card above");
+    expect((await modes.getByText("Picked for you").count()) === 0, "it says the app was picked for it once another is");
+    await page.keyboard.press("ArrowDown");
+    expect(await asApp.isChecked(), "the down arrow didn't pick the app again");
+    await modes.getByText("Picked for you").waitFor({ timeout: 5000 });
+    await settings.getByRole("checkbox", { name: /^Ask before it runs/ }).uncheck();
+    await settings.getByRole("button", { name: "Save" }).click();
+    await page.locator(".toast", { hasText: "Added the custom command Open the editor" }).waitFor({ timeout: 5000 });
+    await dismissToast();
+    await settings.getByRole("button", { name: "Edit the custom command Open the editor" }).click();
+    await heading("Open the editor");
+    await settings.getByText("In the command palette. Stays open, like an app. Runs without asking.").waitFor({ timeout: 5000 });
+    await settings.locator(".setup-about", { hasText: "In every repository · An app that stays open · Runs without asking" }).waitFor({ timeout: 5000 });
+    await settings.locator(".setup-back").click();
+    await closeSettings();
+
+    // Run: the Activity panel shows it as open, with what it printed, no spinner and nothing to stop.
+    await command("Open the editor");
+    const opened = run("Open the editor").last();
+    await opened.locator(".activity-badge.custom-open", { hasText: "open" }).waitFor({ timeout: 10_000 });
+    await opened.locator("pre", { hasText: `Editor: ready in ${demos.notebook}` }).waitFor({ timeout: 10_000 });
+    expect((await opened.locator(".activity-status.open").count()) === 1, "it has no dot for an open app");
+    expect((await opened.locator(".spin").count()) === 0, "it spins while it's open");
+    expect((await opened.getByRole("button", { name: /^Stop/ }).count()) === 0, "it can be stopped while it's open");
+    expect((await opened.getByText("running", { exact: true }).count()) === 0, "it says it's running");
+    await accessible("an app a custom command started, open");
+    // It closes: done, with how long it was open, and what it printed last.
+    writeFileSync(quit, "");
+    await opened.locator(".activity-status.ok:not(.open)").waitFor({ timeout: 10_000 });
+    await opened.locator("pre", { hasText: "Editor: closing" }).waitFor({ timeout: 10_000 });
+    expect((await opened.locator(".activity-badge").count()) === 0, "it still says it's open, or another state, once it's closed");
+    expect(((await opened.locator(".activity-duration").textContent()) ?? "").trim() !== "", "it doesn't say how long it was open");
+
+    // Set to show its output instead: no longer an app, and nothing says one was picked.
+    await openSettings();
+    await settings.getByRole("button", { name: "Edit the custom command Open the editor" }).click();
+    await heading("Open the editor");
+    await settings.getByRole("button", { name: "Change Name and options" }).click();
+    await heading("What should it be called?");
+    await modes.getByText("Picked for you").waitFor({ timeout: 5000 });
+    await modes.getByRole("radio", { name: /^Show its output/ }).click();
+    expect((await modes.getByText("Picked for you").count()) === 0, "it says the app was picked for it once another is");
+    await settings.getByRole("button", { name: "Save" }).click();
+    await heading("Open the editor");
+    await settings.locator(".setup-about", { hasText: "In every repository · Shows its output · Runs without asking" }).waitFor({ timeout: 5000 });
     await settings.locator(".setup-back").click();
     await closeSettings();
   });

@@ -6,7 +6,7 @@ import type { HistoryEntry } from "../lib/history";
 import { useCustomRuns, customRuns, type CustomRun } from "../lib/customRuns";
 import { animate } from "../lib/motion";
 import { ENTER_EASE, ENTER_MS, LEAVE_MS, direction, enterFrames, leaveFrames } from "../lib/switchSlide";
-import { CheckIcon, CloseIcon, CopyIcon, RevertIcon, SpinnerIcon } from "./Icons";
+import { CheckIcon, CloseIcon, CopyIcon, DotIcon, RevertIcon, SpinnerIcon } from "./Icons";
 import { SwitchHighlight } from "./SwitchHighlight";
 import { Button } from "./ui/Button";
 import { locale, t } from "../i18n";
@@ -128,7 +128,10 @@ export function showsOutput(run: Pick<CustomRun, "id" | "output" | "status" | "c
   return something || (run.status !== "running" && !open.waits);
 }
 
-/** The custom commands that ran, oldest first, each with what it printed; Stop for one that's running. */
+/**
+ * The custom commands that ran, oldest first, each with what it printed; Stop for one that's
+ * running, and an app shown as open while it is.
+ */
 export function CustomRuns({ runs, folder, open, setOpen, onStop }: { runs: CustomRun[]; folder: string; open: OpenRun | null; setOpen: (open: OpenRun | null) => void; onStop?: (id: number) => void }) {
   const output = useRef<HTMLPreElement>(null);
   const shown = runs.find((run) => run.id === open?.id);
@@ -143,7 +146,9 @@ export function CustomRuns({ runs, folder, open, setOpen, onStop }: { runs: Cust
       {runs.map((run) => {
         const expanded = showsOutput(run, open);
         const started = time.format(new Date(run.started));
-        const badge = run.status === "running" ? t("activityPanel.running") : run.status === "stopped" ? t("activityPanel.stopped") : null;
+        // An app that's still open: no spinner, nothing to stop (it's closed like any app).
+        const stillOpen = run.status === "running" && run.app;
+        const badge = stillOpen ? t("activityPanel.open") : run.status === "running" ? t("activityPanel.running") : run.status === "stopped" ? t("activityPanel.stopped") : null;
         const elsewhere = run.folder !== folder ? run.folder.split(/[\\/]/).pop() : null;
         const took = run.ended === null ? "" : duration(run.ended - run.started);
         return (
@@ -158,8 +163,8 @@ export function CustomRuns({ runs, folder, open, setOpen, onStop }: { runs: Cust
                 lead={
                   <>
                     <span className="activity-time">{started}</span>
-                    <span className={`activity-status${run.status === "done" ? " ok" : ""}${run.status === "running" ? " running" : ""}`}>
-                      {run.status === "running" ? <SpinnerIcon size={12} className="spin" /> : run.status === "done" ? <CheckIcon size={12} /> : <CloseIcon size={12} />}
+                    <span className={`activity-status${run.status === "done" || stillOpen ? " ok" : ""}${stillOpen ? " open" : run.status === "running" ? " running" : ""}`}>
+                      {stillOpen ? <DotIcon size={12} /> : run.status === "running" ? <SpinnerIcon size={12} className="spin" /> : run.status === "done" ? <CheckIcon size={12} /> : <CloseIcon size={12} />}
                     </span>
                     <span className="custom-run-name">{run.name}</span>
                   </>
@@ -167,7 +172,7 @@ export function CustomRuns({ runs, folder, open, setOpen, onStop }: { runs: Cust
                 trail={
                   <>
                     {badge && (
-                      <span className={`activity-badge${run.status === "running" ? " custom-running" : ""}`}>
+                      <span className={`activity-badge${stillOpen ? " custom-open" : run.status === "running" ? " custom-running" : ""}`}>
                         <span className="chip-text">{badge}</span>
                       </span>
                     )}
@@ -180,7 +185,7 @@ export function CustomRuns({ runs, folder, open, setOpen, onStop }: { runs: Cust
                   </>
                 }
               />
-              {run.status === "running" && onStop && (
+              {run.status === "running" && !run.app && onStop && (
                 <Button kind="secondary" size="small" className="custom-run-stop" onClick={() => onStop(run.id)} aria-label={t("activityPanel.stopName", { name: run.name })}>
                   {t("activityPanel.stop")}
                 </Button>

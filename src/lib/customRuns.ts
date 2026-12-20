@@ -21,6 +21,8 @@ export interface CustomRun {
   output: string;
   /** Runs without showing the panel: a message says when it's done. */
   quiet: boolean;
+  /** An app that stays open: while it runs, it's shown as open, not as running. */
+  app: boolean;
 }
 
 /** How much of a run's output is kept: its end. */

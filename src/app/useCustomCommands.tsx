@@ -3,7 +3,7 @@
 // asking first when it should, with what it prints in the Activity panel or a message when
 // it's done. One that opens a file or a web page just opens it.
 import { createContext, useCallback, useContext, useRef, useState } from "react";
-import { onCustomCommandOutput, openCustomFile, remotes, repoSummary, runCustomCommand, stopCustomCommand } from "../api";
+import { customProgramIsApp, onCustomCommandOutput, openCustomFile, remotes, repoSummary, runCustomCommand, stopCustomCommand } from "../api";
 import type { ToastMessage } from "../components/Toast";
 import { WarningIcon } from "../components/Icons";
 import {
@@ -19,6 +19,7 @@ import {
   prepare,
   readCommands,
   repositoryFrom,
+  runMode,
   valuesFor,
   type CommandPlace,
   type CommandRepository,
@@ -130,8 +131,11 @@ export function useCustomCommands({ notify, showActivity, openSettings }: Option
     return openCustomFile(values.folder, what);
   };
 
-  /** Run it now: what it prints goes to the Activity panel, or (quiet) a message says how it went. A file or web page opens. */
-  const launch = (command: CustomCommand, values: CommandValues) => {
+  /**
+   * Run it now: what it prints goes to the Activity panel (an app's too, shown as open while
+   * it is), or (in the background) a message says how it went. A file or web page opens.
+   */
+  const launch = async (command: CustomCommand, values: CommandValues) => {
     trust(command);
     if (command.kind !== "run") {
       openIt(command, values).then(
@@ -142,14 +146,17 @@ export function useCustomCommands({ notify, showActivity, openSettings }: Option
       return;
     }
     const { program, args } = prepare(command, values);
+    // Left to its program: whether that opens a window of its own.
+    const opensAWindow = command.app === undefined && !command.quiet && (await customProgramIsApp(values.folder, program).catch(() => false));
+    const app = runMode(command, opensAWindow) === "app";
     const id = nextRunId();
-    customRuns.start({ id, name: command.name, line: commandLine(program, args), folder: values.folder, quiet: command.quiet });
+    customRuns.start({ id, name: command.name, line: commandLine(program, args), folder: values.folder, quiet: command.quiet, app });
     if (!command.quiet) {
       customRuns.show(id);
       showActivity();
     }
     const shownRun = { label: t("customCommands.showWhatItPrinted"), onClick: () => (customRuns.show(id), showActivity()) };
-    runCustomCommand(id, values.folder, program, args)
+    runCustomCommand(id, values.folder, program, args, app)
       .then((end) => {
         customRuns.finish(id, end);
         if (end.stopped) notify({ text: t("customCommands.stoppedName", { name: command.name }) });
@@ -185,7 +192,7 @@ export function useCustomCommands({ notify, showActivity, openSettings }: Option
     }
     const imported = !isTrusted(command);
     if (imported || command.confirm || asks.length > 0) setAsking({ command, values, imported });
-    else launch(command, values);
+    else void launch(command, values);
   };
 
   /**
@@ -208,7 +215,7 @@ export function useCustomCommands({ notify, showActivity, openSettings }: Option
     }
     const { program, args } = prepare(command, values);
     const id = nextRunId();
-    customRuns.start({ id, name: command.name.trim() || t("customCommands.customCommand"), line: commandLine(program, args), folder: values.folder, quiet: true });
+    customRuns.start({ id, name: command.name.trim() || t("customCommands.customCommand"), line: commandLine(program, args), folder: values.folder, quiet: true, app: false });
     runCustomCommand(id, values.folder, program, args).then(
       (end) => customRuns.finish(id, end),
       (error: unknown) => customRuns.finish(id, { code: null, stopped: false, error: error instanceof Error ? error.message : String(error) }),
@@ -242,7 +249,7 @@ export function useCustomCommands({ notify, showActivity, openSettings }: Option
       setAsking(null);
       const command = dontAskAgain ? { ...asking.command, confirm: false } : asking.command;
       if (dontAskAgain) save(command);
-      launch(command, { ...asking.values, asked });
+      void launch(command, { ...asking.values, asked });
     },
     cancelAsk: () => setAsking(null),
     pick,
