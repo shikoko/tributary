@@ -73,6 +73,7 @@ The end-to-end tests drive the real desktop app. They're slower and need a WebDr
 - **Words in the app** are plain and friendly: say what happens, in the terms someone who doesn't know git internals would use. Errors say what went wrong and what to do about it.
 - **Demo and test data** use made-up people with `@example.com` addresses, never real names or addresses.
 - **Code** follows what's already there: Rust is formatted with `cargo fmt` and passes `cargo clippy`; TypeScript and the scripts in `tools/` pass `npm run lint`. Comments say why, not what.
+- **Files stay short:** at most 500 lines, and better under 300. `npm test` checks it (`.github/scripts/file-lengths.mjs`); split a file that would go over.
 - **Changes git makes** go through the user's own `git` command, so they behave exactly as on the command line, and they come with Undo wherever that's possible.
 - **Nothing is sent anywhere** that the user hasn't set up. If a change talks to a new service, update [PRIVACY.md](PRIVACY.md).
 
