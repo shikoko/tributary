@@ -2,6 +2,7 @@
 import { requestNumber } from "../lib/pullRequests";
 import { labelledRows, type RefPill } from "../lib/refs";
 import { branchUrl, newPullRequestUrl, siteName, webRemote } from "../lib/weblinks";
+import { siteOf } from "../lib/sites";
 import type { MenuItem } from "../components/ContextMenu";
 import {
   EyeIcon,
@@ -80,7 +81,7 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
   const page = own && onRemote ? branchUrl(own, branch) : null;
   if (page) items.push({ label: t("shared.openBranchOnSite", { branch, site: siteName(remote) }), icon: <ExternalLinkIcon />, separated: true, url: page, onSelect: () => ctx.openUrl(page) });
   const existing = ctx.requests?.find(pill.name, pill.local, pill.remotes, upstream);
-  const noun = remote.host === "gitlab" ? t("shared.mergeRequest") : t("shared.pullRequest");
+  const noun = siteOf(remote.host)?.mergeRequests ? t("shared.mergeRequest") : t("shared.pullRequest");
   if (existing) {
     items.push({
       label: t("shared.showNounRequestnumber", { noun, requestNumber: requestNumber(existing) }),

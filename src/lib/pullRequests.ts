@@ -1,6 +1,7 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pullRequests, type CommitMessage, type Forge, type PullRequest, type RequestCheck, type RequestDetails, type RequestReview, type RepoSnapshot } from "../api";
 import { list as listed, t } from "../i18n";
+import { CODEBERG, SITES } from "./sites";
 import { everyWhileShown } from "./whileShown";
 
 /** Asked for again this often while a repository is open: cheap, since the app asks with
@@ -48,12 +49,12 @@ export function makeLookup(list: PullRequest[], open: (pr: PullRequest) => void)
 
 /** "#12" for a pull request, "!12" for a GitLab merge request. */
 export function requestNumber(pr: Pick<PullRequest, "forge" | "number">): string {
-  return `${pr.forge === "gitlab" ? "!" : "#"}${pr.number}`;
+  return `${SITES[pr.forge].mergeRequests ? "!" : "#"}${pr.number}`;
 }
 
 /** What a pull request is called where it is: "pull request", or "merge request" on GitLab. */
 export function requestNoun(forge: Forge | undefined): string {
-  return forge === "gitlab" ? t("pullRequests.mergeRequest") : t("pullRequests.pullRequest");
+  return forge && SITES[forge].mergeRequests ? t("pullRequests.mergeRequest") : t("pullRequests.pullRequest");
 }
 
 /**
@@ -100,16 +101,15 @@ export function whyHint(name: string, state: string | null | undefined): string 
  * (Codeberg, or its name, from `url`, any address on it).
  */
 export function forgeSite(forge: Forge, url: string): string {
-  if (forge === "github") return "GitHub";
-  if (forge === "gitlab") return "GitLab";
-  if (forge === "bitbucket") return "Bitbucket";
+  const name = SITES[forge].name;
+  if (name) return name;
   let host = "";
   try {
     host = new URL(url).host;
   } catch {
     // Not an address: the site's own kind of name.
   }
-  return host === "codeberg.org" ? "Codeberg" : host || "Forgejo";
+  return host === CODEBERG ? "Codeberg" : host || "Forgejo";
 }
 
 /**
@@ -117,10 +117,7 @@ export function forgeSite(forge: Forge, url: string): string {
  * on Bitbucket and Forgejo the request's own page, which lists them.
  */
 export function requestChecksUrl(forge: Forge, url: string): string {
-  const page = url.replace(/\/+$/, "");
-  if (forge === "github") return `${page}/checks`;
-  if (forge === "gitlab") return `${page}/pipelines`;
-  return page;
+  return SITES[forge].pages.checks(url.replace(/\/+$/, ""));
 }
 
 /** "feat/sync-retry" → "Sync retry": a title from a branch's name. */
@@ -355,19 +352,19 @@ export function describeReviews(reviews: RequestReview[]): string | null {
   return parts.length === 0 ? null : parts.join(" · ");
 }
 
-/** How far a request's checks have got, like "3 of 5 checks passed, 2 still running". Skipped ones don't count. */
-export function describeCheckProgress(checks: RequestCheck[], gitlab = false): string | null {
+/** How far a request's checks have got, like "3 of 5 checks passed, 2 still running" (or jobs, on a site with pipelines). Skipped ones don't count. */
+export function describeCheckProgress(checks: RequestCheck[], jobs = false): string | null {
   const counted = checks.filter((check) => check.state !== null);
   if (counted.length === 0) return null;
   const count = (state: RequestCheck["state"]) => counted.filter((check) => check.state === state).length;
   const [failed, running, passed, cancelled] = [count("failure"), count("pending"), count("success"), count("cancelled")];
   if (counted.length === 1) {
-    if (failed) return gitlab ? t("pullRequests.theJobFailed") : t("pullRequests.theCheckFailed");
-    if (running) return gitlab ? t("pullRequests.theJobIsStillRunning") : t("pullRequests.theCheckIsStillRunning");
-    if (cancelled) return gitlab ? t("pullRequests.theJobWasCancelled") : t("pullRequests.theCheckWasCancelled");
-    return gitlab ? t("pullRequests.theJobPassed") : t("pullRequests.theCheckPassed");
+    if (failed) return jobs ? t("pullRequests.theJobFailed") : t("pullRequests.theCheckFailed");
+    if (running) return jobs ? t("pullRequests.theJobIsStillRunning") : t("pullRequests.theCheckIsStillRunning");
+    if (cancelled) return jobs ? t("pullRequests.theJobWasCancelled") : t("pullRequests.theCheckWasCancelled");
+    return jobs ? t("pullRequests.theJobPassed") : t("pullRequests.theCheckPassed");
   }
-  const all = t(gitlab ? "count.job" : "count.check", { count: counted.length });
+  const all = t(jobs ? "count.job" : "count.check", { count: counted.length });
   const still = running > 0 ? t("pullRequests.runningStillRunning", { running }) : "";
   if (failed > 0) return t("pullRequests.failedOfAllFailed", { failed, all, still });
   if (running > 0) return t("pullRequests.passedOfAllPassed", { passed, all, still });
@@ -427,8 +424,8 @@ export function requestStanding(details: RequestDetails): Standing | null {
 
 /** "Checks passed", for a pull request's badge. */
 export function describeChecks(pr: PullRequest): string {
-  const gitlab = pr.forge === "gitlab";
-  const what = gitlab ? "pipeline" : "checks";
+  const { mergeRequests, pipelines } = SITES[pr.forge];
+  const what = pipelines ? "pipeline" : "checks";
   const checks =
     pr.checks === "success"
       ? t("pullRequests.whatPassed", { what })
@@ -439,7 +436,7 @@ export function describeChecks(pr: PullRequest): string {
           : pr.checks === "cancelled"
             ? t("pullRequests.whatCancelled", { what })
             : null;
-  return `${gitlab ? t("pullRequests.mergeRequest2") : t("pullRequests.pullRequest2")} ${requestNumber(pr)}${pr.draft ? t("pullRequests.draftAfter") : ""}: ${pr.title}${pr.author ? t("pullRequests.byAuthor", { author: pr.author }) : ""}${checks ? ` · ${checks}` : ""}`;
+  return `${mergeRequests ? t("pullRequests.mergeRequest2") : t("pullRequests.pullRequest2")} ${requestNumber(pr)}${pr.draft ? t("pullRequests.draftAfter") : ""}: ${pr.title}${pr.author ? t("pullRequests.byAuthor", { author: pr.author }) : ""}${checks ? ` · ${checks}` : ""}`;
 }
 
 /**

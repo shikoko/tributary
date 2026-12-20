@@ -1,6 +1,7 @@
 // The repository's other dialogs: stashes, shelves, local history, worktrees, Git LFS locks, a pull request to open, why a file is ignored, the repository's size and setup, and release notes.
 import { CreatePullRequestDialog } from "../../components/CreatePullRequestDialog";
 import { openInBrowser, webRemote } from "../../lib/weblinks";
+import { siteOf } from "../../lib/sites";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { PruneLfsDialog } from "../../components/LfsCleanup";
 import { NewWorktreeDialog } from "../../components/NewWorktreeDialog";
@@ -104,8 +105,8 @@ export function ReleaseNotes({ dialog }: Shown<"releaseNotes">) {
       repoPath={snapshot.path}
       tag={dialog.tag}
       site={(() => {
-        const remote = webRemote(snapshot);
-        return remote?.host === "github" ? "GitHub" : remote?.host === "gitlab" ? "GitLab" : null;
+        const site = siteOf(webRemote(snapshot)?.host);
+        return site?.releases ? site.name : null;
       })()}
       onClose={() => closeDialog()}
       notify={notify}

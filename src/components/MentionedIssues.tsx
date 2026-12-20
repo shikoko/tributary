@@ -3,6 +3,7 @@ import { issues as fetchIssues, type Issue, type PullRequest, type Tracker, type
 import { issueKeys, issueUrl, useIssueTracker } from "../lib/issues";
 import { PullRequestsContext, requestNumber } from "../lib/pullRequests";
 import { openInBrowser } from "../lib/weblinks";
+import { trackerSite } from "../lib/sites";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { t } from "../i18n";
@@ -16,14 +17,15 @@ const known = new Map<string, Issue | null>();
  * request (a merged one, say), with what the app needs to show it.
  */
 function requestFor(key: string, issue: Issue | null | undefined, open: PullRequest | undefined, tracker: Tracker, remote: WebRemote | undefined): PullRequest | null {
-  if ((tracker.kind !== "github" && tracker.kind !== "gitlab" && tracker.kind !== "forgejo") || !remote) return null;
+  const forge = trackerSite(tracker.kind);
+  if (!forge || !remote) return null;
   const match = /^([#!])(\d+)$/.exec(key);
   if (!match) return null;
   if (open) return open;
   const url = issue?.url ?? issueUrl(key, tracker, remote);
   const isRequest = match[1] === "!" || /\/pulls?\/\d+|\/merge_requests\/\d+/.test(issue?.url ?? "");
   if (!isRequest || !url) return null;
-  return { number: Number(match[2]), title: issue?.title ?? key, url, remote: remote.name, branch: "", draft: false, author: "", checks: null, forge: tracker.kind };
+  return { number: Number(match[2]), title: issue?.title ?? key, url, remote: remote.name, branch: "", draft: false, author: "", checks: null, forge };
 }
 
 /** A state's colour, as the pull request screen has them: merged purple, open green, the rest grey. */

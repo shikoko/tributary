@@ -5,6 +5,7 @@ import { type RequestCheck, type RequestDetails } from "../api";
 import { copyText } from "../lib/clipboard";
 import { riverWords } from "../lib/checkSummary";
 import { anyRunning, describeReviews, forgeSite, requestChecksUrl } from "../lib/pullRequests";
+import { SITES } from "../lib/sites";
 import { useNow } from "../lib/useNow";
 import { CheckIcon, ClockIcon, CloseIcon, CopyIcon, MergeIcon, PullRequestIcon, WarningIcon, WorkflowIcon } from "./Icons";
 import { CheckTimeline } from "./CheckTimeline";
@@ -52,7 +53,7 @@ export function StatusCard({
   openUrl: (url: string) => void;
   children?: ReactNode;
 }) {
-  const gitlab = details.forge === "gitlab";
+  const { pipelines } = SITES[details.forge];
   const site = forgeSite(details.forge, details.url);
   // The check in the spotlight: hovering its wave or its row lights up both.
   const [lit, setLit] = useState<string | null>(null);
@@ -60,7 +61,7 @@ export function StatusCard({
   const said = settled ? null : describeReviews(details.reviews);
   const checks = [...details.checks].sort((a, b) => CHECK_ORDER[checkState(a)] - CHECK_ORDER[checkState(b)]);
   const ran = checks.filter((check) => check.state !== null);
-  const words = riverWords(checks, gitlab);
+  const words = riverWords(checks, pipelines);
   // Running checks count up to the second; otherwise the clock's ends ("5 minutes ago") still move.
   const now = useNow(anyRunning(checks) ? 1000 : 30_000);
   return (
@@ -80,7 +81,7 @@ export function StatusCard({
       {checks.length > 0 && (
         <>
           <div className="request-checks-head">
-            <span className="request-checks-title">{gitlab ? t("pullRequestView.pipeline") : t("common.checks")}</span>
+            <span className="request-checks-title">{pipelines ? t("pullRequestView.pipeline") : t("common.checks")}</span>
             <SiteChip site={site} url={requestChecksUrl(details.forge, details.url)} title={t("common.openTheChecksOnSite", { site })} openUrl={openUrl} />
             {onShowChecks && <SectionButton onClick={onShowChecks} icon={<WorkflowIcon size={12} />} label={t("common.open")} title={t("pullRequestView.openTheChecksEachRunAs")} />}
           </div>

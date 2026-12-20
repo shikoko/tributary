@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { changeRequest, type Forge, type RequestChange, type RequestDetails } from "../api";
+import { SITES } from "../lib/sites";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 
@@ -31,7 +32,7 @@ export function useRequestChange(repoPath: string, details: RequestDetails | nul
 /** The names typed to ask for a review: apart by spaces or commas, or on Bitbucket, whose names have spaces in them, by commas. */
 export function reviewerNames(forge: Forge, names: string): string[] {
   return names
-    .split(forge === "bitbucket" ? /[,\n]+/ : /[\s,]+/)
+    .split(SITES[forge].reviewerSeparator)
     .map((name) => name.trim())
     .filter(Boolean);
 }
