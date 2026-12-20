@@ -55,6 +55,7 @@ export function useAiRows(open: boolean): SettingRow[] {
     return () => {
       current = false;
     };
+    // `where` stands for the provider and the server's address, and `key?.ends` for a new key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, on, ready, where, key?.ends]);
 
