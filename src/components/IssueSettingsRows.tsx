@@ -138,18 +138,27 @@ export function useIssueRows(path: string, automatic: Tracker | null): SettingRo
       label: t("issueSettingsRows.signedInToNamesAsValue", { NAMES: NAMES[own.kind], value: status.user ?? t("common.you") }),
       hint: t("issueSettingsRows.theKeyIsKeptByGits"),
       content: (
-        <Button
-          kind="outline"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            await trackerSignOut(own).catch(() => {});
-            setStatus({ signedIn: false, user: null });
-            setBusy(false);
-          }}
-        >
-          <span className="button-label">{t("issueSettingsRows.signOut")}</span>
-        </Button>
+        <div className="settings-action">
+          <Button
+            kind="outline"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              // Still signed in, and it says so, if git's credential helper couldn't forget the key.
+              try {
+                await trackerSignOut(own);
+                setStatus({ signedIn: false, user: null });
+              } catch (e) {
+                setError(String(e));
+              }
+              setBusy(false);
+            }}
+          >
+            <span className="button-label">{t("issueSettingsRows.signOut")}</span>
+          </Button>
+          {error && <p className="review-error">{error}</p>}
+        </div>
       ),
     });
     return rows;

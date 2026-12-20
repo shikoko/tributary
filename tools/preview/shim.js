@@ -451,12 +451,15 @@
     my_issues: (args) => (preview.issues ? preview.issues.all.filter((issue) => preview.issues.mine.includes(issue.key)) : server("my_issues", args)),
     tracker_status: (args) => (preview.issues ? { signedIn: Boolean(preview.issues.user), user: preview.issues.user ?? null } : server("tracker_status", args)),
     tracker_sign_in: (args) => (preview.issues ? ((preview.issues.user = "Maya Chen"), { signedIn: true, user: "Maya Chen" }) : server("tracker_sign_in", args)),
-    tracker_sign_out: (args) => (preview.issues ? ((preview.issues.user = null), null) : server("tracker_sign_out", args)),
+    // `signOutFails`: what git's credential helper says when it can't forget the key.
+    tracker_sign_out: (args) =>
+      preview.issues ? (preview.issues.signOutFails ? Promise.reject(preview.issues.signOutFails) : ((preview.issues.user = null), null)) : server("tracker_sign_out", args),
     // Writing commit messages with AI: steered by ai ({ key, models, written, delay }) when it's
     // set, for pictures; else the app's own backend (the smoke test runs a stand-in model server).
     ai_key: (args) => (preview.ai ? { kept: Boolean(preview.ai.key), ends: preview.ai.key ? preview.ai.key.slice(-4) : null } : server("ai_key", args)),
     ai_save_key: (args) => (preview.ai ? ((preview.ai.key = args.key), { kept: true, ends: args.key.slice(-4) }) : server("ai_save_key", args)),
-    ai_forget_key: (args) => (preview.ai ? ((preview.ai.key = null), null) : server("ai_forget_key", args)),
+    // `forgetFails`: what git's credential helper says when it can't forget the key.
+    ai_forget_key: (args) => (preview.ai ? (preview.ai.forgetFails ? Promise.reject(preview.ai.forgetFails) : ((preview.ai.key = null), null)) : server("ai_forget_key", args)),
     ai_models: (args) => (preview.ai?.models ? structuredClone(preview.ai.models) : server("ai_models", args)),
     write_commit_message: (args) =>
       preview.ai?.written

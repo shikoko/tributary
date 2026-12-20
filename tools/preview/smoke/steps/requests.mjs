@@ -219,7 +219,7 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     await settings.waitFor({ state: "detached", timeout: 5000 });
   });
 
-  await step("lists pull requests and your issues in the sidebar, each section switched off and on", async () => {
+  await step("lists pull requests and your issues in the sidebar, each section switched off and on, and signs out of Jira", async () => {
     // Your open issues in the repository's tracker (Jira here): the done one isn't listed.
     const tracker = { kind: "jira", site: "https://studio.atlassian.net", keys: ["FEAST"] };
     const issues = {
@@ -282,6 +282,26 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     await requests.first().waitFor({ timeout: 5000 });
     await page.keyboard.press("Escape");
     await settings.waitFor({ state: "detached", timeout: 5000 });
+
+    // Signing out of Jira: when git's credential helper can't forget the key, it stays
+    // signed in and says why; once it can, it signs out.
+    const why = "git credential reject: the keychain is locked";
+    await page.evaluate((why) => (window.__PREVIEW__.issues.signOutFails = why), why);
+    await page.getByRole("button", { name: "Repository settings" }).click();
+    const repoSettings = page.locator(".dialog", { hasText: "Settings for" });
+    await repoSettings.getByRole("tab", { name: "Issues" }).click();
+    const signedIn = repoSettings.getByText("Signed in to Jira as Maya Chen");
+    await signedIn.waitFor({ timeout: 5000 });
+    await repoSettings.getByRole("button", { name: "Sign out" }).click();
+    await repoSettings.locator(".settings-action .review-error", { hasText: why }).waitFor({ timeout: 5000 });
+    expect(await signedIn.isVisible(), "it says it signed out of Jira, though git still keeps the key");
+    await accessible("Repository settings, Issues, with a Jira key git couldn't forget");
+    await page.evaluate(() => delete window.__PREVIEW__.issues.signOutFails);
+    await repoSettings.getByRole("button", { name: "Sign out" }).click();
+    await repoSettings.getByText("Sign in to Jira").waitFor({ timeout: 5000 });
+    expect((await repoSettings.locator(".review-error", { hasText: why }).count()) === 0, "what went wrong stays after signing out worked");
+    await repoSettings.getByRole("button", { name: "Done" }).click();
+    await repoSettings.waitFor({ state: "detached", timeout: 5000 });
 
     // As it was, for the steps after this one.
     await setTracker(null);
