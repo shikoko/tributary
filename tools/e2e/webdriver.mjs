@@ -99,7 +99,7 @@ class Session {
           return;
         } catch (error) {
           const later = /not interactable|click intercepted|stale element/.test(error.message);
-          if (!later || Date.now() > until) throw new Error(`Couldn't click ${css}${text ? ` "${text}"` : ""}: ${error.message}`);
+          if (!later || Date.now() > until) throw new Error(`Couldn't click ${css}${text ? ` "${text}"` : ""}: ${error.message}`, { cause: error });
         }
       }
       if (Date.now() > until) throw new Error(`Nothing like ${css}${text ? ` with "${text}"` : ""} to click after ${timeout / 1000} s`);

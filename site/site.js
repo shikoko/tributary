@@ -2,7 +2,6 @@
 (() => {
   "use strict";
 
-  const root = document.documentElement;
   const NS = "http://www.w3.org/2000/svg";
   const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
   let RM = motionQuery.matches;
@@ -1257,10 +1256,9 @@
       sign: { units: 256, before: sign(false), after: sign(true), who: "RB", msg: "Sign: paint a mug of ale next to the mark" },
       coin: { units: 96, before: coin(false), after: coin(true), who: "RB", msg: "Shinier coins for the tip jar" },
     };
-    let mode = "swipe", pos = 50, cur = null;
+    let mode = "swipe", pos = 50;
     const setPos = (p) => { pos = clamp(p, 0, 100); view.style.setProperty("--pos", pos + "%"); handle.setAttribute("aria-valuenow", Math.round(pos)); };
     function load(name) {
-      cur = name;
       const A = ART[name];
       const b = paintCanvas(cb, A.units, A.before), a = paintCanvas(ca, A.units, A.after);
       // The changed pixels: lit up over a dimmed, grey copy of the new picture.
@@ -1557,14 +1555,14 @@
     const PAR = 3, SCALE = 2.4;
     let elapsed = 0;
     function draw() {
-      let got = 0, active = 0;
+      let got = 0;
       FILES.forEach((f) => {
         got += f.got;
         const done = f.got >= f.mb;
         f.li.classList.toggle("done", done);
         f.bar.style.width = (f.got / f.mb) * 100 + "%";
         if (done) { f.rt.className = "rt done"; f.rt.textContent = `✓ ${size(f.mb)}`; }
-        else if (f.running) { active++; f.rt.className = "rt"; f.rt.textContent = `${f.cur} MB/s · ${secs((f.mb - f.got) / f.cur)} left`; }
+        else if (f.running) { f.rt.className = "rt"; f.rt.textContent = `${f.cur} MB/s · ${secs((f.mb - f.got) / f.cur)} left`; }
         else { f.rt.className = "rt"; f.rt.textContent = `Waiting · ${size(f.mb)}`; }
       });
       bar.style.width = (got / SUM) * 100 + "%";

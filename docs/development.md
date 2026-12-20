@@ -114,7 +114,7 @@ npm test
 
 Most run in Node. A test of how a component behaves when it's used (a dialog's buttons, typing in its fields, what it shows when the backend fails) draws it into a page instead: its file starts with `// @vitest-environment happy-dom`, and uses `src/test/interface.ts`, which brings Testing Library's `render` and `screen` and a `person()` that clicks and types (user-event). The backend's functions it calls are replaced with `vi.mock("../api", …)`; `src/components/NewBranchDialog.test.tsx` is an example.
 
-ESLint checks the interface's code, with React's rules of hooks:
+ESLint checks the interface's code, with React's rules of hooks, and the scripts in `tools/`, `.github/scripts/` and the website's `site/` with JavaScript's recommended rules:
 
 ```bash
 npm run lint

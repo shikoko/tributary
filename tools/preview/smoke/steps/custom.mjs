@@ -147,7 +147,9 @@ export default async function ({ browserName, page, demos, step, accessible, exp
       if (!request.url().endsWith("/__preview/invoke")) return;
       try {
         if (JSON.parse(request.postData() ?? "{}").command === command) count++;
-      } catch {}
+      } catch {
+        // Not a JSON call: not one of `command`'s.
+      }
     };
     page.on("request", listener);
     return () => {
@@ -417,7 +419,7 @@ export default async function ({ browserName, page, demos, step, accessible, exp
 
     await panel.getByRole("tab", { name: "Custom commands" }).click();
     await settled();
-    let moved = await pick("Git commands");
+    const moved = await pick("Git commands");
     expect(moved.slides === 1 && moved.fades === 1, `just after Git commands was picked, the highlight had ${moved.slides} slides and the list ${moved.fades} fades`);
     expect(moved.middle > Math.min(moved.from, moved.to) + 1 && moved.middle < Math.max(moved.from, moved.to) - 1, `half way, the highlight was at ${moved.middle}, not between ${moved.from} and ${moved.to}`);
     // The last tab's list stays until it has faded out.
@@ -427,20 +429,20 @@ export default async function ({ browserName, page, demos, step, accessible, exp
     expect((await runs.count()) === 0, "the Custom commands list stayed");
 
     // Two picked one after another: the last one's list comes in.
-    moved = await pick("Your actions", "Custom commands");
+    await pick("Your actions", "Custom commands");
     await settled();
     await runs.first().waitFor({ timeout: 5000 });
     expect((await commands.count()) === 0, "the Git commands list stayed");
     // The list's own tab picked again while it fades out: it stays, whole.
-    moved = await pick("Git commands", "Custom commands");
+    await pick("Git commands", "Custom commands");
     await settled();
     expect((await runs.count()) > 0 && (await commands.count()) === 0, "the Custom commands list didn't stay");
 
     // With reduced motion, at once.
     await page.emulateMedia({ reducedMotion: "reduce" });
     try {
-      moved = await pick("Git commands");
-      expect(moved.slides === 0 && moved.fades === 0, `with reduced motion, the highlight had ${moved.slides} slides and the list ${moved.fades} fades`);
+      const quick = await pick("Git commands");
+      expect(quick.slides === 0 && quick.fades === 0, `with reduced motion, the highlight had ${quick.slides} slides and the list ${quick.fades} fades`);
       await still(panel);
       const off = await highlightsOff(page);
       expect(off.length === 0, `with reduced motion: ${off.join("; ")}`);
