@@ -140,7 +140,7 @@ export default async function ({ demos, page, preview, step, accessible, expect,
 
   await step("says what a mark beside the scrollbar is, and lights it up", async () => {
     // The marks, from their canvas: the middle of each run of painted rows.
-    const strip = await page.evaluate(() => {
+    const read = () => page.evaluate(() => {
       const canvas = document.querySelector(".list-markers");
       const box = canvas.getBoundingClientRect();
       const data = canvas.getContext("2d").getImageData(Math.floor(canvas.width / 2), 0, 1, canvas.height).data;
@@ -155,6 +155,16 @@ export default async function ({ demos, page, preview, step, accessible, expect,
       }
       return { x: box.left + box.width / 2, top: box.top, marks };
     });
+    // Once they've stopped moving: the list draws them again a moment after showing the
+    // hidden branch (the last step), and a pointer put on a mark's old place finds nothing.
+    let strip = await read();
+    for (let tries = 0; tries < 30; tries++) {
+      await page.waitForTimeout(100);
+      const again = await read();
+      const same = JSON.stringify(again) === JSON.stringify(strip);
+      strip = again;
+      if (same && strip.marks.length > 0) break;
+    }
     expect(strip.marks.length > 0, "no marks beside the scrollbar");
     await page.mouse.move(strip.x, strip.top + strip.marks[0]);
     const card = page.locator(".mark-card");
