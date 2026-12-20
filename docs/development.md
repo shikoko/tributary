@@ -150,6 +150,7 @@ The interface's words are in `src/i18n/locales/en.json`, by key, and each other 
 
 - **`develop`** is where work comes together. Make a branch from it for each change, and open pull requests into it.
 - **`main`** is what's been released. It only changes through a pull request from `develop`, when a release is made.
+- **`issue-replies`** holds the pictures for replies on issues, a folder for each issue (`123/`), committed to it directly. Replies link to a picture by the commit that added it, so the link keeps working once the picture is gone; every Monday the **Issue reply pictures** workflow (`.github/workflows/issue-reply-pictures.yml`) removes the folders of issues closed more than 7 days ago. It's never rewritten or deleted, as the links need its commits.
 
 Merge every pull request with **Create a merge commit**, never squash or rebase. Those copy the commits instead: a branch merged that way looks unmerged in the graph, and between `develop` and `main` the two would drift apart, so the next release's pull request would show old changes again.
 
