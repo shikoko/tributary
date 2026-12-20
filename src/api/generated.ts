@@ -1053,6 +1053,11 @@ export type CommitChecks = {
    */
   site: string;
   /**
+   * Which site it is, for what the interface calls things there (a GitLab pipeline's
+   * jobs, a Bitbucket pipeline's steps).
+   */
+  forge: Forge;
+  /**
    * The commit's checks on the site.
    */
   url: string | null;
@@ -1147,6 +1152,10 @@ export type CommitRuns = {
    * "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
    */
   site: string;
+  /**
+   * Which site it is, as for [`CommitChecks`].
+   */
+  forge: Forge;
   /**
    * The commit's checks on the site.
    */

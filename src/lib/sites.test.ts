@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Forge, WebHost } from "../api";
-import { accountSiteName, FORGES, forgeOf, SITES, siteOf, trackerSite } from "./sites";
+import { accountSiteName, FORGES, forgeOf, forgeOfPage, SITES, siteOf, trackerSite } from "./sites";
 
 const REPOS: Record<Forge, string> = {
   github: "https://github.com/northwind/atlas",
@@ -25,11 +25,11 @@ describe("SITES", () => {
   });
 
   it("knows what each site calls things", () => {
-    const words = (forge: Forge) => ({ name: SITES[forge].name, merge: SITES[forge].mergeRequests, pipelines: SITES[forge].pipelines });
-    expect(words("github")).toEqual({ name: "GitHub", merge: false, pipelines: false });
-    expect(words("gitlab")).toEqual({ name: "GitLab", merge: true, pipelines: true });
-    expect(words("bitbucket")).toEqual({ name: "Bitbucket", merge: false, pipelines: false });
-    expect(words("forgejo")).toEqual({ name: null, merge: false, pipelines: false });
+    const words = (forge: Forge) => ({ name: SITES[forge].name, merge: SITES[forge].mergeRequests, pipelines: SITES[forge].pipelines, steps: SITES[forge].steps });
+    expect(words("github")).toEqual({ name: "GitHub", merge: false, pipelines: false, steps: false });
+    expect(words("gitlab")).toEqual({ name: "GitLab", merge: true, pipelines: true, steps: false });
+    expect(words("bitbucket")).toEqual({ name: "Bitbucket", merge: false, pipelines: false, steps: true });
+    expect(words("forgejo")).toEqual({ name: null, merge: false, pipelines: false, steps: false });
   });
 
   it("knows what can be done from the app on each site", () => {
@@ -93,6 +93,18 @@ describe("SITES", () => {
       mergeRequest: null,
       checks: "https://codeberg.org/northwind/atlas/pull/12",
     });
+  });
+});
+
+describe("forgeOfPage", () => {
+  it("finds the site a page is on by its server, and none for a server of its own", () => {
+    expect(forgeOfPage("https://github.com/northwind/atlas/actions/runs/7/job/9")).toBe("github");
+    expect(forgeOfPage("https://gitlab.com/northwind/atlas/-/jobs/9")).toBe("gitlab");
+    expect(forgeOfPage("https://bitbucket.org/northwind/atlas/pipelines/results/4")).toBe("bitbucket");
+    expect(forgeOfPage("https://codeberg.org/northwind/atlas/actions/runs/7")).toBe("forgejo");
+    expect(forgeOfPage("https://git.northwind.example/atlas/-/jobs/9")).toBeNull();
+    // Only the server itself, not one whose name starts the same.
+    expect(forgeOfPage("https://github.company.example/atlas")).toBeNull();
   });
 });
 

@@ -67,10 +67,10 @@ export function rerunLabel(failed: number, cancelled: number): string | null {
   return failed > 0 ? t("pullRequests.reRunFailed") : null;
 }
 
-/** What that button does on `site`: Bitbucket runs each pipeline again whole, as it can't run one step again. */
-export function rerunHint(site: string, failed: number, cancelled: number): string {
+/** What that button does on `forge`: Bitbucket runs each pipeline again whole, as it can't run one step again. */
+export function rerunHint(forge: Forge, failed: number, cancelled: number): string {
   const both = failed > 0 && cancelled > 0;
-  if (site === "Bitbucket") {
+  if (SITES[forge].steps) {
     if (both) return t("pullRequests.runTheFailedAndCancelledPipelinesAgainBitbucket");
     return cancelled > 0 ? t("pullRequests.runTheCancelledPipelinesAgainBitbucket") : t("pullRequests.runTheFailedPipelinesAgainBitbucket");
   }

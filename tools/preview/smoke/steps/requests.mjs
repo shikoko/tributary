@@ -367,6 +367,7 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     // run again all the same (Tributary's own checks often have one like it).
     const cancelled = {
       site: "GitHub",
+      forge: "github",
       canRerun: true,
       checks: [
         { name: "Rust (Linux)", state: "success", url: "https://github.com/example/feast/actions/runs/50/job/1", detail: null, startedAt: null, finishedAt: null, workflow: "Checks", trigger: "on push to main" },
@@ -520,14 +521,14 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     // the site Bitbucket.
     const web = "https://bitbucket.org/northwind/feast";
     const runs = studioCommitRuns();
-    Object.assign(runs, { site: "Bitbucket", url: `${web}/commits/main` });
+    Object.assign(runs, { site: "Bitbucket", forge: "bitbucket", url: `${web}/commits/main` });
     runs.runs = runs.runs.map((run, index) => ({
       ...run,
       name: `Pipeline #${41 + index}`,
       url: `${web}/pipelines/results/${41 + index}`,
       groups: run.groups.map((group) => ({ ...group, jobs: group.jobs.map((job, at) => ({ ...job, url: `${web}/pipelines/results/${41 + index}/steps/%7B${group.key}-${at}%7D`, why: null })) })),
     }));
-    const checks = { site: "Bitbucket", canRerun: true, checks: runs.runs.flatMap((run) => run.groups.flatMap((group) => group.jobs.map((job) => ({ name: job.name, state: job.state, url: job.url, detail: null, startedAt: job.startedAt, finishedAt: job.finishedAt, workflow: run.name, trigger: run.trigger })))) };
+    const checks = { site: "Bitbucket", forge: "bitbucket", canRerun: true, checks: runs.runs.flatMap((run) => run.groups.flatMap((group) => group.jobs.map((job) => ({ name: job.name, state: job.state, url: job.url, detail: null, startedAt: job.startedAt, finishedAt: job.finishedAt, workflow: run.name, trigger: run.trigger })))) };
     const was = await page.evaluate(
       ({ runs, checks }) => {
         const was = { commitRuns: window.__PREVIEW__.commitRuns, commitChecks: window.__PREVIEW__.commitChecks };

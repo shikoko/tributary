@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from "react";
 import { commitChecks, rerunFailedChecks, type CommitChecks as Checks, type RequestCheck } from "../api";
 import { CiStatesContext } from "../lib/ciStates";
 import { anyRunning, checkName, checkTime, opensWhy, rerunHint, rerunLabel, whyHint } from "../lib/pullRequests";
+import { SITES } from "../lib/sites";
 import { useNow } from "../lib/useNow";
 import { openInBrowser } from "../lib/weblinks";
 import { checksHeadline, checksVerdict } from "../lib/checkSummary";
@@ -90,18 +91,18 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
   const more = showAll || shown.length < sorted.length;
   const again = checks.canRerun ? rerunLabel(failed, cancelled) : null;
 
-  const gitlab = checks.site === "GitLab";
+  const { pipelines } = SITES[checks.forge];
   // Folded: how they went, in words, with its mark.
   const summary = (
     <>
       <RunStateIcon state={checksVerdict(found.counts)} size={12} />
-      <span className="details-fold-text">{checksHeadline(found.counts, gitlab)}</span>
+      <span className="details-fold-text">{checksHeadline(found.counts, pipelines)}</span>
     </>
   );
 
   return (
-    <DetailsSection part="checks" title={gitlab ? t("commitChecks.pipeline") : t("common.checks")} summary={summary} head={<SiteChip site={checks.site} url={checks.url} title={t("common.openTheChecksOnSite", { site: checks.site })} />} className="commit-checks">
-      <ChecksSummary checks={sorted} gitlab={checks.site === "GitLab"} onShow={onShow} />
+    <DetailsSection part="checks" title={pipelines ? t("commitChecks.pipeline") : t("common.checks")} summary={summary} head={<SiteChip site={checks.site} url={checks.url} title={t("common.openTheChecksOnSite", { site: checks.site })} />} className="commit-checks">
+      <ChecksSummary checks={sorted} jobs={pipelines} onShow={onShow} />
       {shown.length > 0 && (
         <ul className="commit-checks-list">
           {shown.map((check, index) => (
@@ -113,11 +114,11 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
         <div className="commit-checks-links">
           {more && (
             <Button kind="link" onClick={() => setShowAll(!showAll)}>
-              {showAll ? t("commitChecks.showFewer") : t("commitChecks.showAllWhat", { what: t(checks.site === "GitLab" ? "count.job" : "count.check", { count: sorted.length }) })}
+              {showAll ? t("commitChecks.showFewer") : t("commitChecks.showAllWhat", { what: t(pipelines ? "count.job" : "count.check", { count: sorted.length }) })}
             </Button>
           )}
           {again && (
-            <Button kind="link" disabled={busy} onClick={rerun} title={rerunHint(checks.site, failed, cancelled)}>
+            <Button kind="link" disabled={busy} onClick={rerun} title={rerunHint(checks.forge, failed, cancelled)}>
               {busy ? t("common.asking") : again}
             </Button>
           )}
@@ -132,7 +133,7 @@ export function CommitChecks({ shown: found, onShow }: { shown: CommitChecksShow
  * which shows each run as a graph; under that, how many are in each state, and a pip for each
  * check in its colour, failed ones first. (A pull request's view says it beside its river.)
  */
-function ChecksSummary({ checks, gitlab, onShow }: { checks: RequestCheck[]; gitlab: boolean; onShow?: () => void }) {
+function ChecksSummary({ checks, jobs, onShow }: { checks: RequestCheck[]; jobs: boolean; onShow?: () => void }) {
   const sorted = [...checks].sort((a, b) => ORDER[stateOf(a)] - ORDER[stateOf(b)]);
   const counts = new Map<State, number>();
   for (const check of sorted) counts.set(stateOf(check), (counts.get(stateOf(check)) ?? 0) + 1);
@@ -143,7 +144,7 @@ function ChecksSummary({ checks, gitlab, onShow }: { checks: RequestCheck[]; git
         <span className="site-item-icon">
           <RunStateIcon state={state} size={14} />
         </span>
-        <span className="site-item-text commit-checks-headline">{checksHeadline(counts, gitlab)}</span>
+        <span className="site-item-text commit-checks-headline">{checksHeadline(counts, jobs)}</span>
         {onShow && <SectionButton onClick={onShow} icon={<WorkflowIcon size={12} />} label={t("common.open")} title={t("commitChecks.openTheChecksEachRunAs")} />}
         <span className="site-item-under commit-checks-counts">{[...counts].map(([what, n]) => `${n} ${WORDS[what]}`).join(", ")}</span>
       </div>

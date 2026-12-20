@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { checkLog, rerunJob } from "../api";
 import type { CheckLog, CheckState } from "../api/generated";
 import { copyText } from "../lib/clipboard";
-import { checkName, formatElapsed, whyTitle } from "../lib/pullRequests";
+import { checkName, forgeSite, formatElapsed, whyTitle } from "../lib/pullRequests";
+import { forgeOfPage, SITES } from "../lib/sites";
 import { stepState } from "../lib/runGraph";
 import { Dialog } from "./Dialog";
 import { Loader } from "./Loader";
@@ -37,10 +38,6 @@ export function useCheckWhy() {
   return useContext(CheckWhyContext);
 }
 
-/** The site a check's page is on, by its address. */
-function siteOf(url: string) {
-  return url.startsWith("https://github.com/") ? "GitHub" : url.startsWith("https://bitbucket.org/") ? "Bitbucket" : "GitLab";
-}
 
 /** How long it ran, from its times, in words. */
 function took(check: WhyCheck): string | null {
@@ -59,7 +56,9 @@ export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPa
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const lines = useRef<HTMLDivElement>(null);
-  const site = siteOf(check.url);
+  // The site its page is on; any other server is a GitLab one, as Forgejo's logs open on its site.
+  const forge = forgeOfPage(check.url) ?? "gitlab";
+  const site = forgeSite(forge, check.url);
   const name = checkName(check.name);
   const cancelled = check.state === "cancelled";
 
@@ -104,7 +103,7 @@ export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPa
             {t("common.openOnSite", { site })}
           </Button>
           <Button kind="primary" disabled={busy || !log?.canRerun} onClick={rerun} title={log && !log.canRerun ? t("checkWhy.signInToSiteToRun", { site }) : undefined}>
-            {busy ? t("common.asking") : site === "Bitbucket" ? t("checkWhy.runPipelineAgain") : t("checkWhy.reRunJob")}
+            {busy ? t("common.asking") : SITES[forge].steps ? t("checkWhy.runPipelineAgain") : t("checkWhy.reRunJob")}
           </Button>
         </>
       }

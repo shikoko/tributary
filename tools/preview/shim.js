@@ -485,9 +485,9 @@
           return state ? [[id, state]] : [];
         }),
       ),
-    commit_checks: () => preview.commitChecks || { checks: [], canRerun: false, site: "GitHub", url: null },
+    commit_checks: () => preview.commitChecks || { checks: [], canRerun: false, site: "GitHub", forge: "github", url: null },
     // A commit's checks run by run, as graphs: steered by commitRuns.
-    commit_runs: () => preview.commitRuns || { runs: [], others: [], canRerun: false, signedIn: false, site: "GitHub", url: null },
+    commit_runs: () => preview.commitRuns || { runs: [], others: [], canRerun: false, signedIn: false, site: "GitHub", forge: "github", url: null },
     change_request: (args) => (faking() ? fakeChange(args) : server("change_request", args)),
     // Running a commit's failed and cancelled checks again: what it says is steered by rerunSaid.
     rerun_failed_checks: ({ id }) => ((preview.reranChecks ??= []).push(id), preview.rerunSaid ?? "Running the failed jobs again"),
