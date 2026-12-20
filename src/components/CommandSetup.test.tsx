@@ -114,11 +114,11 @@ describe("a new custom command", () => {
 describe("a saved custom command's summary", () => {
   it("has its name, Try it, where it is and how it runs, then each part with Change", () => {
     const text = words(withoutPictures(render(build)));
-    expect(text).toMatch(/^Custom commands Build the game code Try it In the command palette, the Open menu and the commit menu\. Asks for “Version” first\. Runs quietly\./);
+    expect(text).toMatch(/^Custom commands Build the game code Try it In the command palette, the Open menu and the commit menu\. Asks for “Version” first\. Runs in the background\./);
     expect(text).toContain("What it does Change Run a program");
     expect(text).toContain("What it runs Change Build.bat");
     expect(text).toContain("Where you start it Change");
-    expect(text).toContain("Name and options Change Build the game code In every repository · Runs quietly, says when it's done · Runs without asking");
+    expect(text).toContain("Name and options Change Build the game code In every repository · Runs in the background · Runs without asking");
     expect(text).toMatch(/Remove this command Done$/);
   });
 
@@ -190,7 +190,7 @@ describe("a saved custom command's summary", () => {
     expect(text).toContain("What it does Change Open a file");
     expect(text).toContain("What it opens Change Feast.uproject in the repository's folder");
     expect(text).toContain("In every repository · Asks before it opens");
-    expect(text).not.toContain("Runs quietly");
+    expect(text).not.toContain("Runs in the background");
   });
 });
 
@@ -331,8 +331,28 @@ describe("changing one part of a saved command", () => {
     expect(text).toContain("What should it be called? It's the name you'll see wherever you start it.");
     expect(html).toContain('value="Build the game code"');
     expect(text).toContain("Repositories Where it's offered. Every repository Add");
-    expect(text).toContain("When it runs Show what it prints Run quietly, tell me when it's done");
+    expect(text).toContain(
+      "When it runs Show its output The Activity panel opens and shows its output until it's done. Run in the background Nothing opens. A message says when it's done, or if it fails. An app that stays open For programs with a window of their own: shown as open, with their output, until you close them.",
+    );
+    // It's set to run in the background: that card is picked, and nothing says the app was picked for it.
+    expect(html).toMatch(/role="radio" aria-checked="true" tabindex="0" class="setup-card picked">.*?Run in the background/);
+    expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
+    expect(text).not.toContain("Picked for you");
     expect(text).toContain("Ask before it runs");
+  });
+
+  it("picks the card it's set to: its output, or an app", () => {
+    const output = render({ ...build, quiet: false }, { step: "name" });
+    expect(output).toMatch(/aria-checked="true" tabindex="0" class="setup-card picked">.*?Show its output/);
+    const app = render({ ...build, quiet: false, app: true }, { step: "name" });
+    expect(app).toMatch(/aria-checked="true" tabindex="0" class="setup-card picked">.*?An app that stays open/);
+    // Set to be one, it isn't picked for it.
+    expect(words(app)).not.toContain("Picked for you");
+  });
+
+  it("says how it runs on its page", () => {
+    expect(words(render({ ...build, quiet: false, app: true }))).toContain("Stays open, like an app.");
+    expect(words(render({ ...build, quiet: true }))).toContain("Runs in the background");
   });
 
   it("shows the repositories it's kept to as chips, by their names", () => {

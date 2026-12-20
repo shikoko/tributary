@@ -7,11 +7,12 @@ export type { CommandEnd, CommandOutput };
 
 /**
  * Run `program` with `args` in the repository at `path`, as run `id` (any number not used by
- * another run that's going). Resolves to how it ended once it has; what it prints comes to
+ * another run that's going); as an app (`asApp`), it doesn't depend on Tributary staying
+ * open. Resolves to how it ended once it has; what it prints comes to
  * `onCustomCommandOutput` meanwhile.
  */
-export function runCustomCommand(id: number, path: string, program: string, args: string[]): Promise<CommandEnd> {
-  return invoke("run_custom_command", { id, path, program, args });
+export function runCustomCommand(id: number, path: string, program: string, args: string[], asApp = false): Promise<CommandEnd> {
+  return invoke("run_custom_command", { id, path, program, args, asApp });
 }
 
 /** Stop run `id`, and what it started; resolves to false when it isn't running. */
@@ -39,4 +40,13 @@ export function openCustomFile(path: string, file: string): Promise<string> {
  */
 export function customProgramRuns(path: string, program: string): Promise<boolean> {
   return invoke("custom_program_runs", { path, program });
+}
+
+/**
+ * Whether `program`, typed as a custom command's program with its values filled in, opens a
+ * window of its own and stays open, like an editor, in the repository at `path` ("" with
+ * none). Windows and macOS programs say so; on Linux, and for scripts, it's false.
+ */
+export function customProgramIsApp(path: string, program: string): Promise<boolean> {
+  return invoke("custom_program_is_app", { path, program });
 }

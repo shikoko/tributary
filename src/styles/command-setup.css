@@ -865,6 +865,41 @@ input.setup-name {
   margin-top: var(--space-20);
 }
 
+/* How a program runs: three cards under their label, between the rows above and below. */
+.setup-run-modes {
+  padding: var(--space-14) 0 var(--space-16);
+  border-bottom: 1px solid var(--border);
+}
+
+.setup-run-modes-label {
+  display: block;
+  margin-bottom: var(--space-10);
+  color: var(--text);
+}
+
+.setup-run-modes .setup-cards {
+  gap: var(--space-8);
+}
+
+.setup-run-modes .setup-card {
+  padding: var(--space-10) var(--space-14);
+}
+
+/* Beside the app card's name, when it's picked because its program opens a window. */
+.setup-picked-for-you {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  margin-left: var(--space-8);
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-sm);
+  background: rgb(var(--accent-rgb) / 0.14);
+  color: var(--accent-text);
+  font-size: var(--type-xs);
+  font-weight: 500;
+  vertical-align: 1px;
+}
+
 .setup-ask-row {
   cursor: pointer;
 }

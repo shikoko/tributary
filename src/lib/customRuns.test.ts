@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { customRuns, OUTPUT_LIMIT, RUNS_KEPT, trimOutput, whyItFailed } from "./customRuns";
 
 const start = (id: number, more: { quiet?: boolean; now?: number } = {}) =>
-  customRuns.start({ id, name: `Command ${id}`, line: `./tools/run.sh ${id}`, folder: "/work/notebook", quiet: more.quiet ?? false }, more.now ?? 1000);
+  customRuns.start({ id, name: `Command ${id}`, line: `./tools/run.sh ${id}`, folder: "/work/notebook", quiet: more.quiet ?? false, app: false }, more.now ?? 1000);
 const run = (id: number) => customRuns.get().runs.find((one) => one.id === id)!;
 
 beforeEach(() => customRuns.reset());

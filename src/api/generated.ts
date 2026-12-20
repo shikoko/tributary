@@ -1004,6 +1004,7 @@ export type Commands = {
   commits_between: { args: { path: string; from: string; to: string }; returns: NewCommits };
   diagnostics: { args: { path?: string | null }; returns: Diagnostics };
   custom_program_runs: { args: { path: string; program: string }; returns: boolean };
+  custom_program_is_app: { args: { path: string; program: string }; returns: boolean };
   forget_avatars: { args: Record<string, never>; returns: void };
   forget_missing_avatars: { args: Record<string, never>; returns: void };
   stop_update_restart: { args: Record<string, never>; returns: void };
@@ -1029,7 +1030,7 @@ export type Commands = {
   restart_to_update: { args: Record<string, never>; returns: boolean };
   third_party_notices: { args: Record<string, never>; returns: ThirdPartyNotices };
   run_custom_command: {
-    args: { id: number; path: string; program: string; args: Array<string> };
+    args: { id: number; path: string; program: string; args: Array<string>; asApp: boolean };
     returns: CommandEnd;
   };
   open_custom_file: { args: { path: string; file: string }; returns: string };

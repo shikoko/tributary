@@ -37,6 +37,11 @@ export interface CustomCommand {
   repositories: string[];
   /** Runs without showing the Activity panel: a message says when it's done. */
   quiet: boolean;
+  /**
+   * It's an app that stays open (an editor, say): shown as open while it is, not as running.
+   * Left out, it's one when its program opens a window of its own (see `runMode`).
+   */
+  app?: boolean;
   /** Shows what it will run, and asks, before running it. */
   confirm: boolean;
   /** In the commit and branch menus, it's an item of the menu itself, not under "Custom commands". */
@@ -398,6 +403,39 @@ export function fingerprint(command: Pick<CustomCommand, "kind" | "program" | "a
   return command.kind === "run" ? JSON.stringify([command.program.trim(), ...command.args]) : JSON.stringify([command.kind, command.program.trim()]);
 }
 
+/**
+ * How a program runs: its output shown in the Activity panel until it's done, in the
+ * background with a message when it's done, or as an app that stays open, shown as open (with
+ * its output) until it's closed.
+ */
+export type RunMode = "output" | "background" | "app";
+
+export const RUN_MODES: readonly RunMode[] = ["output", "background", "app"];
+
+/**
+ * How `command` runs, given whether its program opens a window of its own (`opensAWindow`):
+ * as it's set, or when it isn't, as an app if it does.
+ */
+export function runMode(command: Pick<CustomCommand, "quiet" | "app">, opensAWindow: boolean): RunMode {
+  if (command.app === true) return "app";
+  if (command.quiet) return "background";
+  return command.app === undefined && opensAWindow ? "app" : "output";
+}
+
+/** Whether `command` runs as an app only because its program opens a window of its own. */
+export function pickedForYou(command: Pick<CustomCommand, "quiet" | "app">, opensAWindow: boolean): boolean {
+  return command.app === undefined && !command.quiet && opensAWindow;
+}
+
+/**
+ * What to change for `command` to run as `mode`: left to its program when that gives the same,
+ * so a program that opens a window still runs as an app if it's changed to one that does.
+ */
+export function withRunMode(mode: RunMode, opensAWindow: boolean): Pick<CustomCommand, "quiet" | "app"> {
+  const app = mode === "app";
+  return { quiet: mode === "background", app: app === opensAWindow ? undefined : app };
+}
+
 /** A place in a hint, like "the commit menu". */
 function placeName(place: CommandPlace): string {
   if (place === "commit") return t("customCommands.theCommitMenu");
@@ -406,29 +444,40 @@ function placeName(place: CommandPlace): string {
   return t("customCommands.theCommandPalette");
 }
 
-/** A command's hint in Settings: where it's offered, and how it runs. */
-export function describeCommand(command: CustomCommand): string {
+/**
+ * A command's hint in Settings: where it's offered, and how it runs (`opensAWindow`: whether
+ * its program opens a window of its own, when that's known).
+ */
+export function describeCommand(command: CustomCommand, opensAWindow = false): string {
   const places = PLACES.filter((place) => command.places.includes(place)).map(placeName);
   const parts = [places.length > 0 ? t("customCommands.inPlaces", { places: list(places) }) : t("customCommands.notInAnyMenu")];
   if (command.direct && inAMenu(command)) parts.push(t("customCommands.inTheMenuItself"));
   if (command.repositories.length > 0) parts.push(t("customCommands.onlyInRepository", { repository: list(command.repositories.map(folderName)) }));
   const { asks } = placeholdersOf(command);
   if (asks.length > 0) parts.push(t("customCommands.asksForLabelsFirst", { labels: list(asks.map((label) => `“${label}”`)) }));
-  if (command.quiet && command.kind === "run") parts.push(t("customCommands.runsQuietly"));
+  const mode = runMode(command, opensAWindow);
+  if (command.kind === "run" && mode === "background") parts.push(t("customCommands.runsInTheBackground"));
+  if (command.kind === "run" && mode === "app") parts.push(t("customCommands.staysOpenLikeAnApp"));
   if (!command.confirm && asks.length === 0) parts.push(command.kind === "run" ? t("customCommands.runsWithoutAsking") : t("customCommands.opensWithoutAsking"));
   return parts.join(" ");
 }
 
-/** How a command is set to run, in a few words each: "Only in studio", "Shows what it prints", "Asks before it runs". */
-export function optionWords(command: CustomCommand): string[] {
+/** How a command is set to run, in a few words each: "Only in studio", "Shows its output", "Asks before it runs". */
+export function optionWords(command: CustomCommand, opensAWindow = false): string[] {
   const words = [
     command.repositories.length > 0 ? t("customCommands.onlyInName", { repository: list(command.repositories.map(folderName)) }) : t("customCommands.inEveryRepository"),
   ];
-  if (command.kind === "run") words.push(command.quiet ? t("customCommands.runsQuietlyAndSaysWhen") : t("customCommands.showsWhatItPrints"));
+  if (command.kind === "run") words.push(RUN_MODE_WORDS[runMode(command, opensAWindow)]());
   if (command.kind === "run") words.push(command.confirm ? t("customCommands.asksBeforeItRuns") : t("customCommands.runsWithoutAskingShort"));
   else words.push(command.confirm ? t("customCommands.asksBeforeItOpens") : t("customCommands.opensWithoutAskingShort"));
   return words;
 }
+
+const RUN_MODE_WORDS: Record<RunMode, () => string> = {
+  output: () => t("customCommands.showsItsOutput"),
+  background: () => t("customCommands.runsInTheBackgroundShort"),
+  app: () => t("customCommands.anAppThatStaysOpen"),
+};
 
 /** A name for a command that opens a file or a web page: "Open Feast.uproject", "Open ci.example.com". */
 export function suggestedName(command: Pick<CustomCommand, "kind" | "program">): string {
@@ -517,6 +566,8 @@ export function readCommands(value: unknown): CustomCommand[] {
             ? [repository]
             : [],
         quiet: (item as { quiet?: unknown }).quiet === true,
+        // Not set: as its program is.
+        ...(typeof (item as { app?: unknown }).app === "boolean" ? { app: (item as { app: boolean }).app } : {}),
         // Asking is the safe side: only a command set not to ask doesn't.
         confirm: (item as { confirm?: unknown }).confirm !== false,
         direct: (item as { direct?: unknown }).direct === true,

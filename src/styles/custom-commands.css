@@ -77,6 +77,12 @@
   color: var(--accent-text);
 }
 
+/* An app a command started, while it's open. */
+.activity-badge.custom-open {
+  background: rgb(var(--success-rgb) / 0.14);
+  color: var(--success-text);
+}
+
 .custom-run-stop {
   flex: none;
   margin-right: var(--space-14);

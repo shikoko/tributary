@@ -238,6 +238,123 @@ mod scripts {
         assert!(!custom_commands::stop(2004));
     }
 
+    /// The files apps print to that are left for run `id`, in the temporary folder.
+    fn app_files(id: u64) -> Vec<std::path::PathBuf> {
+        let mark = format!("tributary-app-{}-{id}-", std::process::id());
+        std::fs::read_dir(std::env::temp_dir())
+            .unwrap()
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .filter(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with(&mark)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn runs_an_app_printing_to_a_file_not_to_tributary() {
+        let mut repo = TempRepo::new("custom-app-file");
+        repo.commit("a.txt", "First");
+        // Where its output goes: a pipe to Tributary, or a file of its own.
+        script(
+            &repo,
+            "where.sh",
+            "if [ -p /dev/stdout ]; then echo pipe; else echo file; fi; echo errors too >&2",
+        );
+        let (end, printed) = run(2006, repo.path(), "./tools/where.sh", &[]);
+        assert_eq!(end.code, Some(0));
+        // Its two pipes are read side by side, so either line can come first.
+        let mut lines: Vec<&str> = printed.lines().collect();
+        lines.sort();
+        assert_eq!(lines, ["errors too", "pipe"]);
+        let printed = RefCell::new(String::new());
+        let end = custom_commands::run_app(2007, repo.path(), "./tools/where.sh", &[], &|text| {
+            printed.borrow_mut().push_str(&text)
+        })
+        .unwrap();
+        assert_eq!(
+            end,
+            CommandEnd {
+                code: Some(0),
+                stopped: false
+            }
+        );
+        assert_eq!(printed.into_inner(), "file\nerrors too\n");
+        // Its file goes once it has ended.
+        assert!(app_files(2007).is_empty(), "left {:?}", app_files(2007));
+    }
+
+    #[test]
+    fn passes_on_what_an_app_prints_as_it_comes_and_how_it_ended() {
+        let mut repo = TempRepo::new("custom-app-stream");
+        repo.commit("a.txt", "First");
+        script(
+            &repo,
+            "editor.sh",
+            "echo starting; sleep 1; echo ready; sleep 1; printf 'closing'; exit 4",
+        );
+        let started = Instant::now();
+        let times = RefCell::new(Vec::<(Duration, String)>::new());
+        let end = custom_commands::run_app(2008, repo.path(), "./tools/editor.sh", &[], &|text| {
+            times.borrow_mut().push((started.elapsed(), text))
+        })
+        .unwrap();
+        assert_eq!(end.code, Some(4));
+        let times = times.into_inner();
+        let all: String = times.iter().map(|(_, text)| text.as_str()).collect();
+        // All of it, the last line too, though it didn't end with a new line.
+        assert_eq!(all, "starting\nready\nclosing");
+        let first = times
+            .iter()
+            .find(|(_, text)| text.contains("starting"))
+            .unwrap();
+        assert!(
+            first.0 < Duration::from_millis(1500),
+            "the first line came after {:?}",
+            first.0
+        );
+        assert!(app_files(2008).is_empty());
+    }
+
+    #[test]
+    fn stops_an_app_too() {
+        let mut repo = TempRepo::new("custom-app-stop");
+        repo.commit("a.txt", "First");
+        script(&repo, "editor.sh", "echo open; sleep 30");
+        let folder = repo.path().to_path_buf();
+        let runner = std::thread::spawn(move || {
+            custom_commands::run_app(2009, &folder, "./tools/editor.sh", &[], &|_| {}).unwrap()
+        });
+        let until = Instant::now() + Duration::from_secs(10);
+        while !custom_commands::is_running(2009) {
+            assert!(Instant::now() < until, "it never started");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(custom_commands::stop(2009));
+        let end = runner.join().unwrap();
+        assert_eq!(
+            end,
+            CommandEnd {
+                code: None,
+                stopped: true
+            }
+        );
+        assert!(app_files(2009).is_empty());
+    }
+
+    #[test]
+    fn says_why_an_app_couldnt_start_and_leaves_no_file() {
+        let mut repo = TempRepo::new("custom-app-missing");
+        repo.commit("a.txt", "First");
+        let error = custom_commands::run_app(2010, repo.path(), "./tools/missing.sh", &[], &|_| {})
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("missing.sh"), "{error}");
+        assert!(app_files(2010).is_empty());
+    }
+
     #[test]
     fn runs_one_command_once_at_a_time() {
         let mut repo = TempRepo::new("custom-twice");
@@ -277,4 +394,70 @@ fn runs_a_batch_script_in_the_repository_with_its_arguments() {
         std::fs::canonicalize(lines[1].trim()).unwrap(),
         std::fs::canonicalize(repo.path()).unwrap()
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn tells_a_windows_program_with_a_window_from_one_for_the_console() {
+    let system = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+    // rundll32 is made for windows; cmd and where work in the console.
+    assert!(custom_commands::opens_a_window(
+        &system.join("rundll32.exe")
+    ));
+    assert!(!custom_commands::opens_a_window(&system.join("cmd.exe")));
+    assert!(!custom_commands::opens_a_window(&system.join("where.exe")));
+    // Typed by name, found on the PATH.
+    let repo = TempRepo::new("custom-app-windows");
+    let path = std::env::var_os("PATH");
+    assert!(custom_commands::is_app(
+        "rundll32",
+        repo.path(),
+        path.as_deref(),
+        None
+    ));
+    assert!(!custom_commands::is_app(
+        "cmd",
+        repo.path(),
+        path.as_deref(),
+        None
+    ));
+    // A batch script doesn't.
+    let tools = repo.path().join("tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    std::fs::write(tools.join("hello.cmd"), "@echo hello\r\n").unwrap();
+    assert!(!custom_commands::is_app(
+        "tools\\hello.cmd",
+        repo.path(),
+        path.as_deref(),
+        None
+    ));
+}
+
+#[cfg(windows)]
+#[test]
+fn runs_an_app_on_windows_passing_on_what_it_prints_to_its_file() {
+    let mut repo = TempRepo::new("custom-app-batch");
+    repo.commit("a.txt", "First");
+    let tools = repo.path().join("tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    std::fs::write(
+        tools.join("editor.cmd"),
+        "@echo starting\r\n@echo oops>&2\r\n",
+    )
+    .unwrap();
+    let printed = RefCell::new(String::new());
+    let end = custom_commands::run_app(3002, repo.path(), "tools\\editor.cmd", &[], &|text| {
+        printed.borrow_mut().push_str(&text)
+    })
+    .unwrap();
+    assert_eq!(
+        end,
+        CommandEnd {
+            code: Some(0),
+            stopped: false
+        }
+    );
+    let printed = printed.into_inner();
+    let lines: Vec<&str> = printed.lines().map(str::trim).collect();
+    assert_eq!(lines, ["starting", "oops"]);
 }

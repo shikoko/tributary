@@ -736,6 +736,21 @@ export const SpinnerIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** A dot, filled: something that's open, like an app a custom command started. */
+export const DotIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="8" cy="8" r="3.5" fill="currentColor" stroke="none" />
+  </Icon>
+);
+
+/** A window with its title bar: an app that stays open. */
+export const WindowIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.75" />
+    <path d="M1.75 5.75h12.5M4 4.25h.01M5.75 4.25h.01" />
+  </Icon>
+);
+
 export const ClockIcon = (p: IconProps) => (
   <Icon {...p}>
     <circle cx="8" cy="8" r="5.75" />

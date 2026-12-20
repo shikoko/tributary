@@ -27,7 +27,9 @@ import {
   placeholdersOf,
   prepare,
   previewLine,
+  pickedForYou,
   readCommands,
+  runMode,
   shortLine,
   inAMenu,
   remoteFor,
@@ -38,6 +40,7 @@ import {
   typedLine,
   valueParts,
   valuesFor,
+  withRunMode,
   type CommandRepository,
   type CommandValues,
   type CustomCommand,
@@ -227,7 +230,11 @@ describe("showing one", () => {
   it("describes where it's offered and how it runs", () => {
     expect(describeCommand(command())).toBe("In the command palette and the branch menu.");
     expect(describeCommand(command({ places: ["commit", "open"] }))).toBe("In the Open menu and the commit menu.");
-    expect(describeCommand(command({ places: [], repositories: ["/work/notebook"], quiet: true }))).toBe("Not in any menu. Only in notebook. Runs quietly.");
+    expect(describeCommand(command({ places: [], repositories: ["/work/notebook"], quiet: true }))).toBe("Not in any menu. Only in notebook. Runs in the background.");
+    expect(describeCommand(command({ places: ["palette"], app: true, confirm: false }))).toBe("In the command palette. Stays open, like an app. Runs without asking.");
+    // An app because its program opens a window, when that's known.
+    expect(describeCommand(command({ places: ["palette"] }), true)).toBe("In the command palette. Stays open, like an app.");
+    expect(describeCommand(command({ places: ["palette"] }))).toBe("In the command palette.");
     expect(describeCommand(command({ places: ["palette"], repositories: ["/work/notebook", "D:\\Projects\\feast"] }))).toBe("In the command palette. Only in notebook and feast.");
     expect(describeCommand(command({ places: ["commit"], args: ["{ask:Version}", "{ask:Notes}"], confirm: false }))).toBe("In the commit menu. Asks for “Version” and “Notes” first.");
     expect(describeCommand(command({ places: ["commit"], confirm: false }))).toBe("In the commit menu. Runs without asking.");
@@ -241,9 +248,12 @@ describe("showing one", () => {
 
 describe("its options, in a few words", () => {
   it("say where it's offered, how it runs, and whether it asks first", () => {
-    expect(optionWords(command({ repositories: ["/work/studio"] }))).toEqual(["Only in studio", "Shows what it prints", "Asks before it runs"]);
+    expect(optionWords(command({ repositories: ["/work/studio"] }))).toEqual(["Only in studio", "Shows its output", "Asks before it runs"]);
+    expect(optionWords(command({ app: true }))).toEqual(["In every repository", "An app that stays open", "Asks before it runs"]);
+    expect(optionWords(command(), true)).toEqual(["In every repository", "An app that stays open", "Asks before it runs"]);
+    expect(optionWords(command({ app: false }), true)).toEqual(["In every repository", "Shows its output", "Asks before it runs"]);
     expect(optionWords(command({ repositories: ["/work/studio", "/work/notebook", "/work/garden"] }))[0]).toBe("Only in studio, notebook and garden");
-    expect(optionWords(command({ quiet: true, confirm: false }))).toEqual(["In every repository", "Runs quietly, says when it's done", "Runs without asking"]);
+    expect(optionWords(command({ quiet: true, confirm: false }))).toEqual(["In every repository", "Runs in the background", "Runs without asking"]);
     expect(optionWords(command({ kind: "file", quiet: true }))).toEqual(["In every repository", "Asks before it opens"]);
     expect(optionWords(command({ kind: "web", confirm: false }))).toEqual(["In every repository", "Opens without asking"]);
   });
@@ -475,6 +485,15 @@ describe("reading them from settings", () => {
     expect(readCommands(JSON.parse(JSON.stringify([read])))).toEqual([read]);
   });
 
+  it("reads whether it's an app that stays open, left to its program when it isn't said", () => {
+    expect(readCommands([command({ app: true })])[0].app).toBe(true);
+    expect(readCommands([command({ app: false })])[0].app).toBe(false);
+    expect("app" in readCommands([command()])[0]).toBe(false);
+    expect("app" in readCommands([{ ...command(), app: "yes" }])[0]).toBe(false);
+    // Saved and read again, the same.
+    expect(readCommands(JSON.parse(JSON.stringify([command({ app: true })])))[0].app).toBe(true);
+  });
+
   it("reads the toolbar's Open menu as a place", () => {
     expect(readCommands([command({ places: ["open", "palette", "commit", "branch"] })])[0].places).toEqual(["open", "palette", "commit", "branch"]);
   });
@@ -605,5 +624,47 @@ describe("its values among what's typed", () => {
     expect(valueParts("{repoPath}/{folder:x}/{{x}}")).toEqual([{ text: "{repoPath}/{folder:x}/{{x}}", value: false }]);
     expect(valueParts("-game")).toEqual([{ text: "-game", value: false }]);
     expect(valueParts("")).toEqual([]);
+  });
+});
+
+describe("how a program runs", () => {
+  it("shows its output, runs in the background, or is an app that stays open", () => {
+    expect(runMode(command(), false)).toBe("output");
+    expect(runMode(command({ quiet: true }), false)).toBe("background");
+    expect(runMode(command({ app: true }), false)).toBe("app");
+  });
+
+  it("is an app when its program opens a window, unless it's set otherwise", () => {
+    expect(runMode(command(), true)).toBe("app");
+    expect(pickedForYou(command(), true)).toBe(true);
+    // Set to show its output, or to run in the background: as it's set.
+    expect(runMode(command({ app: false }), true)).toBe("output");
+    expect(pickedForYou(command({ app: false }), true)).toBe(false);
+    expect(runMode(command({ quiet: true }), true)).toBe("background");
+    expect(pickedForYou(command({ quiet: true }), true)).toBe(false);
+    // Set to be one: not picked for it.
+    expect(pickedForYou(command({ app: true }), true)).toBe(false);
+    expect(pickedForYou(command(), false)).toBe(false);
+  });
+
+  it("leaves it to its program when picking the same as the program gives", () => {
+    expect(withRunMode("app", true)).toEqual({ quiet: false, app: undefined });
+    expect(withRunMode("app", false)).toEqual({ quiet: false, app: true });
+    expect(withRunMode("output", true)).toEqual({ quiet: false, app: false });
+    expect(withRunMode("output", false)).toEqual({ quiet: false, app: undefined });
+    expect(withRunMode("background", true)).toEqual({ quiet: true, app: false });
+    expect(withRunMode("background", false)).toEqual({ quiet: true, app: undefined });
+    // Each one, picked, runs as picked.
+    for (const opensAWindow of [true, false]) {
+      for (const mode of ["output", "background", "app"] as const) {
+        expect(runMode({ ...command(), ...withRunMode(mode, opensAWindow) }, opensAWindow)).toBe(mode);
+      }
+    }
+  });
+
+  it("keeps an app picked for its program when it's changed to another that opens a window, and not one that doesn't", () => {
+    const picked = { ...command(), ...withRunMode("app", true) };
+    expect(runMode(picked, true)).toBe("app");
+    expect(runMode(picked, false)).toBe("output");
   });
 });
