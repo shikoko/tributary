@@ -8,7 +8,8 @@
 // attempts". Nothing was wrong with the change, so the run's failed jobs are re-run, which
 // waits for a machine again. Nothing is re-run when any other job failed (a re-run wouldn't
 // make that one pass), when a newer run of the same branch has replaced it, or after
-// MAX_ATTEMPTS. With --dry-run it only says what it would do. Used by
+// MAX_ATTEMPTS. Checks' All checks job fails whenever another job does, so it doesn't count
+// as one that failed by itself; re-running the failed jobs runs it again too. With --dry-run it only says what it would do. Used by
 // rerun-without-runner.yml; tested by rerun-without-runner.test.mjs.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -17,6 +18,8 @@ import { fileURLToPath } from "node:url";
 export const NO_RUNNER = "was not acquired by Runner";
 /** The first run and up to three re-runs: about an hour of waiting for a machine. */
 export const MAX_ATTEMPTS = 4;
+/** Checks' last job, which only says whether all the others passed. */
+export const ALL_CHECKS = "All checks";
 
 const UNFINISHED = new Set(["failure", "cancelled", "timed_out", "startup_failure"]);
 
@@ -30,7 +33,7 @@ const UNFINISHED = new Set(["failure", "cancelled", "timed_out", "startup_failur
  *   replaces an older one (re-running the older would cancel the newer); null when not
  */
 export function decide({ run, jobs, messages, newest }) {
-  const unfinished = jobs.filter((job) => UNFINISHED.has(job.conclusion));
+  const unfinished = jobs.filter((job) => UNFINISHED.has(job.conclusion) && job.name !== ALL_CHECKS);
   const noRunner = unfinished.filter((job) => (messages[job.id] ?? []).some((message) => message.includes(NO_RUNNER)));
   const names = (list) => list.map((job) => job.name).join(", ");
   if (!noRunner.length) return { rerun: false, why: "No job was left without a runner." };

@@ -23,6 +23,11 @@ describe("a job that got no runner", () => {
     expect(result).toEqual({ rerun: true, why: "macOS, Smoke test (WebKit) got no runner: running them again (try 3 of 4)." });
   });
 
+  it("is run again when All checks failed because of it", () => {
+    const result = decide({ run, jobs: [...passed, webkit, job(14, "All checks", "failure")], messages: { 11: [NOT_ACQUIRED] }, newest: run });
+    expect(result).toEqual({ rerun: true, why: "Smoke test (WebKit) got no runner: running it again (try 2 of 4)." });
+  });
+
   it("isn't, after the last try", () => {
     const result = decide({ run: { ...run, run_attempt: MAX_ATTEMPTS }, jobs: [webkit], messages: { 11: [NOT_ACQUIRED] }, newest: null });
     expect(result.rerun).toBe(false);
@@ -53,5 +58,10 @@ describe("nothing is run again", () => {
 
   it("when jobs failed with a runner", () => {
     expect(decide({ run, jobs: [job(12, "Smoke test", "failure")], messages: {}, newest: run }).rerun).toBe(false);
+  });
+
+  it("when All checks is the only job that failed", () => {
+    const result = decide({ run, jobs: [...passed, job(14, "All checks", "failure")], messages: {}, newest: run });
+    expect(result).toEqual({ rerun: false, why: "No job was left without a runner." });
   });
 });
