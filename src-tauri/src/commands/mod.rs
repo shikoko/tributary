@@ -1467,3 +1467,23 @@ pub fn answer_git_prompt(id: u64, answer: Option<git::askpass::GitPromptAnswer>)
 pub fn activity_log() -> Vec<git::LogEntry> {
     git::activity()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panic_in_the_work_comes_back_as_an_error() {
+        let result = tauri::async_runtime::block_on(blocking(|| -> Result<()> {
+            panic!("the texture's header is broken")
+        }));
+        let Err(Error::Message(message)) = result else {
+            panic!("no error: {result:?}");
+        };
+        assert!(
+            message.starts_with("The work stopped unexpectedly")
+                && message.contains("the texture's header is broken"),
+            "{message}"
+        );
+    }
+}
