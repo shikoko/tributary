@@ -2513,7 +2513,6 @@
   "commandSetup.putIn": "Insérer :",
   "commandSetup.commitSha": "SHA du commit",
   "commandSetup.valuesTributaryFillsIn": "Valeurs renseignées par Tributary",
-  "commandSetup.nameIsTheRepositorysFolder": "{name} désigne le dossier du dépôt.",
   "commandSetup.nameIsTheBranchYouRightClick": "{name} désigne la branche choisie par clic droit ou la branche active.",
   "commandSetup.nameIsTheCommitYouRightClick": "{name} désigne le commit choisi par clic droit ou le dernier commit de la branche.",
   "commandSetup.nameIsTheAddressOfTheBranchs": "{name} désigne l’adresse du dépôt distant de la branche ou celle d’origin.",

@@ -1357,3 +1357,10 @@ input.setup-arg-box::selection {
   color: var(--text-muted);
   font-size: var(--type-sm);
 }
+
+/* Where a saved command's values are from, when it's kept to a repository that isn't open: "In studio, on main:". */
+.setup-shown-in {
+  margin: 0 0 var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}

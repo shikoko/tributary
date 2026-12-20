@@ -78,3 +78,23 @@ export function dropIndex(middles: number[], from: number, middle: number): numb
 export function runWith(program: string, command: Pick<CustomCommand, "program" | "args">): string {
   return joinLine([program, command.program.trim(), ...command.args]);
 }
+
+/** `{folder}` with a name right after it, like `{folder}Docs`: it has no slash at the end, so the two run together. */
+const RUN_ON = /(?<!\{)\{folder\}(?=[\p{L}\p{N}_])/gu;
+
+/** Whether `text` has `{folder}` with a name right after it, missing the slash between them. */
+export function folderRunsOn(text: string): boolean {
+  return new RegExp(RUN_ON.source, RUN_ON.flags).test(text);
+}
+
+/**
+ * `text` with a slash after each `{folder}` that has a name right after it: the kind the rest
+ * of that path uses, or (with none in it) the one this system uses, "\" on Windows.
+ */
+export function slashAfterFolder(text: string, windows: boolean): string {
+  return text.replace(RUN_ON, (folder: string, at: number) => {
+    const rest = /^\S*/.exec(text.slice(at + folder.length))?.[0] ?? "";
+    const slash = rest.includes("\\") ? "\\" : rest.includes("/") ? "/" : windows ? "\\" : "/";
+    return folder + slash;
+  });
+}

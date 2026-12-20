@@ -2347,7 +2347,6 @@
   "commandSetup.putIn": "插入：",
   "commandSetup.commitSha": "提交 SHA",
   "commandSetup.valuesTributaryFillsIn": "由 Tributary 填入的值",
-  "commandSetup.nameIsTheRepositorysFolder": "{name} 是仓库所在的文件夹。",
   "commandSetup.nameIsTheBranchYouRightClick": "{name} 是你右键点击的分支，或当前检出的分支。",
   "commandSetup.nameIsTheCommitYouRightClick": "{name} 是你右键点击的提交，或分支上的最新提交。",
   "commandSetup.nameIsTheAddressOfTheBranchs": "{name} 是分支对应的远程仓库地址，或 origin 的地址。",
