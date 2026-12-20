@@ -1291,6 +1291,9 @@ fn counts_a_merged_branch_once() {
     // The start screen counts the same way.
     let summary = tributary_lib::repo::summary(alice.path());
     assert_eq!((summary.ahead, summary.behind), (0, 1));
+    // With the checked-out commit, for a custom command set up for this repository elsewhere.
+    let head = alice.git(&["rev-parse", "HEAD"]);
+    assert_eq!(summary.head.as_deref(), Some(head.trim()));
     // Fetched just now: the workspaces' overview says when.
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
