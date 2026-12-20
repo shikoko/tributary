@@ -108,7 +108,10 @@ tabs, files, requests, app, work, remote, views). Each file runs in a worker pro
 and demo repositories of its own, so what one file's steps change, another's never find. Three files
 run at a time on four cores (`-- --workers 2`, or `SMOKE_WORKERS`, says how many). A file that fails
 is run once more from the start: when it passes then, its first failures are listed as flaky at the
-end, and the run passes. `-- --only history,tabs` runs just those files. The helpers every step uses
+end, and the run passes. What both tries said about their failures is printed under the file, and
+on GitHub each failed or flaky step is also an annotation on the run: `node
+tools/preview/smoke/flakes.mjs --runs 50 --branch develop` counts them over recent runs of Checks,
+worst first (it needs `gh`, signed in). `-- --only history,tabs` runs just those files. The helpers every step uses
 (`step`, `accessible`, `row`, `toast`, …) come from `smoke/session.mjs`, and a file's steps start
 on the notebook demo, opened from the start screen.
 

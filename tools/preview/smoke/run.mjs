@@ -1,6 +1,8 @@
 // Runs the smoke test's files (steps/*.mjs), several at once, each in a worker process with
 // a browser and fresh demo repositories of its own. A file that fails is run once more from
 // the start: if it passes then, its first failures are reported as flaky, not as failures.
+// Either way, what both tries said about their failures is printed (results.mjs), and on
+// GitHub each failed or flaky step is also an annotation on the run, which flakes.mjs counts.
 //
 //   node tools/preview/smoke/run.mjs [--browser webkit] [--screenshots <folder>]
 //     [--only history,tabs] [--workers 3]
@@ -11,6 +13,7 @@ import { cpus } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { removeLeftovers } from "./folders.mjs";
+import { annotations, combine } from "./results.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -61,17 +64,13 @@ const results = new Map();
 const queue = [...files];
 async function work() {
   for (let name = queue.shift(); name; name = queue.shift()) {
-    let result = await runFile(name);
-    let flaky = [];
-    if (result.failed.length > 0) {
-      flaky = result.failed;
-      const again = await runFile(name);
-      if (again.failed.length === 0) result = again;
-      else flaky = [];
-    }
-    results.set(name, { ...result, flaky });
-    const mark = result.failed.length > 0 ? "✗" : flaky.length > 0 ? "~" : "✓";
-    console.log(`\n${mark} ${name}${flaky.length > 0 ? " (passed when run again)" : ""}\n${result.text}`);
+    const first = await runFile(name);
+    const result = combine(first, first.failed.length > 0 ? await runFile(name) : null);
+    results.set(name, result);
+    const { failed, flaky, otherTry, text } = result;
+    const mark = failed.length > 0 ? "✗" : flaky.length > 0 ? "~" : "✓";
+    console.log(`\n${mark} ${name}${flaky.length > 0 ? " (passed when run again)" : ""}\n${[text, ...otherTry].join("\n")}`);
+    if (process.env.GITHUB_ACTIONS) for (const annotation of annotations(name, result, browserName)) console.log(annotation);
   }
 }
 await Promise.all(Array.from({ length: Math.min(workers, files.length) }, work));
