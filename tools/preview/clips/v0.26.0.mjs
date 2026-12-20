@@ -319,8 +319,9 @@ export default {
           await point(page, run, { pace: BRISK });
           await pause(page, 300);
           await page.mouse.click(page.pointerAt.x, page.pointerAt.y);
-          await page.locator(".activity-panel .custom-run .activity-status.ok").waitFor({ timeout: 15_000 });
+          // Out of the way at once: resting on a commit row would open its hover card over the output.
           await point(page, CORNER, { pace: BRISK });
+          await page.locator(".activity-panel .custom-run .activity-status.ok").waitFor({ timeout: 15_000 });
           await pause(page, 2400);
         },
         // Deployed: the end fades back to the start. The whole window, a little smaller.
@@ -330,6 +331,54 @@ export default {
       await page.close();
       git("reset", "-q", "--keep", main);
       rmSync(join(demos.notebook, "tools"), { recursive: true, force: true });
+    }
+  },
+
+  /**
+   * A copy installed with dnf from Tributary's COPR repository: Help → About Tributary says
+   * dnf keeps it up to date, with nothing to check or switch on, and it's closed again.
+   */
+  async fedora({ open, point, pause, demos, record }) {
+    // A smaller window than the others, so About is bigger in the picture.
+    const small = { ...WINDOW, width: 1040, height: 650 };
+    const corner = { x: small.width - 1, y: small.height - 1 };
+    const page = await open(demos.notebook, { ...small, version: "0.26.0", fakes: { updatedBy: "dnf" } });
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const help = page.locator(".menu-bar-item", { hasText: "Help" });
+      const item = page.locator(".menu-item", { hasText: "About Tributary" });
+      const about = page.locator(".about-window");
+      const close = about.locator(".dialog-close");
+      await help.waitFor({ timeout: 15_000 });
+      await page.waitForTimeout(900);
+      await rest(page, corner);
+      await record(
+        page,
+        // The whole window: the Help menu at the top, and About in the middle.
+        { x: 0, y: 0, width: small.width, height: small.height },
+        async () => {
+          await pause(page, 600);
+          await point(page, help, { pace: BRISK });
+          await pause(page, 300);
+          await page.mouse.down();
+          await page.mouse.up();
+          await item.waitFor({ timeout: 5000 });
+          await pause(page, 500);
+          await point(page, item, { pace: BRISK });
+          await pause(page, 400);
+          await page.mouse.click(page.pointerAt.x, page.pointerAt.y);
+          await about.locator(".about-status.current", { hasText: "dnf keeps Tributary up to date" }).waitFor({ timeout: 10_000 });
+          await pause(page, 2600);
+          await point(page, close, { pace: BRISK });
+          await pause(page, 300);
+          await page.mouse.click(page.pointerAt.x, page.pointerAt.y);
+          await about.waitFor({ state: "detached", timeout: 5000 });
+          await point(page, corner, { pace: BRISK });
+          await pause(page, 1200);
+        },
+      );
+    } finally {
+      await page.close();
     }
   },
 };
