@@ -37,6 +37,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The version in rust-toolchain.toml, as in the other workflows.
+      - name: Rust
+        run: rustup toolchain install
+
       - name: cargo-audit
         run: cargo install cargo-audit --version "$CARGO_AUDIT_VERSION" --locked
 

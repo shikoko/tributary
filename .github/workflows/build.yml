@@ -176,11 +176,16 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust-targets }}
+      # The Rust in rust-toolchain.toml, and the targets this build makes programs for.
+      - name: Rust
+        shell: bash
+        env:
+          TARGETS: ${{ matrix.rust-targets }}
+        run: |
+          rustup toolchain install
+          rustup target add ${TARGETS//,/ }
 
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
@@ -304,11 +309,14 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+      # The Rust in rust-toolchain.toml, and the target this build makes programs for.
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
 
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
@@ -460,10 +468,13 @@ jobs:
           node-version: 22
           cache: npm
 
-      # Tauri's command line asks cargo where the program is.
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+      # Tauri's command line asks cargo where the program is: the Rust in rust-toolchain.toml,
+      # and the target this build makes programs for.
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
 
       - name: Install dependencies
         run: npm ci
@@ -595,11 +606,14 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+      # The Rust in rust-toolchain.toml, and the target this build makes programs for.
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
 
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 

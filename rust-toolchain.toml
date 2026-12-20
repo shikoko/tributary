@@ -1,0 +1,8 @@
+# The Rust that Tributary is built and checked with, in CI, for releases and on each
+# computer (rustup reads this file and installs it). It's raised on purpose, in a pull
+# request of its own, so a new Rust's lints (clippy's warnings are errors in the checks)
+# can't turn the checks red by themselves.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
