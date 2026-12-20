@@ -133,4 +133,30 @@ export default async function ({ page, demos, step, accessible, expect, openNote
     await page.getByRole("button", { name: "Done" }).click();
     await setting(page, "ai.on", false);
   });
+
+  await step("keeps showing a key git couldn't forget, and says why", async () => {
+    // What git says when its credential helper can't change the keychain.
+    const why = "git credential reject: the keychain is locked";
+    await page.evaluate((why) => {
+      window.__PREVIEW__.ai = { key: "sk-ant-example-wxyz", forgetFails: why, models: { models: [{ id: "claude-example", name: "Claude Example" }], picked: "claude-example" } };
+    }, why);
+    await setting(page, "ai.setup", { provider: "anthropic", model: "", address: "" });
+    await setting(page, "ai.on", true);
+    await page.keyboard.press("Control+,");
+    await page.getByRole("tab", { name: "AI", exact: true }).click();
+    const kept = page.getByText("The one ending in wxyz.");
+    await kept.waitFor({ timeout: 5000 });
+    await page.getByRole("button", { name: "Forget it" }).click();
+    await page.locator(".settings-action .review-error", { hasText: why }).waitFor({ timeout: 5000 });
+    expect(await kept.isVisible(), "the key no longer shows as kept, though git still keeps it");
+    await accessible("Settings, AI, with a key git couldn't forget");
+    // Once git can, it's forgotten, and there's a box for a key again.
+    await page.evaluate(() => delete window.__PREVIEW__.ai.forgetFails);
+    await page.getByRole("button", { name: "Forget it" }).click();
+    await page.getByLabel("API key", { exact: true }).waitFor({ timeout: 5000 });
+    expect((await page.locator(".review-error", { hasText: why }).count()) === 0, "what went wrong stays after it worked");
+    await page.getByRole("button", { name: "Done" }).click();
+    await setting(page, "ai.on", false);
+    await page.evaluate(() => delete window.__PREVIEW__.ai);
+  });
 }

@@ -80,6 +80,16 @@ export function useAiRows(open: boolean): SettingRow[] {
     }
     setSaving(false);
   };
+  // The key stays kept, and says so, if git's credential helper couldn't forget it.
+  const forget = async () => {
+    setKeyError(null);
+    try {
+      await aiForgetKey(setup);
+      setKey({ kept: false, ends: null });
+    } catch (reason) {
+      setKeyError(asAppError(reason).message);
+    }
+  };
   const page = KEY_PAGES[setup.provider];
   const picked = models?.models.find((model) => model.id === models.picked);
   const chosenListed = !setup.model || models?.models.some((model) => model.id === setup.model);
@@ -119,15 +129,12 @@ export function useAiRows(open: boolean): SettingRow[] {
           label: t("aiSettingsRows.apiKey"),
           hint: t("aiSettingsRows.theOneEndingInValueKept", { value: key.ends ?? "…" }),
           content: (
-            <Button
-              kind="outline"
-              onClick={async () => {
-                await aiForgetKey(setup).catch(() => {});
-                setKey({ kept: false, ends: null });
-              }}
-            >
-              {t("aiSettingsRows.forgetIt")}
-            </Button>
+            <div className="settings-action">
+              <Button kind="outline" onClick={() => void forget()}>
+                {t("aiSettingsRows.forgetIt")}
+              </Button>
+              {keyError && <p className="review-error">{keyError}</p>}
+            </div>
           ),
         }
       : {
