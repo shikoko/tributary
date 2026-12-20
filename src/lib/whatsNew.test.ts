@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error type error without @types/node package
 import { readFileSync, statSync } from "node:fs";
-import { compareVersions, featured, forMenu, onStart, parseNotes, RELEASES, type Release } from "./whatsNew";
+import { compareVersions, featured, forMenu, onStart, parseNotes, pictureSrc, PICTURES_ONLINE, RELEASES, type Release } from "./whatsNew";
 
 const release = (version: string): Release => ({ version, headline: "", sections: [{ name: "New", items: [{ title: version, text: "" }] }] });
 const releases: Release[] = [release("0.3.0"), release("0.2.0"), release("0.1.0")];
@@ -46,6 +46,25 @@ describe("what's new", () => {
     const notes = "A headline.\n\n## New\n\n- **A thing:** it works.\n\n  ![It, working](v1.2.0/thing.webp)\n\n## Fixes\n\n- **A fix,** fixed.\n";
     expect(parseNotes("1.2.0", notes.replace(/\n/g, "\r\n"))).toEqual(parseNotes("1.2.0", notes));
     expect(parseNotes("1.2.0", notes.replace(/\n/g, "\r\n")).sections.map((section) => section.items.length)).toEqual([1, 1]);
+  });
+
+  it("builds in the newest releases' pictures, and finds older ones on GitHub at their release's tag", () => {
+    const inApp = { "v0.26.0/fedora.webp": "/assets/fedora-Bq2x.webp" };
+    const all = ["v0.21.0/lanes.webp", "v0.26.0/fedora.webp"];
+    expect(pictureSrc("0.26.0", "v0.26.0/fedora.webp", inApp, all)).toBe("/assets/fedora-Bq2x.webp");
+    expect(pictureSrc("0.21.0", "v0.21.0/lanes.webp", inApp, all)).toBe("https://raw.githubusercontent.com/shikoko/tributary/v0.21.0/docs/release-notes/v0.21.0/lanes.webp");
+    expect(pictureSrc("0.21.0", "v0.21.0/gone.webp", inApp, all)).toBe("");
+  });
+
+  it("has the last three releases' pictures in the app, and the rest on GitHub", () => {
+    const withPictures = RELEASES.filter((notes) => featured(notes).items.some((item) => item.picture?.src));
+    const where = (notes: Release) => featured(notes).items.flatMap((item) => (item.picture?.src ? [item.picture.src.startsWith(PICTURES_ONLINE)] : []));
+    for (const [index, notes] of RELEASES.entries()) {
+      const online = where(notes);
+      if (index < 3) expect(online.every((on) => !on), `${notes.version}'s pictures aren't in the app`).toBe(true);
+      else expect(online.every((on) => on), `${notes.version}'s pictures are in the app`).toBe(true);
+    }
+    expect(withPictures.length).toBeGreaterThan(3);
   });
 
   it("has every version's notes from docs/release-notes, newest first", () => {

@@ -66,6 +66,8 @@ export function WhatsNewDialog({ releases, onClose }: { releases: Release[]; onC
   const [shown, setShown] = useState(releases);
   const slides = slidesOf(shown);
   const [at, setAt] = useState(0);
+  // Pictures that didn't load (an older release's, from GitHub, without the internet).
+  const [unloaded, setUnloaded] = useState<string[]>([]);
   // A long list scrolls: it follows the page you're on. (In braces: scrollIntoView returns a
   // promise now, which React would take for the effect's clean-up and call.)
   const nav = useRef<HTMLElement>(null);
@@ -159,7 +161,12 @@ export function WhatsNewDialog({ releases, onClose }: { releases: Release[]; onC
         <div className="wn-stage" key={`${shown[0]?.version}-${at}`} style={colors(at)}>
           {slide.kind === "item" ? (
             <>
-              {slide.item.picture?.src ? <img className="wn-picture" src={slide.item.picture.src} alt={slide.item.picture.alt} /> : <LaneArt index={at} />}
+              {slide.item.picture?.src && !unloaded.includes(slide.item.picture.src) ? (
+                // An older release's comes from GitHub: without the internet, the lanes instead.
+                <img className="wn-picture" src={slide.item.picture.src} alt={slide.item.picture.alt} onError={() => setUnloaded((list) => [...list, slide.item.picture!.src])} />
+              ) : (
+                <LaneArt index={at} />
+              )}
               <span className="wn-stage-version">{t("whatsNew.newInVersion", { version: slide.version })}</span>
               <h3>{slide.item.title}</h3>
               <p>
