@@ -240,16 +240,16 @@ export default async function ({ browserName, page, demos, step, accessible, exp
     await settings.getByRole("button", { name: "Use {folder}" }).click();
     expect((await line.inputValue()).endsWith(" {branch} {folder}"), `the line is ${await line.inputValue()}`);
     await line.fill('git show --no-patch "--format=%H %s" {sha}');
-    // The program, then its arguments, filled in on the open repository.
+    // The program, then its arguments. Its values aren't filled in: it isn't kept to a repository yet.
     const head = git("rev-parse", "HEAD");
-    await settings.getByText("On main, it runs:").waitFor({ timeout: 5000 });
+    await settings.getByText("It runs:", { exact: true }).waitFor({ timeout: 5000 });
     await settings.locator(".setup-preview-name", { hasText: "git" }).waitFor({ timeout: 5000 });
     await settings.getByText("With these 4 arguments").waitFor({ timeout: 5000 });
     const arg = settings.getByRole("list", { name: "Arguments" }).getByRole("listitem");
     expect((await arg.count()) === 4, `${await arg.count()} argument boxes`);
     expect((await arg.nth(3).getByRole("textbox", { name: "Argument 4" }).inputValue()) === "{sha}", "the fourth box isn't {sha}");
-    await arg.nth(3).locator(".setup-arg-fills .setup-filled", { hasText: head }).waitFor({ timeout: 5000 });
-    // Trying it shows what it printed, there and then.
+    expect((await settings.locator(".setup-arg-fills").count()) === 0, "it fills in the open repository's values");
+    // Trying it shows what it printed, there and then: on the open repository.
     await settings.getByRole("button", { name: "Try it" }).click();
     const subject = git("log", "-1", "--format=%s");
     await settings.getByLabel("What it printed").filter({ hasText: `${head} ${subject}` }).waitFor({ timeout: 15_000 });
@@ -770,7 +770,7 @@ export default async function ({ browserName, page, demos, step, accessible, exp
     await address.fill("https://example.com/tree/");
     await settings.getByRole("button", { name: "Branch {branch}" }).click();
     expect((await address.inputValue()) === "https://example.com/tree/{branch}", `the address is ${await address.inputValue()}`);
-    await settings.locator(".setup-preview", { hasText: "example.com" }).locator(".setup-filled", { hasText: "main" }).waitFor({ timeout: 5000 });
+    await settings.locator(".setup-preview", { hasText: "example.com" }).locator(".setup-filled", { hasText: "{branch}" }).waitFor({ timeout: 5000 });
     await accessible("a custom command that opens a web page");
     await next();
     await settings.getByRole("checkbox", { name: /^The command palette/ }).uncheck();
@@ -901,7 +901,8 @@ export default async function ({ browserName, page, demos, step, accessible, exp
     await values.getByRole("menuitem", { name: "Branch {branch}" }).click();
     await values.waitFor({ state: "detached", timeout: 5000 });
     await is("git log -2 --format=%s --no-merges {branch}");
-    await boxes.getByRole("listitem").nth(4).locator(".setup-arg-fills", { hasText: "Fills in as main" }).waitFor({ timeout: 5000 });
+    // Not filled in: it's for every repository so far.
+    expect((await boxes.locator(".setup-arg-fills").count()) === 0, "it fills in the open repository's values");
     // Escape closes the menu, not Settings.
     await settings.getByRole("button", { name: "Put a value in argument 1" }).click();
     await settings.getByRole("menu", { name: "Put a value in argument 1" }).waitFor({ timeout: 5000 });
@@ -981,9 +982,12 @@ export default async function ({ browserName, page, demos, step, accessible, exp
     await settings.getByText("With this argument", { exact: true }).waitFor({ timeout: 5000 });
     await page.waitForTimeout(600);
     expect((await settings.locator(".setup-not-program").count()) === 0, "it says git isn't a program");
-    // A file isn't: two ways to start it.
-    await line.fill(`${quoted(uproject)} -game`);
+    // A file isn't, found with {folder} too, though the line's values aren't filled in yet.
     const warning = settings.getByRole("alert").filter({ hasText: "Feast.uproject isn't a program, so it can't be run." });
+    await line.fill("{folder}/../Feast.uproject -game");
+    await warning.waitFor({ timeout: 5000 });
+    // Two ways to start it.
+    await line.fill(`${quoted(uproject)} -game`);
     await warning.waitFor({ timeout: 5000 });
     await warning.getByText("which leaves out -game").waitFor({ timeout: 5000 });
     await accessible("a file typed as the program");
@@ -1092,5 +1096,87 @@ export default async function ({ browserName, page, demos, step, accessible, exp
     await palette.getByText("No matching commands").waitFor({ timeout: 5000 });
     await page.keyboard.press("Escape");
     await palette.waitFor({ state: "detached", timeout: 5000 });
+  });
+
+  await step("shows a command kept to another repository with that one's folder and branch, and tries it there", async () => {
+    const studio = basename(demos.studio);
+    const inStudio = (...args) => execFileSync("git", ["-C", demos.studio, ...args], { encoding: "utf8" }).trim();
+    const branch = inStudio("branch", "--show-current");
+    const tip = inStudio("rev-parse", branch);
+    await studioOpenedBefore();
+    await openSettings();
+    await settings.getByRole("button", { name: "Add a custom command" }).click();
+    await heading("What should it do?");
+    await next();
+    // A name right after {folder}, which has no slash at the end: a warning, with a button that puts one in.
+    const line = settings.getByRole("combobox", { name: "Command line" });
+    await line.fill("ls {folder}tools");
+    const slash = settings.locator(".setup-warning", { hasText: "{folder} doesn't end with a slash, so put one after it." });
+    await slash.waitFor({ timeout: 5000 });
+    await accessible("the warning that {folder} has no slash at the end");
+    await slash.getByRole("button", { name: "Add the slash" }).click();
+    await slash.waitFor({ state: "detached", timeout: 5000 });
+    expect((await line.inputValue()) === "ls {folder}/tools", `the line is ${await line.inputValue()}`);
+    // Pointing at Folder says so too, with a folder like a repository's, as none is filled in yet.
+    await settings.getByRole("button", { name: "Folder {folder}" }).hover();
+    await settings.locator(".setup-explained", { hasText: "is the repository's folder, with no slash at the end, like " }).waitFor({ timeout: 5000 });
+    // Written before it's kept to one: its values stay as they're typed.
+    await line.fill("git -C {folder} rev-parse --show-toplevel {branch}");
+    await settings.getByText("It runs:", { exact: true }).waitFor({ timeout: 5000 });
+    await settings.getByText("With these 5 arguments").waitFor({ timeout: 5000 });
+    expect((await settings.locator(".setup-arg-fills").count()) === 0, "it fills in the open repository's values");
+    await next();
+    await heading("Where do you want to start it?");
+    await next();
+    await heading("What should it be called?");
+    await settings.getByRole("textbox", { name: "Name" }).fill("Where it runs");
+    await settings.getByRole("button", { name: "Add a repository" }).click();
+    const picker = settings.getByRole("dialog", { name: "Add a repository" });
+    await picker.getByRole("combobox", { name: "Find a repository" }).fill(studio);
+    await page.keyboard.press("Enter");
+    await picker.waitFor({ state: "detached", timeout: 5000 });
+    await settings.getByRole("button", { name: "Save" }).click();
+    await page.locator(".toast", { hasText: "Added the custom command Where it runs" }).waitFor({ timeout: 5000 });
+    await dismissToast();
+
+    // Its summary, with the notebook open: the studio's folder and branch, read once.
+    const summaries = counting("repo_summary");
+    await settings.getByRole("button", { name: "Edit the custom command Where it runs" }).click();
+    await heading("Where it runs");
+    await settings.locator(".setup-shown-in", { hasText: `In ${studio}, on ${branch}:` }).waitFor({ timeout: 5000 });
+    const filled = () => settings.locator(".setup-preview .setup-filled").allTextContents();
+    const values = await filled();
+    expect(JSON.stringify(values) === JSON.stringify([demos.studio, branch]), `it fills in ${JSON.stringify(values)}`);
+    await page.waitForTimeout(1500);
+    const read = summaries();
+    expect(read >= 1 && read <= 2, `it read the studio ${read} times in 1.5 seconds`);
+    await accessible("a custom command kept to a repository that isn't open");
+    // Tried in the studio, not the notebook.
+    await settings.getByRole("button", { name: "Try it" }).click();
+    const printed = settings.getByLabel("What it printed");
+    await printed.filter({ hasText: tip }).waitFor({ timeout: 15_000 });
+    await settings.getByText("It worked", { exact: true }).waitFor({ timeout: 5000 });
+    const output = await printed.textContent();
+    expect(output.includes(studio) && !output.includes(basename(demos.notebook)), `it printed ${output}`);
+
+    // Changing what it runs: the studio's values, under each box with one, and which it is.
+    await settings.getByRole("button", { name: "Change What it runs" }).click();
+    await heading("What should it run?");
+    await settings.getByText(`In ${studio}, on ${branch}, it runs:`).waitFor({ timeout: 5000 });
+    const fills = await settings.locator(".setup-arg-fills").allTextContents();
+    expect(fills.length === 2 && fills[0].includes(demos.studio) && fills[1].includes(branch), `under the boxes: ${JSON.stringify(fills)}`);
+    // Kept to the notebook too: no longer one repository's values.
+    await settings.getByRole("button", { name: "Cancel" }).click();
+    await heading("Where it runs");
+    await settings.getByRole("button", { name: "Change Name and options" }).click();
+    await settings.getByRole("button", { name: "Add a repository" }).click();
+    await picker.getByRole("option", { name: new RegExp(`^${basename(demos.notebook)}`) }).click();
+    await settings.getByRole("button", { name: "Save" }).click();
+    await heading("Where it runs");
+    await settings.locator(".setup-preview .setup-filled", { hasText: "{folder}" }).waitFor({ timeout: 5000 });
+    expect((await settings.locator(".setup-shown-in").count()) === 0, "it says which repository's values it shows");
+    expect(JSON.stringify(await filled()) === JSON.stringify(["{folder}", "{branch}"]), `it fills in ${JSON.stringify(await filled())}`);
+    await settings.locator(".setup-back").click();
+    await closeSettings();
   });
 }

@@ -6,7 +6,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { CommandEdit, TryOutcome } from "../app/useCustomCommands";
 import { shortcutLabel } from "../app/appCommand";
 import { customProgramRuns } from "../api/customCommands";
-import { OFFERED, braceAt, complete, dropIndex, insertValue, moveArgument, offersFor, runWith, token } from "../lib/commandSetup";
+import { OFFERED, braceAt, complete, dropIndex, folderRunsOn, insertValue, moveArgument, offersFor, runWith, slashAfterFolder, token } from "../lib/commandSetup";
 import {
   PLACES,
   STEPS,
@@ -23,7 +23,9 @@ import {
   programParts,
   programPlace,
   renamePlaceholder,
+  repositoryFrom,
   samePath,
+  shownRepository,
   stepProblem,
   suggestPlaceholder,
   suggestedName,
@@ -40,7 +42,7 @@ import {
 } from "../lib/customCommands";
 import { useCustomRuns } from "../lib/customRuns";
 import { relativeTo } from "../lib/paths";
-import { isMac } from "../lib/platform";
+import { isMac, isWindows } from "../lib/platform";
 import { BracesIcon, CheckIcon, ChevronLeftIcon, CloseIcon, FileIcon, FolderIcon, GripIcon, PlayIcon, PlusIcon, SearchIcon, WarningIcon } from "./Icons";
 import { KindIcon, PlacePicture } from "./PlacePicture";
 import { SettingsPageButtons, useCloseSettings } from "./SettingsDialog";
@@ -52,7 +54,10 @@ export interface CommandSetupProps {
   edit: CommandEdit;
   /** The commands saved (no two can have the same name). */
   others: CustomCommand[];
-  /** The open repository, to show what a command would do there and to try it; null with none open. */
+  /**
+   * The open repository, to show what a command would do there and to try it (when the command
+   * is offered there); null with none open.
+   */
   repository: CommandRepository | null;
   /** Its remotes' addresses, by name, as far as they're known. */
   addresses: Record<string, string>;
@@ -60,6 +65,11 @@ export interface CommandSetupProps {
   known?: KnownRepository[];
   /** Read them (again), to show {remote} as it is. */
   readAddresses?: (path: string) => Promise<Record<string, string>>;
+  /**
+   * Read another repository from its folder, with its remotes' addresses: one the command is
+   * kept to, when the open one isn't among them.
+   */
+  readRepository?: (path: string) => Promise<{ repository: CommandRepository; addresses: Record<string, string> }>;
   /** Its website, like "GitHub", for the pictures of the menus. */
   site: string;
   onSave: (command: CustomCommand) => void;
@@ -74,21 +84,68 @@ export interface CommandSetupProps {
 
 /** A custom command's page in Settings: the steps for a new one, a saved one's summary, or one of its parts. */
 export function CommandSetup(props: CommandSetupProps) {
-  const [addresses, setAddresses] = useState(props.addresses);
-  const { readAddresses } = props;
-  const path = props.repository?.path ?? null;
-  useEffect(() => {
-    if (path && readAddresses) void readAddresses(path).then(setAddresses, () => {});
-  }, [path, readAddresses]);
-  const shown = { ...props, addresses };
-  if (props.edit.isNew) return <NewCommand {...shown} />;
-  if (props.edit.step === null) return <CommandSummary {...shown} />;
-  return <ChangePart {...shown} step={props.edit.step} />;
+  if (props.edit.isNew) return <NewCommand {...props} />;
+  if (props.edit.step === null) return <CommandSummary {...props} />;
+  return <ChangePart {...props} step={props.edit.step} />;
 }
 
-/** The values a command fills in on the open repository as it is (its checked-out branch), or none. */
-function sampleOf(repository: CommandRepository | null, addresses: Record<string, string>): CommandValues | null {
-  return repository ? valuesFor(repository, { kind: "head" }, addresses) : null;
+/** The repository a command's page tries it in, and what it fills in there, when that's shown. */
+interface Shown {
+  /** Where "Try it" runs it: see `shownRepository`. */
+  repository: CommandRepository | null;
+  /**
+   * The values it fills in there as it is (its checked-out branch), when it's kept to that one
+   * repository; none (the values left as they're typed) when it's for every repository, or several.
+   */
+  sample: CommandValues | null;
+  /** Its values all the same, to see whether a program can run there. */
+  values: CommandValues | null;
+  /** Its name, when the values are its own and it isn't the open one. */
+  named: string | null;
+}
+
+/**
+ * The repository `command`'s page tries it in (see `shownRepository`), and fills in its values
+ * from when the command is kept to it alone: the open one as it is, with its remotes' addresses
+ * read again; or another, read from its folder (its folder at once, the rest once it's read).
+ */
+function useShown({ repository: open, addresses: openAddresses, readAddresses, readRepository }: CommandSetupProps, command: CustomCommand): Shown {
+  const path = shownRepository(command, open?.path ?? null);
+  const isOpen = path !== null && open !== null && samePath(path, open.path);
+  const [read, setRead] = useState<{ path: string; repository: CommandRepository | null; addresses: Record<string, string> } | null>(null);
+  useEffect(() => {
+    if (path === null) return;
+    let current = true;
+    const done = (repository: CommandRepository | null, addresses: Record<string, string>) => {
+      if (current) setRead({ path, repository, addresses });
+    };
+    if (isOpen) {
+      if (readAddresses) void readAddresses(path).then((addresses) => done(null, addresses), () => {});
+    } else if (readRepository) {
+      void readRepository(path).then(({ repository, addresses }) => done(repository, addresses), () => {});
+    }
+    return () => {
+      current = false;
+    };
+  }, [path, isOpen, readAddresses, readRepository]);
+  if (path === null) return { repository: null, sample: null, values: null, named: null };
+  const fresh = read && samePath(read.path, path) ? read : null;
+  const repository = isOpen ? open : (fresh?.repository ?? repositoryFrom(path, null, []));
+  const addresses = fresh?.addresses ?? (isOpen ? openAddresses : {});
+  const own = command.repositories.length === 1;
+  const values = valuesFor(repository, { kind: "head" }, addresses);
+  return {
+    repository,
+    sample: own ? values : null,
+    values,
+    named: own && !isOpen ? folderName(repository.path) : null,
+  };
+}
+
+/** The repository's name, to say where a try runs when the page doesn't show it: its values left unfilled, or another one's. */
+function triedIn({ repository, sample, named }: Shown): string | null {
+  if (!repository) return null;
+  return named ?? (sample ? null : folderName(repository.path));
 }
 
 /** A command as it's saved: trimmed, and without arguments when it opens something. */
@@ -150,8 +207,8 @@ function StepScreen({
   step,
   command,
   change,
-  sample,
-  repository,
+  shown,
+  open,
   known,
   site,
   tryIt,
@@ -161,8 +218,9 @@ function StepScreen({
   step: CommandStep;
   command: CustomCommand;
   change: (part: Partial<CustomCommand>) => void;
-  sample: CommandValues | null;
-  repository: CommandRepository | null;
+  shown: Shown;
+  /** The open repository, offered first among the ones to keep it to. */
+  open: CommandRepository | null;
   known: KnownRepository[];
   site: string;
   tryIt: CommandSetupProps["tryIt"];
@@ -171,9 +229,9 @@ function StepScreen({
   onEnter: () => void;
 }) {
   if (step === "kind") return <KindStep kind={command.kind} onPick={(kind) => change({ kind })} />;
-  if (step === "what") return <WhatStep command={command} change={change} sample={sample} repository={repository} tryIt={tryIt} onStop={onStop} onEnter={onEnter} />;
+  if (step === "what") return <WhatStep command={command} change={change} shown={shown} tryIt={tryIt} onStop={onStop} onEnter={onEnter} />;
   if (step === "places") return <PlacesStep command={command} change={change} site={site} />;
-  return <NameStep command={command} change={change} repository={repository} known={known} onEnter={onEnter} />;
+  return <NameStep command={command} change={change} repository={open} known={known} onEnter={onEnter} />;
 }
 
 // ---- Step 1: what it does ----
@@ -243,7 +301,7 @@ function KindStep({ kind, onPick }: { kind: CommandKind; onPick: (kind: CommandK
 const VALUE_TEXT: Record<Placeholder | "ask", { label: () => string; about: (name: ReactNode) => ReactNode[] }> = {
   folder: {
     label: () => t("customCommandDialog.folder"),
-    about: (name) => tx("commandSetup.nameIsTheRepositorysFolder", { name }),
+    about: (name) => tx("commandSetup.nameIsTheRepositorysFolderWithNo", { name }),
   },
   branch: {
     label: () => t("customCommandDialog.branch"),
@@ -266,6 +324,9 @@ const VALUE_TEXT: Record<Placeholder | "ask", { label: () => string; about: (nam
     about: (name) => tx("commandSetup.namePutsInAValueYouType", { name }),
   },
 };
+
+/** A repository's folder, to show what {folder} is like when no repository's values are shown. */
+const FOLDER_EXAMPLE = isWindows ? "D:\\Projects\\studio" : isMac ? "/Users/maya/studio" : "/home/maya/studio";
 
 /** What a value is on the open repository, to show beside it. */
 function valueHere(name: Placeholder | "ask", sample: CommandValues | null): string | null {
@@ -474,6 +535,8 @@ function ValueBox({
 function Explained({ name, sample }: { name: Placeholder | "ask"; sample: CommandValues | null }) {
   const here = valueHere(name, sample);
   const shown = name === "ask" ? t("customCommandDialog.askMe") : <code>{`{${name}}`}</code>;
+  // With no repository's values shown, a folder like one of them.
+  if (name === "folder" && !here) return <>{tx("commandSetup.nameIsTheRepositorysFolderLike", { name: shown, example: <code>{FOLDER_EXAMPLE}</code> })}</>;
   return (
     <>
       {VALUE_TEXT[name].about(shown)}
@@ -482,8 +545,23 @@ function Explained({ name, sample }: { name: Placeholder | "ask"; sample: Comman
   );
 }
 
-/** Values Tributary doesn't know, each with the one that was most likely meant; a quote that isn't closed. */
-function Mistakes({ command, typed, onRename }: { command: CustomCommand; typed: string; onRename: (from: string, to: Placeholder) => void }) {
+/**
+ * Values Tributary doesn't know, each with the one that was most likely meant; a quote that
+ * isn't closed (in `typed`); a name right after {folder}, with no slash between (in `path`).
+ */
+function Mistakes({
+  command,
+  typed,
+  path,
+  onRename,
+  onAddSlash,
+}: {
+  command: CustomCommand;
+  typed: string;
+  path: string;
+  onRename: (from: string, to: Placeholder) => void;
+  onAddSlash: () => void;
+}) {
   const { unknown } = placeholdersOf(command);
   const guessed = unknown.flatMap((written) => {
     const name = /^\{([^:}]+)\}$/.exec(written)?.[1];
@@ -524,6 +602,15 @@ function Mistakes({ command, typed, onRename }: { command: CustomCommand; typed:
           <span>{t("commandSetup.aQuoteIsntClosed")}</span>
         </div>
       )}
+      {folderRunsOn(path) && (
+        <div className="setup-warning">
+          <WarningIcon size={14} />
+          <span>{tx("commandSetup.nameDoesntEndWithASlashSo", { name: <code>{"{folder}"}</code> })}</span>
+          <Button kind="outline" size="small" onClick={onAddSlash}>
+            {t("commandSetup.addTheSlash")}
+          </Button>
+        </div>
+      )}
     </>
   );
 }
@@ -547,13 +634,13 @@ function Filled({ parts }: { parts: FilledPart[] }) {
 
 const MISSING = (name: string) => (name.startsWith("ask:") ? `<${name.slice(4)}>` : `{${name}}`);
 
-/** The values a preview fills in: the open repository's, or (with none open) the placeholders as they are. */
+/** The values a preview fills in: the repository's, or (for every repository, or several) each one as it's typed. */
 function previewValues(sample: CommandValues | null): CommandValues {
   return (
     sample ?? {
-      sha: null,
-      branch: null,
-      remote: null,
+      sha: "{sha}",
+      branch: "{branch}",
+      remote: "{remote}",
       folder: "{folder}",
       repository: "{repository}",
       asked: {},
@@ -1042,10 +1129,20 @@ function ValueMenu({
   );
 }
 
-/** "On main, it runs:", or "It opens:". */
-function previewLabel(kind: CommandKind, sample: CommandValues | null): string {
-  if (kind === "run") return sample?.branch ? t("customCommandDialog.onBranchItRuns", { branch: sample.branch }) : t("customCommandDialog.itRuns");
-  return sample?.branch ? t("commandSetup.onBranchItOpens", { branch: sample.branch }) : t("commandSetup.itOpens");
+/** "On main, it runs:", "In studio, on main, it runs:" (`named`: the repository, when it's said), or "It opens:" with nothing filled in. */
+function previewLabel(kind: CommandKind, sample: CommandValues | null, named: string | null): string {
+  const branch = sample?.branch ?? null;
+  if (named) {
+    if (kind === "run") return branch ? t("commandSetup.inRepositoryOnBranchItRuns", { repository: named, branch }) : t("commandSetup.inRepositoryItRuns", { repository: named });
+    return branch ? t("commandSetup.inRepositoryOnBranchItOpens", { repository: named, branch }) : t("commandSetup.inRepositoryItOpens", { repository: named });
+  }
+  if (kind === "run") return branch ? t("customCommandDialog.onBranchItRuns", { branch }) : t("customCommandDialog.itRuns");
+  return branch ? t("commandSetup.onBranchItOpens", { branch }) : t("commandSetup.itOpens");
+}
+
+/** Where a saved command's values are from, above them: "In studio, on main:". */
+function shownIn(repository: string, branch: string | null): string {
+  return branch ? t("commandSetup.inRepositoryOnBranch", { repository, branch }) : t("commandSetup.inRepository", { repository });
 }
 
 /** The repository's folder, in a path picked from it, as `{folder}`-free relative path; or the whole path. */
@@ -1057,20 +1154,19 @@ function pickedPath(picked: string, repository: CommandRepository | null, prefix
 function WhatStep({
   command,
   change,
-  sample,
-  repository,
+  shown,
   tryIt,
   onStop,
   onEnter,
 }: {
   command: CustomCommand;
   change: (part: Partial<CustomCommand>) => void;
-  sample: CommandValues | null;
-  repository: CommandRepository | null;
+  shown: Shown;
   tryIt: CommandSetupProps["tryIt"];
   onStop: (run: number) => void;
   onEnter: () => void;
 }) {
+  const { repository, sample } = shown;
   // The line as typed (its quotes and spaces kept while it's typed), read into the program and its arguments.
   const [line, setLine] = useState(() => (command.kind === "run" && command.program ? joinLine([command.program, ...command.args]) : command.program));
   const typed = (text: string) => {
@@ -1080,7 +1176,7 @@ function WhatStep({
   const rename = (from: string, to: Placeholder) => typed(renamePlaceholder(line, from, to));
 
   // A program that can't run by itself (a document like a .uproject, or a folder), found out as it's typed.
-  const program = command.kind === "run" ? programToCheck(command.program, sample) : null;
+  const program = command.kind === "run" ? programToCheck(command.program, shown.values) : null;
   const [cantRun, setCantRun] = useState<string | null>(null);
   const path = repository?.path ?? "";
   useEffect(() => {
@@ -1132,7 +1228,7 @@ function WhatStep({
     });
     if (typeof picked !== "string") return;
     if (command.kind === "run") {
-      // A script in the open repository: by its place in it, so it works in every copy of it.
+      // A script in the repository: by its place in it, so it works in every copy of it.
       const program = pickedPath(picked, repository, "./");
       typed(joinLine([program, ...fromLine(line).args]));
     } else typed(pickedPath(picked, repository, ""));
@@ -1177,7 +1273,13 @@ function WhatStep({
           }
         }}
       />
-      <Mistakes command={command} typed={command.kind === "run" ? line : ""} onRename={rename} />
+      <Mistakes
+        command={command}
+        typed={command.kind === "run" ? line : ""}
+        path={command.kind === "web" ? "" : line}
+        onRename={rename}
+        onAddSlash={() => typed(slashAfterFolder(line, isWindows))}
+      />
       {(warned ?? going) && (
         <NotAProgram name={folderName(warned ?? going ?? "")} args={command.args} going={!warned} onRunItWith={() => void runItWith()} onOpenIt={openItInstead} />
       )}
@@ -1185,8 +1287,8 @@ function WhatStep({
         <TryScope>
           <div className="setup-result">
             <div className="setup-result-head">
-              <span>{previewLabel(command.kind, sample)}</span>
-              <TryIt command={command} repository={repository} tryIt={tryIt} onStop={onStop} />
+              <span>{previewLabel(command.kind, sample, shown.named)}</span>
+              <TryIt command={command} shown={shown} tryIt={tryIt} onStop={onStop} />
             </div>
             <CommandPreview command={command} sample={sample} onArgs={command.kind === "run" ? (args) => typed(joinLine([command.program.trim(), ...args])) : undefined} />
             <TryOutput />
@@ -1197,7 +1299,7 @@ function WhatStep({
   );
 }
 
-/** A command's program as it would run on the open repository, to see whether it can; null when that can't be told (values in it, and no repository open). */
+/** A command's program as it would run in the repository it's tried in, to see whether it can; null when that can't be told (values in it, and no repository to try it in). */
 function programToCheck(program: string, sample: CommandValues | null): string | null {
   const typed = program.trim();
   if (!typed) return null;
@@ -1241,10 +1343,11 @@ export function NotAProgram({ name, args, going, onRunItWith, onOpenIt }: { name
 
 // ---- Trying it ----
 
-/** How the last try went (and on which branch), shared by the button and the output under it. */
+/** How the last try went (and on which branch, in which repository when it's said), shared by the button and the output under it. */
 interface Tried {
   outcome: TryOutcome;
   branch: string | null;
+  named: string | null;
 }
 
 const TriedContext = createContext<{
@@ -1259,20 +1362,21 @@ function TryScope({ children }: { children: ReactNode }) {
 }
 
 /**
- * "Try it": runs the command on the open repository as it is (or opens its file or page),
+ * "Try it": runs the command on the repository shown as it is (or opens its file or page),
  * asking first for the values it asks for. What it prints shows under it.
  */
 function TryIt({
   command,
-  repository,
+  shown,
   tryIt,
   onStop,
 }: {
   command: CustomCommand;
-  repository: CommandRepository | null;
+  shown: Shown;
   tryIt: CommandSetupProps["tryIt"];
   onStop: (run: number) => void;
 }) {
+  const { repository } = shown;
   const { asks } = placeholdersOf(command);
   const [asking, setAsking] = useState(false);
   const [asked, setAsked] = useState<Record<string, string>>({});
@@ -1288,6 +1392,7 @@ function TryIt({
     setOutcome({
       outcome: await tryIt(finished(command), repository, asked),
       branch: repository.headBranch,
+      named: triedIn(shown),
     });
   };
   if (running) {
@@ -1333,15 +1438,21 @@ function TryIt({
   );
 }
 
-/** The last try's outcome on this screen, and a way to set it. */
-function useTried(): [TryOutcome | null, (tried: Tried) => void, string | null] {
+/** The last try's outcome on this screen, a way to set it, and where it was tried. */
+function useTried(): [TryOutcome | null, (tried: Tried) => void, Pick<Tried, "branch" | "named">] {
   const scope = useContext(TriedContext);
-  return [scope?.tried?.outcome ?? null, scope?.setTried ?? (() => {}), scope?.tried?.branch ?? null];
+  return [scope?.tried?.outcome ?? null, scope?.setTried ?? (() => {}), { branch: scope?.tried?.branch ?? null, named: scope?.tried?.named ?? null }];
+}
+
+/** "Trying it on main…", "Trying it in studio, on main…". */
+function tryingLabel({ branch, named }: Pick<Tried, "branch" | "named">): string {
+  if (named) return branch ? t("commandSetup.tryingItInRepositoryOnBranch", { repository: named, branch }) : t("commandSetup.tryingItInRepository", { repository: named });
+  return branch ? t("commandSetup.tryingItOnBranch", { branch }) : t("commandSetup.tryingIt");
 }
 
 /** What the last try printed, or what it opened, or why it couldn't. */
 function TryOutput() {
-  const [outcome, , branch] = useTried();
+  const [outcome, , where] = useTried();
   const runs = useCustomRuns();
   const output = useRef<HTMLPreElement>(null);
   const run = outcome && "run" in outcome ? runs.runs.find((one) => one.id === outcome.run) : undefined;
@@ -1374,9 +1485,7 @@ function TryOutput() {
   if (!run) return null;
   const status =
     run.status === "running"
-      ? branch
-        ? t("commandSetup.tryingItOnBranch", { branch })
-        : t("commandSetup.tryingIt")
+      ? tryingLabel(where)
       : run.status === "done"
         ? t("commandSetup.itWorked")
         : run.status === "stopped"
@@ -1733,14 +1842,15 @@ function RepositoryPicker({
 
 // ---- A new command, step by step ----
 
-function NewCommand({ edit, others, repository, addresses, known = [], site, onSave, onBack, tryIt, onStop }: CommandSetupProps) {
+function NewCommand(props: CommandSetupProps) {
+  const { edit, others, repository, known = [], site, onSave, onBack, tryIt, onStop } = props;
   const [command, setCommand] = useState(edit.command);
   const [at, setAt] = useState(0);
   const [reached, setReached] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const step = STEPS[at];
-  const sample = sampleOf(repository, addresses);
+  const shown = useShown(props, command);
   const change = (part: Partial<CustomCommand>) => {
     setCommand((now) => ({ ...now, ...part }));
     setProblem(null);
@@ -1785,7 +1895,7 @@ function NewCommand({ edit, others, repository, addresses, known = [], site, onS
           })}
         </ol>
       </div>
-      <StepScreen key={step} step={step} command={command} change={change} sample={sample} repository={repository} known={known} site={site} tryIt={tryIt} onStop={onStop} onEnter={next} />
+      <StepScreen key={step} step={step} command={command} change={change} shown={shown} open={repository} known={known} site={site} tryIt={tryIt} onStop={onStop} onEnter={next} />
       <Problem text={problem} />
       <SettingsPageButtons>
         <Button kind="secondary" onClick={onBack}>
@@ -1821,10 +1931,11 @@ function Part({ title, onChange, children }: { title: string; onChange: () => vo
   );
 }
 
-function CommandSummary({ edit, repository, addresses, site, onStep, onBack, onRemove, tryIt, onStop }: CommandSetupProps) {
+function CommandSummary(props: CommandSetupProps) {
+  const { edit, site, onStep, onBack, onRemove, tryIt, onStop } = props;
   const { command } = edit;
   const close = useCloseSettings();
-  const sample = sampleOf(repository, addresses);
+  const shown = useShown(props, command);
   const places = PLACES.filter((place) => command.places.includes(place));
   return (
     <TryScope>
@@ -1836,7 +1947,7 @@ function CommandSummary({ edit, repository, addresses, site, onStep, onBack, onR
           <h3 tabIndex={-1} ref={(heading) => heading?.focus({ preventScroll: true })}>
             {command.name}
           </h3>
-          <TryIt command={command} repository={repository} tryIt={tryIt} onStop={onStop} />
+          <TryIt command={command} shown={shown} tryIt={tryIt} onStop={onStop} />
         </div>
         <p className="setup-about">{describeCommand(command)}</p>
         <TryOutput />
@@ -1844,7 +1955,8 @@ function CommandSummary({ edit, repository, addresses, site, onStep, onBack, onR
           <KindCard kind={command.kind} />
         </Part>
         <Part title={command.kind === "run" ? t("commandSetup.whatItRuns") : t("commandSetup.whatItOpens")} onChange={() => onStep("what")}>
-          <CommandPreview command={command} sample={sample} />
+          {shown.named && <p className="setup-shown-in">{shownIn(shown.named, shown.sample?.branch ?? null)}</p>}
+          <CommandPreview command={command} sample={shown.sample} />
         </Part>
         <Part title={t("commandSetup.whereYouStartIt")} onChange={() => onStep("places")}>
           {places.length === 0 ? (
@@ -1884,12 +1996,13 @@ function CommandSummary({ edit, repository, addresses, site, onStep, onBack, onR
   );
 }
 
-function ChangePart({ edit, others, repository, addresses, known = [], site, onSave, onStep, tryIt, onStop, step: first }: CommandSetupProps & { step: CommandStep }) {
+function ChangePart(props: CommandSetupProps & { step: CommandStep }) {
+  const { edit, others, repository, known = [], site, onSave, onStep, tryIt, onStop, step: first } = props;
   const [command, setCommand] = useState(edit.command);
   // Doing something else (a file, not a program) needs what it opens too: its next screen.
   const [step, setStep] = useState(first);
   const [problem, setProblem] = useState<string | null>(null);
-  const sample = sampleOf(repository, addresses);
+  const shown = useShown(props, command);
   const kindChanged = command.kind !== edit.command.kind;
   const change = (part: Partial<CustomCommand>) => {
     setCommand((now) => ({ ...now, ...part }));
@@ -1920,7 +2033,7 @@ function ChangePart({ edit, others, repository, addresses, known = [], site, onS
       <div className="setup-top">
         <BackLink label={edit.command.name} onClick={() => onStep(null)} />
       </div>
-      <StepScreen key={step} step={step} command={command} change={change} sample={sample} repository={repository} known={known} site={site} tryIt={tryIt} onStop={onStop} onEnter={save} />
+      <StepScreen key={step} step={step} command={command} change={change} shown={shown} open={repository} known={known} site={site} tryIt={tryIt} onStop={onStop} onEnter={save} />
       <Problem text={problem} />
       <SettingsPageButtons>
         <span className="spacer" />

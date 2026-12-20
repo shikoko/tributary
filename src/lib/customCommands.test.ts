@@ -31,8 +31,10 @@ import {
   shortLine,
   inAMenu,
   remoteFor,
+  repositoryFrom,
   samePath,
   shown,
+  shownRepository,
   typedLine,
   valueParts,
   valuesFor,
@@ -348,6 +350,20 @@ describe("where one is offered", () => {
     expect(samePath("/work/Notebook", "/work/notebook")).toBe(false);
     expect(folderName("C:\\Work\\Notebook\\")).toBe("Notebook");
   });
+
+  it("is tried in Settings in the open repository when it's offered there, or else the first one it's kept to", () => {
+    expect(shownRepository(everywhere, "/work/website")).toBe("/work/website");
+    expect(shownRepository(notebookOnly, "/work/notebook")).toBe("/work/notebook");
+    // Another repository open: the one it's kept to, never the open one.
+    expect(shownRepository(notebookOnly, "/work/website")).toBe("/work/notebook/");
+    expect(shownRepository(command({ repositories: ["/work/website", "/work/notebook"] }), "/work/notebook")).toBe("/work/notebook");
+    expect(shownRepository(command({ repositories: ["/work/website", "/work/notebook"] }), "/work/shop")).toBe("/work/website");
+    // Written another way on Windows.
+    expect(shownRepository(command({ repositories: ["D:\\Projects\\Feast"] }), "d:/projects/feast")).toBe("d:/projects/feast");
+    // Nothing open.
+    expect(shownRepository(everywhere, null)).toBeNull();
+    expect(shownRepository(notebookOnly, null)).toBe("/work/notebook/");
+  });
 });
 
 describe("saving one", () => {
@@ -514,6 +530,28 @@ describe("reading them from settings", () => {
 });
 
 describe("its values", () => {
+  it("come from a repository that isn't open, as read from its folder", () => {
+    const read = repositoryFrom("/work/website", { head: "e1e1e1", branch: "main", upstream: "origin/main" }, [{ name: "origin" }, { name: "fork" }]);
+    expect(read).toEqual({ path: "/work/website", headCommit: "e1e1e1", headBranch: "main", upstream: "origin/main", remotes: ["origin", "fork"] });
+    expect(valuesFor(read, { kind: "head" }, { origin: "git@github.com:acme-studio/website.git" })).toEqual({
+      sha: "e1e1e1",
+      branch: "main",
+      remote: "git@github.com:acme-studio/website.git",
+      folder: "/work/website",
+      repository: "website",
+      asked: {},
+    });
+    // Not read (yet), or not a repository any more: only its folder.
+    expect(valuesFor(repositoryFrom("D:\\Projects\\feast", null, []), { kind: "head" }, {})).toEqual({
+      sha: null,
+      branch: null,
+      remote: null,
+      folder: "D:\\Projects\\feast",
+      repository: "feast",
+      asked: {},
+    });
+  });
+
   it("come from the commit picked, with the checked-out branch", () => {
     expect(valuesFor(notebook, { kind: "commit", sha: "e1e1e1" }, { origin: "git@github.com:acme-studio/notebook.git" })).toEqual({
       sha: "e1e1e1",

@@ -3327,6 +3327,10 @@ export type RepoSummary = {
    */
   found: boolean;
   /**
+   * The checked-out commit's SHA (None before the first commit).
+   */
+  head: string | null;
+  /**
    * The checked-out branch (None when HEAD is detached).
    */
   branch: string | null;

@@ -1,6 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { braceAt, complete, dropIndex, insertValue, moveArgument, offersFor, runWith, token } from "./commandSetup";
+import { braceAt, complete, dropIndex, folderRunsOn, insertValue, moveArgument, offersFor, runWith, slashAfterFolder, token } from "./commandSetup";
 import { fromLine } from "./customCommands";
+
+describe("a slash after {folder}", () => {
+  it("is missing when a name comes right after it", () => {
+    expect(folderRunsOn("py {folder}Docs\\checks\\build.py")).toBe(true);
+    expect(folderRunsOn("{folder}tools/deploy.sh")).toBe(true);
+    expect(folderRunsOn("-Project={folder}Feast.uproject")).toBe(true);
+    expect(folderRunsOn("{folder}Ünicode")).toBe(true);
+  });
+
+  it("isn't when there's a slash, nothing, or something else after it", () => {
+    expect(folderRunsOn("py {folder}\\Docs\\build.py {branch}")).toBe(false);
+    expect(folderRunsOn("{folder}/tools/deploy.sh")).toBe(false);
+    expect(folderRunsOn("code {folder}")).toBe(false);
+    expect(folderRunsOn('"{folder}" --wait')).toBe(false);
+    expect(folderRunsOn("{folder}.bak")).toBe(false);
+    // Braces written twice are braces, not a value; other values can run on.
+    expect(folderRunsOn("echo {{folder}}x")).toBe(false);
+    expect(folderRunsOn("{repository}x {branch}y")).toBe(false);
+  });
+
+  it("is put in, the kind the rest of the path uses", () => {
+    expect(slashAfterFolder("py {folder}Docs\\checks\\build.py {branch}", false)).toBe("py {folder}\\Docs\\checks\\build.py {branch}");
+    expect(slashAfterFolder("{folder}tools/deploy.sh", true)).toBe("{folder}/tools/deploy.sh");
+    // Each one, and none where there's one already.
+    expect(slashAfterFolder("cp {folder}a {folder}/b {folder}c", false)).toBe("cp {folder}/a {folder}/b {folder}/c");
+  });
+
+  it("is this system's kind when the path has no other", () => {
+    expect(slashAfterFolder("code {folder}Feast.uproject", true)).toBe("code {folder}\\Feast.uproject");
+    expect(slashAfterFolder("code {folder}Feast.uproject", false)).toBe("code {folder}/Feast.uproject");
+  });
+});
 
 describe("typing a {", () => {
   it("offers the values, the ones used most first, then Ask me", () => {

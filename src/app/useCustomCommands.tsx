@@ -3,7 +3,7 @@
 // asking first when it should, with what it prints in the Activity panel or a message when
 // it's done. One that opens a file or a web page just opens it.
 import { createContext, useCallback, useContext, useRef, useState } from "react";
-import { onCustomCommandOutput, openCustomFile, remotes, runCustomCommand, stopCustomCommand } from "../api";
+import { onCustomCommandOutput, openCustomFile, remotes, repoSummary, runCustomCommand, stopCustomCommand } from "../api";
 import type { ToastMessage } from "../components/Toast";
 import { WarningIcon } from "../components/Icons";
 import {
@@ -18,6 +18,7 @@ import {
   placeholdersOf,
   prepare,
   readCommands,
+  repositoryFrom,
   valuesFor,
   type CommandPlace,
   type CommandRepository,
@@ -101,6 +102,18 @@ export function useCustomCommands({ notify, showActivity, openSettings }: Option
     const found = Object.fromEntries((await remotes(path).catch(() => [])).map((remote) => [remote.name, remote.url]));
     addresses.current.set(path, found);
     return found;
+  }, []);
+
+  /**
+   * Read a repository that may not be open, from its folder: its checked-out commit and branch,
+   * and its remotes with their addresses, for a command kept to it that's set up in Settings
+   * while another one is open. The same function on every render, like `readAddresses`.
+   */
+  const readRepository = useCallback(async (path: string): Promise<{ repository: CommandRepository; addresses: Record<string, string> }> => {
+    const [summary, found] = await Promise.all([repoSummary(path).catch(() => null), remotes(path).catch(() => [])]);
+    const known = Object.fromEntries(found.map((remote) => [remote.name, remote.url]));
+    addresses.current.set(path, known);
+    return { repository: repositoryFrom(path, summary?.found ? summary : null, found), addresses: known };
   }, []);
 
   /**
@@ -237,6 +250,7 @@ export function useCustomCommands({ notify, showActivity, openSettings }: Option
     /** The cached addresses of a repository's remotes, for what the menus show. */
     addressesOf: (path: string) => addresses.current.get(path) ?? {},
     readAddresses,
+    readRepository,
     openSettings,
   };
 }

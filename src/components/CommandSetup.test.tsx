@@ -18,6 +18,9 @@ const build: CustomCommand = {
   direct: false,
 };
 
+/** The same, kept to the repository that's open. */
+const buildHere: CustomCommand = { ...build, repositories: ["/work/feast"] };
+
 const feast: CommandRepository = {
   path: "/work/feast",
   headCommit: "8257b84f00c1a2b3c4d5e6f708192a3b4c5d6e7f",
@@ -124,13 +127,46 @@ describe("a saved custom command's summary", () => {
     for (const part of ["What it does", "What it runs", "Where you start it", "Name and options"]) expect(html).toContain(`aria-label="Change ${part}"`);
   });
 
-  it("shows the program and then its arguments, numbered, with the values filled in on the open repository", () => {
-    const html = render(build);
+  it("shows the program and then its arguments, numbered, with the values filled in on the open repository it's kept to", () => {
+    const html = render(buildHere);
     const text = words(html);
     expect(text).toContain("Build.bat in C:\\Program Files\\Epic Games\\UE_5.8\\Engine\\Build\\BatchFiles With these 4 arguments 1 FeastEditor 2 Win64 3 -Project= /work/feast \\Feast.uproject 4 <Version>");
     expect(html).toContain('<span class="setup-filled">/work/feast</span>');
     // What's asked for when it runs isn't known yet.
     expect(html).toMatch(/class="setup-unfilled">&lt;Version&gt;/);
+    // It's the open one: no need to say which.
+    expect(html).not.toContain("setup-shown-in");
+  });
+
+  it("leaves the values as they're typed for a command for every repository, each picked out alike", () => {
+    const html = render({ ...build, args: ["{folder}\\Feast.uproject", "{branch}", "{sha}", "{remote}", "{repository}"] });
+    const text = words(html);
+    expect(text).toContain("With these 5 arguments 1 {folder} \\Feast.uproject 2 {branch} 3 {sha} 4 {remote} 5 {repository}");
+    for (const name of ["folder", "branch", "sha", "remote", "repository"]) expect(html).toContain(`<span class="setup-filled">{${name}}</span>`);
+    expect(text).not.toContain("/work/feast");
+    expect(text).not.toContain("main");
+    expect(html).not.toContain("setup-shown-in");
+  });
+
+  it("leaves them as typed for a command kept to several repositories, even with the open one among them", () => {
+    const text = words(render({ ...build, repositories: ["/work/feast", "/work/notebook"] }));
+    expect(text).toContain("3 -Project= {folder} \\Feast.uproject");
+    expect(text).not.toContain("/work/");
+  });
+
+  it("fills in the folder of the one repository it's kept to when another is open, and says which", () => {
+    const html = render({ ...build, repositories: ["D:\\Projects\\feast-art-source"] });
+    const text = words(html);
+    expect(html).toContain('<span class="setup-filled">D:\\Projects\\feast-art-source</span>');
+    expect(text).not.toContain("/work/feast");
+    // Its branch once it's been read from its folder; until then, where it is.
+    expect(text).toContain("What it runs Change In feast-art-source: Build.bat");
+  });
+
+  it("can be tried with no repository open when it's kept to one", () => {
+    const html = render({ ...build, repositories: ["/work/notebook"] }, { repository: null });
+    expect(html).toMatch(/<button class="outline-button small setup-try">/);
+    expect(words(html)).toContain("3 -Project= /work/notebook \\Feast.uproject");
   });
 
   it("shows a picture of each place it's in, and only those", () => {
@@ -173,11 +209,23 @@ describe("changing one part of a saved command", () => {
     expect(html).toContain(`"${BUILD}" FeastEditor Win64 -Project={folder}\\Feast.uproject {ask:Version}`.replace(/"/g, "&quot;"));
     expect(html).toContain('role="combobox"');
     expect(text).toContain("Put in: Folder {folder} Branch {branch} Commit SHA {sha} Remote address {remote} Repository name {repository} Ask me… Choose a program…");
-    expect(text).toContain("On main, it runs: Try it Build.bat");
+    // For every repository: no branch, and nothing filled in.
+    expect(text).toContain("It runs: Try it Build.bat");
+    expect(text).not.toContain("On main");
+    expect(text).not.toContain("Fills in as");
+    // Kept to the open one: its branch.
+    expect(words(render(buildHere, { step: "what" }))).toContain("On main, it runs: Try it Build.bat");
+  });
+
+  it("says which repository it shows when it's kept to one that isn't open", () => {
+    const text = words(render({ ...build, repositories: ["/work/notebook"] }, { step: "what" }));
+    expect(text).toContain("In notebook, it runs: Try it Build.bat");
+    expect(text).toContain("Fills in as -Project= /work/notebook \\Feast.uproject");
+    expect(text).not.toContain("/work/feast");
   });
 
   it("puts each argument in a box of its own, to change, move, fill in or take out, and adds one", () => {
-    const html = render(build, { step: "what" });
+    const html = render(buildHere, { step: "what" });
     const text = words(html);
     expect(html).toContain('<ol class="setup-arg-boxes" aria-label="Arguments">');
     expect(html.match(/<li class="setup-arg-row"/g)).toHaveLength(4);
@@ -227,14 +275,21 @@ describe("changing one part of a saved command", () => {
     expect(text).toContain("Which file should it open? A file in the repository, or anywhere on this computer.");
     expect(text).toContain("Ask me… Choose a file…");
     expect(text).not.toContain("Choose a program");
-    expect(text).toContain("On main, it opens: Try it Feast.uproject in the repository's folder");
+    expect(text).toContain("It opens: Try it Feast.uproject in the repository's folder");
+    expect(words(render({ ...buildHere, kind: "file", program: "Feast.uproject", args: [] }, { step: "what" }))).toContain("On main, it opens: Try it Feast.uproject");
+    expect(words(render({ ...build, kind: "file", program: "Feast.uproject", args: [], repositories: ["/work/notebook"] }, { step: "what" }))).toContain(
+      "In notebook, it opens: Try it Feast.uproject",
+    );
   });
 
   it("asks for a web page, and shows it filled in", () => {
     const text = words(render({ ...build, kind: "web", program: "https://github.com/acme-studio/feast/tree/{branch}", args: [] }, { step: "what" }));
     expect(text).toContain("Which web page should it open? Its address, with values like {branch} where they go.");
     expect(text).not.toContain("Choose a");
-    expect(text).toContain("On main, it opens: Try it github.com https://github.com/acme-studio/feast/tree/ main");
+    expect(text).toContain("It opens: Try it github.com https://github.com/acme-studio/feast/tree/ {branch}");
+    expect(words(render({ ...buildHere, kind: "web", program: "https://github.com/acme-studio/feast/tree/{branch}", args: [] }, { step: "what" }))).toContain(
+      "On main, it opens: Try it github.com https://github.com/acme-studio/feast/tree/ main",
+    );
   });
 
   it("points out a value Tributary doesn't know, with the one it most likely means", () => {
@@ -243,6 +298,15 @@ describe("changing one part of a saved command", () => {
     expect(text).toContain("Tributary doesn't know {commit}. Did you mean {sha}? Use {sha}");
     // One that's like none of them.
     expect(text).toContain("Tributary doesn't fill in {bogus}, so it's passed as typed.");
+  });
+
+  it("says when a name comes right after {folder}, which has no slash at the end, with a button that puts one in", () => {
+    const warning = "{folder} doesn't end with a slash, so put one after it. Add the slash";
+    expect(words(render({ ...build, args: ["-Project={folder}Feast.uproject"] }, { step: "what" }))).toContain(warning);
+    expect(words(render({ ...build, kind: "file", program: "{folder}Feast.uproject", args: [] }, { step: "what" }))).toContain(warning);
+    // Not with the slash there, nor in a web page's address.
+    expect(words(render(build, { step: "what" }))).not.toContain("doesn't end with a slash");
+    expect(words(render({ ...build, kind: "web", program: "https://example.com/{folder}x", args: [] }, { step: "what" }))).not.toContain("doesn't end with a slash");
   });
 
   it("offers each place with a picture and what it fills in, the ones it's in ticked", () => {

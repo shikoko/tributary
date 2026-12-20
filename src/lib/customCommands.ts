@@ -557,6 +557,36 @@ export interface CommandRepository {
   remotes: string[];
 }
 
+/**
+ * The repository a command's page in Settings shows it on, and tries it in: the open one when
+ * the command is offered there (in every repository, or in that one among others), or else the
+ * first one it's kept to; null with neither.
+ */
+export function shownRepository(command: Pick<CustomCommand, "repositories">, open: string | null): string | null {
+  if (command.repositories.length === 0) return open;
+  if (open !== null && command.repositories.some((path) => samePath(path, open))) return open;
+  return command.repositories[0];
+}
+
+/**
+ * A repository that may not be open, as read from its folder: its checked-out commit and
+ * branch, and the branch it pulls from (`summary`, null when it couldn't be read), and its
+ * remotes' names.
+ */
+export function repositoryFrom(
+  path: string,
+  summary: { head: string | null; branch: string | null; upstream: string | null } | null,
+  remotes: { name: string }[],
+): CommandRepository {
+  return {
+    path,
+    headCommit: summary?.head ?? null,
+    headBranch: summary?.branch ?? null,
+    upstream: summary?.upstream ?? null,
+    remotes: remotes.map((remote) => remote.name),
+  };
+}
+
 /** The remote a run uses: the branch's own, the checked-out branch's, origin, or the first. */
 export function remoteFor(repository: CommandRepository, target: CommandTarget): string | null {
   const own = target.kind === "branch" ? target.remote : repository.upstream ? remoteOf(repository.upstream, repository.remotes) : null;
