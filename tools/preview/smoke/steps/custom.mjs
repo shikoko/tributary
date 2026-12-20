@@ -686,8 +686,11 @@ export default async function ({ browserName, page, demos, step, accessible, exp
 
     // The Git commands tab the same: the command from its row, and what git printed from its box (nothing to copy when git printed nothing).
     await panel.getByRole("tab", { name: "Git commands" }).click();
-    const entry = panel.locator(".activity-entry:not(.custom-run)").last();
-    await entry.locator(".activity-toggle").click({ position: { x: 20, y: 12 } });
+    const gitCommands = panel.locator(".activity-entry:not(.custom-run)");
+    await gitCommands.last().locator(".activity-toggle").click({ position: { x: 20, y: 12 } });
+    // The one opened, found by its box: git commands Tributary runs in the background (like
+    // those Settings started) can still come in below it, and the last one is then another.
+    const entry = gitCommands.filter({ has: page.locator(".activity-output") });
     const printed = entry.locator(".activity-output");
     await printed.waitFor({ timeout: 5000 });
     const text = await printed.locator("pre").innerText();
