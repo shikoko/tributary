@@ -40,6 +40,7 @@ import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { everyWhileShown } from "../lib/whileShown";
 
 /** While checks are running, they're asked about again this often. */
 const POLL = 20_000;
@@ -186,12 +187,11 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversation]);
 
-  // Follow checks that are still running.
+  // Follow checks that are still running, while the window shows (and at once when it shows again).
   const running = details?.checks.some((check) => check.state === "pending") || details?.mergeable === "checking";
   useEffect(() => {
     if (!running) return;
-    const timer = window.setInterval(load, POLL);
-    return () => window.clearInterval(timer);
+    return everyWhileShown(load, POLL);
   }, [running, load]);
 
   useEffect(() => {
