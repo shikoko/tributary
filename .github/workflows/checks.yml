@@ -1,9 +1,10 @@
 name: Checks
 
 # Every pull request into develop or main is checked, and can only be merged once the
-# checks pass (a ruleset makes them required). Pull requests from forks run without any
-# secrets, and nothing they run needs one: only the Bitbucket tests on a merge into
-# develop use the BITBUCKET_TEST_* secrets, and do nothing without them.
+# checks pass: the rulesets on develop and main require the last job, All checks, which
+# passes once every other job has passed or was skipped. Pull requests from forks run
+# without any secrets, and nothing they run needs one: only the Bitbucket tests on a merge
+# into develop use the BITBUCKET_TEST_* secrets, and do nothing without them.
 #
 # Each merge into develop is checked again too, as merged: a pull request is merged
 # straight after it's rebased onto develop, without waiting for its checks to run again, so
@@ -352,3 +353,25 @@ jobs:
           name: desktop-test-failures
           path: tools/e2e/output
           if-no-files-found: ignore
+
+  # The one check the rulesets on develop and main require, so they don't have to name every
+  # job above, and a job What changed skipped counts as passed (a ruleset would wait for a
+  # skipped job's check forever). It runs whatever the others did, and fails if any of them
+  # failed or was cancelled.
+  passed:
+    name: All checks
+    needs: [changes, app, rust, smoke, webkit, desktop]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(", ")')
+          if [ -n "$failed" ]; then
+            echo "::error::These jobs didn't pass: $failed"
+            exit 1
+          fi
