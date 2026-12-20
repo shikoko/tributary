@@ -64,7 +64,9 @@ tauri-plugin-single-instance = "2.5.5"
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
+# No `panic = "abort"`: a panic unwinds (Rust's default), so one in a command's work comes
+# back to the window as an error ("The work stopped unexpectedly") instead of closing the
+# app. Either way, problems.rs notes it in the problems log.
 strip = true
 
 # The Dock icon on macOS, which follows the app's theme (app_icon.rs).

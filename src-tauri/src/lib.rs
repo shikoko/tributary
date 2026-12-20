@@ -51,6 +51,8 @@ use tauri::Emitter;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // A panic is noted in the problems log (once the app knows its log folder).
+    problems::note_panics();
     // The PATH for git and what it runs is worked out while the window opens: on a Mac it
     // asks the login shell, which can take a moment (see `host`).
     std::thread::spawn(|| {
