@@ -12,6 +12,7 @@ export default async function ({ demos, page, preview, step, accessible, expect,
     const exportRows = sidebar.locator(".sidebar-item .sidebar-name").filter({ hasText: /^export$/ });
     expect((await exportRows.count()) === 1, `export is listed ${await exportRows.count()} times`);
     await exportRows.first().click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^Rename, protect or delete/ }).click();
     await page.getByRole("menuitem", { name: "Delete feature/export from origin…" }).waitFor({ timeout: 5000 });
     await page.keyboard.press("Escape");
     // feature/onboarding is only on origin: folded away until its group is opened.
@@ -49,6 +50,80 @@ export default async function ({ demos, page, preview, step, accessible, expect,
       await page.keyboard.press("F5");
     }
     await page.locator(".sidebar .sidebar-name", { hasText: /^export-epub$/ }).waitFor({ state: "detached", timeout: 15_000 });
+  });
+
+  await step("groups a commit's and a branch's menu into submenus, opened by the pointer or the keyboard", async () => {
+    const menu = page.locator(".context-menu").first();
+    const submenu = menu.locator(".context-menu");
+    // The labels of a menu's own items, not those of a submenu open inside it.
+    const labels = (within) => within.evaluate((element) => [...element.querySelectorAll(":scope > div:not(.context-menu) > div > .menu-item .menu-label")].map((label) => label.textContent));
+    const groupRow = (label) => menu.locator(":scope > div:not(.context-menu) > div > .menu-item", { hasText: label });
+
+    // A commit's menu: the things that change it, highlight or save it are a level down.
+    await row("Fix the note counter in the sidebar").click({ button: "right" });
+    await menu.waitFor({ timeout: 5000 });
+    const commitTop = await labels(menu);
+    for (const label of ["New branch, tag or worktree", "Change this commit", "Highlight", "Save or copy as a patch", "Reset main to here"]) {
+      expect(commitTop.includes(label), `the commit's menu has no "${label}": ${commitTop.join(", ")}`);
+      expect((await groupRow(label).getAttribute("aria-haspopup")) === "menu", `"${label}" doesn't say it opens a menu`);
+    }
+    for (const label of ["Edit this commit's message…", "Highlight history up to here", "Soft reset main to this commit", "New tag here…"]) {
+      expect(!commitTop.includes(label), `"${label}" is still at the commit menu's top level`);
+    }
+    expect(commitTop.length <= 16, `the commit's menu has ${commitTop.length} items: ${commitTop.join(", ")}`);
+    // Resting the pointer on a group opens it; picking inside it runs that item.
+    expect((await groupRow("Highlight").getAttribute("aria-expanded")) === "false", "Highlight starts open");
+    await groupRow("Highlight").hover();
+    await submenu.waitFor({ timeout: 5000 });
+    expect((await groupRow("Highlight").getAttribute("aria-expanded")) === "true", "Highlight doesn't say it's open");
+    const inside = await labels(submenu);
+    expect(inside.length === 2 && inside[0] === "Highlight history up to here" && /^Highlight .+'s commits$/.test(inside[1]), `Highlight holds ${inside.join(", ")}`);
+    await accessible("a commit's menu with a submenu open", page, { within: ".context-menu" });
+    // Moving on to an item with no submenu closes it again.
+    await menu.locator(".menu-item", { hasText: /^Copy SHA/ }).hover();
+    await submenu.waitFor({ state: "detached", timeout: 5000 });
+    await groupRow("Highlight").hover();
+    await submenu.locator(".menu-item", { hasText: "Highlight history up to here" }).click();
+    await menu.waitFor({ state: "detached", timeout: 5000 });
+    const banner = page.locator(".view-banner", { hasText: "Fix the note counter in the sidebar" });
+    await banner.waitFor({ timeout: 10_000 });
+    await page.locator("body").press("Escape");
+    await banner.waitFor({ state: "detached", timeout: 5000 });
+
+    // A branch's label, from the keyboard: → opens a group at its first item, ← and Esc go back.
+    await page.locator(".commit-row .ref-pill", { hasText: "feature/themes" }).first().click({ button: "right" });
+    await menu.waitFor({ timeout: 5000 });
+    const branchTop = await labels(menu);
+    for (const label of ["Merge into main", "Show and hide", "Rename, protect or delete"]) {
+      expect(branchTop.includes(label), `the branch's menu has no "${label}": ${branchTop.join(", ")}`);
+    }
+    for (const label of ["Rename feature/themes…", "Delete feature/themes…", "Hide feature/themes"]) {
+      expect(!branchTop.includes(label), `"${label}" is still at the branch menu's top level`);
+    }
+    const manage = groupRow("Rename, protect or delete");
+    await manage.focus();
+    await page.keyboard.press("ArrowRight");
+    await submenu.waitFor({ timeout: 5000 });
+    const focused = () => page.evaluate(() => document.activeElement?.querySelector(".menu-label")?.textContent ?? "");
+    expect((await focused()) === "Rename feature/themes…", `→ put the focus on "${await focused()}"`);
+    expect((await labels(submenu)).includes("Delete feature/themes…"), `the group holds ${(await labels(submenu)).join(", ")}`);
+    await page.keyboard.press("ArrowLeft");
+    await submenu.waitFor({ state: "detached", timeout: 5000 });
+    expect((await focused()) === "Rename, protect or delete", `← put the focus on "${await focused()}"`);
+    await page.keyboard.press("ArrowRight");
+    await submenu.waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await submenu.waitFor({ state: "detached", timeout: 5000 });
+    expect((await menu.count()) === 1, "Esc in a submenu closed the whole menu");
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached", timeout: 5000 });
+    // Off the list: resting on the row opens its hover card, with the branch's label in it too.
+    await page.mouse.move(10, 10);
+    await page.locator(".commit-preview").waitFor({ state: "detached", timeout: 5000 });
+    // Right-clicking the commit chose it: its details go, as they were before.
+    const close = page.getByRole("button", { name: "Close details" });
+    if (await close.count()) await close.click();
+    await page.locator(".commit-row.selected").waitFor({ state: "detached", timeout: 5000 });
   });
 
   await step("hides a branch, then shows everything again", async () => {

@@ -126,7 +126,7 @@ fn number(text: &str) -> u32 {
 /// branches only remembered from its last fetch that it no longer has. Those behind are
 /// named apart, as pushing them would be refused.
 pub fn branches_to_push(path: &Path, remote: Option<String>) -> Result<BranchesToPush> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo.workdir().unwrap_or(repo.git_dir()).to_owned();
     let git = Git::find(workdir)?;
     let remote = match remote {

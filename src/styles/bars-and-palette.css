@@ -296,6 +296,49 @@
   text-overflow: ellipsis;
 }
 
+/* What the drop does (see the "When you drop a branch on a commit" setting), over a quieter
+   line saying Shift shows every choice. */
+.drag-ghost.two-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--space-4) var(--space-8);
+}
+
+.drag-ghost.two-lines > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drag-ghost .ghost-hint {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  font-weight: 400;
+}
+
+/* A local branch's label being dragged: faded where it is, and a dashed copy on the row it
+   would move to, over that row's own labels (see lib/drag.ts). The copy is opaque, so it
+   reads over a message when the labels are beside it. */
+:is(.refs-cell, .message-labels) .ref-pill.drag-source {
+  opacity: 0.35;
+}
+
+.drop-preview-row :is(.refs-cell .ref-pills, .message-labels) {
+  visibility: hidden;
+}
+
+.ref-pill.drop-preview {
+  position: fixed;
+  z-index: 99;
+  outline: 1.5px dashed var(--accent);
+  outline-offset: 1px;
+  border-color: transparent;
+  background: linear-gradient(rgb(var(--accent-rgb) / 0.2), rgb(var(--accent-rgb) / 0.2)), var(--bg-raised) !important;
+  color: var(--text);
+  box-shadow: none;
+  pointer-events: none;
+}
+
 /* Branch and tag labels in the graph can be dragged onto commits. */
 :is(.refs-cell, .message-labels) .ref-pill.branch,
 :is(.refs-cell, .message-labels) .ref-pill.tag {

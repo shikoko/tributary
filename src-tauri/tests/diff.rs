@@ -367,3 +367,60 @@ fn compares_two_branches_directly_and_since_they_split() {
     assert_eq!((diff.additions, diff.deletions), (1, 1));
     assert!(tributary_lib::repo::compare(repo.path(), "nope", &feature, true).is_err());
 }
+
+#[test]
+fn lists_the_commits_a_branch_is_missing_and_those_already_picked() {
+    use tributary_lib::repo::missing;
+    let mut repo = TempRepo::new("diff-missing");
+    repo.commit("shared.txt", "shared");
+    repo.git(&["branch", "stable"]);
+    let round = repo.commit("totals.txt", "BILL-142 Round invoice totals");
+    let crash = repo.commit("lines.txt", "BILL-145 Fix a crash with no lines");
+    let retry = repo.commit("retry.txt", "BILL-150 Retry card payments");
+    let tests = repo.commit("tests.txt", "Tidy up the payment tests");
+    let main = repo.git(&["rev-parse", "main"]);
+
+    // A hotfix on stable: one ticket picked as it was, one with -x and changed on the way.
+    repo.git(&["switch", "--quiet", "stable"]);
+    repo.clock += 60;
+    repo.git(&["cherry-pick", &crash]);
+    repo.clock += 60;
+    repo.git(&["cherry-pick", "-x", "--no-commit", &retry]);
+    std::fs::write(repo.path().join("retry.txt"), "retried differently").unwrap();
+    repo.git(&["add", "retry.txt"]);
+    repo.git(&["commit", "--quiet", "--no-edit"]);
+    let stable = repo.git(&["rev-parse", "stable"]);
+
+    let found = missing(repo.path(), &stable, Some("stable"), &main, Some("main")).unwrap();
+    assert_eq!(
+        (found.from.as_str(), found.to.as_str()),
+        (stable.as_str(), main.as_str())
+    );
+    assert_eq!(
+        found.ids,
+        [tests.clone(), retry.clone(), crash.clone(), round.clone()]
+    );
+    assert_eq!(found.picked, [retry.clone(), crash.clone()]);
+    assert!(!found.truncated);
+
+    // stable has moved since it was compared: read by its name, it's where it is now.
+    repo.clock += 60;
+    repo.git(&["cherry-pick", &round]);
+    let moved = missing(repo.path(), &stable, Some("stable"), &main, Some("main")).unwrap();
+    assert_eq!(moved.from, repo.git(&["rev-parse", "stable"]));
+    assert_eq!(moved.picked, [retry.clone(), crash.clone(), round.clone()]);
+    // Without its name (or with one that isn't a branch), the commit it was at.
+    let then = missing(repo.path(), &stable, Some("a1b2c3d"), &main, None).unwrap();
+    assert_eq!(then.from, stable);
+    assert_eq!(then.picked, [retry, crash]);
+
+    // The other way round: stable's own commits, and nothing of main's merged in.
+    let back = missing(repo.path(), &main, None, &stable, None).unwrap();
+    assert_eq!(back.ids.len(), 2);
+    assert_eq!(
+        back.picked.len(),
+        1,
+        "the copy picked as it was has the same changes"
+    );
+    assert!(missing(repo.path(), "nope", None, &main, None).is_err());
+}

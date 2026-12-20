@@ -11,7 +11,7 @@ import type { LfsLocks } from "../lib/locks";
 import { useLaneHover } from "../lib/lanes";
 import { entryCommit, labelledRows, type RefEntry } from "../lib/refs";
 import { squashable } from "../lib/squash";
-import { checkoutFor, commitMenu, dropMenu, pillForEntry, pillMenu, pillRefNames, selectionMenu, type OpenDialog } from "../menus";
+import { checkoutFor, commitMenu, dropChoice, dropMenu, pillForEntry, pillMenu, pillRefNames, selectionMenu, type OpenDialog } from "../menus";
 import { ActivityPanel } from "../components/ActivityPanel";
 import { SimpleView } from "../components/SimpleView";
 import { TourOffer, TourOverlay } from "../components/TourOverlay";
@@ -79,6 +79,8 @@ import { RepoAccountChip } from "../components/RepoAccountChip";
 import { IdentityChip } from "../components/IdentityChip";
 import type { RepoAccountControl } from "./useRepoAccount";
 import type { RepoIdentityControl } from "./useIdentities";
+import { useCustomCommandsHere } from "./useCustomCommands";
+import type { Missing } from "./useMissing";
 import { accountOn, type Identity } from "../lib/identities";
 import type { SignedInAccount } from "./useAccounts";
 import { t } from "../i18n";
@@ -95,6 +97,8 @@ interface Props {
   repo: Repository;
   selection: Selection;
   search: Search;
+  /** The commits a branch is missing, listed on their own from Compare. */
+  missing: Missing;
   highlight: Highlight;
   actions: Actions;
   settings: RepositorySettings;
@@ -156,6 +160,7 @@ export function RepositoryView(props: Props) {
   const { sidebarOpen, setSidebarOpen, sidebarWidth, setSidebarWidth, detailsWidth, setDetailsWidth, activityOpen, setActivityOpen } = preferences;
   // Where the history starts across the window, for the search box to start there too. It
   // moves with the sidebar (shown, hidden, a strip, resized) and the window.
+  const customCommands = useCustomCommandsHere();
   const centerPane = useRef<HTMLDivElement>(null);
   const [historyLeft, setHistoryLeft] = useState<number | null>(null);
   useEffect(() => {
@@ -553,6 +558,11 @@ export function RepositoryView(props: Props) {
         isShown={(path) => Boolean(compared && isShown(shownDiff && { source: shownDiff.source, path: shownDiff.file.path }, { kind: "range", from: compared.base, to: compared.to.id }, path))}
         onSelect={goTo}
         hasCommit={(id) => byId.has(id)}
+        history={{
+          showing: props.missing.showing(comparing.request.from, comparing.request.to),
+          onShow: () => comparing.request && props.missing.show({ from: comparing.request.from, to: comparing.request.to }),
+          onClose: props.missing.close,
+        }}
       />
     ) : detailsOpen ? (
       <DetailsPane
@@ -683,6 +693,12 @@ export function RepositoryView(props: Props) {
         selection={selection}
         highlight={highlight}
         search={search}
+        missing={props.missing}
+        selectCommits={(ids) => {
+          // The selection's panel, with its Cherry-pick button, in the comparison's place.
+          if (comparing.request) comparing.compare(null);
+          selection.selectAll(ids);
+        }}
         settings={settings}
         lfsHealth={props.lfsHealth}
         lockRelease={props.lockRelease}
@@ -796,9 +812,14 @@ export function RepositoryView(props: Props) {
                 )
               }
               onPillFocus={(pill, commit) => highlight.highlightHistory(pill.name, commit.id)}
-              onDropRef={(revision, _commit, x, y) => {
-                if (revision !== snapshot.headBranch) menu.show(x, y, dropMenu(ctx, revision));
+              onDropRef={(revision, commit, x, y, local, shift) => {
+                // What a drop was set to do (from its menu, or Settings), unless Shift asks for every choice.
+                const chosen = shift ? null : dropChoice(ctx, revision, commit, local, preferences.branchDrops);
+                if (chosen) return chosen.onSelect();
+                const items = dropMenu(ctx, revision, commit, local, { choice: preferences.branchDrops, set: preferences.setBranchDrops });
+                if (items.length > 0) menu.show(x, y, items);
               }}
+              sayDrop={(revision, commit, local) => dropChoice(ctx, revision, commit, local, preferences.branchDrops)?.label ?? null}
               onLoadMore={() => repo.load(snapshot.path, "more", snapshot.commits.length + PAGE_SIZE)}
               loadingMore={repo.busy?.kind === "more"}
               laneLabel={laneLabel}
@@ -858,6 +879,7 @@ export function RepositoryView(props: Props) {
             void act(entry.undo, { confirmed: true }).then((done) => done && props.history.markUndone(snapshot.path, entry.id));
           }}
           onClearHistory={() => props.history.clear(snapshot.path)}
+          onStopRun={customCommands?.stop}
         />
       )}
       <StatusBar

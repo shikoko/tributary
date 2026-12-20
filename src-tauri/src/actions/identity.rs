@@ -57,7 +57,7 @@ pub struct IdentitySetup {
 
 /// The identities that apply to the repository at `path`.
 pub fn repo_identity(path: &Path) -> Result<RepoIdentity, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     let read = |scope: &str, key: &str| {
@@ -223,7 +223,7 @@ fn our_template(git: &Git) -> Option<std::path::PathBuf> {
 
 /// The commit message template that applies to the repository at `path`.
 pub fn commit_template(path: &Path) -> Result<CommitTemplate, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder.clone())?.in_background();
     let Some(file) = git

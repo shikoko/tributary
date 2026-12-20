@@ -98,7 +98,13 @@ export default async function ({ page, demos, folder, step, expect, accessible, 
     notebook("add", "rooms/bath.md");
     notebook("commit", "-q", "-m", "Add a bath by the window", "--", "rooms/bath.md");
     await page.keyboard.press("F5");
-    await page.locator(".sidebar-item", { hasText: "upstairs-rooms" }).locator(".sidebar-counts.rebased").waitFor({ timeout: 15_000 });
+    // The mark was there before the refresh too: wait for the refresh itself (the new commit's
+    // row, and the mark counting it), or the double-click can land as the rows below it move.
+    await page.locator(".commit-row", { hasText: "Add a bath by the window" }).waitFor({ timeout: 15_000 });
+    await page
+      .locator(".sidebar-item", { hasText: "upstairs-rooms" })
+      .locator(".sidebar-counts.rebased[title*=\"2 of your commits are in its version, and 1 isn't\"]")
+      .waitFor({ timeout: 15_000 });
     // Straight to it this time: the lane doesn't light up behind the dialog either.
     await remoteLabel.dblclick();
     await dialog.getByRole("heading", { name: "1 of your commits isn't in origin's version" }).waitFor({ timeout: 10_000 });

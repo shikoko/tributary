@@ -10,15 +10,18 @@ import {
   MergeIcon,
   RebaseIcon,
   SidebarIcon,
+  TerminalIcon,
   UserIcon,
   ViewIcon,
 } from "../components/Icons";
 import { labelledRows } from "../lib/refs";
+import { commandsFor, placeholdersOf, typedLine, type CustomCommand } from "../lib/customCommands";
 import { splitRemoteBranch } from "../menus";
 import { commandsIn, shortcutLabel } from "./appCommand";
 import type { AppMenuDefinition } from "./appMenus";
 import type { Focus } from "./constants";
 import type { Preferences } from "./usePreferences";
+import { KindIcon } from "../components/PlacePicture";
 import { t } from "../i18n";
 
 /** What the command palette needs from the app. */
@@ -40,6 +43,15 @@ export interface PaletteContext {
   setHidden: (names: string[], hidden: boolean) => void;
   openSettings: () => void;
   highlightMine: () => void;
+  /** Your custom commands: those offered in the palette run on what's checked out. */
+  customCommands?: {
+    list: CustomCommand[];
+    pick: (command: CustomCommand) => void;
+    /** Make a new one, offered in the palette. */
+    add: () => void;
+    /** Settings, at Custom commands. */
+    manage: () => void;
+  };
 }
 
 /** Everything the command palette can do: the menu bar's commands, plus one for each branch and tab. */
@@ -97,6 +109,23 @@ export function paletteCommands(ctx: PaletteContext): Command[] {
   for (const ref of snapshot.hiddenRefs) {
     const name = fullRefName(ref);
     if (name) add({ id: `show:${name}`, label: t("paletteCommands.showRefname", { refName: ref.name }), icon: <EyeIcon />, group: t("common.view"), run: () => ctx.setHidden([name], false) });
+  }
+  if (ctx.customCommands) {
+    const custom = ctx.customCommands;
+    const group = t("customCommands.customCommand");
+    for (const command of commandsFor(custom.list, "palette", snapshot.path)) {
+      const asks = placeholdersOf(command).asks.length > 0;
+      add({
+        id: `custom:${command.id}`,
+        label: asks ? `${command.name}…` : command.name,
+        icon: <KindIcon kind={command.kind} />,
+        group,
+        keywords: typedLine(command),
+        run: () => custom.pick(command),
+      });
+    }
+    if (custom.list.length > 0) add({ id: "custom-edit", label: t("customCommands.editCustomCommands"), icon: <TerminalIcon />, group, run: custom.manage });
+    else add({ id: "custom-add", label: t("customCommands.setUpACustomCommand"), icon: <TerminalIcon />, group, run: custom.add });
   }
   add({ id: "settings", label: t("paletteCommands.settings"), icon: <GearIcon />, shortcut: shortcutLabel("CmdOrCtrl+,"), run: ctx.openSettings });
   if (ctx.focused) add({ id: "unfocus", label: t("paletteCommands.stopHighlighting"), icon: <EyeIcon />, group: t("common.view"), run: () => ctx.setFocus(null) });

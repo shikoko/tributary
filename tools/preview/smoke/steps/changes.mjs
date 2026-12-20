@@ -296,6 +296,7 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     const staged = git("diff", "--cached", "--name-only");
     expect(staged !== "", "nothing staged in the demo");
     await row("Fix the note counter in the sidebar").click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^Change this commit/ }).click();
     await page.locator(".menu-item", { hasText: "Fix up this commit with the staged changes" }).click();
     // main is protected: rewriting it is confirmed first.
     const dialog = page.getByRole("alertdialog");
@@ -310,6 +311,59 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     expect(git("rev-parse", "HEAD") === head, "undo didn't put the branch back");
     expect(git("diff", "--cached", "--name-only") === staged, "undo didn't stage the changes again");
     await dismissToast();
+  });
+
+  await step("puts a menu item's caption 6px under its name, the two in the item's middle with its icon on whole screen pixels beside them, at 100% to 200%", async () => {
+    // They were 4px apart, the caption's line height between them, and high in the item.
+    await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
+    await page.getByRole("button", { name: "Where to commit" }).click();
+    const menu = page.locator(".context-menu").last();
+    await menu.locator(".menu-detail").first().waitFor({ timeout: 5000 });
+    // Drawn at its size: it drops in, a little smaller at first.
+    await page.waitForFunction(() => [...document.querySelectorAll(".context-menu")].every((each) => each.getAnimations().length === 0));
+    const off = await menu.evaluate(
+      (element, scales) => {
+        const root = document.documentElement;
+        const before = root.style.getPropertyValue("--device-pixel");
+        const found = [];
+        try {
+          for (const scale of scales) {
+            root.style.setProperty("--device-pixel", `${1 / scale}px`);
+            const at = `at ${scale * 100}%`;
+            const items = element.querySelectorAll(".menu-item:has(> .menu-text)");
+            if (items.length === 0) found.push("no item with a caption");
+            for (const item of items) {
+              const name = `"${item.querySelector(".menu-label").textContent.trim()}"`;
+              const box = item.getBoundingClientRect();
+              const label = item.querySelector(".menu-label").getBoundingClientRect();
+              const detail = item.querySelector(".menu-detail").getBoundingClientRect();
+              // In screen pixels, to within what layout keeps (64ths of a CSS pixel).
+              const screen = (value) => value * scale;
+              const whole = (value) => Math.abs(value - Math.round(value)) < 0.06;
+              const gap = screen(detail.top - label.bottom);
+              // 6px in whole screen pixels, rounded up.
+              const want = Math.ceil(6 * scale - 0.001);
+              if (Math.abs(gap - want) > 0.06) found.push(`${at}, ${name}: ${gap.toFixed(2)} screen pixels between its name and caption, not ${want}`);
+              const above = screen(label.top - box.top);
+              const below = screen(box.bottom - detail.bottom);
+              if (Math.abs(above - below) > 0.06 || !whole(above)) found.push(`${at}, ${name}: ${above.toFixed(2)} screen pixels above its lines, ${below.toFixed(2)} below`);
+              const icon = item.querySelector(".menu-icon > svg")?.getBoundingClientRect();
+              if (!icon || icon.height === 0) continue;
+              const down = screen(icon.top - label.top);
+              const low = screen((icon.top + icon.bottom) / 2 - (label.top + detail.bottom) / 2);
+              if (!whole(down) || low < -0.06 || low > 0.56) found.push(`${at}, ${name}: its icon ${down.toFixed(2)} screen pixels below the top of its name, ${low.toFixed(2)} below the lines' middle`);
+            }
+          }
+        } finally {
+          if (before) root.style.setProperty("--device-pixel", before);
+          else root.style.removeProperty("--device-pixel");
+        }
+        return found;
+      },
+      [1, 1.25, 1.5, 1.75, 2],
+    );
+    expect(off.length === 0, off.join("; "));
+    await page.keyboard.press("Escape");
   });
 
   await step("commits to a new branch from the Commit button's menu, as main is protected", async () => {
@@ -352,6 +406,7 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     expect(git("log", "-1", "--format=%s") === "Welcome tour for new notebooks", `the last commit is ${git("log", "-1", "--format=%s")}`);
     // welcome-tour is protected here, to see that amending a commit no remote has doesn't ask.
     await page.locator(".sidebar .sidebar-item .sidebar-name").filter({ hasText: /^welcome-tour$/ }).first().click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^Rename, protect or delete/ }).click();
     await page.locator(".menu-item", { hasText: "Protect welcome-tour" }).click();
     await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
     const box = page.locator(".commit-box");
@@ -423,6 +478,7 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     git("push", "-q", "origin", "--delete", "welcome-tour");
     git("branch", "-q", "--unset-upstream");
     await page.locator(".sidebar .sidebar-item .sidebar-name").filter({ hasText: /^welcome-tour$/ }).first().click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^Rename, protect or delete/ }).click();
     await page.locator(".menu-item", { hasText: "Unprotect welcome-tour" }).click();
   });
 }

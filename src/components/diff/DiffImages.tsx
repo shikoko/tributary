@@ -6,6 +6,7 @@ import { comparePixels, describePixelChanges, type PixelChanges } from "../../li
 import { useStoredState } from "../../lib/settings";
 import { t } from "../../i18n";
 import { tx } from "../../i18n/rich";
+import { SwitchHighlight } from "../SwitchHighlight";
 
 type Mode = "side" | "swipe" | "onion" | "pixels";
 type Side = "before" | "after";
@@ -86,6 +87,7 @@ export function DiffImages({ diff, media }: { diff: Pick<FileDiff, "path" | "siz
     <div className="diff-images-frame">
       {both && (
         <div className="diff-switch diff-image-modes" role="group" aria-label={t("diffImages.compareThePictures")}>
+          <SwitchHighlight on={mode} />
           {MODES.map(({ mode: each, label, title }) => (
             <button key={each} className={mode === each ? "selected" : undefined} aria-pressed={mode === each} onClick={() => setMode(each)} title={title}>
               <span className="button-label">{label}</span>

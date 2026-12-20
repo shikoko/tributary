@@ -30,7 +30,7 @@ pub(super) const HISTORY_LIMIT: usize = 5000;
 /// The commits that changed `file` (a path in the repository, or an absolute path inside
 /// it), following renames for a file. For a folder, those that changed anything in it.
 pub fn file_history(path: &Path, file: &str) -> Result<FileHistory, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .ok_or("This repository has no working tree.")?

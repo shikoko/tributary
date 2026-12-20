@@ -300,7 +300,7 @@ pub(super) fn last_commit(git: &Git, id: &str) -> (String, i64) {
 /// The branches a fetch set aside (see [`tidy_gone`]) whose work still isn't anywhere else
 /// here, newest first: the person is asked whether to keep them as branches or forget them.
 pub fn set_aside_branches(path: &Path) -> Result<Vec<RememberedBranch>, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let git = Git::find(repo.workdir().unwrap_or(repo.git_dir()).to_owned())?;
     let listing = git.run(&[
         "for-each-ref",
@@ -482,7 +482,7 @@ pub struct MoveCheck {
 /// it doesn't, which the next fetch would forget. When it has them all, the address can
 /// simply change.
 pub fn move_check(path: &Path, remote: String, url: String) -> Result<MoveCheck, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let git = Git::find(repo.workdir().unwrap_or(repo.git_dir()).to_owned())?;
     let remote = known_remote(&repo, &remote)?;
     let url = url.trim().to_owned();

@@ -1,0 +1,1401 @@
+/* Setting up a custom command, on a page of its own in Settings (CommandSetup): a new one
+   step by step, a saved one's summary, and the screen for one of its parts. Roomy, one thing
+   at a time, rather than everything in one window. */
+
+/* The page's buttons, in the window's own row at the bottom. */
+.settings-page-buttons {
+  display: contents;
+}
+
+.settings-panel.settings-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.setup {
+  display: flex;
+  flex-direction: column;
+  /* Fills the page, and grows past it rather than shrinking to it, so the page's padding
+     stays under its last part when it scrolls. */
+  flex: 1 0 auto;
+}
+
+/* "‹ Custom commands", and the steps. */
+.setup-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+  margin: calc(var(--space-4) * -1) 0 var(--space-24);
+}
+
+.setup-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  /* Odd, so its words' capitals (9px) have as much room above as below on whole pixels. */
+  height: 17px;
+  padding: 0 var(--space-4) 0 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--type-sm);
+  cursor: pointer;
+}
+
+.setup-back:hover {
+  color: var(--text);
+}
+
+.setup-steps {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.setup-step button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--type-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.setup-step button:disabled {
+  cursor: default;
+}
+
+.setup-step.done button:hover {
+  color: var(--text);
+}
+
+.setup-step i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  font-size: var(--type-xs);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.setup-step.now button {
+  color: var(--text);
+}
+
+.setup-step.now i {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.setup-step.done i {
+  border-color: transparent;
+  background: rgb(var(--accent-rgb) / 0.18);
+  color: var(--accent-text);
+}
+
+.setup-step-line {
+  width: 24px;
+  height: 1px;
+  background: var(--border-strong);
+}
+
+/* A step's question, and a line about it. */
+.setup-question {
+  margin-bottom: var(--space-20);
+}
+
+.setup-question h3,
+.setup-title h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--type-xl);
+  font-weight: 600;
+  outline: none;
+}
+
+.setup-question p {
+  margin: var(--space-6) 0 0;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+}
+
+.setup code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  color: var(--text-secondary);
+}
+
+/* What it does: a card for each. */
+.setup-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.setup-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  width: 100%;
+  padding: var(--space-14) var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+button.setup-card {
+  cursor: pointer;
+}
+
+button.setup-card:hover {
+  border-color: var(--border-strong);
+}
+
+.setup-card.picked {
+  border-color: rgb(var(--accent-rgb) / 0.6);
+  background: rgb(var(--accent-rgb) / 0.07);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.12);
+}
+
+.setup-card-icon,
+.setup-preview-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  background: rgb(var(--accent-rgb) / 0.12);
+  color: var(--accent-text);
+  flex: none;
+}
+
+.setup-card-text,
+.setup-preview-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.setup-card-name {
+  font-size: var(--type-base);
+  font-weight: 600;
+}
+
+.setup-card-what {
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  line-height: 1.45;
+}
+
+/* What it runs: the line (or file, or address), and the values that go in it. */
+.setup-value-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.setup-value-wrap {
+  position: relative;
+}
+
+.setup-value-box {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+}
+
+.setup-value-field textarea.setup-value-box {
+  display: block;
+  font-family: var(--mono);
+  height: auto;
+  min-height: 34px;
+  padding: var(--space-8) var(--space-10);
+  line-height: 1.55;
+  resize: none;
+  overflow: hidden;
+  word-break: break-all;
+}
+
+.setup-value-box:focus {
+  border-color: var(--accent);
+}
+
+/* After a "{": the values, and what each is here. */
+.setup-offers {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: min(440px, 100%);
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: 0 10px 30px var(--shadow);
+}
+
+.setup-offer {
+  display: grid;
+  grid-template-columns: 120px 120px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-10);
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.setup-offer.active {
+  background: var(--bg-active);
+}
+
+.setup-offer code {
+  color: var(--accent-text);
+}
+
+.setup-offer span {
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+}
+
+.setup-offer em {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setup-putin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.setup-putin-label {
+  margin-right: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.setup-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 24px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.setup-chip:hover,
+.setup-chip:focus-visible {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.setup-chip code {
+  color: var(--accent-text);
+  font-size: var(--type-xs);
+}
+
+.setup-chooser {
+  margin-left: auto;
+}
+
+.setup-chooser .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--type-xs);
+}
+
+/* What the value pointed at is: kept a line tall, so the page doesn't jump. */
+.setup-explained {
+  min-height: 18px;
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  line-height: 1.5;
+}
+
+.setup-explained code {
+  color: var(--text-secondary);
+}
+
+.setup-warning,
+.setup-opened,
+.setup-problem {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+  color: var(--warning-text);
+  font-size: var(--type-xs);
+  line-height: 1.45;
+}
+
+.setup-warning svg,
+.setup-opened svg,
+.setup-problem svg {
+  flex: none;
+}
+
+.setup-warning code {
+  color: inherit;
+}
+
+.setup-opened {
+  color: var(--success-text);
+}
+
+.setup-problem {
+  margin-top: var(--space-16);
+  font-size: var(--type-sm);
+}
+
+/* "On main, it runs:", Try it, and what it runs. */
+.setup-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: var(--space-20);
+}
+
+.setup-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.setup-try-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.setup-try {
+  gap: var(--space-6);
+}
+
+input.setup-ask {
+  width: 140px;
+  height: 28px;
+  font-size: var(--type-xs);
+}
+
+/* The program, then its arguments; the file; or the page. */
+.setup-preview {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.setup-preview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-14);
+}
+
+.setup-preview-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.setup-preview-name {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--type-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.setup-preview-name.plain {
+  font-family: var(--font);
+}
+
+.setup-preview-where {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  overflow-wrap: anywhere;
+}
+
+code.setup-preview-where,
+.setup-preview-where code {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.setup-args {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-10) var(--space-14) var(--space-12);
+  border-top: 1px solid var(--border);
+}
+
+.setup-args-title {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.setup-arg-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-arg-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.setup-arg-number {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.setup-arg-list code {
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  overflow-wrap: anywhere;
+}
+
+/* A value filled in, picked out; one that isn't there, faint. */
+.setup-filled {
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+  background: rgb(var(--accent-rgb) / 0.12);
+  color: var(--accent-text);
+}
+
+.setup-unfilled {
+  color: var(--text-faint);
+}
+
+/* What it printed when it was tried. */
+.setup-output {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.setup-output-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-10);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+}
+
+.setup-output.done .setup-output-head svg {
+  color: var(--success-text);
+}
+
+.setup-output.failed .setup-output-head,
+.setup-output.stopped .setup-output-head {
+  color: var(--warning-text);
+}
+
+.setup-output.running .setup-output-head svg {
+  color: var(--accent-text);
+}
+
+.setup-output pre {
+  max-height: 160px;
+  margin: 0;
+  padding: var(--space-8) var(--space-10);
+  overflow: auto;
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Where you start it: a picture of each place. */
+.setup-places {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+
+.setup-place {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+label.setup-place {
+  cursor: pointer;
+}
+
+label.setup-place:hover {
+  border-color: var(--border-strong);
+}
+
+.setup-place.picked {
+  border-color: rgb(var(--accent-rgb) / 0.65);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.13);
+}
+
+.setup-place-text {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-12) var(--space-12);
+  border-top: 1px solid var(--border);
+}
+
+.setup-place-text input {
+  margin-top: var(--space-2);
+  accent-color: var(--accent);
+}
+
+.setup-place-text > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.setup-place-name {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.setup-place-hint {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  line-height: 1.45;
+}
+
+.setup-places.small .setup-place-text {
+  padding: var(--space-8) var(--space-12);
+  font-size: var(--type-sm);
+}
+
+.setup-direct {
+  margin-top: var(--space-16);
+}
+
+/* The picture: the app's own palette and menus, drawn at their size and made to fit. */
+.place-picture {
+  position: relative;
+  aspect-ratio: 2.3;
+  overflow: hidden;
+  background: var(--bg-panel);
+  pointer-events: none;
+}
+
+.place-scene {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+  font-size: var(--type-base);
+}
+
+.place-scene .context-menu,
+.place-scene .palette {
+  position: absolute;
+  animation: none;
+}
+
+.place-rows {
+  position: absolute;
+  inset: 0;
+  padding: var(--space-10) 0;
+}
+
+.place-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  height: 32px;
+  padding: 0 var(--space-16);
+}
+
+.place-row.lit {
+  background: var(--bg-selected);
+}
+
+.place-dot {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  flex: none;
+}
+
+.place-bar {
+  height: 7px;
+  border-radius: var(--radius-sm);
+  background: var(--border-strong);
+}
+
+.place-pill {
+  padding: 1px var(--space-8);
+  border-radius: var(--radius-sm);
+  background: rgb(var(--accent-rgb) / 0.2);
+  color: var(--accent-text);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  font-weight: 600;
+}
+
+.place-palette {
+  top: 22px;
+  left: 40px;
+  width: 420px;
+  max-height: none;
+}
+
+.place-palette .palette-input {
+  height: 40px;
+  color: var(--text-muted);
+}
+
+.place-typed {
+  color: var(--text);
+}
+
+.place-palette .palette-list {
+  padding: var(--space-6);
+}
+
+.place-toolbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-6);
+  height: 40px;
+  padding: var(--space-6) var(--space-14);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.place-in-open .place-rows {
+  top: 40px;
+}
+
+.place-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+}
+
+.place-tool.lit {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.place-open-menu {
+  top: 44px;
+  right: 14px;
+}
+
+/* A row's menu, with its submenu beside it however wide the words make it. */
+.place-menus {
+  position: absolute;
+  top: 72px;
+  left: 56px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.place-in-branch .place-menus {
+  top: 52px;
+  left: 96px;
+}
+
+.place-scene .place-menus .context-menu {
+  position: relative;
+  min-width: 180px;
+}
+
+.place-scene .place-menus .place-submenu {
+  margin-top: 60px; /* level with Custom commands in the menu */
+}
+
+.place-lit .menu-label {
+  font-weight: 500;
+}
+
+/* A saved command: its name, what it does, and each part with Change. */
+.setup-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.setup-title h3 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-about {
+  margin: var(--space-6) 0 var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+}
+
+/* Under the name, clear of Try it beside it. */
+.setup-title + .setup-about {
+  margin-top: var(--space-12);
+}
+
+.setup-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  margin-top: var(--space-16);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--border);
+}
+
+.setup-part-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.setup-part-head h4 {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  font-weight: 500;
+}
+
+.setup-part .setup-card {
+  padding: var(--space-12) var(--space-16);
+}
+
+.setup-name-line {
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+}
+
+.setup-name-line .setup-about {
+  margin: var(--space-2) 0 0;
+}
+
+.setup-remove {
+  margin-top: var(--space-24);
+}
+
+/* Its name, and how it runs. */
+input.setup-name {
+  height: 40px;
+  font-family: var(--font);
+  font-size: var(--type-lg);
+}
+
+.setup-options {
+  margin-top: var(--space-20);
+}
+
+/* How a program runs: three cards under their label, between the rows above and below. */
+.setup-run-modes {
+  padding: var(--space-14) 0 var(--space-16);
+  border-bottom: 1px solid var(--border);
+}
+
+.setup-run-modes-label {
+  display: block;
+  margin-bottom: var(--space-10);
+  color: var(--text);
+}
+
+.setup-run-modes .setup-cards {
+  gap: var(--space-8);
+}
+
+.setup-run-modes .setup-card {
+  padding: var(--space-10) var(--space-14);
+}
+
+/* Beside the app card's name, when it's picked because its program opens a window. */
+.setup-picked-for-you {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  margin-left: var(--space-8);
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-sm);
+  background: rgb(var(--accent-rgb) / 0.14);
+  color: var(--accent-text);
+  font-size: var(--type-xs);
+  font-weight: 500;
+  vertical-align: 1px;
+}
+
+.setup-ask-row {
+  cursor: pointer;
+}
+
+.setup-ask-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+/* Its arguments, each in a box: a handle to move it, its number, the box, a { } menu of values, and × to take it out. */
+.setup-arg-boxes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-arg-row {
+  display: grid;
+  grid-template-columns: 18px 16px minmax(0, 1fr) 28px 24px;
+  align-items: center;
+  column-gap: var(--space-6);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  transition: transform 0.15s ease;
+}
+
+.setup-arg-boxes.dragging .setup-arg-row {
+  user-select: none;
+}
+
+/* The one being dragged follows the pointer straight away, above the others. */
+.setup-arg-row.lifted {
+  position: relative;
+  z-index: 2;
+  box-shadow: 0 6px 18px var(--shadow);
+  transition: none;
+}
+
+.setup-arg-row .setup-arg-number {
+  text-align: right;
+}
+
+.setup-arg-grip,
+.setup-arg-put-button,
+.setup-arg-remove {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.setup-arg-grip {
+  color: var(--text-faint);
+  cursor: grab;
+  touch-action: none;
+}
+
+.setup-arg-boxes.dragging .setup-arg-grip {
+  cursor: grabbing;
+}
+
+.setup-arg-grip:disabled {
+  visibility: hidden;
+}
+
+.setup-arg-grip:hover,
+.setup-arg-grip:focus-visible,
+.setup-arg-put-button:hover,
+.setup-arg-put-button:focus-visible,
+.setup-arg-put-button.open,
+.setup-arg-remove:hover,
+.setup-arg-remove:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.setup-arg-put-button.open {
+  background: var(--bg-active);
+}
+
+/* The box: what's typed is drawn by the text under it, its values picked out; the box itself shows only the cursor and the selection. */
+.setup-arg-field {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.setup-arg-box,
+.setup-arg-shown {
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  letter-spacing: normal;
+}
+
+input.setup-arg-box {
+  position: relative;
+  width: 100%;
+  height: 30px;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+}
+
+input.setup-arg-box::selection {
+  background: rgb(var(--accent-rgb) / 0.3);
+  color: transparent;
+}
+
+.setup-arg-box:focus {
+  border-color: var(--accent);
+}
+
+.setup-arg-shown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-10);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  color: var(--text);
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.setup-arg-value {
+  color: var(--accent-text);
+}
+
+.setup-arg-fills {
+  grid-column: 3 / -1;
+  margin: var(--space-2) 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  overflow-wrap: anywhere;
+}
+
+.setup-arg-fills code {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.setup-arg-put {
+  position: relative;
+}
+
+.setup-arg-put-button {
+  width: 28px;
+}
+
+.setup-arg-remove {
+  width: 24px;
+}
+
+/* The values a { } button puts in. */
+.setup-arg-menu {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 220px;
+}
+
+.setup-arg-menu.up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+/* Its menus reach out of the card. */
+.setup-preview:has(.setup-arg-boxes) {
+  overflow: visible;
+}
+
+.setup-arg-menu .menu-item {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+
+.setup-arg-menu .menu-detail {
+  margin-left: auto;
+  color: var(--accent-text);
+  font-size: var(--type-xs);
+}
+
+.setup-args .setup-arg-add {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-6);
+  margin-left: 46px; /* under the boxes, past the handles and numbers */
+  font-size: var(--type-xs);
+}
+
+/* What's typed as the program is a file that can't run by itself: the two ways to start it. */
+.setup-not-program {
+  display: grid;
+  grid-template-rows: 1fr;
+  margin-top: var(--space-12);
+}
+
+.setup-not-program-box {
+  overflow: hidden;
+  min-height: 0;
+  padding: var(--space-12) var(--space-14);
+  border: 1px solid rgb(var(--warning-rgb) / 0.45);
+  border-radius: var(--radius-lg);
+  background: rgb(var(--warning-rgb) / 0.08);
+}
+
+.setup-not-program-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  color: var(--warning-text);
+  font-size: var(--type-sm);
+  line-height: 1.45;
+}
+
+.setup-not-program-head svg {
+  flex: none;
+  margin-top: var(--space-2);
+}
+
+.setup-not-program-head b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.setup-not-program p {
+  margin: var(--space-4) 0 0 25px; /* under the words, past the icon */
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+  line-height: 1.5;
+}
+
+.setup-not-program p code {
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+}
+
+.setup-not-program-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: var(--space-10) 0 0 25px; /* under the words, past the icon */
+}
+
+/* Fixed: it goes, folding away, and what's under it moves up. */
+.setup-not-program.going {
+  animation: setup-not-program-going 0.35s ease forwards;
+}
+
+@keyframes setup-not-program-going {
+  to {
+    grid-template-rows: 0fr;
+    margin-top: 0;
+    opacity: 0;
+  }
+}
+
+/* And a check shows on the line it fixed, for a moment. */
+.setup-fixed {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--bg-panel);
+  color: var(--on-check-success);
+  opacity: 0;
+  pointer-events: none;
+  animation: setup-fixed 1.7s ease 0.15s forwards;
+}
+
+.setup-value-wrap:has(.setup-fixed) .setup-value-box {
+  animation: setup-fixed-line 1.7s ease 0.15s;
+}
+
+@keyframes setup-fixed {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  25% {
+    transform: scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes setup-fixed-line {
+  15%,
+  70% {
+    border-color: var(--success);
+    box-shadow: 0 0 0 3px rgb(var(--success-rgb) / 0.22);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-not-program.going {
+    animation-duration: 0.01s;
+  }
+
+  .setup-fixed {
+    animation-name: setup-fixed-still;
+  }
+
+  .setup-arg-row {
+    transition: none;
+  }
+}
+
+@keyframes setup-fixed-still {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  80% {
+    opacity: 1;
+  }
+}
+
+/* Words only screen readers say. */
+.setup-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The repositories it's kept to, as chips, and Add with the others. */
+.setup-repos {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-6);
+  max-width: 440px;
+}
+
+.setup-repos-every {
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+}
+
+.setup-repo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  /* Odd, for its words (see --cap-pixels), and as tall as the small Add button beside it. */
+  height: 27px;
+  padding: 0 var(--space-4) 0 var(--space-10);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: var(--type-sm);
+}
+
+.setup-repo-chip button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.setup-repo-chip button:hover,
+.setup-repo-chip button:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.setup-repo-add {
+  position: relative;
+}
+
+.setup-repo-add .outline-button {
+  gap: var(--space-6);
+}
+
+.setup-repo-picker {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 360px;
+}
+
+.setup-repo-find {
+  position: relative;
+  margin: var(--space-2) var(--space-2) var(--space-4);
+}
+
+.setup-repo-find svg {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  color: var(--text-faint);
+  transform: translateY(-50%);
+}
+
+.setup-repo-find .text-input {
+  width: 100%;
+  height: 30px;
+  padding-left: 28px; /* past the magnifier */
+  font-family: var(--font);
+  font-size: var(--type-sm);
+}
+
+.setup-repo-options {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.setup-repo-picker .menu-item {
+  width: 100%;
+  gap: var(--space-10);
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+
+.setup-repo-picker .menu-item.open {
+  background: var(--bg-active);
+}
+
+/* The name is never cut short: its folder is, when there isn't room for both. */
+.setup-repo-picker .menu-label {
+  flex: none;
+  max-width: 70%;
+  white-space: nowrap;
+}
+
+.setup-repo-picker .menu-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setup-repo-picker .menu-detail.here {
+  font-family: var(--font);
+}
+
+.setup-repo-none {
+  padding: var(--space-6) var(--space-10);
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+/* Where a saved command's values are from, when it's kept to a repository that isn't open: "In studio, on main:". */
+.setup-shown-in {
+  margin: 0 0 var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}

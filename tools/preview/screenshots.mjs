@@ -261,6 +261,7 @@ const shots = {
   async rewrite() {
     const page = await open(fresh().studio);
     await page.locator(".commit-list .ref-pill:is([title*='fix/stool'], [data-hint*='fix/stool'])").first().click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^Show and hide/ }).click();
     await page.locator(".menu-item", { hasText: "force-pushed" }).click();
     await page.locator(".rewrite-pair").first().waitFor();
     await settle(page);
@@ -356,6 +357,7 @@ const shots = {
       storage: { [`tributary.issueTracker:${studio}`]: { kind: "jira", site: "https://studio.atlassian.net", keys: ["FEAST"] } },
     });
     await row(page, "FEAST-12: leather apron sways with the barber").click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^New branch, tag or worktree/ }).click();
     await page.locator(".menu-item", { hasText: "New branch here" }).click();
     await page.locator(".dialog select").selectOption("FEAST-23");
     await page.locator(".mentioned-issues").waitFor();

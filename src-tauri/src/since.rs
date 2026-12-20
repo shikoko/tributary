@@ -82,7 +82,7 @@ fn is_commit_id(id: &str) -> bool {
 /// of `paths` (your locked files) changed. Branches that haven't moved, that are gone, or
 /// whose old commit git no longer has, are left out.
 pub fn since_then(path: &Path, seen: Vec<SeenTip>, paths: Vec<String>) -> Result<Vec<SinceThen>> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     // Your own commits (pushed from here or elsewhere) aren't news.

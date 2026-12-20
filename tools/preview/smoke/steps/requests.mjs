@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { studioCommitRuns, STUDIO_FORK_REQUEST, STUDIO_FORK_REQUEST_DETAILS, STUDIO_PULL_REQUEST_DETAILS, STUDIO_PULL_REQUESTS } from "../../demo.mjs";
 import { CONTROLS, EXCEPT } from "../../aligned.mjs";
 import { describeOffCentre, moving, offCentre as offInPixels, probe } from "../../../e2e/centred.mjs";
+import { decodePng } from "../../../e2e/png.mjs";
 
 /** Any "GitHub" in `root`'s text, tooltips, labels or links: none should show for a repository on another site. */
 const github = (root) =>
@@ -11,6 +12,70 @@ const github = (root) =>
       .flatMap((each) => [...[...each.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent), ...["title", "aria-label", "placeholder", "data-url"].map((name) => each.getAttribute(name) ?? "")])
       .filter((text) => /github/i.test(text)),
   );
+
+/**
+ * The pull request badges in `screenshot` off the middle of their branch's label, or whose
+ * checks' icon or number is off the middle of the badge: each one's name and the rows of
+ * pixels above and below it. Off the middle is more rows on one side than one more than the
+ * other (where the room left is odd, it can't be shared evenly). Where the badge is a whole
+ * number of screen pixels tall, its number has to be in the same place in every badge too:
+ * when it can't be in the middle, a row nearer the bottom (5 rows above it and 4 below at
+ * 150%), never nearer the top. `badges` are where each badge, its icon, its number (when it
+ * shows) and its label (when it's in one, at full strength) are, in CSS pixels. The badge's
+ * colour is taken just inside its top, above the icon; a row is the badge's where most of it
+ * is that colour, and the icon's or the number's where, between the row's ends (the corners
+ * are round), a pixel differs from it by at least half the most any does. The label's rows
+ * are those of its colour in the gap just before the badge.
+ */
+function badgesOffMiddle(screenshot, badges, scale) {
+  const difference = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  const found = [];
+  for (const { name, box, icon, number, label } of badges) {
+    const [left, right] = [Math.floor(box.left * scale), Math.ceil(box.right * scale)];
+    const fill = screenshot.at(Math.round(((icon.left + icon.right) / 2) * scale), Math.round((box.top + 1) * scale));
+    const rows = [];
+    for (let y = Math.floor(box.top * scale) - 2; y < Math.ceil(box.bottom * scale) + 2; y++) {
+      const filled = [];
+      for (let x = left; x < right; x++) if (difference(screenshot.at(x, y), fill) < 30) filled.push(x);
+      if (filled.length >= (right - left) * 0.3) rows.push({ y, first: filled[0], last: filled.at(-1) });
+    }
+    if (!rows.length) {
+      found.push(`${name}: no badge found`);
+      continue;
+    }
+    /** The rows above and below what's drawn between `from` and `to`, in the badge. */
+    const around = ({ left: from, right: to }) => {
+      const ink = rows.map(({ y, first, last }) => {
+        let most = 0;
+        for (let x = Math.max(Math.floor(from * scale), first + 1); x < Math.min(Math.ceil(to * scale), last); x++) most = Math.max(most, difference(screenshot.at(x, y), fill));
+        return most;
+      });
+      const full = Math.max(...ink);
+      if (full < 90) return null;
+      return [ink.findIndex((value) => value >= full / 2), [...ink].reverse().findIndex((value) => value >= full / 2)];
+    };
+    const iconRows = around(icon);
+    if (!iconRows) found.push(`${name}: no icon found`);
+    else if (Math.abs(iconRows[0] - iconRows[1]) > 1) found.push(`${name}'s icon: ${iconRows[0]} above, ${iconRows[1]} below (of ${rows.length})`);
+    const numberRows = number && around(number);
+    if (number && !numberRows) found.push(`${name}: no number found`);
+    else if (numberRows) {
+      const [above, below] = numberRows;
+      const whole = Math.abs((box.bottom - box.top) * scale - Math.round((box.bottom - box.top) * scale)) < 0.01;
+      if (Math.abs(above - below) > 1 || (whole && above < below)) found.push(`${name}'s number: ${above} above, ${below} below (of ${rows.length})`);
+    }
+    if (!label) continue;
+    const x = Math.round((box.left - 2) * scale);
+    const labelFill = screenshot.at(x, Math.round(((label.top + label.bottom) / 2) * scale));
+    const inLabel = (y) => difference(screenshot.at(x, y), labelFill) < 20;
+    let [top, bottom] = [rows[0].y, rows.at(-1).y];
+    while (inLabel(top - 1)) top--;
+    while (inLabel(bottom + 1)) bottom++;
+    const [above, under] = [rows[0].y - top, bottom - rows.at(-1).y];
+    if (Math.abs(above - under) > 1) found.push(`${name} in its label: ${above} above, ${under} below (of ${bottom - top + 1})`);
+  }
+  return found;
+}
 
 export default async function ({ browserName, page, demos, folder, preview, browser, userAgent, errors, step, restoreSize, accessible, expect, toast, dismissToast, row, openNotebook, openStudio }) {
   await openNotebook();
@@ -71,6 +136,69 @@ export default async function ({ browserName, page, demos, folder, preview, brow
         const shot = await scaled.screenshot();
         const found = describeOffCentre(offInPixels(shot, measured, { tolerance: 1 }));
         expect(found.length === 0, `at ${scale * 100}%: ${found.slice(0, 6).join("; ")}`);
+      } finally {
+        await scaled.close();
+      }
+    }
+  });
+
+  await step("keeps pull request badges in the middle of their labels, and their icons and numbers in the middle of them, at 125% to 200%", async () => {
+    // At 150%, in the app's window on Windows, the cross on a commit list's label was a screen
+    // pixel low in its badge: 6 pixels of the badge above it and 4 below. And the badge sat
+    // high in its label, in the commit list and in a commit's details: 4 pixels of the label
+    // above it and 6 below (6 and 8 at 200%). Moved down, it left its number behind: 4 pixels
+    // of the badge above the number and 5 below, where it had been 5 and 4. A page given its scale by Playwright, as above, is
+    // laid out in CSS pixels and rounds otherwise (the cross was in the middle there), so this
+    // is a browser of its own at each scale, as a display set to it gives one. With the window's
+    // content a pixel lower too: where a badge starts, on an odd or an even screen pixel,
+    // decided which way it rounded. The option is Chromium's.
+    if (browserName !== "chromium") return;
+    for (const scale of [1.25, 1.5, 1.75, 2]) {
+      const scaled = await browser.browserType().launch({ args: [`--force-device-scale-factor=${scale}`, "--window-size=1440,860"] });
+      try {
+        const page = await scaled.newPage({ viewport: null, userAgent });
+        await page.addInitScript(([pick, pullRequests]) => {
+          window.__PREVIEW__ = { pick, pullRequests };
+          localStorage.setItem("tributary.fetch.auto", "false");
+          localStorage.setItem("tributary.whatsNew.seen", JSON.stringify("999.0.0"));
+          localStorage.setItem("tributary.tours.off", "true");
+          localStorage.setItem("tributary.ai.offered", "true");
+        }, [demos.studio, STUDIO_PULL_REQUESTS]);
+        await page.goto(preview.url);
+        await page.getByText("Open repository").first().click();
+        await page.locator(".commit-list .pr-badge.success").first().waitFor({ timeout: 15_000 });
+        await page.evaluate(() => document.fonts.ready);
+        expect((await page.evaluate(() => devicePixelRatio)) === scale, `the page's scale is ${await page.evaluate(() => devicePixelRatio)}, not ${scale}`);
+        // The commit with #14's failed checks, so its details show the badge with its number.
+        await page.locator(".commit-row", { has: page.locator(".pr-badge.failure") }).first().click();
+        await page.locator(".details-refs .pr-badge").first().waitFor({ timeout: 5000 });
+        await page.mouse.move(700, 855);
+        for (const lower of [0, 1]) {
+          await page.evaluate((lower) => {
+            const root = document.getElementById("root");
+            root.style.marginTop = lower ? `${lower}px` : "";
+            root.style.height = lower ? `calc(100% - ${lower}px)` : "";
+          }, lower);
+          await page.waitForFunction(`(${moving})() === 0`, null, { timeout: 3000 }).catch(() => {});
+          const badges = await page.evaluate(() =>
+            [...document.querySelectorAll(".commit-list .pr-badge.with-icon, .sidebar-item .pr-badge.with-icon, .details-refs .pr-badge.with-icon")].flatMap((badge) => {
+              const box = badge.getBoundingClientRect();
+              const icon = badge.querySelector(".pr-check-icon").getBoundingClientRect();
+              const digits = badge.querySelector(".pr-number");
+              const number = getComputedStyle(digits).display === "none" ? null : digits.getBoundingClientRect();
+              if (box.top < 0 || box.bottom > innerHeight || box.right > innerWidth) return [];
+              // A label faded with its row has too little colour to tell from the row's.
+              const pill = badge.closest(".ref-pill");
+              const label = pill && getComputedStyle(pill).opacity === "1" ? pill.getBoundingClientRect() : null;
+              const where = badge.closest(".sidebar") ? "the sidebar's" : badge.closest(".details") ? "the details'" : "a label's";
+              return [{ name: `${where} ${badge.getAttribute("aria-label")}`, box: { top: box.top, bottom: box.bottom, left: box.left, right: box.right }, icon: { left: icon.left, right: icon.right }, number: number && { left: number.left, right: number.right }, label: label && { top: label.top, bottom: label.bottom } }];
+            }),
+          );
+          const measured = (where) => badges.some((badge) => badge.name.startsWith(where));
+          expect(measured("a label's") && measured("the sidebar's") && measured("the details'") && badges.filter((badge) => badge.label).length >= 2, `badges measured: ${badges.map((badge) => `${badge.name}${badge.label ? " (and its label)" : ""}`).join(", ")}`);
+          const found = badgesOffMiddle(decodePng(await page.screenshot()), badges, scale);
+          expect(found.length === 0, `at ${scale * 100}%${lower ? ", a pixel lower" : ""}: ${found.join("; ")}`);
+        }
       } finally {
         await scaled.close();
       }
@@ -929,6 +1057,83 @@ export default async function ({ browserName, page, demos, folder, preview, brow
     await page.evaluate((list) => Object.assign(window.__PREVIEW__, { pullRequests: list }), STUDIO_PULL_REQUESTS);
     await page.keyboard.press("F5");
     await dismissToast();
+  });
+
+  await step("reads the commits again for another branch to merge into, keeping what was typed", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.studio, ...args], { encoding: "utf8" }).trim();
+    git("branch", "smoke/lantern", git("log", "-1", "--format=%H", "--grep=Seat guests by the fire", "--all"));
+    git("push", "-q", "origin", "smoke/lantern");
+    // Another branch than the step before's, which the app may still know a pull request for.
+    // Into main it brings three commits; into dev, made from main later, only its own.
+    const newRequest = {
+      bases: ["dev", "main"],
+      base: "main",
+      commits: [
+        { summary: "Light the hearth", body: "" },
+        { summary: "Seat guests by the fire", body: "" },
+        { summary: "Warmer lights in the tavern", body: "Candles flicker now." },
+      ],
+      owners: ["@maya", "@theo"],
+      into: {
+        dev: { commits: [{ summary: "Warmer lights in the tavern", body: "Candles flicker now." }], owners: ["@theo"] },
+        main: {
+          commits: [
+            { summary: "Light the hearth", body: "" },
+            { summary: "Seat guests by the fire", body: "" },
+            { summary: "Warmer lights in the tavern", body: "Candles flicker now." },
+          ],
+          owners: ["@maya", "@theo"],
+        },
+      },
+    };
+    await page.evaluate((newRequest) => Object.assign(window.__PREVIEW__, { newRequest }), newRequest);
+    await page.keyboard.press("F5");
+    try {
+      await page.locator(".ref-pill", { hasText: "smoke/lantern" }).first().click({ button: "right" });
+      await page.locator(".menu-item", { hasText: "Create pull request…" }).click();
+      const dialog = page.locator(".request-dialog");
+      const title = dialog.getByLabel("Title");
+      const body = dialog.locator("textarea.request-body");
+      const into = dialog.getByLabel("The branch to merge it into");
+      const count = dialog.locator(".request-commits");
+      // The owners of the files it changes ticked to ask for a review.
+      const asked = async () => (await dialog.locator(".request-owners label:has(input:checked)").allInnerTexts()).join(" ");
+      await title.waitFor({ timeout: 10_000 });
+      const intoMain = "- Light the hearth\n- Seat guests by the fire\n- Warmer lights in the tavern";
+      expect((await title.inputValue()) === "Lantern" && (await body.inputValue()) === intoMain, `into main: "${await title.inputValue()}", "${await body.inputValue()}"`);
+      expect((await count.innerText()) === "3 commits" && (await asked()) === "@maya @theo", `into main: ${await count.innerText()}, asks ${await asked()}`);
+
+      // Into dev, all of it follows: nothing was changed yet.
+      await into.selectOption("dev");
+      await count.filter({ hasText: "1 commit" }).waitFor({ timeout: 5000 });
+      expect((await title.inputValue()) === "Warmer lights in the tavern" && (await body.inputValue()) === "Candles flicker now.", `into dev: "${await title.inputValue()}", "${await body.inputValue()}"`);
+      expect((await asked()) === "@theo" && (await dialog.getByLabel("@maya", { exact: true }).count()) === 0, `into dev asks ${await asked()}`);
+
+      // A title typed in stays, back into main and again into dev; the description still follows.
+      await title.fill("A warmer tavern");
+      await into.selectOption("main");
+      await count.filter({ hasText: "3 commits" }).waitFor({ timeout: 5000 });
+      expect((await title.inputValue()) === "A warmer tavern" && (await body.inputValue()) === intoMain, `back into main: "${await title.inputValue()}", "${await body.inputValue()}"`);
+      await into.selectOption("dev");
+      await count.filter({ hasText: "1 commit" }).waitFor({ timeout: 5000 });
+      await dialog.getByRole("button", { name: "Open pull request" }).click();
+      await page.locator(".toast", { hasText: "Opened pull request #15" }).waitFor({ timeout: 10_000 });
+      const created = await page.evaluate(() => window.__PREVIEW__.created);
+      expect(
+        created.base === "dev" && created.title === "A warmer tavern" && created.body === "Candles flicker now." && created.reviewers.join(" ") === "@theo",
+        JSON.stringify(created),
+      );
+    } finally {
+      // As it was, for the steps after this one.
+      git("branch", "-D", "smoke/lantern");
+      git("push", "-q", "origin", "--delete", "smoke/lantern");
+      await page.evaluate((list) => {
+        Object.assign(window.__PREVIEW__, { pullRequests: list });
+        delete window.__PREVIEW__.newRequest;
+      }, STUDIO_PULL_REQUESTS);
+      await page.keyboard.press("F5");
+      await dismissToast();
+    }
   });
 
   if (demos.assets) {

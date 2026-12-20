@@ -134,7 +134,7 @@ pub struct TeamPulse {
 
 /// A quick count for the status bar: who committed on any branch lately, and how much.
 pub fn team_pulse(path: &Path, days: u32) -> Result<TeamPulse, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .map(Path::to_owned)
@@ -162,7 +162,7 @@ pub fn team_pulse(path: &Path, days: u32) -> Result<TeamPulse, Error> {
 
 /// Who committed where in the last `days` days.
 pub fn team_activity(path: &Path, days: u32) -> Result<TeamActivity, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .map(Path::to_owned)

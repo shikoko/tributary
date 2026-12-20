@@ -18,6 +18,7 @@ const info: Diagnostics = {
     operation: null,
     lfs: { notInstalled: false, notSetUp: false, pointers: 3, examples: [] },
     error: null,
+    wsl: null,
   },
   problems: { folder: null, recent: [], crashReports: [] },
 };
@@ -50,6 +51,14 @@ describe("formatDiagnostics", () => {
     expect(text).toContain("Zoom: 100%");
     expect(text).toContain("  Clone: shallow, partial clone");
     expect(text).toContain("  Git LFS: 3 files not downloaded");
+  });
+
+  it("says when the repository is inside WSL, and which git runs there", () => {
+    expect(formatDiagnostics(info, [])).not.toContain("WSL");
+    const inside = (git: string | null) =>
+      formatDiagnostics({ ...info, repository: { ...info.repository!, path: "\\\\wsl.localhost\\Debian\\home\\sam\\notebook", wsl: { distro: "Debian", path: "/home/sam/notebook", git } } }, []);
+    expect(inside("2.47.3")).toContain("  Inside WSL: Debian, /home/sam/notebook (its git 2.47.3 runs there)");
+    expect(inside(null)).toContain("  Inside WSL: Debian, /home/sam/notebook (no git there, so Windows' git runs)");
   });
 
   it("includes the last few failures in this repository, without credentials", () => {

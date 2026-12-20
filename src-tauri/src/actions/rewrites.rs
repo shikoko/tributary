@@ -67,7 +67,7 @@ pub struct RangeDiff {
 }
 
 fn open(path: &Path) -> Result<(gix::Repository, Git)> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     Ok((repo, git))

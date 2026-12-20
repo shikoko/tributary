@@ -16,6 +16,8 @@ use crate::git::Git;
 pub struct RepoSummary {
     /// The folder is there and holds a repository.
     pub found: bool,
+    /// The checked-out commit's SHA (None before the first commit).
+    pub head: Option<String>,
     /// The checked-out branch (None when HEAD is detached).
     pub branch: Option<String>,
     /// Like "origin/main".
@@ -66,7 +68,7 @@ pub fn summary(path: &Path) -> RepoSummary {
                 summary.ahead = ahead;
                 summary.behind = behind;
             }
-            summary.last_fetched = gix::discover(path)
+            summary.last_fetched = super::discover(path)
                 .ok()
                 .and_then(|repo| last_fetched(&repo));
             summary
@@ -82,7 +84,9 @@ fn read_status(status: &str) -> RepoSummary {
         ..RepoSummary::default()
     };
     for line in status.lines() {
-        if let Some(head) = line.strip_prefix("# branch.head ") {
+        if let Some(oid) = line.strip_prefix("# branch.oid ") {
+            summary.head = (oid != "(initial)").then(|| oid.to_owned());
+        } else if let Some(head) = line.strip_prefix("# branch.head ") {
             summary.branch = (head != "(detached)").then(|| head.to_owned());
         } else if let Some(upstream) = line.strip_prefix("# branch.upstream ") {
             summary.upstream = Some(upstream.to_owned());
@@ -125,6 +129,7 @@ u UU N... 100644 100644 100644 100644 a b c conflict.ts
             read_status(status),
             RepoSummary {
                 found: true,
+                head: Some("1234567890abcdef1234567890abcdef12345678".into()),
                 branch: Some("feature/sync".into()),
                 upstream: Some("origin/feature/sync".into()),
                 ahead: 2,
@@ -135,6 +140,12 @@ u UU N... 100644 100644 100644 100644 a b c conflict.ts
             }
         );
         let detached = read_status("# branch.oid abc\n# branch.head (detached)\n");
-        assert_eq!((detached.branch, detached.found), (None, true));
+        assert_eq!(
+            (detached.head.as_deref(), detached.branch, detached.found),
+            (Some("abc"), None, true)
+        );
+        // A repository with no commits yet.
+        let empty = read_status("# branch.oid (initial)\n# branch.head main\n");
+        assert_eq!((empty.head, empty.branch.as_deref()), (None, Some("main")));
     }
 }

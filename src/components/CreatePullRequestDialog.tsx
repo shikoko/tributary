@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { createPullRequest, newRequestInfo, type Forge, type NewRequestInfo, type PullRequest } from "../api";
-import { forgeSite, requestNoun, suggestRequest } from "../lib/pullRequests";
+import { useEffect, useRef, useState } from "react";
+import { createPullRequest, newRequestInfo, requestChanges, type Forge, type NewRequestInfo, type PullRequest, type RequestChanges } from "../api";
+import { forgeSite, requestNoun, resuggest, suggestRequest, type RequestForm } from "../lib/pullRequests";
 import { Dialog } from "./Dialog";
 import { Loader } from "./Loader";
 import { MarkdownField } from "./MarkdownField";
@@ -31,23 +31,62 @@ function canAsk(owner: string, forge: NewRequestInfo["forge"]): boolean {
   return owner.startsWith("@") && ((forge !== "gitlab" && forge !== "bitbucket") || !owner.includes("/"));
 }
 
+/** What's suggested from the commits a request would bring in: their messages, and the owners of the files they change that the site can ask. */
+function suggestFrom(branch: string, changes: Pick<RequestChanges, "commits" | "owners">, forge: Forge): RequestForm {
+  return { ...suggestRequest(branch, changes.commits), reviewers: changes.owners.filter((owner) => canAsk(owner, forge)) };
+}
+
+const EMPTY: RequestForm = { title: "", body: "", reviewers: [] };
+
 /**
  * Open a pull request (or a GitLab merge request) for a branch without leaving the app:
  * its title and description (suggested from its commits), the branch to merge it into,
  * and whether it's a draft. Without a token for the site, it's opened in the browser.
+ * Picking another branch to merge into reads its commits again, and suggests again what
+ * hasn't been changed.
  */
 export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, browserUrl, onCancel, onCreated, openUrl, push, signIn }: Props) {
   const [info, setInfo] = useState<NewRequestInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  // Its title, description and the owners of the files it changes to ask for a review.
+  const [form, setForm] = useState<RequestForm>(EMPTY);
+  const { title, body, reviewers } = form;
+  // What was suggested for them last, to tell what's been changed since.
+  const suggested = useRef<RequestForm>(EMPTY);
   const [base, setBase] = useState("");
+  // The branch to merge into picked last: only its commits count.
+  const picked = useRef("");
+  const [reading, setReading] = useState(false);
   const [draft, setDraft] = useState(false);
   const [pushFirst, setPushFirst] = useState(true);
-  // The owners of the files it changes to ask for a review: those the site can ask.
-  const [reviewers, setReviewers] = useState<string[]>([]);
   const [running, setRunning] = useState<"push" | "create" | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  /** Suggest the title, description and reviewers from `changes`, leaving any that have been changed. */
+  const suggest = (changes: Pick<RequestChanges, "commits" | "owners">, forge: Forge) => {
+    const was = suggested.current;
+    const next = suggestFrom(branch, changes, forge);
+    suggested.current = next;
+    setForm((now) => resuggest(now, was, next, changes.owners));
+  };
+
+  /** Read what the request would bring into `into` instead, and suggest from that. */
+  const readChanges = (found: Pick<NewRequestInfo, "remote" | "forge">, into: string) => {
+    picked.current = into;
+    setReading(true);
+    requestChanges(repoPath, found.remote, branch, local, into)
+      .then((changes) => {
+        if (picked.current !== into) return;
+        setReading(false);
+        setInfo((now) => now && { ...now, ...changes });
+        suggest(changes, found.forge);
+      })
+      .catch((e) => {
+        if (picked.current !== into) return;
+        setReading(false);
+        setError(String(e));
+      });
+  };
 
   useEffect(() => {
     let current = true;
@@ -55,17 +94,28 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
       .then((found) => {
         if (!current) return;
         setInfo(found);
-        const suggested = suggestRequest(branch, found.commits);
-        setTitle(suggested.title);
-        setBody(suggested.body);
-        setBase(found.base ?? found.bases.find((name) => name !== branch) ?? "");
-        setReviewers(found.owners.filter((owner) => canAsk(owner, found.forge)));
+        suggest(found, found.forge);
+        const start = found.base !== null && found.base !== branch ? found.base : (found.bases.find((name) => name !== branch) ?? "");
+        setBase(start);
+        picked.current = start;
+        // Its commits were read for the remote's default branch, when it has one.
+        if (start && start !== found.base) readChanges(found, start);
       })
       .catch((e) => current && setLoadError(String(e)));
     return () => {
       current = false;
     };
+    // Read once for the branch: picking another branch to merge into reads its commits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoPath, branch, local]);
+
+  const pickBase = (name: string) => {
+    setBase(name);
+    setError(null);
+    if (info) readChanges(info, name);
+  };
+
+  const change = (part: Partial<RequestForm>) => setForm((now) => ({ ...now, ...part }));
 
   const noun = requestNoun(info?.forge);
   const site = info ? forgeSite(info.forge, browserUrl ?? "") : "";
@@ -74,7 +124,7 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
   const mustPush = Boolean(info && !info.onRemote);
   const willPush = Boolean(info && checkedOut && unpushed > 0 && (pushFirst || mustPush));
   const blocked = mustPush && !checkedOut;
-  const canCreate = Boolean(info?.signedIn && title.trim() && base && base !== branch && !blocked && running === null);
+  const canCreate = Boolean(info?.signedIn && title.trim() && base && base !== branch && !blocked && !reading && running === null);
 
   const create = async () => {
     if (!canCreate) return;
@@ -162,7 +212,7 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
               {branch}
             </span>
             <span className="request-into">{t("createPullRequestDialog.into")}</span>
-            <select className="text-input mono request-base" value={base} onChange={(event) => setBase(event.target.value)} aria-label={t("createPullRequestDialog.theBranchToMergeItInto")}>
+            <select className="text-input mono request-base" value={base} onChange={(event) => pickBase(event.target.value)} aria-label={t("createPullRequestDialog.theBranchToMergeItInto")}>
               {info.bases
                 .filter((name) => name !== branch)
                 .map((name) => (
@@ -174,14 +224,14 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
             {info.commits.length > 0 && <span className="request-commits">{t("count.commit", { count: info.commits.length })}</span>}
           </div>
           <Field label={t("createPullRequestDialog.title")}>
-            <input className="text-input" value={title} onChange={(event) => setTitle(event.target.value)} autoFocus spellCheck />
+            <input className="text-input" value={title} onChange={(event) => change({ title: event.target.value })} autoFocus spellCheck />
           </Field>
           <Field label={t("common.description")}>
             <MarkdownField
               className="request-body"
               rows={8}
               value={body}
-              onChange={(event) => setBody(event.target.value)}
+              onChange={(event) => change({ body: event.target.value })}
               placeholder={t("createPullRequestDialog.whatItChangesAndWhyHow")}
             />
           </Field>
@@ -211,7 +261,10 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
                         type="checkbox"
                         disabled={!askable}
                         checked={reviewers.includes(owner)}
-                        onChange={(event) => setReviewers((now) => (event.target.checked ? [...now, owner] : now.filter((name) => name !== owner)))}
+                        onChange={(event) => {
+                          const ask = event.target.checked;
+                          setForm((now) => ({ ...now, reviewers: ask ? [...now.reviewers, owner] : now.reviewers.filter((name) => name !== owner) }));
+                        }}
                       />
                       <span className="mono">{owner}</span>
                     </label>

@@ -21,10 +21,15 @@ import {
   CompareIcon,
   ResetIcon,
   RebaseIcon,
+  MergeIcon,
   NotesIcon } from "../components/Icons";
 import { worktreeOf, splitRemoteBranch, headSide, canResetTo, type MenuContext } from "./context";
+import { customCommandItems } from "./customCommandItems";
+import { group, sections } from "./groups";
 import { mergeItems, visibilityItems, webItems } from "./shared";
 import { stashMenu } from "./commitMenus";
+import { checkedOutItems } from "./moveItems";
+import { dropItems, type DropDefault } from "./dropChoice";
 import { t } from "../i18n";
 
 /** The action that checks out a branch label, or null when there's nothing to do. */
@@ -146,73 +151,87 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
     });
   }
   // What changed when it was rebased, amended or force-pushed.
-  if (pill.kind === "branch") {
-    compare.push({
-      label: pill.local ? t("labelMenus.whatChangedWhenPillnameWasRewritten", { pillName: pill.name }) : t("labelMenus.whatChangedWhenPillnameWasForce", { pillName: pill.name }),
-      icon: <RebaseIcon />,
-      onSelect: () => ctx.showRewrite({ branch: pill.name, base: null }),
-    });
-  }
+  const rewritten: MenuItem[] =
+    pill.kind === "branch"
+      ? [
+          {
+            label: pill.local ? t("labelMenus.whatChangedWhenPillnameWasRewritten", { pillName: pill.name }) : t("labelMenus.whatChangedWhenPillnameWasForce", { pillName: pill.name }),
+            icon: <RebaseIcon />,
+            onSelect: () => ctx.showRewrite({ branch: pill.name, base: null }),
+          },
+        ]
+      : [];
+  /** Merging it into the checked-out branch, or moving that branch to it. */
+  const mergeInto = (items: MenuItem[]) => group(t("labelMenus.mergeIntoValue", { value: snapshot.headBranch ?? "HEAD" }), <MergeIcon />, items);
+  /** Highlighting it, and showing, hiding or pinning it. */
+  const showAndHide = (items: MenuItem[]) => group(t("labelMenus.showAndHide"), <EyeIcon />, items);
   if (pill.kind === "tag") {
     const label = commit.refs.find((ref) => ref.kind === "tag" && ref.name === pill.name);
     const remote = snapshot.remotes.includes("origin") ? "origin" : (snapshot.remotes[0] ?? null);
-    return [
-      {
-        label: t("labelMenus.checkOutPillnameDetached", { pillName: pill.name }),
-        icon: <TagIcon />,
-        disabled: !canChange || commit.id === snapshot.headCommit,
-        onSelect: () => checkout && ctx.run(checkout),
-      },
-      newBranch,
-      ...mergeItems(ctx, pill.name, pill.name, commit.id),
-      highlight,
-      ...compare,
-      {
-        label: t("labelMenus.releaseNotesForPillname", { pillName: pill.name }),
-        icon: <NotesIcon />,
-        onSelect: () => ctx.open({ kind: "releaseNotes", tag: pill.name }),
-      },
-      ...visibilityItems(ctx, pill),
-      ...webItems(ctx, pill),
-      ...(remote
-        ? [
-            {
-              label: t("labelMenus.pushPillnameToRemote", { pillName: pill.name, remote }),
-              icon: <PushIcon />,
-              separated: true,
-              disabled: !canChange,
-              onSelect: () => ctx.run({ kind: "pushTag", name: pill.name, remote }),
-            },
-          ]
-        : []),
-      {
-        label: t("labelMenus.deleteTagPillname", { pillName: pill.name }),
-        icon: <TrashIcon />,
-        danger: true,
-        separated: !remote,
-        disabled: !canChange,
-        onSelect: () => ctx.open({ kind: "deleteTag", name: pill.name, restoreId: label?.target ?? commit.id }),
-      },
-      ...(remote
-        ? [
-            {
-              label: t("labelMenus.deletePillnameFromRemote", { pillName: pill.name, remote }),
-              icon: <TrashIcon />,
-              danger: true,
-              disabled: !canChange,
-              onSelect: () => ctx.open({ kind: "deleteRemoteTag", name: pill.name, remote }),
-            },
-          ]
-        : []),
-      ...reset,
-      { label: t("labelMenus.copyTagName"), icon: <CopyIcon />, separated: true, onSelect: () => copyText(pill.name) },
-    ];
+    return sections(
+      [
+        {
+          label: t("labelMenus.checkOutPillnameDetached", { pillName: pill.name }),
+          icon: <TagIcon />,
+          disabled: !canChange || commit.id === snapshot.headCommit,
+          onSelect: () => checkout && ctx.run(checkout),
+        },
+        newBranch,
+      ],
+      [
+        ...mergeInto([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset]),
+        ...compare,
+        {
+          label: t("labelMenus.releaseNotesForPillname", { pillName: pill.name }),
+          icon: <NotesIcon />,
+          onSelect: () => ctx.open({ kind: "releaseNotes", tag: pill.name }),
+        },
+      ],
+      showAndHide([highlight, ...visibilityItems(ctx, pill)]),
+      [
+        ...webItems(ctx, pill),
+        ...(remote
+          ? [
+              {
+                label: t("labelMenus.pushPillnameToRemote", { pillName: pill.name, remote }),
+                icon: <PushIcon />,
+                disabled: !canChange,
+                onSelect: () => ctx.run({ kind: "pushTag", name: pill.name, remote }),
+              },
+            ]
+          : []),
+      ],
+      [
+        {
+          label: t("labelMenus.deleteTagPillname", { pillName: pill.name }),
+          icon: <TrashIcon />,
+          danger: true,
+          disabled: !canChange,
+          onSelect: () => ctx.open({ kind: "deleteTag", name: pill.name, restoreId: label?.target ?? commit.id }),
+        },
+        ...(remote
+          ? [
+              {
+                label: t("labelMenus.deletePillnameFromRemote", { pillName: pill.name, remote }),
+                icon: <TrashIcon />,
+                danger: true,
+                disabled: !canChange,
+                onSelect: () => ctx.open({ kind: "deleteRemoteTag", name: pill.name, remote }),
+              },
+            ]
+          : []),
+      ],
+      [{ label: t("labelMenus.copyTagName"), icon: <CopyIcon />, onSelect: () => copyText(pill.name) }],
+    );
   }
 
-  const items: MenuItem[] = [];
+  // Checking it out, starting things from it, and pushing it.
+  const top: MenuItem[] = [];
+  // Renaming, protecting and deleting it, here and on its remotes.
+  const manage: MenuItem[] = [];
   if (pill.local) {
     const elsewhere = worktreeOf(ctx, pill.name);
-    items.push(
+    top.push(
       elsewhere
         ? { label: t("labelMenus.openPillnameSWorktree", { pillName: pill.name }), icon: <FolderIcon />, onSelect: () => ctx.openWorktree(elsewhere.path) }
         : {
@@ -234,6 +253,8 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
           ]),
       newBranch,
       ...pushToItems(ctx, pill.name, commit.id),
+    );
+    manage.push(
       {
         label: t("labelMenus.renamePillname", { pillName: pill.name }),
         icon: <PencilIcon />,
@@ -249,13 +270,14 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
         label: ctx.protectedBranches.includes(pill.name) ? t("labelMenus.deletePillnameProtected", { pillName: pill.name }) : t("labelMenus.deletePillname", { pillName: pill.name }),
         icon: <TrashIcon />,
         danger: true,
+        separated: true,
         disabled: !canChange || pill.current || ctx.protectedBranches.includes(pill.name),
         onSelect: () => ctx.open({ kind: "deleteBranch", branch: pill.name, commitId: commit.id }),
       },
     );
   } else {
     const { branch } = splitRemoteBranch(pill.name, snapshot.remotes);
-    items.push({
+    top.push({
       label: ctx.localBranches.has(branch) ? t("labelMenus.checkOutBranch", { branch }) : t("labelMenus.checkOutBranchTrackingPillname", { branch, pillName: pill.name }),
       icon: <CloudIcon />,
       disabled: !canChange,
@@ -265,34 +287,51 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
     const tracking = branchesTracking(pill.name, ctx.branchSyncs, snapshot.headBranch);
     if (tracking.length > 0) {
       const tips = new Map(labelledRows(snapshot).flatMap((row) => row.refs.filter((ref) => ref.kind === "branch").map((ref) => [ref.name, row.id] as const)));
-      items.push(...updateItems(ctx, tracking.flatMap((name) => (tips.has(name) ? [{ name, tip: tips.get(name)! }] : []))));
+      top.push(...updateItems(ctx, tracking.flatMap((name) => (tips.has(name) ? [{ name, tip: tips.get(name)! }] : []))));
     }
-    items.push(newBranch);
+    top.push(newBranch);
   }
-  if (!pill.current) items.push(...mergeItems(ctx, pill.name, pill.name, commit.id));
-  items.push(highlight, ...compare, ...visibilityItems(ctx, pill), ...webItems(ctx, pill));
   // Remote copies of this branch at the same commit.
   const remoteNames = pill.local ? pill.remotes.map((remote) => `${remote}/${pill.name}`) : [pill.name];
-  remoteNames.forEach((name, i) => {
+  for (const name of remoteNames) {
     const { remote, branch } = splitRemoteBranch(name, snapshot.remotes);
     const guarded = ctx.protectedBranches.includes(branch);
-    items.push({
+    manage.push({
       label: guarded ? t("labelMenus.deleteBranchFromRemoteProtected", { branch, remote }) : t("labelMenus.deleteBranchFromRemote", { branch, remote }),
       icon: <TrashIcon />,
       danger: true,
-      separated: i === 0,
       disabled: !canChange || guarded,
       onSelect: () => ctx.open({ kind: "deleteRemoteBranch", name }),
     });
+  }
+  // For a custom command: the branch's name (a remote one's without its remote), and the
+  // remote it goes with (the one it tracks, or one that has it).
+  const tracked = pill.local
+    ? labelledRows(snapshot)
+        .flatMap((row) => row.refs)
+        .find((ref) => ref.kind === "branch" && ref.name === pill.name && ref.upstream)?.upstream
+    : pill.name;
+  const custom = customCommandItems(ctx, "branch", {
+    kind: "branch",
+    branch: pill.local ? pill.name : splitRemoteBranch(pill.name, snapshot.remotes).branch,
+    sha: commit.id,
+    remote: tracked ? splitRemoteBranch(tracked, snapshot.remotes).remote : (pill.remotes[0] ?? null),
   });
-  if (!pill.current) items.push(...reset);
-  items.push({
-    label: t("labelMenus.copyBranchName"),
-    icon: <CopyIcon />,
-    separated: true,
-    onSelect: () => copyText(pill.local ? pill.name : splitRemoteBranch(pill.name, snapshot.remotes).branch),
-  });
-  return items;
+  return sections(
+    top,
+    [...(pill.current ? [] : mergeInto([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset])), ...compare],
+    [...showAndHide([highlight, ...rewritten, ...visibilityItems(ctx, pill)]), ...group(t("labelMenus.renameProtectOrDelete"), <PencilIcon />, manage)],
+    webItems(ctx, pill),
+    [
+      {
+        label: t("labelMenus.copyBranchName"),
+        icon: <CopyIcon />,
+        onSelect: () => copyText(pill.local ? pill.name : splitRemoteBranch(pill.name, snapshot.remotes).branch),
+      },
+    ],
+    // Last, as in a commit's menu.
+    custom,
+  );
 }
 
 /** A sidebar entry, as the label it stands for. */
@@ -308,9 +347,15 @@ export function pillForEntry(entry: RefEntry): RefPill {
   };
 }
 
-/** Menu for a label dropped onto a commit: merge or rebase. */
-export function dropMenu(ctx: MenuContext, revision: string): MenuItem[] {
-  return mergeItems(ctx, revision, revision).map((item) => ({ ...item, separated: false }));
+/**
+ * Menu for a label dropped onto commit `target`: a local branch (`local`) can be moved there,
+ * first; then merging or rebasing, for any label, and with `remember`, a tick box that makes
+ * the item picked what a drop does from then on (see dropChoice). The checked-out branch is
+ * moved there by resetting it, and only that. Empty when there's nothing to do.
+ */
+export function dropMenu(ctx: MenuContext, revision: string, target: CommitRow, local: boolean, remember?: DropDefault): MenuItem[] {
+  if (local && revision === ctx.snapshot.headBranch) return checkedOutItems(ctx, target);
+  return dropItems(ctx, revision, target, local, remember);
 }
 
 /** Delete-branch confirmations offer "Delete anyway" when git refuses an unmerged branch. */

@@ -69,8 +69,10 @@ interface Props {
   /** Show a commit's preview when the pointer rests on it. */
   previews: boolean;
   loadDetails: (id: string) => Promise<CommitDetails>;
-  /** A branch or tag label was dropped on a commit. */
-  onDropRef: (revision: string, commit: CommitRow, x: number, y: number) => void;
+  /** A label was dropped on a commit's row: `local` when it's a local branch's, `shift` when Shift was held. */
+  onDropRef: (revision: string, commit: CommitRow, x: number, y: number, local: boolean, shift: boolean) => void;
+  /** What dropping a label on a commit's row does without a menu ("Move testing here"), said while it's dragged; null for the menu. */
+  sayDrop?: (revision: string, commit: CommitRow, local: boolean) => string | null;
   /** Where to scroll to when the list first appears. */
   initialScrollTop: number;
   onScrollChange: (scrollTop: number) => void;
@@ -167,12 +169,20 @@ export function CommitList(props: Props) {
   // Labels dragged onto a row.
   const dropRef = useRef(props.onDropRef);
   dropRef.current = props.onDropRef;
+  const sayRef = useRef(props.sayDrop);
+  sayRef.current = props.sayDrop;
   useEffect(
     () =>
-      onLabelDrop((revision, targetId, x, y) => {
-        const index = indexById.get(targetId);
-        if (index !== undefined) dropRef.current(revision, commits[index], x, y);
-      }),
+      onLabelDrop(
+        (revision, targetId, x, y, local, shift) => {
+          const index = indexById.get(targetId);
+          if (index !== undefined) dropRef.current(revision, commits[index], x, y, local, shift);
+        },
+        (revision, targetId, local) => {
+          const index = indexById.get(targetId);
+          return index === undefined ? null : (sayRef.current?.(revision, commits[index], local) ?? null);
+        },
+      ),
     [indexById, commits],
   );
 

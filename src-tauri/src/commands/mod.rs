@@ -102,6 +102,28 @@ pub async fn compare_commits(
     blocking(move || repo::compare(&PathBuf::from(path), &from, &to, split)).await
 }
 
+/// The commits `to` has that `from` doesn't, and which of them `from` already has a
+/// cherry-picked copy of. `from_branch` and `to_branch` name the branches the sides were.
+#[tauri::command]
+pub async fn missing_commits(
+    path: String,
+    from: String,
+    from_branch: Option<String>,
+    to: String,
+    to_branch: Option<String>,
+) -> Result<repo::MissingCommits> {
+    blocking(move || {
+        repo::missing(
+            &PathBuf::from(path),
+            &from,
+            from_branch.as_deref(),
+            &to,
+            to_branch.as_deref(),
+        )
+    })
+    .await
+}
+
 /// What the Unreal actors among `files` are (their names in the editor, classes and
 /// levels), at commit `at`, or in the working tree. Files not there are read at
 /// `fallback` (by default, the first parent or the checked-out commit).
@@ -405,6 +427,13 @@ pub async fn merge_check(
     blocking(move || actions::merge_check(&PathBuf::from(path), &from, into.as_deref())).await
 }
 
+/// What moving local branch `branch` to commit `to` would do: how far it goes, what it
+/// leaves on no branch, and what pushing it there would replace.
+#[tauri::command]
+pub async fn branch_move(path: String, branch: String, to: String) -> Result<actions::BranchMove> {
+    blocking(move || actions::branch_move(&PathBuf::from(path), &branch, &to)).await
+}
+
 /// Settings files are small: anything bigger isn't one.
 const MOST_SETTINGS_BYTES: u64 = 5 * 1024 * 1024;
 
@@ -625,7 +654,7 @@ pub async fn code_owners(
 ) -> Result<Vec<crate::codeowners::FileOwners>> {
     blocking(move || {
         let path = PathBuf::from(path);
-        let top = gix::discover(&path)
+        let top = crate::repo::discover(&path)
             .ok()
             .and_then(|repo| repo.workdir().map(PathBuf::from))
             .unwrap_or(path);
@@ -828,6 +857,19 @@ pub async fn new_request_info(
     local: Option<String>,
 ) -> Result<crate::requests::NewRequestInfo> {
     crate::requests::new_request_info(&PathBuf::from(path), branch, local).await
+}
+
+/// What a new pull request would bring into another branch than the one suggested: its
+/// commits, and who owns the files they change.
+#[tauri::command]
+pub async fn request_changes(
+    path: String,
+    remote: String,
+    branch: String,
+    local: Option<String>,
+    base: String,
+) -> Result<crate::requests::RequestChanges> {
+    crate::requests::request_changes(&PathBuf::from(path), remote, branch, local, base).await
 }
 
 /// Open a pull request (GitHub) or merge request (GitLab).
@@ -1243,6 +1285,12 @@ pub fn stop_update_restart() {
     updates::stop_waiting();
 }
 
+/// How this copy of Tributary gets new versions: by itself, or through dnf, or not at all.
+#[tauri::command]
+pub fn updated_by() -> updates::UpdatedBy {
+    updates::updated_by()
+}
+
 /// The licences of the software Tributary is made with (THIRD_PARTY_NOTICES.txt) and
 /// Tributary's own (LICENSE), both installed beside the app.
 #[tauri::command]
@@ -1322,6 +1370,88 @@ pub fn action_info(action: Action) -> actions::ActionInfo {
 #[tauri::command]
 pub fn cancel_action(path: Option<String>) -> bool {
     git::cancel(path.as_deref().map(std::path::Path::new))
+}
+
+/// Stop the custom command running as `id` (see `run_custom_command`), and what it started.
+/// False when it isn't running.
+#[tauri::command]
+pub fn stop_custom_command(id: u64) -> bool {
+    crate::custom_commands::stop(id)
+}
+
+/// Run a custom command (Settings → Custom commands): `program`, with `args` exactly as they
+/// are and never through a shell, in the repository at `path`; as an app (`as_app`: see
+/// `custom_program_is_app`), it doesn't depend on Tributary staying open. What it prints comes
+/// as `custom-command-output` events with `id` until it ends; `stop_custom_command` stops it.
+#[tauri::command]
+pub async fn run_custom_command(
+    app: AppHandle,
+    id: u64,
+    path: String,
+    program: String,
+    args: Vec<String>,
+    as_app: bool,
+) -> Result<crate::custom_commands::CommandEnd> {
+    blocking(move || {
+        let print = |text| {
+            let _ = app.emit(
+                "custom-command-output",
+                crate::custom_commands::CommandOutput { id, text },
+            );
+        };
+        let folder = PathBuf::from(&path);
+        if as_app {
+            crate::custom_commands::run_app(id, &folder, &program, &args, &print)
+        } else {
+            crate::custom_commands::run(id, &folder, &program, &args, &print)
+        }
+    })
+    .await
+}
+
+/// Whether `program`, typed as a custom command's program (its values filled in), can be
+/// run in the repository at `path` (none: ""): not when it's a folder or a file that can't run
+/// by itself, like a document. When it can't be told, it can.
+#[tauri::command]
+pub async fn custom_program_runs(path: String, program: String) -> Result<bool> {
+    blocking(move || {
+        Ok(crate::custom_commands::can_run(
+            &program,
+            &PathBuf::from(&path),
+            crate::host::search_path().as_deref(),
+            crate::custom_commands::home().as_deref(),
+        ))
+    })
+    .await
+}
+
+/// Whether `program`, typed as a custom command's program (its values filled in), opens a
+/// window of its own and stays open, like an editor, in the repository at `path` (none: ""):
+/// on Windows, a program made for windows; on macOS, a program in an app. When it can't be
+/// told (Linux, a script, it isn't found), it doesn't.
+#[tauri::command]
+pub async fn custom_program_is_app(path: String, program: String) -> Result<bool> {
+    blocking(move || {
+        Ok(crate::custom_commands::is_app(
+            &program,
+            &PathBuf::from(&path),
+            crate::host::search_path().as_deref(),
+            crate::custom_commands::home().as_deref(),
+        ))
+    })
+    .await
+}
+
+/// Open `file` for a custom command that opens a file, in the repository at `path`: with the
+/// app it opens with when it's double-clicked. A relative `file` is in the repository. Gives
+/// back the file opened.
+#[tauri::command]
+pub async fn open_custom_file(path: String, file: String) -> Result<String> {
+    blocking(move || {
+        crate::custom_commands::open_file(&PathBuf::from(&path), &file)
+            .map(|opened| opened.display().to_string())
+    })
+    .await
 }
 
 /// Answer a question git asked (a `git-prompt` event): with what was typed, or None when it

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FileDiff } from "../api";
-import { allOpen, FOLDED_FROM, isOpen, lineCount, NO_FOLDS, stepTo, toggled } from "./commitChanges";
+import { allOpen, FOLDED_FROM, isOpen, lineCount, NO_FOLDS, stepTo, storedAll, toggled } from "./commitChanges";
 
 describe("isOpen", () => {
   it("opens every file of a commit with a few, and folds them in one with many", () => {
@@ -24,6 +24,33 @@ describe("isOpen", () => {
     expect(isOpen(toggled(folded, "a.ts", 3), "a.ts", 3)).toBe(true);
     // The others are as they were.
     expect(isOpen(folded, "b.ts", 3)).toBe(true);
+  });
+});
+
+describe("storedAll", () => {
+  it("takes Expand all and Collapse all as they were remembered", () => {
+    expect(storedAll(true)).toBe(true);
+    expect(storedAll(false)).toBe(false);
+  });
+
+  it("is neither for nothing remembered, or anything else in there", () => {
+    for (const value of [null, undefined, "false", 0, 1, {}, [], ["all"]]) expect(storedAll(value)).toBe(null);
+  });
+
+  it("folds every file of the next commit after Collapse all, but not the one opened by itself", () => {
+    // Collapse all, then one file opened, in one commit.
+    const first = toggled({ all: storedAll(false), chosen: new Map() }, "a.ts", 3);
+    expect(isOpen(first, "a.ts", 3)).toBe(true);
+    // The next commit starts with only what was set at once.
+    const next = { all: storedAll(false), chosen: new Map() };
+    expect(["a.ts", "b.ts", "c.ts"].some((path) => isOpen(next, path, 3))).toBe(false);
+    expect(allOpen(next, ["a.ts", "b.ts", "c.ts"], 3)).toBe(false);
+  });
+
+  it("opens every file of the next commit after Expand all, even one with many", () => {
+    const next = { all: storedAll(true), chosen: new Map() };
+    expect(isOpen(next, "a.ts", FOLDED_FROM * 10)).toBe(true);
+    expect(allOpen(next, ["a.ts", "b.ts"], FOLDED_FROM * 10)).toBe(true);
   });
 });
 

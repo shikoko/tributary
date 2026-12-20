@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { forgetAvatars, openInApp, setAsideBranches, takeRecoveryNote, WORKTREE_ID, type Action, type PullRequest } from "./api";
+import { forgetAvatars, openInApp, setAsideBranches, takeRecoveryNote, WORKTREE_ID, type Action, type PullRequest, type RepoSnapshot } from "./api";
 import { useOpenApps } from "./lib/apps";
 import { useLfsLocks } from "./lib/locks";
 import { isPatchFile } from "./lib/patches";
@@ -9,6 +9,8 @@ import { usePullRequestNews } from "./app/usePullRequestNews";
 import { useSpeedOffer } from "./app/useSpeedOffer";
 import { makeLookup, PullRequestsContext, requestNoun, requestNumber, usePullRequests } from "./lib/pullRequests";
 import { BisectMarksContext, bisectMarks } from "./lib/bisect";
+import { PickedContext } from "./lib/picked";
+import { branchTips, useMissing } from "./app/useMissing";
 import { EditingMarksContext, editingMarks } from "./lib/editingMarks";
 import { CiStatesContext, useCiStates } from "./lib/ciStates";
 import { useUpdates } from "./lib/updates";
@@ -63,7 +65,10 @@ import { useRepository } from "./app/useRepository";
 import { useRepositorySettings } from "./app/useRepositorySettings";
 import { useRepoAccount } from "./app/useRepoAccount";
 import { useIdentities, useRepoIdentity } from "./app/useIdentities";
-import { IDENTITIES_SECTION } from "./app/settingsSections";
+import { CUSTOM_COMMANDS_SECTION, IDENTITIES_SECTION } from "./app/settingsSections";
+import { CustomCommandsContext, useCustomCommands } from "./app/useCustomCommands";
+import { commandRepository } from "./menus/customCommandItems";
+import { siteName, webRemote } from "./lib/weblinks";
 import type { IdentityEdit } from "./app/AppOverlays";
 import { blankIdentity } from "./lib/identities";
 import { useSearch } from "./app/useSearch";
@@ -155,6 +160,7 @@ export default function App() {
         details.reset();
         search.clear();
         highlight.clear();
+        missing.close();
         draft.restore(next.path);
         location.restore(place);
         if (place?.selectedId && next.commits.some((commit) => commit.id === place.selectedId)) selection.setSelectedId(place.selectedId);
@@ -163,6 +169,7 @@ export default function App() {
         selection.clear();
         search.clear();
         highlight.clear();
+        missing.close();
       },
       notify,
     },
@@ -219,8 +226,15 @@ export default function App() {
       240,
       "left",
     );
-  const search = useSearch(snapshot?.commits, selection.select, selection.selectedIndex, snapshot?.path ?? null, snapshot?.only);
-  onlyIds.current = search.onlyIds;
+  // The commits a branch is missing, listed on their own from Compare: a search keeps to them.
+  const tips = useMemo(() => branchTips(snapshot), [snapshot]);
+  const missing = useMissing(repoPath, tips);
+  // What's loaded on its own is the search's matches only when it isn't the missing commits.
+  const searchOnly = snapshot && missing.onlyIds.length && snapshot.only.join("\n") === missing.onlyIds.join("\n") ? undefined : snapshot?.only;
+  const search = useSearch(snapshot?.commits, selection.select, selection.selectedIndex, snapshot?.path ?? null, searchOnly, missing.within);
+  // A search's matches on their own, or else the missing commits.
+  const wantedOnly = search.onlyIds.length ? search.onlyIds : missing.onlyIds;
+  onlyIds.current = wantedOnly;
   const highlight = useHighlight({
     repoPath,
     commits: snapshot?.commits,
@@ -271,6 +285,12 @@ export default function App() {
   const repoIdentity = useRepoIdentity(snapshot?.path ?? null, identities, setToast, () => {
     repoAccount.refresh();
     prs.refresh(true);
+  });
+  // Your own commands, in the menus and the palette: what they print goes to the Activity panel.
+  const customCommands = useCustomCommands({
+    notify: setToast,
+    showActivity: () => preferences.setActivityOpen(true),
+    openSettings: () => openSettings(CUSTOM_COMMANDS_SECTION),
   });
   // A new identity from what the repository commits as now, its account there included.
   const newIdentityHere = () => {
@@ -456,7 +476,7 @@ export default function App() {
   // A file's history or a search's matches shown on their own, another file's or search's,
   // or all of the history again: reload.
   const partLoaded = snapshot && [...snapshot.paths, "", ...snapshot.only].join("\n");
-  const partWanted = [...highlight.onlyPaths, "", ...search.onlyIds].join("\n");
+  const partWanted = [...highlight.onlyPaths, "", ...wantedOnly].join("\n");
   useEffect(() => {
     if (partLoaded !== undefined && partLoaded !== partWanted) latest.current.refresh();
   }, [partLoaded, partWanted]);
@@ -547,7 +567,8 @@ export default function App() {
     openMenuBar: menuBar.openFirst,
     // Stop highlighting first, then drop a multiple selection, then close the details.
     // A file's history, a search, then the selection, as their bars' Close (Esc) say.
-    escape: () => (highlight.focus ? highlight.clear() : search.query.trim() ? search.clear() : selection.clearStep()),
+    escape: () =>
+      highlight.focus ? highlight.clear() : search.query.trim() ? search.clear() : missing.request && !selection.multi ? missing.close() : selection.clearStep(),
   });
 
   /** The command palette: everything, with a repository open; otherwise opening one. */
@@ -576,6 +597,12 @@ export default function App() {
           setHidden: settings.setHidden,
           openSettings: () => openSettings(),
           highlightMine: highlight.highlightMine,
+          customCommands: {
+            list: customCommands.list,
+            pick: (command) => void customCommands.pick(command, { kind: "head" }, commandRepository(snapshot)),
+            add: () => customCommands.edit(null, "palette"),
+            manage: customCommands.openSettings,
+          },
         })
       : [...startCommands(menuBarContext), ...(tabbing.canReopen ? [reopenTabCommand(menuBarContext)] : []), settingsCommand(menuBarContext), ...helpCommandsFor(menuBarContext), ...aboutCommandsFor(menuBarContext)].map((c) => ({
           id: c.id,
@@ -597,10 +624,12 @@ export default function App() {
     <ThemeContext.Provider value={theme}>
     <BranchSyncContext.Provider value={counts.aheadBehind}>
     <BisectMarksContext.Provider value={marks}>
+      <PickedContext.Provider value={missing.picked}>
     <EditingMarksContext.Provider value={editing}>
     <CiStatesContext.Provider value={ciStates}>
     <ProfilePictures.Provider value={preferences.profilePictures ? repoPath : null}>
       <PullRequestsContext.Provider value={prLookup}>
+      <CustomCommandsContext.Provider value={customCommands}>
         <div className="app">
           {showTabBar && (
             <TabBar
@@ -651,6 +680,7 @@ export default function App() {
               repo={repo}
               selection={selection}
               search={search}
+              missing={missing}
               highlight={highlight}
               actions={actions}
               settings={settings}
@@ -746,6 +776,9 @@ export default function App() {
             identityEdit={identityEdit}
             onEditIdentity={setIdentityEdit}
             onUseIdentity={(identity) => void repoIdentity.use(identity)}
+            customCommands={customCommands}
+            commandRepository={snapshot ? commandRepository(snapshot) : null}
+            commandSite={snapshot ? siteOf(snapshot) : "GitHub"}
             toast={toast}
             notify={setToast}
             hideToast={hideToast}
@@ -756,12 +789,20 @@ export default function App() {
           {/* With a repository open, its status bar says where a link goes. */}
           {!snapshot && <LinkPreview />}
         </div>
+      </CustomCommandsContext.Provider>
       </PullRequestsContext.Provider>
     </ProfilePictures.Provider>
     </CiStatesContext.Provider>
     </EditingMarksContext.Provider>
+      </PickedContext.Provider>
     </BisectMarksContext.Provider>
     </BranchSyncContext.Provider>
     </ThemeContext.Provider>
   );
+}
+
+/** The website a repository is on, like "GitHub" (GitHub when it isn't on one). */
+function siteOf(snapshot: RepoSnapshot): string {
+  const remote = webRemote(snapshot);
+  return remote ? siteName(remote) : "GitHub";
 }

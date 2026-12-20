@@ -121,6 +121,30 @@
   -webkit-line-clamp: 2;
 }
 
+/* A command to run in a terminal, under the status (dnf's repository to turn on). */
+.about-command {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0 var(--space-20) var(--space-20);
+  padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: rgb(var(--overlay-rgb) / 0.04);
+}
+
+.about-command code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+
 .about-auto {
   display: flex;
   align-items: center;

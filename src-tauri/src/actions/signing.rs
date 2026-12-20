@@ -56,7 +56,7 @@ fn read(git: &Git, args: &[&str]) -> Option<String> {
 
 /// How commits in the repository at `path` are signed, and the keys to sign with.
 pub fn signing_settings(path: &Path) -> Result<SigningSettings, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     let local = |key: &str| read(&git, &["config", "--local", "--get", key]);

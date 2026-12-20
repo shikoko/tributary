@@ -56,6 +56,7 @@ export type Action =
     checkout: boolean;
   }
   | { kind: "moveBranch"; branch: string; from: string; to: string }
+  | { kind: "moveBranchTo"; branch: string; from: string; to: string; push?: boolean }
   | { kind: "checkoutCommit"; id: string }
   | { kind: "createBranch"; name: string; id: string; checkout: boolean }
   | { kind: "fetch"; background?: boolean; updateOthers?: boolean }
@@ -515,6 +516,32 @@ export type BranchActivity = {
   times: Array<number>;
 };
 
+/**
+ * What moving a branch to a commit would do.
+ */
+export type BranchMove = {
+  /**
+   * The commit the branch is on now.
+   */
+  from: string;
+  /**
+   * Commits it gets: the commit's history that the branch hasn't got.
+   */
+  forward: number;
+  /**
+   * Commits it no longer has afterwards.
+   */
+  back: number;
+  /**
+   * Of those, the ones no other branch, remote branch or tag has: they'd be on no branch.
+   */
+  left: number;
+  /**
+   * Where pushing it goes, for a branch that tracks a remote branch.
+   */
+  push?: MovePush;
+};
+
 export type BranchPerson = { name: string; email: string; commits: number };
 
 /**
@@ -695,6 +722,32 @@ export type CloneOptions = {
 };
 
 /**
+ * How a custom command ended.
+ */
+export type CommandEnd = {
+  /**
+   * Its exit code: none when it was stopped, or ended by a signal.
+   */
+  code: number | null;
+  /**
+   * It was stopped from Tributary.
+   */
+  stopped: boolean;
+};
+
+/**
+ * Some of what a running custom command printed: the payload of a `custom-command-output`
+ * event.
+ */
+export type CommandOutput = {
+  /**
+   * The run's id, as `run_custom_command` was given it.
+   */
+  id: number;
+  text: string;
+};
+
+/**
  * Every command the frontend can call: what it takes (its arguments, as the frontend
  * sends them) and what it gives back. Made from the command list
  * (src-tauri/src/commands/list.rs).
@@ -717,6 +770,16 @@ export type Commands = {
   compare_commits: {
     args: { path: string; from: string; to: string; split: boolean };
     returns: Comparison;
+  };
+  missing_commits: {
+    args: {
+      path: string;
+      from: string;
+      fromBranch?: string | null;
+      to: string;
+      toBranch?: string | null;
+    };
+    returns: MissingCommits;
   };
   actor_names: {
     args: { path: string; at?: string | null; fallback?: string | null; files: Array<string> };
@@ -769,6 +832,7 @@ export type Commands = {
   remotes: { args: { path: string }; returns: Array<RemoteInfo> };
   patch_info: { args: { path: string; file: string }; returns: PatchInfo };
   merge_check: { args: { path: string; from: string; into?: string | null }; returns: MergeCheck };
+  branch_move: { args: { path: string; branch: string; to: string }; returns: BranchMove };
   save_settings_file: { args: { file: string; text: string }; returns: void };
   read_settings_file: { args: { file: string }; returns: string };
   export_settings_to_repository: { args: { url: string; contents: string }; returns: string };
@@ -855,6 +919,10 @@ export type Commands = {
     args: { path: string; branch: string; local?: string | null };
     returns: NewRequestInfo;
   };
+  request_changes: {
+    args: { path: string; remote: string; branch: string; local?: string | null; base: string };
+    returns: RequestChanges;
+  };
   create_pull_request: { args: { path: string; request: NewRequest }; returns: PullRequest };
   pull_request_details: { args: { path: string; number: number }; returns: RequestDetails };
   request_conversation: { args: { path: string; number: number }; returns: RequestConversation };
@@ -935,9 +1003,12 @@ export type Commands = {
   remote_state: { args: { path: string }; returns: RemoteState };
   commits_between: { args: { path: string; from: string; to: string }; returns: NewCommits };
   diagnostics: { args: { path?: string | null }; returns: Diagnostics };
+  custom_program_runs: { args: { path: string; program: string }; returns: boolean };
+  custom_program_is_app: { args: { path: string; program: string }; returns: boolean };
   forget_avatars: { args: Record<string, never>; returns: void };
   forget_missing_avatars: { args: Record<string, never>; returns: void };
   stop_update_restart: { args: Record<string, never>; returns: void };
+  updated_by: { args: Record<string, never>; returns: UpdatedBy };
   report_problem: { args: { what: string }; returns: string | null };
   take_recovery_note: { args: Record<string, never>; returns: string | null };
   startup_folders: { args: Record<string, never>; returns: Array<string> };
@@ -945,6 +1016,7 @@ export type Commands = {
   cancel_action: { args: { path?: string | null }; returns: boolean };
   activity_log: { args: Record<string, never>; returns: Array<LogEntry> };
   answer_git_prompt: { args: { id: number; answer?: GitPromptAnswer | null }; returns: void };
+  stop_custom_command: { args: { id: number }; returns: boolean };
   watch_repository: { args: { path: string }; returns: void };
   stop_watching: { args: Record<string, never>; returns: void };
   run_action: { args: { path: string; action: Action }; returns: Outcome };
@@ -957,6 +1029,11 @@ export type Commands = {
   download_update: { args: Record<string, never>; returns: void };
   restart_to_update: { args: Record<string, never>; returns: boolean };
   third_party_notices: { args: Record<string, never>; returns: ThirdPartyNotices };
+  run_custom_command: {
+    args: { id: number; path: string; program: string; args: Array<string>; asApp: boolean };
+    returns: CommandEnd;
+  };
+  open_custom_file: { args: { path: string; file: string }; returns: string };
 };
 
 export type CommitBrief = { id: string; summary: string; time: number };
@@ -2249,6 +2326,17 @@ export type MediaKind =
   | "model";
 
 /**
+ * One of the ids searched for together, and the commits found that mention it.
+ */
+export type Mentions = {
+  id: string;
+  /**
+   * Newest first.
+   */
+  commits: Array<string>;
+};
+
+/**
  * How a merge of `from` into `into` would go.
  */
 export type MergeCheck = {
@@ -2340,6 +2428,30 @@ export type MetaProblem = {
 };
 
 /**
+ * The commits one side of a comparison has that the other doesn't, to list on their own.
+ */
+export type MissingCommits = {
+  /**
+   * Where the two sides are now: a branch may have moved since they were compared.
+   */
+  from: string;
+  to: string;
+  /**
+   * The commits in `to`'s history that aren't in `from`'s, newest first.
+   */
+  ids: Array<string>;
+  /**
+   * Those `from` already has a copy of: a cherry-pick with the same changes, or one
+   * made with `git cherry-pick -x`, which says which commit it was picked from.
+   */
+  picked: Array<string>;
+  /**
+   * More commits were missing than are listed.
+   */
+  truncated: boolean;
+};
+
+/**
  * What moving a remote to a new address would do to its remembered branches (see
  * [`move_check`]).
  */
@@ -2369,6 +2481,25 @@ export type MoveCheck = {
    * the remembered ones copies these too.
    */
   local: Array<string>;
+};
+
+/**
+ * Pushing a moved branch to the remote branch it goes to.
+ */
+export type MovePush = {
+  /**
+   * The remote, like "origin".
+   */
+  remote: string;
+  /**
+   * The remote branch, as it's called here: "origin/testing".
+   */
+  name: string;
+  /**
+   * Commits the remote branch has (as last fetched) that the commit hasn't: pushing
+   * replaces them, so it's a force push.
+   */
+  replaced: number;
 };
 
 /**
@@ -2432,7 +2563,8 @@ export type NewRequestInfo = {
    */
   bases: Array<string>;
   /**
-   * The one to suggest: the remote's default branch.
+   * The one to start on: the long-lived branch it was made from (main, develop, dev,
+   * release…), else the remote's default branch.
    */
   base: string | null;
   /**
@@ -3196,6 +3328,10 @@ export type RepoSummary = {
    */
   found: boolean;
   /**
+   * The checked-out commit's SHA (None before the first commit).
+   */
+  head: string | null;
+  /**
    * The checked-out branch (None when HEAD is detached).
    */
   branch: string | null;
@@ -3254,6 +3390,11 @@ export type RepositoryInfo = {
    * Why the repository couldn't be read, if it couldn't.
    */
   error: string | null;
+  /**
+   * For a repository inside WSL (on Windows): its distribution, its folder there, and
+   * the git that runs there.
+   */
+  wsl: WslRepository | null;
 };
 
 /**
@@ -3263,6 +3404,25 @@ export type RequestChange =
   | { kind: "draft"; draft: boolean }
   | { kind: "reviewers"; reviewers: Array<string> }
   | { kind: "autoMerge"; on: boolean; method?: string | null };
+
+/**
+ * What a new request for a branch would bring into one of the branches it could go into:
+ * read again when another one is picked than the one suggested.
+ */
+export type RequestChanges = {
+  /**
+   * Commits of the local branch that aren't on the remote yet.
+   */
+  unpushed: number;
+  /**
+   * The commits the request would bring into the base, oldest first (at most 50).
+   */
+  commits: Array<CommitMessage>;
+  /**
+   * Who owns the files it changes, by the repository's CODEOWNERS (most files first).
+   */
+  owners: Array<string>;
+};
 
 /**
  * One check (GitHub) or pipeline job (GitLab).
@@ -3572,6 +3732,11 @@ export type SearchResult = {
    * More commits matched than were listed.
    */
   truncated: boolean;
+  /**
+   * For a search of several ids at once ([`id_list`]): each id, in the order given, with
+   * the commits found that mention it.
+   */
+  listed?: Array<Mentions>;
 };
 
 /**
@@ -4293,6 +4458,15 @@ export type UpdateInfo = {
    */
   ready: boolean;
 };
+
+/**
+ * How this copy of Tributary gets new versions, for About Tributary to say.
+ */
+export type UpdatedBy =
+  | "itself"
+  | "dnf"
+  | "dnfWithoutRepository"
+  | "nothing";
 
 export type Upstream = {
   /**

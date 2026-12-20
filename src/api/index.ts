@@ -5,6 +5,7 @@ export * from "./ai";
 export * from "./actions";
 export * from "./avatars";
 export * from "./branches";
+export * from "./customCommands";
 export * from "./diagnostics";
 export * from "./folders";
 export * from "./diff";

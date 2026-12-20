@@ -53,7 +53,7 @@ pub struct Submodule {
 
 /// The submodules of the repository at `path`, in the order `.gitmodules` lists them.
 pub fn submodules(path: &Path) -> Result<Vec<Submodule>, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let Some(workdir) = repo.workdir().map(Path::to_owned) else {
         return Ok(Vec::new());
     };

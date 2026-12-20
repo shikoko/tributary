@@ -159,7 +159,7 @@ fn unquote(path: &str) -> String {
 
 /// What the team changed in the last `days` days, on every branch (merges left out).
 pub fn team_work(path: &Path, days: u32) -> Result<TeamWork, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .map(Path::to_owned)

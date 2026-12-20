@@ -76,7 +76,27 @@ export const CodeIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Curly braces: a value put in, like {branch}. */
+export const BracesIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M6 2.75c-1.25 0-1.75.6-1.75 1.75v1.6c0 .9-.45 1.4-1.5 1.9 1.05.5 1.5 1 1.5 1.9v1.6c0 1.15.5 1.75 1.75 1.75M10 2.75c1.25 0 1.75.6 1.75 1.75v1.6c0 .9.45 1.4 1.5 1.9-1.05.5-1.5 1-1.5 1.9v1.6c0 1.15-.5 1.75-1.75 1.75" />
+  </Icon>
+);
+
 /** A prompt in a window: a terminal. */
+export const FileIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 1.75h5.25l2.75 3v9.5H4z" />
+    <path d="M9.25 1.75v3H12" />
+  </Icon>
+);
+
+export const PlayIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 3.25v9.5L12.5 8z" />
+  </Icon>
+);
+
 export const TerminalIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.75" />
@@ -260,6 +280,16 @@ export const BranchPlusIcon = (p: IconProps) => (
     <circle cx="5" cy="3.5" r="1.5" />
     <circle cx="5" cy="12.5" r="1.5" />
     <path d="M5 5v6M11.5 2.5v5M9 5h5" />
+  </Icon>
+);
+
+/** A branch's label and an arrow to a commit: moving a branch there. */
+export const MoveBranchIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M2 10h5.2l1.8 2-1.8 2H2z" />
+    <circle cx="11.5" cy="3.5" r="1.5" />
+    <path d="M6.5 10V7.5a2 2 0 0 1 2-2H10" />
+    <path d="M8.5 3.8 10 5.5 8.5 7.2" />
   </Icon>
 );
 
@@ -703,6 +733,21 @@ export const DownloadIcon = (p: IconProps) => (
 export const SpinnerIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M13.75 8A5.75 5.75 0 1 1 8 2.25" />
+  </Icon>
+);
+
+/** A dot, filled: something that's open, like an app a custom command started. */
+export const DotIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="8" cy="8" r="3.5" fill="currentColor" stroke="none" />
+  </Icon>
+);
+
+/** A window with its title bar: an app that stays open. */
+export const WindowIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.75" />
+    <path d="M1.75 5.75h12.5M4 4.25h.01M5.75 4.25h.01" />
   </Icon>
 );
 

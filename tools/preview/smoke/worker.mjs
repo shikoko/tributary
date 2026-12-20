@@ -23,16 +23,23 @@ const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const browser = await engine.launch();
 // On a Mac, Tributary's menus are in the Mac's own menu bar, which a page in a browser hasn't
 // got, and the steps open them from the window's: so the page is told it's on Linux. The
-// engine drawing it and running it is still the browser's own.
+// engine drawing it and running it is still the browser's own. Playwright's WebKit says it's
+// a Mac on every system, Linux too.
 let userAgent;
-if (process.platform === "darwin") {
+if (process.platform === "darwin" || browserName === "webkit") {
   const probe = await browser.newPage();
   userAgent = (await probe.evaluate(() => navigator.userAgent)).replace(/\(Macintosh;[^)]*\)/, "(X11; Linux x86_64)");
   await probe.close();
 }
 
+// WebKit on Linux focuses a button when it's clicked, and Tab goes to it, as in Chromium; on a
+// Mac neither does, and that's the WebKit the Mac app's window uses. So off a Mac, its clicks
+// and Tab move the focus as a Mac's do (mac-focus.mjs), and a pull request's run (on Linux)
+// finds what only fails there.
+const likeAMac = browserName === "webkit" && process.platform !== "darwin";
+
 const name = basename(file, ".mjs");
-const session = await startSession({ browser, browserName, userAgent, axeSource, screenshots, name });
+const session = await startSession({ browser, browserName, userAgent, likeAMac, axeSource, screenshots, name });
 try {
   const { default: run } = await import(pathToFileURL(file).href);
   await run(session);

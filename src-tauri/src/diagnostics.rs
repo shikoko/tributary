@@ -51,6 +51,9 @@ pub struct RepositoryInfo {
     pub lfs: Option<LfsHealth>,
     /// Why the repository couldn't be read, if it couldn't.
     pub error: Option<String>,
+    /// For a repository inside WSL (on Windows): its distribution, its folder there, and
+    /// the git that runs there.
+    pub wsl: Option<crate::repo::WslRepository>,
 }
 
 /// The app's version, as the app knows it (set when it starts).
@@ -111,8 +114,9 @@ fn repository_info(path: &Path) -> RepositoryInfo {
         operation: None,
         lfs: None,
         error: None,
+        wsl: crate::repo::WslRepository::of(path),
     };
-    let repo = match gix::discover(path) {
+    let repo = match crate::repo::discover(path) {
         Ok(repo) => repo,
         Err(error) => {
             info.error = Some(error.to_string());

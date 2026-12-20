@@ -46,6 +46,14 @@ export function useSelection(commits: CommitRow[] | undefined) {
     });
   }, []);
 
+  /** Select `ids` together (newest first, as listed): the first is the one shown. */
+  const selectAll = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    anchor.current = ids[0];
+    setSelectedId(ids[0]);
+    setSelection(ids.length > 1 ? ids : null);
+  }, []);
+
   /** Esc: drop a multiple selection, or else close the details. */
   const clearStep = () => (selection ? setSelection(null) : setSelectedId(null));
 
@@ -66,6 +74,7 @@ export function useSelection(commits: CommitRow[] | undefined) {
     indexById,
     byId,
     select,
+    selectAll,
     keep,
     clear,
     clearStep,

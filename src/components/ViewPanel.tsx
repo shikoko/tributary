@@ -6,6 +6,7 @@ import { CheckIcon, GearIcon } from "./Icons";
 import { cornerOf, Joint, jointCorners, useJoinedButton } from "./Joint";
 import { Switch } from "./ui/Switch";
 import { t } from "../i18n";
+import { SwitchHighlight } from "./SwitchHighlight";
 
 interface Props {
   /**
@@ -43,6 +44,7 @@ const CI_DOT_NAMES: Record<CiDots, string> = { beside: t("viewPanel.beside"), ri
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
   return (
     <div className="diff-switch view-segmented" role="group" aria-label={label}>
+      <SwitchHighlight on={value} />
       {options.map((option) => (
         <button key={option.value} className={value === option.value ? "selected" : undefined} aria-pressed={value === option.value} onClick={() => onChange(option.value)}>
           <span className="button-label">{option.label}</span>

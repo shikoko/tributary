@@ -1,12 +1,14 @@
 import { t } from "../i18n";
+import { CUSTOM_COMMANDS, moveCommands, readCommands } from "./customCommands";
 // Moving Tributary's settings to another computer: everything kept in local storage,
 // except what only makes sense here (open tabs, places in lists, what you last saw of each
 // repository, folders, commit messages being written, notices dismissed, the accounts signed in to here). Repository settings (pins, protected and hidden branches, the issue tracker)
-// go along, and land on the repository with the same folder name there.
+// go along, and land on the repository with the same folder name there. So do custom commands
+// kept to one repository; which commands have run here (and so run without a warning) doesn't.
 
 const PREFIX = "tributary.";
 /** Kept here only. */
-const LOCAL_ONLY = [/^tabs\./, /^place\./, /^seen\./, /^speed\.offered$/, /^clone\.parent$/, /^recentRepositories$/, /^commitDrafts$/, /Dismissed$/, /^accounts\.signedIn$/, /^identities\.used$/];
+const LOCAL_ONLY = [/^tabs\./, /^place\./, /^seen\./, /^speed\.offered$/, /^clone\.parent$/, /^recentRepositories$/, /^commitDrafts$/, /Dismissed$/, /^accounts\.signedIn$/, /^identities\.used$/, /^customCommands\.trusted$/];
 
 export interface SettingsFile {
   app: "Tributary";
@@ -60,6 +62,15 @@ export function applySettings(file: unknown, storage: Storage, repositories: str
     try {
       JSON.parse(value);
     } catch {
+      continue;
+    }
+    // Commands kept to some repositories: to the ones with the same folder names here.
+    if (key === CUSTOM_COMMANDS) {
+      const saved = readCommands(JSON.parse(value));
+      const commands = moveCommands(saved, repositories);
+      commands.forEach((command, index) => command.repositories.forEach((path, at) => path !== saved[index].repositories[at] && moved.add(path)));
+      storage.setItem(PREFIX + key, JSON.stringify(commands));
+      settings++;
       continue;
     }
     const repo = repoKey(key);

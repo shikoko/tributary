@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { searchCommits, searchOverview, type CommitRow } from "../api";
-import type { SearchOverview, SearchResult } from "../api/generated";
-import { findMatches, findRefMatches, idsToLoad, matchingIds, searchPrefix, stepThrough, type SearchMode } from "../lib/search";
+import type { Mentions, SearchOverview, SearchResult } from "../api/generated";
+import { findMatches, findRefMatches, idList, idsToLoad, matchingIds, notMentioned, resultWithin, searchPrefix, stepThrough, type SearchMode } from "../lib/search";
 import { useStoredState } from "../lib/settings";
 
 export type { SearchMode };
@@ -24,6 +24,10 @@ export interface EverythingFound {
  *
  * With "Only these commits" on (remembered), the matches are loaded on their own instead
  * (`onlyIds`, which App loads, and `loadedOnly` says were): the others are hidden, not dimmed.
+ *
+ * A list of ticket ids (`idList`) finds the commits whose messages mention any of them, and
+ * says which ids none do. `within`, when the list shows only some commits (the ones a
+ * branch is missing, from Compare), keeps the matches to those.
  */
 export function useSearch(
   commits: CommitRow[] | undefined,
@@ -31,18 +35,29 @@ export function useSearch(
   selectedIndex: number | undefined,
   repoPath: string | null,
   loadedOnly: string[] = [],
+  within: Set<string> | null = null,
 ) {
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<SearchMode>("everything");
   const input = useRef<HTMLInputElement>(null);
   /** git's answer for a search of one kind. */
-  const [found, setFound] = useState<{ key: string; ids: Set<string>; truncated: boolean; error: string | null } | null>(null);
+  const [found, setFound] = useState<{ key: string; ids: Set<string>; truncated: boolean; listed: Mentions[] | null; error: string | null } | null>(null);
   /** git's answers for everything at once. */
   const [everything, setEverything] = useState<{ key: string } & EverythingFound>({ key: "", overview: null, code: null, error: null });
   const key = JSON.stringify([repoPath, mode, query.trim()]);
   const remote = mode !== "refs" && query.trim() !== "";
   const current = remote && mode !== "everything" && found?.key === key ? found : null;
-  const all = mode === "everything" && everything.key === key ? everything : null;
+  const answered = mode === "everything" && everything.key === key ? everything : null;
+  // What git found among the commits listed, while only some are (`within`).
+  const all = useMemo(() => {
+    if (!answered || !within) return answered;
+    const overview = answered.overview;
+    return {
+      ...answered,
+      overview: overview && { ...overview, messages: resultWithin(overview.messages, within), fileCommits: resultWithin(overview.fileCommits, within), hashes: resultWithin(overview.hashes, within) },
+      code: answered.code && resultWithin(answered.code, within),
+    };
+  }, [answered, within]);
   /** Jump to the first match when git's answer comes. */
   const jump = useRef(false);
 
@@ -64,8 +79,8 @@ export function useSearch(
         return;
       }
       searchCommits(repoPath, kind, query)
-        .then((result) => live && setFound({ key, ids: new Set(result.ids), truncated: result.truncated, error: null }))
-        .catch((e) => live && setFound({ key, ids: new Set(), truncated: false, error: String(e) }));
+        .then((result) => live && setFound({ key, ids: new Set(result.ids), truncated: result.truncated, listed: result.listed ?? null, error: null }))
+        .catch((e) => live && setFound({ key, ids: new Set(), truncated: false, listed: null, error: String(e) }));
     }, DEBOUNCE);
     return () => {
       live = false;
@@ -98,7 +113,14 @@ export function useSearch(
   const typedIn = showingOnly ? wholeHistory : commits;
 
   /** Every commit that matches, loaded or not; null while git is still looking for one kind. */
-  const matching = useMemo(() => matchingIds(mode, query, typedIn, current?.ids ?? null, allIds), [typedIn, query, mode, current, allIds]);
+  const matching = useMemo(() => {
+    const all = matchingIds(mode, query, typedIn, current?.ids ?? null, allIds);
+    return all && within ? new Set([...all].filter((id) => within.has(id))) : all;
+  }, [typedIn, query, mode, current, allIds, within]);
+  /** A list of ids searched for together (in messages, or everything), and those no match mentions. */
+  const list = mode === "messages" || mode === "everything" ? idList(query) : null;
+  const listed = mode === "everything" ? (all?.overview?.messages.listed ?? null) : (current?.listed ?? null);
+  const unmatched = useMemo(() => (list && listed && matching ? notMentioned(listed, matching) : []), [list, listed, matching]);
   const matches = useMemo(
     () => (commits && matching ? commits.flatMap((commit, index) => (matching.has(commit.id) ? [index] : [])) : []),
     [commits, matching],
@@ -171,7 +193,7 @@ export function useSearch(
   /** Commits git found for the search that aren't among the loaded ones. */
   const loaded = useMemo(() => new Set(commits?.map((commit) => commit.id)), [commits]);
   const foundIds = mode === "everything" ? allIds : (current?.ids ?? null);
-  const notLoaded = foundIds ? [...foundIds].filter((id) => !loaded.has(id)).length : 0;
+  const notLoaded = foundIds ? [...foundIds].filter((id) => !loaded.has(id) && (!within || within.has(id))).length : 0;
 
   return {
     query,
@@ -179,8 +201,15 @@ export function useSearch(
     input,
     matches,
     matchIds,
-    /** How many commits match, loaded or not; null while git is still looking (or there's no search). */
-    found: matching?.size ?? null,
+    /**
+     * How many commits match, loaded or not; null while git is still looking (or there's no
+     * search), and for a list of ids until git has said which commits mention each.
+     */
+    found: list && !listed ? null : (matching?.size ?? null),
+    /** The ids searched for together, when the search is a list of them (`idList`). */
+    list,
+    /** Those of `list` that none of the matches mention (once git has answered). */
+    unmatched,
     /** "Only these commits": hide the commits that don't match, instead of dimming them. */
     onlyMatches,
     setOnlyMatches,

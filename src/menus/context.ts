@@ -1,5 +1,5 @@
 // What the menus need from the app, and helpers they share with the dialogs.
-import type { Action, CommitRow, Lock, PullRequest, RebasedUpstream, RepoSnapshot, Rewrite, Stacked, Visibility, Worktree } from "../api";
+import type { Action, BranchMove, CommitRow, Lock, PullRequest, RebasedUpstream, RepoSnapshot, Rewrite, Stacked, Visibility, Worktree } from "../api";
 import type { BranchSync } from "../lib/branchSync";
 import type { PushDestination } from "../lib/pushDestinations";
 import type { PullRequestLookup } from "../lib/pullRequests";
@@ -7,6 +7,7 @@ import { type RefPill } from "../lib/refs";
 import { shortId } from "../lib/format";
 import type { SquashPlan } from "../lib/squash";
 import type { CompareRequest } from "../app/useComparison";
+import type { CommandPlace, CommandTarget, CustomCommand } from "../lib/customCommands";
 
 /** Dialogs the app can show. */
 export type OpenDialog =
@@ -80,6 +81,11 @@ export type OpenDialog =
   | { kind: "localHistory"; file?: string }
   /** Release notes for a tag: what went into it since the tag before. */
   | { kind: "releaseNotes"; tag: string }
+  /**
+   * Move local branch `branch` to `target` (and push it there when `push`), when `check` says
+   * that leaves commits on no branch, replaces commits on the remote, or the branch is protected.
+   */
+  | { kind: "moveBranch"; branch: string; target: CommitRow; push: boolean; check: BranchMove }
   /** Split a commit in two; `later`: how many commits come after it on the branch. */
   | { kind: "splitCommit"; commit: CommitRow; later: number }
   /** Start bisecting from `good` (which worked), or one chosen in the dialog, to the checked-out commit. */
@@ -137,6 +143,14 @@ export interface MenuContext {
   squash: () => void;
   /** The commit is in the checked-out commit's history (and isn't it). */
   beforeHead: (commit: CommitRow) => boolean;
+  /** Whether commit `to` is in commit `from`'s history, as far as the loaded commits tell (undefined when they can't). */
+  reaches: (from: string, to: string) => boolean | undefined;
+  /**
+   * Move local branch `branch`, which isn't checked out, to `target`, and push it there too
+   * when `push`. It asks first when that leaves commits on no branch, replaces commits on the
+   * remote, or the branch is protected.
+   */
+  moveBranch: (branch: string, target: CommitRow, push: boolean) => void;
   openUrl: (url: string) => void;
   /** The repository's working trees, to know which branches are checked out elsewhere. */
   worktrees: Worktree[];
@@ -146,6 +160,21 @@ export interface MenuContext {
   compare: (request: CompareRequest) => void;
   /** Say what was done, like "Copied the commit as a patch". */
   notify: (text: string) => void;
+  /** Custom commands (Settings → Custom commands); none offered without. */
+  customCommands?: CustomCommandMenu;
+}
+
+/** What the menus need for custom commands. */
+export interface CustomCommandMenu {
+  list: CustomCommand[];
+  /** The repository's remotes' addresses, by name, as far as they're known. */
+  addresses: Record<string, string>;
+  /** Run a command picked on `target` (asking first when it should). */
+  pick: (command: CustomCommand, target: CommandTarget) => void;
+  /** Make a new command, offered in `place`. */
+  add: (place: CommandPlace) => void;
+  /** Settings → Custom commands. */
+  manage: () => void;
 }
 
 /** What to call a commit when comparing: its (first) local branch, or its short id. */

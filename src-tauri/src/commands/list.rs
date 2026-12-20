@@ -139,6 +139,7 @@ commands! {
         open_repository(path: String, limit: Option<usize>, include_status: Option<bool>, first_parent: Option<bool>, hidden: Option<Vec<String>>, solo: Option<Vec<String>>, paths: Option<Vec<String>>, only: Option<Vec<String>>) -> repo::RepoSnapshot;
         commit_details(path: String, id: String) -> repo::CommitDetails;
         compare_commits(path: String, from: String, to: String, split: bool) -> repo::Comparison;
+        missing_commits(path: String, from: String, from_branch: Option<String>, to: String, to_branch: Option<String>) -> repo::MissingCommits;
         actor_names(path: String, at: Option<String>, fallback: Option<String>, files: Vec<String>) -> std::collections::HashMap<String, crate::unreal::ActorName>;
         init_repository(path: String) -> String;
         prune_candidates(path: String, idle_days: Option<u32>) -> actions::PruneInfo;
@@ -170,6 +171,7 @@ commands! {
         remotes(path: String) -> Vec<actions::RemoteInfo>;
         patch_info(path: String, file: String) -> actions::PatchInfo;
         merge_check(path: String, from: String, into: Option<String>) -> actions::MergeCheck;
+        branch_move(path: String, branch: String, to: String) -> actions::BranchMove;
         save_settings_file(file: String, text: String) -> ();
         read_settings_file(file: String) -> String;
         export_settings_to_repository(url: String, contents: String) -> String;
@@ -217,6 +219,7 @@ commands! {
         avatars(path: String, emails: Vec<String>) -> std::collections::HashMap<String, Option<String>>;
         pull_requests(path: String) -> Vec<github::PullRequest>;
         new_request_info(path: String, branch: String, local: Option<String>) -> crate::requests::NewRequestInfo;
+        request_changes(path: String, remote: String, branch: String, local: Option<String>, base: String) -> crate::requests::RequestChanges;
         create_pull_request(path: String, request: crate::requests::NewRequest) -> github::PullRequest;
         pull_request_details(path: String, number: u64) -> crate::requests::RequestDetails;
         request_conversation(path: String, number: u64) -> crate::reviews::Conversation;
@@ -267,12 +270,15 @@ commands! {
         remote_state(path: String) -> repo::RemoteState;
         commits_between(path: String, from: String, to: String) -> repo::NewCommits;
         diagnostics(path: Option<String>) -> diagnostics::Diagnostics;
+        custom_program_runs(path: String, program: String) -> bool;
+        custom_program_is_app(path: String, program: String) -> bool;
     }
     // Quick, and can't fail.
     sync {
         forget_avatars() -> ();
         forget_missing_avatars() -> ();
         stop_update_restart() -> ();
+        updated_by() -> updates::UpdatedBy;
         report_problem(what: String) -> Option<String>;
         take_recovery_note() -> Option<String>;
         startup_folders() -> Vec<String>;
@@ -280,6 +286,7 @@ commands! {
         cancel_action(path: Option<String>) -> bool;
         activity_log() -> Vec<git::LogEntry>;
         answer_git_prompt(id: u64, answer: Option<git::askpass::GitPromptAnswer>) -> ();
+        stop_custom_command(id: u64) -> bool;
     }
     // Need the app itself: its window, its events, or the files it's installed with.
     app {
@@ -292,6 +299,8 @@ commands! {
         download_update() -> ();
         restart_to_update() -> bool;
         third_party_notices() -> Notices;
+        run_custom_command(id: u64, path: String, program: String, args: Vec<String>, as_app: bool) -> crate::custom_commands::CommandEnd;
+        open_custom_file(path: String, file: String) -> String;
     }
 }
 

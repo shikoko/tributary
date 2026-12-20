@@ -334,6 +334,17 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     await changes.locator(".changes-file").first().locator(".diff-row.added").first().waitFor({ timeout: 10_000 });
     await changes.getByRole("button", { name: "Show 200 more of the 2,200 files left" }).click();
     await page.waitForFunction(() => document.querySelectorAll(".commit-changes .changes-file").length === 400, null, { timeout: 5000 });
+    // Expand all opens every file drawn, but still reads only the ones near the view.
+    await changes.evaluate((element) => element.scrollTo({ top: 0 }));
+    await changes.getByRole("button", { name: "Expand all" }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".commit-changes .changes-fold[aria-expanded='false']").length === 0, null, { timeout: 5000 });
+    await changes.locator(".changes-file").nth(1).locator(".diff-row").first().waitFor({ timeout: 10_000 });
+    await page.waitForTimeout(500);
+    const read = await changes.locator(".diff-lines").count();
+    expect(read > 0 && read < 100, `${read} of the 400 files' changes were read`);
+    // Folded again, for the steps after.
+    await changes.getByRole("button", { name: "Collapse all" }).click();
+    await changes.locator(".diff-lines").first().waitFor({ state: "detached", timeout: 5000 });
     await panel.getByRole("button", { name: "Details", exact: true }).click();
     await panel.locator(".files .file").first().waitFor({ timeout: 5000 });
   });

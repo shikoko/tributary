@@ -2,3 +2,4 @@
 export { canResetTo, pillRefNames, splitRemoteBranch, worktreeOf, type MenuContext, type OpenDialog } from "./context";
 export { commitMenu, selectionMenu, stashMenu, uncommittedMenu } from "./commitMenus";
 export { checkoutFor, deleteAnyway, dropMenu, pillForEntry, pillMenu } from "./labelMenus";
+export { dropChoice } from "./dropChoice";

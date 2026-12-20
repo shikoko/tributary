@@ -57,7 +57,7 @@ fn folders_in(git: &Git, tree: &str) -> Vec<String> {
 
 /// How the repository's working tree is checked out, and the folders it could have.
 pub fn sparse_settings(path: &Path) -> Result<SparseSettings> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .ok_or("This repository has no working tree.")?

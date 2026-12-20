@@ -119,7 +119,7 @@ fn read_patch(file: &Path) -> Result<String> {
 
 /// What `file` holds, and whether it applies to the repository's files as they are.
 pub fn patch_info(path: &Path, file: &Path) -> Result<PatchInfo> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .ok_or("This repository has no working tree.")?
@@ -145,7 +145,7 @@ pub fn patch_info(path: &Path, file: &Path) -> Result<PatchInfo> {
 /// The commits `ids` as one patch, oldest first (merge commits are left out: a patch can't
 /// hold one).
 pub fn patch_text(path: &Path, ids: &[String]) -> Result<String> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     if ids.is_empty()

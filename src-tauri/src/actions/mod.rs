@@ -30,6 +30,7 @@ mod lfs_prefetch;
 mod lfs_settings;
 mod local_history;
 mod merge_check;
+mod move_branch;
 mod partial;
 mod patches;
 mod prune;
@@ -97,6 +98,7 @@ pub use lfs_prefetch::prefetch_lfs;
 pub use lfs_settings::{LfsFolder, LfsSettings, LfsSuggestion, lfs_settings};
 pub use local_history::{Snapshot, SnapshotFile, local_history, take_snapshot};
 pub use merge_check::{MergeCheck, MergeOutcome, merge_check};
+pub use move_branch::{BranchMove, MovePush, branch_move};
 pub use partial::LineMode;
 pub use patches::{PatchCommit, PatchFile, PatchInfo, patch_info, patch_text};
 pub use prune::{
@@ -113,8 +115,8 @@ pub use remote::{UnseenCommit, UnseenCommits, unseen_commits};
 pub use remote_settings::{RemoteInfo, remotes};
 pub use rewrites::{BranchVersion, CommitPair, PairStatus, RangeDiff, branch_versions, range_diff};
 pub use search::{
-    AuthorMatch, FileMatch, FoundCommit, SearchMode, SearchOverview, SearchResult, search_commits,
-    search_overview,
+    AuthorMatch, FileMatch, FoundCommit, Mentions, SearchMode, SearchOverview, SearchResult,
+    id_list, mentions, search_commits, search_overview,
 };
 pub use setup_check::{CheckStatus, Engine, ProjectSetup, SetupCheck, SetupFix, project_setup};
 pub use shelves::{Shelf, ShelfFile, shelves};
@@ -161,6 +163,17 @@ pub enum Action {
         branch: String,
         from: String,
         to: String,
+    },
+    /// Move `branch`, which isn't checked out, from `from` to commit `to`, like
+    /// `git branch --force`. With `push`, its remote branch is moved there too: a force push
+    /// (with a lease) when that leaves commits behind on the remote.
+    MoveBranchTo {
+        branch: String,
+        from: String,
+        to: String,
+        #[ts(as = "Option<_>", optional)]
+        #[serde(default)]
+        push: bool,
     },
     /// Check out a commit without a branch (detached HEAD).
     CheckoutCommit { id: String },
@@ -769,7 +782,7 @@ pub fn run_with_progress(
 
 /// Where HEAD is, before an action: its branch (none when detached), and its commit.
 fn where_head_is(path: &Path) -> describe::Before {
-    let Ok(repo) = gix::discover(path) else {
+    let Ok(repo) = crate::repo::discover(path) else {
         return describe::Before::default();
     };
     describe::Before {
@@ -784,7 +797,7 @@ fn perform(
     on_progress: &dyn Fn(Progress),
     extra: &mut Extra,
 ) -> Result<String, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let workdir = repo
         .workdir()
         .ok_or("This repository has no working tree, so this can't be done here.")?
@@ -819,6 +832,12 @@ fn perform(
         Action::MoveBranch { branch, from, to } => {
             rebased::move_branch(&repo, &git, branch, from, to, on_progress)
         }
+        Action::MoveBranchTo {
+            branch,
+            from,
+            to,
+            push,
+        } => move_branch::move_branch_to(&repo, &git, branch, from, to, push, on_progress),
         Action::CheckoutCommit { id } => branches::checkout_commit(&repo, &git, id, on_progress),
         Action::CreateBranch { name, id, checkout } => {
             branches::create_branch(&repo, &git, name, id, checkout, on_progress)

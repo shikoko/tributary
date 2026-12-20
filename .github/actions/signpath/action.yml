@@ -1,20 +1,21 @@
 name: Sign with SignPath
 description: >-
-  Signs Windows files with SignPath (Authenticode), in place: they're sent as one of the run's
-  artifacts, in a folder named for their architecture, as the project's artifact configuration
-  expects (.github/signpath/artifact-configuration.xml), and replaced with the signed ones.
+  Signs the Windows files in a folder with SignPath (Authenticode), in place. The folder has a
+  folder for each processor (x64, arm64) holding that round's files, as the project's artifact
+  configuration expects (.github/signpath/artifact-configuration.xml). It's sent to SignPath as
+  one of the run's artifacts, so both processors' files are one signing request, and its files
+  are replaced with the signed ones.
 inputs:
   name:
-    description: The artifact's name, unique in the run (like program-x64)
+    description: The artifact's name, unique in the run (like program)
     required: true
-  arch:
-    description: The folder the files go in (x64 or arm64)
-    required: true
-  files:
-    description: The files to sign, one per line
+  folder:
+    description: The folder of files to sign, with a folder for each processor (x64, arm64)
     required: true
   policy:
-    description: The SignPath signing policy (test-signing or release-signing)
+    description: >-
+      The SignPath signing policy: test-signing, or release-signing (SignPath Foundation's
+      certificate, whose signing requests wait for the maintainer's approval)
     required: true
   version:
     description: The version the files carry, which SignPath checks
@@ -25,30 +26,18 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Gather the files
-      shell: bash
-      env:
-        NAME: ${{ inputs.name }}
-        ARCH: ${{ inputs.arch }}
-        FILES: ${{ inputs.files }}
-      run: |
-        rm -rf "signpath/$NAME"
-        mkdir -p "signpath/$NAME/unsigned/$ARCH"
-        while IFS= read -r file; do
-          [ -n "$file" ] || continue
-          cp "$file" "signpath/$NAME/unsigned/$ARCH/"
-        done <<<"$FILES"
-        ls -lR "signpath/$NAME/unsigned"
-
     - name: Upload them for SignPath
       id: upload
       uses: actions/upload-artifact@v7
       with:
         name: signpath-${{ inputs.name }}
-        path: signpath/${{ inputs.name }}/unsigned
+        path: ${{ inputs.folder }}
         if-no-files-found: error
         retention-days: 1
 
+    # With SignPath Foundation's certificate, the request waits for the maintainer to approve it
+    # in SignPath, which emails a link to it: for up to five and three quarter hours, nearly a
+    # job's longest run (six hours). The test certificate's are signed straight away.
     - name: Sign them
       uses: signpath/github-action-submit-signing-request@v3
       with:
@@ -58,7 +47,8 @@ runs:
         signing-policy-slug: ${{ inputs.policy }}
         github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
         wait-for-completion: true
-        output-artifact-directory: signpath/${{ inputs.name }}/signed
+        wait-for-completion-timeout-in-seconds: ${{ inputs.policy == 'release-signing' && '20700' || '600' }}
+        output-artifact-directory: signpath/${{ inputs.name }}
         parameters: |
           version: ${{ toJSON(inputs.version) }}
 
@@ -66,32 +56,40 @@ runs:
       shell: bash
       env:
         NAME: ${{ inputs.name }}
-        ARCH: ${{ inputs.arch }}
-        FILES: ${{ inputs.files }}
+        FOLDER: ${{ inputs.folder }}
       run: |
-        while IFS= read -r file; do
-          [ -n "$file" ] || continue
-          signed="signpath/$NAME/signed/$ARCH/$(basename "$file")"
-          if [ ! -f "$signed" ]; then
-            echo "::error::SignPath sent back no $(basename "$file")."
-            ls -lR "signpath/$NAME/signed" || true
+        signed="signpath/$NAME"
+        count=0
+        while IFS= read -r -d '' file; do
+          relative=${file#"$FOLDER"/}
+          if [ ! -f "$signed/$relative" ]; then
+            echo "::error::SignPath sent back no $relative."
+            ls -lR "$signed" || true
             exit 1
           fi
-          cp "$signed" "$file"
-        done <<<"$FILES"
+          cp "$signed/$relative" "$file"
+          count=$((count + 1))
+        done < <(find "$FOLDER" -type f -print0)
+        echo "$count files signed."
 
-    # Each file has a signature now. With the test certificate, Windows doesn't trust it
-    # (it isn't from a certificate authority), so only that it's there is checked.
+    # Each file has a signature now. SignPath Foundation's certificate is from a certificate
+    # authority, so Windows trusts it, and the signature has to be valid. Windows doesn't trust
+    # the test certificate, so only that it's there is checked.
     - name: Check they're signed
       shell: pwsh
       env:
-        FILES: ${{ inputs.files }}
+        FOLDER: ${{ inputs.folder }}
+        POLICY: ${{ inputs.policy }}
       run: |
-        foreach ($file in ($env:FILES -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
-          $signature = Get-AuthenticodeSignature -FilePath $file
+        foreach ($file in Get-ChildItem -Path $env:FOLDER -Recurse -File) {
+          $signature = Get-AuthenticodeSignature -FilePath $file.FullName
           if (-not $signature.SignerCertificate) {
-            Write-Output "::error::$file isn't signed: $($signature.StatusMessage)"
+            Write-Output "::error::$($file.FullName) isn't signed: $($signature.StatusMessage)"
             exit 1
           }
-          Write-Output "$file is signed by $($signature.SignerCertificate.Subject) ($($signature.Status))"
+          if ($env:POLICY -eq 'release-signing' -and $signature.Status -ne 'Valid') {
+            Write-Output "::error::$($file.FullName)'s signature isn't valid: $($signature.StatusMessage)"
+            exit 1
+          }
+          Write-Output "$($file.FullName) is signed by $($signature.SignerCertificate.Subject) ($($signature.Status))"
         }

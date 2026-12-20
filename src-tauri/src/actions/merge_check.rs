@@ -63,7 +63,7 @@ fn conflicted_files(output: &str) -> Vec<String> {
 
 /// How merging `from` into `into` (the checked-out commit, when None) would go.
 pub fn merge_check(path: &Path, from: &str, into: Option<&str>) -> Result<MergeCheck> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     let from = revision_name(&repo, from)?;

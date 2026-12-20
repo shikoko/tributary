@@ -6,6 +6,7 @@ import { openInBrowser, webRemote } from "../lib/weblinks";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DeleteBranchDialog, DeleteRemoteBranchDialog } from "../components/DeleteBranchDialogs";
 import { ForcePushDialog } from "../components/ForcePushDialog";
+import { MoveBranchDialog } from "../components/MoveBranchDialog";
 import { ChooseUpstreamDialog } from "../components/ChooseUpstreamDialog";
 import { PushBranchesDialog } from "../components/PushBranchesDialog";
 import { KeepRememberedDialog } from "../components/KeepRememberedDialog";
@@ -413,6 +414,26 @@ function ForcePush({ dialog }: Shown<"forcePush">) {
   );
 }
 
+function MoveBranch({ dialog }: Shown<"moveBranch">) {
+  const { act, byId, closeDialog, protectedBranches } = useOpenRepository();
+  const { branch, target, push, check } = dialog;
+  return (
+    <MoveBranchDialog
+      branch={branch}
+      target={target}
+      from={byId.get(check.from)}
+      push={push}
+      check={check}
+      protectedBranch={protectedBranches.includes(branch)}
+      onCancel={() => closeDialog()}
+      onMove={() => {
+        closeDialog();
+        void act({ kind: "moveBranchTo", branch, from: check.from, to: target.id, push }, { confirmed: true });
+      }}
+    />
+  );
+}
+
 function Stash({ dialog }: Shown<"stash">) {
   const { closeDialog, finished, snapshot } = useOpenRepository();
   if (!(snapshot.worktree)) return null;
@@ -688,6 +709,7 @@ const DIALOGS: { [K in Kind]: (props: Shown<K>) => React.ReactNode } = {
   protectedAction: ProtectedAction,
   chooseUpstream: ChooseUpstream,
   forcePush: ForcePush,
+  moveBranch: MoveBranch,
   stash: Stash,
   rename: Rename,
   deleteBranch: DeleteBranch,

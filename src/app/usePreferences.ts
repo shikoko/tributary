@@ -10,6 +10,7 @@ import { UPDATE_OTHERS_KEY } from "../lib/branchUpdate";
 import { APPEARANCE_KEY } from "./useAppearance";
 import { SKIP_INTRO_KEY } from "../components/IgnoreReasonDialog";
 import type { DetailsTab } from "../components/CommitDetails";
+import type { BranchDrops } from "../menus/dropChoice";
 
 /** How wide the details panel is at first: its Changes tab, every file's changes, is wider. */
 export const DETAILS_WIDTH = 380;
@@ -60,6 +61,8 @@ export function usePreferences() {
   /** After pushing: ask to release the locks on the pushed files, release them, or keep them. */
   const [releaseLocks, setReleaseLocks] = useStoredState<ReleaseLocks>("locks.release", "ask");
   const [submoduleUpdates, setSubmoduleUpdates] = useStoredState<SubmoduleUpdates>("submodules.update", "ask");
+  /** What dropping a branch's label (or a tag's) on a commit does: show the choices, or one of them straight away (see menus/dropChoice). */
+  const [branchDrops, setBranchDrops] = useStoredState<BranchDrops>("drops.branch", "ask");
   /** Guided tours: never offered (Help → Tours still has them), offered or taken already, finished, and Getting started waiting for someone new's first repository. */
   const [toursOff, setToursOff] = useStoredState("tours.off", false);
   const [skipIgnoreIntro, setSkipIgnoreIntro] = useStoredState(SKIP_INTRO_KEY, false);
@@ -96,7 +99,7 @@ export function usePreferences() {
     firstParentOnly, setFirstParentOnly, profilePictures, setProfilePictures, previews, setPreviews,
     activityOpen, setActivityOpen, fetchMinutes, setFetchMinutes, updateOthers, setUpdateOthers, newCommitNotices, setNewCommitNotices, requestNotices, setRequestNotices,
     autoUpdate, setAutoUpdate, betaUpdates, setBetaUpdates, largeFileMB, setLargeFileMB, autoLock, setAutoLock, releaseLocks, setReleaseLocks,
-    submoduleUpdates, setSubmoduleUpdates, appearance, setAppearance,
+    submoduleUpdates, setSubmoduleUpdates, branchDrops, setBranchDrops, appearance, setAppearance,
     simpleMode, setSimpleMode,
     toursOff, setToursOff, skipIgnoreIntro, setSkipIgnoreIntro, toursSeen, setToursSeen, toursDone, setToursDone, toursFirst, setToursFirst,
     historyMinutes, setHistoryMinutes, historyMaxMB, setHistoryMaxMB, historyDays, setHistoryDays,
@@ -111,3 +114,4 @@ export type Preferences = ReturnType<typeof usePreferences>;
 export type ReleaseLocks = "ask" | "always" | "never";
 /** After a checkout or pull leaves submodules behind: offer to update them, update them, or say nothing. */
 export type SubmoduleUpdates = "ask" | "always" | "never";
+

@@ -1,0 +1,99 @@
+/* Custom commands: the window that asks before one runs, and their runs in the Activity
+   panel. (Setting one up is in command-setup.css.) */
+.run-custom-command {
+  width: min(540px, 100%);
+}
+
+.run-custom-command .dialog-form {
+  gap: var(--space-12);
+}
+
+.custom-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.custom-preview-label {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+/* Exactly what runs, as it would be typed in a terminal. */
+.custom-line {
+  margin: 0;
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.run-custom-command .custom-imported {
+  margin-top: 0;
+}
+
+/* A command's line in Settings, under its name. */
+.settings-code {
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* In the Activity panel: each run, with Stop beside one that's running. */
+.custom-run-line {
+  display: flex;
+  align-items: center;
+}
+
+.custom-run-line .activity-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.custom-run-name {
+  flex: none;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.activity-status.running {
+  color: var(--accent-text);
+}
+
+.activity-badge.custom-running {
+  color: var(--accent-text);
+}
+
+/* An app a command started, while it's open. */
+.activity-badge.custom-open {
+  background: rgb(var(--success-rgb) / 0.14);
+  color: var(--success-text);
+}
+
+.custom-run-stop {
+  flex: none;
+  margin-right: var(--space-14);
+}
+
+.custom-run .activity-output pre {
+  max-height: 240px;
+}
+
+.custom-run-code {
+  margin-top: var(--space-6);
+  color: var(--danger-text);
+  font-size: var(--type-xs);
+}

@@ -253,7 +253,7 @@ fn kinds(count: usize) -> String {
 
 /// How the repository at `path` is set up for a game project, check by check.
 pub fn project_setup(path: &Path) -> Result<ProjectSetup, Error> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     let listed = git.run(&["ls-files", "-z"]).unwrap_or_default();

@@ -125,7 +125,7 @@ fn items_from(log: &str) -> Vec<(ReleaseItem, Option<String>)> {
 
 /// What went into `to` (a tag, branch or commit) since `from` (the tag before it when None).
 pub fn release_notes(path: &Path, to: &str, from: Option<&str>) -> Result<ReleaseNotes> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     let to = revision_name(&repo, to)?;

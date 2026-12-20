@@ -195,7 +195,7 @@ fn find_tools(version: Option<&str>) -> Vec<PathBuf> {
 
 /// The repository's Unity project, the Smart Merge programs found, and whether it's set up.
 pub fn unity_setup(path: &Path) -> Result<UnitySetup> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let Some(workdir) = repo.workdir().map(Path::to_path_buf) else {
         return Ok(UnitySetup::default());
     };

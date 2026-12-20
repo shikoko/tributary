@@ -4,6 +4,7 @@ import type { RepoSnapshot } from "../api";
 import { describeCount } from "../lib/branchSync";
 import { shortId } from "../lib/format";
 import { isMac, modKey } from "../lib/platform";
+import { pasteOnOneLine } from "../lib/search";
 import {
   BranchIcon,
   ChevronDownIcon,
@@ -159,10 +160,10 @@ export function Toolbar(props: Props) {
 
       <div className="search" role="search">
         <SearchIcon size={14} />
-        {/* As wide as the kind chosen, not the longest one: the hidden copy of its name
-            sizes the box, and the menu lies over it. */}
+        {/* As wide as the kind chosen, not the longest one: its name shows in the box and
+            sizes it, and the menu lies over it with its own words hidden (repository.css). */}
         <span className="search-mode-box">
-          <span className="search-mode-size" aria-hidden="true">
+          <span className="search-mode-label" aria-hidden="true">
             {MODES.find((entry) => entry.mode === search.mode)?.label}
           </span>
           <select
@@ -183,6 +184,14 @@ export function Toolbar(props: Props) {
           ref={searchInput}
           value={search.query}
           onChange={(event) => props.onSearch(event.target.value)}
+          onPaste={(event) => {
+            const input = event.currentTarget;
+            const start = input.selectionStart ?? input.value.length;
+            const next = pasteOnOneLine(input.value, start, input.selectionEnd ?? start, event.clipboardData.getData("text"));
+            if (next === null) return;
+            event.preventDefault();
+            props.onSearch(next);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();

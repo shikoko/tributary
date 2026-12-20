@@ -11,6 +11,7 @@ import { Button } from "./ui/Button";
 import { Switch } from "./ui/Switch";
 import { localeOr, t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { SwitchHighlight } from "./SwitchHighlight";
 
 /** How many forks are compared with their originals at once. */
 const AT_ONCE = 4;
@@ -221,6 +222,7 @@ export function ForksView({ auto, setAuto, servers, every, onSignIn, openUrl, on
         {sites.length > 1 && (
           <div className="forks-sites-row">
             <div className="forks-sites diff-switch" role="group" aria-label={t("forksView.showTheForksOn")}>
+              <SwitchHighlight on={showing} />
             {[null, ...sites].map((each) => (
               <button key={each ?? ""} className={showing === each ? "selected" : undefined} aria-pressed={showing === each} onClick={() => setSite(each)}>
                 <span className="button-label">

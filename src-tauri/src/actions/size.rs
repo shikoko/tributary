@@ -89,7 +89,7 @@ pub fn kind_of(path: &str) -> String {
 
 /// What makes the repository at `path` big.
 pub fn repo_size(path: &Path) -> Result<RepoSize> {
-    let repo = gix::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
     let folder = repo.workdir().unwrap_or_else(|| repo.git_dir()).to_owned();
     let git = Git::find(folder)?.in_background();
     // Every file version's size and size on disk, by id.

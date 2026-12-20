@@ -1,21 +1,23 @@
 import type { ColumnOptions, LabelPlace } from "../components/CommitList";
 import { appearanceRows } from "../components/AppearanceRows";
-import { AiIcon, BranchIcon, ClockIcon, ColumnsIcon, ContrastIcon, DiffIcon, FetchIcon, ForkIcon, GearIcon, GitHubIcon, GlobeIcon, HistoryIcon, KeyIcon, LockIcon, SidebarIcon, TransferIcon, UserIcon } from "../components/Icons";
+import { AiIcon, BranchIcon, ClockIcon, ColumnsIcon, ContrastIcon, DiffIcon, FetchIcon, ForkIcon, GearIcon, GitHubIcon, GlobeIcon, HistoryIcon, KeyIcon, LockIcon, SidebarIcon, TerminalIcon, TransferIcon, UserIcon } from "../components/Icons";
 import { describeForkRun, type ForkSyncEvery } from "../lib/forks";
 import { SshKeys } from "../components/SshKeys";
 import { SIDEBAR_SECTIONS } from "../components/sidebar/WorkLists";
 import { describeRun, nextRun, type ScheduleDays } from "../lib/schedule";
-import type { SettingRow, SettingsSection } from "../components/SettingsDialog";
+import type { SettingRow, SettingsPage, SettingsSection } from "../components/SettingsDialog";
 import type { BitbucketStatus, GitHubStatus, GitLabStatus } from "../api";
 import { accountsOn, avatarName, BITBUCKET_ORG, CODEBERG, FORGEJO_SECTION, forgejoName, GITHUB_COM, GITLAB_COM, siteName, type Forge, type ForgejoServer, type SignedInAccount } from "./useAccounts";
 import { Avatar } from "../components/Avatar";
 import type { Theme } from "../lib/appearance";
 import { FETCH_MINUTES, HISTORY_MINUTES, SCHEDULE_TIMES, ZOOM_LEVELS } from "./constants";
 import type { NewCommitNotices, Preferences, ReleaseLocks, SubmoduleUpdates } from "./usePreferences";
+import type { BranchDrops } from "../menus/dropChoice";
 import { Button } from "../components/ui/Button";
 import { AI_SECTION } from "../lib/ai";
 import { describeIdentity, type Identity } from "../lib/identities";
 import { IdentityBadge } from "../components/IdentityBadge";
+import { describeCommand, typedLine, type CustomCommand } from "../lib/customCommands";
 import { availableLanguages, list, locale, SYSTEM, t } from "../i18n";
 import { chosenLanguage, languageChoices, switchLanguage } from "../i18n/choices";
 
@@ -24,6 +26,8 @@ export const DIFF_SECTION = "Diff and merge";
 
 /** The Settings section with your identities, to open it at. */
 export const IDENTITIES_SECTION = "Identities";
+/** The Settings section with your custom commands, to open it at. */
+export const CUSTOM_COMMANDS_SECTION = "Custom commands";
 /** The SSH keys section's id, to open Settings at it. */
 export const SSH_KEYS_SECTION = "SSH keys";
 
@@ -53,6 +57,14 @@ interface Options {
     /** Change one, or (null) make a new one. */
     onEdit: (identity: Identity | null) => void;
   };
+  /** Your own commands, in the menus and the command palette. */
+  customCommands: {
+    list: CustomCommand[];
+    /** Change one, or (null) make a new one. */
+    onEdit: (command: CustomCommand | null) => void;
+    /** One being made or changed, on a page of its own in place of the list. */
+    page?: SettingsPage;
+  };
   /** Which diff and merge tools git opens. */
   diffTools: SettingRow[];
   /** Writing commit messages with AI. */
@@ -66,10 +78,10 @@ interface Options {
 }
 
 /** Everything in the Settings window: the app's own settings (each repository has its own window). */
-export function settingsSections({ preferences, onFetchLatestNow, accounts, identities, diffTools, ai, apps, transfer, theme }: Options): SettingsSection[] {
+export function settingsSections({ preferences, onFetchLatestNow, accounts, identities, customCommands, diffTools, ai, apps, transfer, theme }: Options): SettingsSection[] {
   const { reopenTabs, setReopenTabs, autoFetch, setAutoFetch, fetchMinutes, setFetchMinutes, updateOthers, setUpdateOthers } = preferences;
   const { newCommitNotices, setNewCommitNotices, requestNotices, setRequestNotices, largeFileMB, setLargeFileMB, autoLock, setAutoLock, dense, setDense } = preferences;
-  const { releaseLocks, setReleaseLocks, submoduleUpdates, setSubmoduleUpdates } = preferences;
+  const { releaseLocks, setReleaseLocks, submoduleUpdates, setSubmoduleUpdates, branchDrops, setBranchDrops } = preferences;
   const { daySeparators, setDaySeparators, previews, setPreviews, profilePictures, setProfilePictures, prNumbers, setPrNumbers } = preferences;
   const { columnOptions, setColumnOptions, zoom, setZoom, hiddenSections, setHiddenSections } = preferences;
   const { historyMinutes, setHistoryMinutes, historyMaxMB, setHistoryMaxMB, historyDays, setHistoryDays } = preferences;
@@ -137,6 +149,22 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, iden
             { value: "never", label: t("settingsSections.leaveThemAsTheyAre") },
           ],
           set: (value) => setSubmoduleUpdates(value as SubmoduleUpdates),
+        },
+        {
+          kind: "select",
+          label: t("settingsSections.whenYouDropABranchOnACommit"),
+          hint: t("settingsSections.holdShiftAsYouDropToSeeEveryChoice"),
+          value: branchDrops,
+          options: [
+            { value: "ask", label: t("settingsSections.showTheChoices") },
+            { value: "move", label: t("settingsSections.moveTheBranchThere") },
+            { value: "movePush", label: t("settingsSections.moveTheBranchThereAndPushIt") },
+            { value: "merge", label: t("settingsSections.mergeItIntoTheCheckedOutBranch") },
+            { value: "mergeCommit", label: t("settingsSections.mergeItWithAMergeCommit") },
+            { value: "squash", label: t("settingsSections.squashItIntoTheCheckedOutBranch") },
+            { value: "rebase", label: t("settingsSections.rebaseTheCheckedOutBranchOntoIt") },
+          ],
+          set: (value) => setBranchDrops(value as BranchDrops),
         },
       ],
     },
@@ -618,6 +646,39 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, iden
       title: t("settingsSections.ai"),
       icon: <AiIcon size={15} />,
       rows: ai,
+    },
+    {
+      id: CUSTOM_COMMANDS_SECTION,
+      title: t("customCommands.customCommands"),
+      icon: <TerminalIcon size={15} />,
+      intro: t("settingsSections.yourOwnCommandsLikeATeam"),
+      page: customCommands.page,
+      rows: [
+        ...customCommands.list.map(
+          (command): SettingRow => ({
+            kind: "custom",
+            id: `customCommand:${command.id}`,
+            label: command.name,
+            code: typedLine(command),
+            hint: describeCommand(command),
+            content: (
+              <Button kind="outline" onClick={() => customCommands.onEdit(command)} aria-label={t("settingsSections.editTheCustomCommandName", { name: command.name })}>
+                <span className="button-label">{t("common.edit")}</span>
+              </Button>
+            ),
+          }),
+        ),
+        {
+          kind: "custom",
+          label: t("settingsSections.newCommand"),
+          hint: t("settingsSections.forExampleAScriptYourTeam"),
+          content: (
+            <Button kind="outline" onClick={() => customCommands.onEdit(null)} aria-label={t("settingsSections.addACustomCommand")}>
+              <span className="button-label">{t("settingsSections.add")}</span>
+            </Button>
+          ),
+        },
+      ],
     },
 
     {

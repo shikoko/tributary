@@ -10,6 +10,8 @@ import type { SinceLastHere } from "./useSinceLastHere";
 import { OperationBar } from "../components/OperationBar";
 import { BisectBar } from "../components/BisectBar";
 import { ProgressStrip } from "../components/ProgressStrip";
+import { MissingBanner } from "../components/MissingBanner";
+import { selectable, type Selectable } from "../lib/picked";
 import { SearchBanner } from "../components/SearchBanner";
 import { ViewBanner } from "../components/ViewBanner";
 import { conflictSides } from "../components/WorktreeDetails";
@@ -19,6 +21,7 @@ import type { LfsHealthState } from "./useLfsHealth";
 import type { LockRelease } from "./useLockRelease";
 import type { Repository } from "./useRepository";
 import type { RepositorySettings } from "./useRepositorySettings";
+import type { Missing } from "./useMissing";
 import type { Search } from "./useSearch";
 import type { Selection } from "./useSelection";
 import type { Submodules } from "./useSubmodules";
@@ -34,6 +37,10 @@ interface Props {
   selection: Selection;
   highlight: Highlight;
   search: Search;
+  /** The commits a branch is missing, listed on their own from Compare. */
+  missing: Missing;
+  /** Select the commits a banner lists, together. */
+  selectCommits: (ids: string[]) => void;
   settings: RepositorySettings;
   lfsHealth: LfsHealthState;
   lockRelease: LockRelease;
@@ -67,6 +74,8 @@ export function RepositoryBanners(props: Props) {
   const { focus } = highlight;
   const branchLabel = snapshot.headBranch ?? "HEAD";
   const conflicted = (snapshot.worktree?.unstaged ?? []).filter((file) => file.status === "conflicted").map((file) => file.path);
+  const { missing } = props;
+  const nothing: Selectable = { ids: [], notIn: null, merges: 0 };
 
   // The progress bar slides open and closed, easing what's under it down and back up.
   const strip = usePresence(
@@ -196,11 +205,28 @@ export function RepositoryBanners(props: Props) {
           onShowEverything={() => (focus ? highlight.clear() : snapshot.firstParent ? showWholeHistory() : settings.showAllBranches())}
         />
       )}
+      {missing.request && (
+        <MissingBanner
+          request={missing.request}
+          ids={missing.ids}
+          picked={missing.picked?.ids.size ?? 0}
+          truncated={missing.truncated}
+          error={missing.error}
+          select={search.query.trim() ? nothing : selectable(snapshot.commits, missing.within, missing.picked)}
+          onSelect={props.selectCommits}
+          onClose={missing.close}
+        />
+      )}
       {search.query.trim() && (
         <SearchBanner
           query={search.query}
           found={search.found}
           more={search.position.truncated}
+          list={search.list}
+          unmatched={search.unmatched}
+          within={missing.within !== null}
+          select={selectable(snapshot.commits, search.matchIds, missing.picked)}
+          onSelect={props.selectCommits}
           onlyMatches={search.onlyMatches}
           showingOnly={search.showingOnly}
           onOnlyMatches={search.setOnlyMatches}
