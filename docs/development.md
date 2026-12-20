@@ -176,7 +176,7 @@ Nobody sets the version by hand: it's worked out from the pull requests merged i
 | `feature` | 0.2.0 → 0.3.0 |
 | `breaking` | 0.2.0 → 1.0.0 |
 
-Dependabot's pull requests (`.github/dependabot.yml`: security fixes as they come, and a weekly round of version updates) are labelled `fix` already.
+Dependabot's pull requests (`.github/dependabot.yml`: security fixes as they come, and a weekly round of version updates) are labelled `fix` already. Its version updates only raise the crates and packages the manifests name, so the **Advisories** workflow (`.github/workflows/advisories.yml`) also checks every Rust crate in `src-tauri/Cargo.lock`, the ones those bring in too, against the [RustSec advisory database](https://rustsec.org) with `cargo audit`: every morning, and on each pull request and merge that changes `Cargo.lock`. A crate with a known security problem fails it; `cargo update -p <crate>` in `src-tauri` usually brings in the fixed version.
 
 The biggest change since the last release decides, once: two features and a fix after 0.2.0 make 0.3.0. Betas are named after the release they lead to and the number of pull requests merged since the last one, like `0.3.0-beta.3`, so About shows which beta it is, the next beta counts as newer, and so does the release they lead to. Before the first release, the version is the one in `package.json`. The version in the other files (`Cargo.toml`, `tauri.conf.json`) is only for builds on your own computer.
 
