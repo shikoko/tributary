@@ -6,6 +6,7 @@ import { ChevronDownIcon, ChevronRightIcon, CloseIcon, RebaseIcon } from "./Icon
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { useCloseOnEscape } from "../lib/overlays";
 
 interface Props {
   repoPath: string;
@@ -64,16 +65,7 @@ export function RewriteView({ repoPath, branch, base, onClose }: Props) {
     };
   }, [repoPath, old, latest, base, branch]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector('[role="menu"], [role="dialog"], [aria-modal="true"]')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  useCloseOnEscape(onClose);
 
   // Each earlier version, with the rewrite that replaced it.
   const choices = (versions ?? []).flatMap((version, index) => {

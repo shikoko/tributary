@@ -10,6 +10,7 @@ import { Loader } from "./Loader";
 import { RunStateIcon as StateIcon } from "./RunStateIcon";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { useCloseOnEscape } from "../lib/overlays";
 
 /** The commit whose checks are shown: a row of the list, or a pull request's latest commit. */
 export interface ChecksOf {
@@ -67,16 +68,7 @@ export function ChecksView({ repoPath, commit, onClose, openUrl, notify }: Props
     return () => window.clearTimeout(timer);
   }, [going, runs, load]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector('[role="menu"], [role="dialog"], [aria-modal="true"]')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  useCloseOnEscape(onClose);
 
   const now = useNow(1000, going);
   const [rerunning, setRerunning] = useState(false);
