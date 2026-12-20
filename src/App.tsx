@@ -7,7 +7,7 @@ import { isPatchFile } from "./lib/patches";
 import { labelledRows } from "./lib/refs";
 import { usePullRequestNews } from "./app/usePullRequestNews";
 import { useSpeedOffer } from "./app/useSpeedOffer";
-import { makeLookup, PullRequestsContext, requestNoun, requestNumber, usePullRequests } from "./lib/pullRequests";
+import { asksForRequests, makeLookup, PullRequestsContext, requestNoun, requestNumber, usePullRequests } from "./lib/pullRequests";
 import { BisectMarksContext, bisectMarks } from "./lib/bisect";
 import { PickedContext } from "./lib/picked";
 import { branchTips, useMissing } from "./app/useMissing";
@@ -258,8 +258,7 @@ export default function App() {
   const lfsHealth = useLfsHealth(snapshot);
   const worktrees = useWorktrees(snapshot);
   const overlaps = useChangedElsewhere(snapshot);
-  // On another server, its pull requests are looked for too: it may run Forgejo.
-  const prs = usePullRequests(repoPath, Boolean(snapshot?.webRemotes.some((remote) => remote.host !== "bitbucket")));
+  const prs = usePullRequests(repoPath, asksForRequests(snapshot));
   const marks = useMemo(() => bisectMarks(snapshot?.bisect), [snapshot?.bisect]);
   const editing = useMemo(() => editingMarks(snapshot?.operation?.editing), [snapshot?.operation?.editing]);
   const prLookup = useMemo(() => makeLookup(prs.list, showRequest), [prs.list, showRequest]);
