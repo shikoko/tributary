@@ -1,6 +1,7 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pullRequests, type CommitMessage, type Forge, type PullRequest, type RequestCheck, type RequestDetails, type RequestReview } from "../api";
 import { list as listed, t } from "../i18n";
+import { everyWhileShown } from "./whileShown";
 
 /** Asked for again this often while a repository is open: cheap, since the app asks with
  * each answer's ETag, and an unchanged one costs nothing against GitHub's hourly limit. */
@@ -471,8 +472,8 @@ export function usePullRequests(path: string | null, enabled: boolean) {
     setList(path && enabled ? (cache.current.get(path)?.list ?? []) : []);
     if (!path || !enabled) return;
     refresh();
-    const timer = window.setInterval(() => refresh(), POLL);
-    return () => window.clearInterval(timer);
+    // Not while the window is hidden: asked again as it shows (if it's been long enough).
+    return everyWhileShown(() => refresh(), POLL);
   }, [path, enabled, refresh]);
 
   return useMemo(() => ({ list, refresh }), [list, refresh]);
