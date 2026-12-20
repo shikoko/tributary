@@ -171,17 +171,17 @@ fn run_custom_command(args: &Value) -> Result<Value> {
     let path: PathBuf = arg(args, "path")?;
     let program: String = arg(args, "program")?;
     let command_args: Vec<String> = arg(args, "args")?;
-    to_json(custom_commands::run(
-        id,
-        &path,
-        &program,
-        &command_args,
-        &|text| {
-            send(
-                &json!({ "event": "custom-command-output", "payload": custom_commands::CommandOutput { id, text } }),
-            );
-        },
-    )?)
+    let as_app: bool = arg(args, "asApp")?;
+    let print = |text| {
+        send(
+            &json!({ "event": "custom-command-output", "payload": custom_commands::CommandOutput { id, text } }),
+        );
+    };
+    to_json(if as_app {
+        custom_commands::run_app(id, &path, &program, &command_args, &print)?
+    } else {
+        custom_commands::run(id, &path, &program, &command_args, &print)?
+    })
 }
 
 fn open_custom_file(args: &Value) -> Result<Value> {

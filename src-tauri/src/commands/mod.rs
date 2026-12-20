@@ -1380,8 +1380,9 @@ pub fn stop_custom_command(id: u64) -> bool {
 }
 
 /// Run a custom command (Settings → Custom commands): `program`, with `args` exactly as they
-/// are and never through a shell, in the repository at `path`. What it prints comes as
-/// `custom-command-output` events with `id` until it ends; `stop_custom_command` stops it.
+/// are and never through a shell, in the repository at `path`; as an app (`as_app`: see
+/// `custom_program_is_app`), it doesn't depend on Tributary staying open. What it prints comes
+/// as `custom-command-output` events with `id` until it ends; `stop_custom_command` stops it.
 #[tauri::command]
 pub async fn run_custom_command(
     app: AppHandle,
@@ -1389,14 +1390,21 @@ pub async fn run_custom_command(
     path: String,
     program: String,
     args: Vec<String>,
+    as_app: bool,
 ) -> Result<crate::custom_commands::CommandEnd> {
     blocking(move || {
-        crate::custom_commands::run(id, &PathBuf::from(&path), &program, &args, &|text| {
+        let print = |text| {
             let _ = app.emit(
                 "custom-command-output",
                 crate::custom_commands::CommandOutput { id, text },
             );
-        })
+        };
+        let folder = PathBuf::from(&path);
+        if as_app {
+            crate::custom_commands::run_app(id, &folder, &program, &args, &print)
+        } else {
+            crate::custom_commands::run(id, &folder, &program, &args, &print)
+        }
     })
     .await
 }
@@ -1408,6 +1416,23 @@ pub async fn run_custom_command(
 pub async fn custom_program_runs(path: String, program: String) -> Result<bool> {
     blocking(move || {
         Ok(crate::custom_commands::can_run(
+            &program,
+            &PathBuf::from(&path),
+            crate::host::search_path().as_deref(),
+            crate::custom_commands::home().as_deref(),
+        ))
+    })
+    .await
+}
+
+/// Whether `program`, typed as a custom command's program (its values filled in), opens a
+/// window of its own and stays open, like an editor, in the repository at `path` (none: ""):
+/// on Windows, a program made for windows; on macOS, a program in an app. When it can't be
+/// told (Linux, a script, it isn't found), it doesn't.
+#[tauri::command]
+pub async fn custom_program_is_app(path: String, program: String) -> Result<bool> {
+    blocking(move || {
+        Ok(crate::custom_commands::is_app(
             &program,
             &PathBuf::from(&path),
             crate::host::search_path().as_deref(),

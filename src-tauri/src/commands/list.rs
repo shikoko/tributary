@@ -271,6 +271,7 @@ commands! {
         commits_between(path: String, from: String, to: String) -> repo::NewCommits;
         diagnostics(path: Option<String>) -> diagnostics::Diagnostics;
         custom_program_runs(path: String, program: String) -> bool;
+        custom_program_is_app(path: String, program: String) -> bool;
     }
     // Quick, and can't fail.
     sync {
@@ -298,7 +299,7 @@ commands! {
         download_update() -> ();
         restart_to_update() -> bool;
         third_party_notices() -> Notices;
-        run_custom_command(id: u64, path: String, program: String, args: Vec<String>) -> crate::custom_commands::CommandEnd;
+        run_custom_command(id: u64, path: String, program: String, args: Vec<String>, as_app: bool) -> crate::custom_commands::CommandEnd;
         open_custom_file(path: String, file: String) -> String;
     }
 }

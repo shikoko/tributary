@@ -2,14 +2,17 @@
 //! Settings → Custom commands and run from a commit's or a branch's menu. Each one is started
 //! directly, in the repository's folder, with its arguments exactly as they are: never through
 //! a shell, so a value filled into an argument (a branch's name) can't do anything but be that
-//! argument. What it prints is passed on as it comes, and it can be stopped. A command can
-//! also open a file with the app it opens with when it's double-clicked.
+//! argument. What it prints is passed on as it comes, and it can be stopped. A program that
+//! opens a window of its own and stays open, like an editor, can run as an app: what it
+//! prints is passed on the same way, but it doesn't depend on Tributary staying open. A
+//! command can also open a file with the app it opens with when it's double-clicked.
 
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -144,6 +147,68 @@ fn runs_by_itself(_: &Path, found: &std::fs::Metadata) -> bool {
     found.permissions().mode() & 0o111 != 0
 }
 
+/// Whether `program` (as typed in Settings, its values filled in) opens a window of its own,
+/// like an editor, rather than working in a console: a program for Windows that its header
+/// says is made for windows, or a program in a macOS app (`….app/Contents/MacOS/…`). Linux
+/// programs don't say, nor do scripts: they don't.
+pub fn is_app(program: &str, folder: &Path, path: Option<&OsStr>, home: Option<&Path>) -> bool {
+    resolve(program.trim(), folder, path, home).is_ok_and(|found| opens_a_window(&found))
+}
+
+/// Whether the program at `path` opens a window of its own (see `is_app`).
+pub fn opens_a_window(path: &Path) -> bool {
+    in_a_mac_app(path) || windows_subsystem(&header(path)) == Some(WINDOWS_GUI)
+}
+
+/// The subsystem of a Windows program made for windows (one for the console is 3).
+const WINDOWS_GUI: u16 = 2;
+
+/// How much of a program to read for its header: where it starts is near the beginning.
+const HEADER: u64 = 64 * 1024;
+
+/// The start of the file at `path`, or nothing when it can't be read.
+fn header(path: &Path) -> Vec<u8> {
+    let mut start = Vec::new();
+    if let Ok(file) = File::open(path) {
+        let _ = file.take(HEADER).read_to_end(&mut start);
+    }
+    start
+}
+
+/// The subsystem a Windows program says it's made for (2: windows, 3: the console), from the
+/// start of its file, or None when it isn't a Windows program. The DOS header ("MZ") says
+/// where the PE header is; the subsystem is 68 bytes into the optional header that follows
+/// its 20-byte file header, the same in 32-bit and 64-bit programs.
+fn windows_subsystem(start: &[u8]) -> Option<u16> {
+    let u16_at = |at: usize| Some(u16::from_le_bytes(start.get(at..at + 2)?.try_into().ok()?));
+    if start.get(..2)? != b"MZ" {
+        return None;
+    }
+    let pe = u32::from_le_bytes(start.get(0x3c..0x40)?.try_into().ok()?) as usize;
+    if start.get(pe..pe + 4)? != b"PE\0\0" {
+        return None;
+    }
+    let optional = pe + 4 + 20;
+    // PE32 or PE32+.
+    if !matches!(u16_at(optional)?, 0x10b | 0x20b) {
+        return None;
+    }
+    u16_at(optional + 68)
+}
+
+/// Whether `path` is a program in a macOS app: `Name.app/Contents/MacOS/name`.
+fn in_a_mac_app(path: &Path) -> bool {
+    let parts: Vec<&OsStr> = path.components().map(|part| part.as_os_str()).collect();
+    parts.windows(4).any(|four| {
+        four[0]
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .ends_with(".app")
+            && four[1] == "Contents"
+            && four[2] == "MacOS"
+    })
+}
+
 /// The command that starts `program` with `args` in `folder`: with the computer's
 /// environment and `PATH` (as git gets them), in a process group of its own on Linux and
 /// macOS so stopping it stops what it started too, and on the computer itself from the
@@ -231,6 +296,65 @@ pub fn run(
     args: &[String],
     print: &dyn Fn(String),
 ) -> Result<CommandEnd> {
+    run_with(id, folder, program, args, false, print)
+}
+
+/// Run `program` as an app (see `is_app`), like `run`: what it prints goes to a file of its
+/// own, which is followed and passed on to `print` as it comes, so it doesn't depend on
+/// Tributary to read it: Tributary closing can't make it fail to print and end.
+pub fn run_app(
+    id: u64,
+    folder: &Path,
+    program: &str,
+    args: &[String],
+    print: &dyn Fn(String),
+) -> Result<CommandEnd> {
+    run_with(id, folder, program, args, true, print)
+}
+
+/// How long to wait before looking again for more of what an app printed.
+const FOLLOW: Duration = Duration::from_millis(50);
+
+/// Reads what an app prints to its file as it comes: at the end of what's there, it waits for
+/// more, until `ended` is set and there's no more.
+struct Follow {
+    file: File,
+    ended: Arc<AtomicBool>,
+}
+
+impl Read for Follow {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            // Whether it had ended before reading, so what it printed last is read too.
+            let ended = self.ended.load(Ordering::SeqCst);
+            let read = self.file.read(buffer)?;
+            if read > 0 || ended {
+                return Ok(read);
+            }
+            std::thread::sleep(FOLLOW);
+        }
+    }
+}
+
+/// A new file for an app run as `id` to print to, in the temporary folder: one of its own
+/// each time, even when the id is in use already (that run's file isn't touched).
+fn app_output(id: u64) -> PathBuf {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    let made = MADE.fetch_add(1, Ordering::SeqCst);
+    std::env::temp_dir().join(format!(
+        "tributary-app-{}-{id}-{made}.log",
+        std::process::id()
+    ))
+}
+
+fn run_with(
+    id: u64,
+    folder: &Path,
+    program: &str,
+    args: &[String],
+    app: bool,
+    print: &dyn Fn(String),
+) -> Result<CommandEnd> {
     if !folder.is_dir() {
         return Err(format!("There's no folder {}.", folder.display()).into());
     }
@@ -241,11 +365,45 @@ pub fn run(
         home().as_deref(),
     )?;
     let mut command = command(&resolved, args, folder);
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    command.stdin(Stdio::null());
+    // An app prints to a file (both its output and its errors); anything else, to Tributary.
+    let output = app.then(|| app_output(id));
+    let ended = Arc::new(AtomicBool::new(false));
+    let followed = match &output {
+        Some(output) => {
+            let file = File::create(output)
+                .map_err(|e| format!("Couldn't make a file for what {program} prints: {e}"))?;
+            let errors = file.try_clone().map_err(|e| e.to_string())?;
+            command.stdout(file).stderr(errors);
+            Some(Follow {
+                file: File::open(output).map_err(|e| e.to_string())?,
+                ended: ended.clone(),
+            })
+        }
+        None => {
+            command.stdout(Stdio::piped()).stderr(Stdio::piped());
+            None
+        }
+    };
+    let result = follow_to_the_end(id, command, program, followed, &ended, print);
+    // Whatever happened, nothing follows its file any more, and it goes.
+    ended.store(true, Ordering::SeqCst);
+    if let Some(output) = &output {
+        let _ = std::fs::remove_file(output);
+    }
+    result
+}
 
+/// Start `command` as `id`, pass on what it prints (from its pipes, or `followed`, its file)
+/// until it ends, and say how it ended. `ended` is set once it has, for `followed`.
+fn follow_to_the_end(
+    id: u64,
+    mut command: Command,
+    program: &str,
+    followed: Option<Follow>,
+    ended: &AtomicBool,
+    print: &dyn Fn(String),
+) -> Result<CommandEnd> {
     let stopped = Arc::new(AtomicBool::new(false));
     let (child, streams) = {
         let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
@@ -255,16 +413,19 @@ pub fn run(
         let mut child = command
             .spawn()
             .map_err(|e| format!("Couldn't start {program}: {e}"))?;
-        let streams = [
-            child
-                .stdout
-                .take()
-                .map(|s| Box::new(s) as Box<dyn Read + Send>),
-            child
-                .stderr
-                .take()
-                .map(|s| Box::new(s) as Box<dyn Read + Send>),
-        ];
+        let streams = match followed {
+            Some(followed) => [Some(Box::new(followed) as Box<dyn Read + Send>), None],
+            None => [
+                child
+                    .stdout
+                    .take()
+                    .map(|s| Box::new(s) as Box<dyn Read + Send>),
+                child
+                    .stderr
+                    .take()
+                    .map(|s| Box::new(s) as Box<dyn Read + Send>),
+            ],
+        };
         let child = Arc::new(Mutex::new(child));
         running.push(Running {
             id,
@@ -320,7 +481,8 @@ pub fn run(
             }
         }
     };
-    // What it printed just before it ended.
+    // What it printed just before it ended (an app's file is read to its end).
+    ended.store(true, Ordering::SeqCst);
     let until = Instant::now() + DRAIN;
     while let Some(left) = until.checked_duration_since(Instant::now()) {
         match received.recv_timeout(left) {
@@ -722,5 +884,83 @@ mod tests {
     #[test]
     fn says_there_is_nothing_to_stop() {
         assert!(!stop(u64::MAX));
+    }
+
+    /// The start of a Windows program for `subsystem`, as a linker writes it: a DOS header
+    /// saying where the PE header is, then the PE header, then the optional header (`magic`
+    /// 0x10b for 32-bit, 0x20b for 64-bit).
+    fn windows_program(subsystem: u16, magic: u16) -> Vec<u8> {
+        let mut start = vec![0u8; 0x200];
+        start[..2].copy_from_slice(b"MZ");
+        start[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        start[0x80..0x84].copy_from_slice(b"PE\0\0");
+        let optional = 0x80 + 4 + 20;
+        start[optional..optional + 2].copy_from_slice(&magic.to_le_bytes());
+        start[optional + 68..optional + 70].copy_from_slice(&subsystem.to_le_bytes());
+        start
+    }
+
+    #[test]
+    fn reads_what_a_windows_program_is_made_for() {
+        assert_eq!(windows_subsystem(&windows_program(2, 0x20b)), Some(2));
+        assert_eq!(windows_subsystem(&windows_program(3, 0x20b)), Some(3));
+        assert_eq!(windows_subsystem(&windows_program(2, 0x10b)), Some(2));
+        // Not a Windows program: a script, a document, too short, or a header that isn't one.
+        assert_eq!(windows_subsystem(b"#!/bin/sh\necho hi\n"), None);
+        assert_eq!(windows_subsystem(b"{\"FileVersion\": 3}"), None);
+        assert_eq!(windows_subsystem(b"MZ"), None);
+        assert_eq!(windows_subsystem(&[]), None);
+        let mut moved = windows_program(2, 0x20b);
+        moved[0x3c..0x40].copy_from_slice(&0x1000u32.to_le_bytes());
+        assert_eq!(windows_subsystem(&moved), None);
+        let mut unknown = windows_program(2, 0x20b);
+        unknown[0x80 + 24..0x80 + 26].copy_from_slice(&0x107u16.to_le_bytes());
+        assert_eq!(windows_subsystem(&unknown), None);
+    }
+
+    #[test]
+    fn tells_a_program_with_a_window_of_its_own() {
+        let folder = Scratch::new("apps");
+        let write = |name: &str, bytes: &[u8]| {
+            let path = folder.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, bytes).unwrap();
+            path
+        };
+        let editor = write("UnrealEditor.exe", &windows_program(2, 0x20b));
+        let console = write("UnrealEditor-Cmd.exe", &windows_program(3, 0x20b));
+        let script = write("build.sh", b"#!/bin/sh\nexit 0\n");
+        let mac = write(
+            "Unreal.app/Contents/MacOS/UnrealEditor",
+            b"\xcf\xfa\xed\xfe",
+        );
+        let beside = write("Unreal.app/Contents/Resources/helper", b"\xcf\xfa\xed\xfe");
+        assert!(opens_a_window(&editor));
+        assert!(!opens_a_window(&console));
+        assert!(!opens_a_window(&script));
+        assert!(opens_a_window(&mac));
+        assert!(!opens_a_window(&beside));
+        assert!(!opens_a_window(&folder.path().join("missing.exe")));
+        // Found as a command finds its program: here, an absolute path, and one in the repository.
+        let typed = editor.to_string_lossy().to_string();
+        assert!(is_app(&typed, folder.path(), None, None));
+        assert!(!is_app(
+            &console.to_string_lossy(),
+            folder.path(),
+            None,
+            None
+        ));
+        assert!(is_app(
+            "./Unreal.app/Contents/MacOS/UnrealEditor",
+            folder.path(),
+            None,
+            None
+        ));
+        assert!(!is_app(
+            "no-such-program-anywhere",
+            folder.path(),
+            None,
+            None
+        ));
     }
 }
