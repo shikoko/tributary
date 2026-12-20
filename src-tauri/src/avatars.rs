@@ -366,7 +366,7 @@ async fn github_accounts(
         .unwrap_or_else(|e| e.into_inner())
         .contains_key(full_name);
     if first_time {
-        let url = format!("https://api.github.com/repos/{full_name}/commits?per_page=100");
+        let url = crate::github::url(&format!("/repos/{full_name}/commits?per_page=100"));
         match fetch(url).await {
             Some(commits) => remember(accounts_of(commits)),
             // Not remembered: it's asked for again next time.
@@ -381,10 +381,10 @@ async fn github_accounts(
             .take(MAX_GITHUB_LOOKUPS)
             .collect();
         for address in unknown {
-            let url = format!(
-                "https://api.github.com/repos/{full_name}/commits?author={}&per_page=1",
+            let url = crate::github::url(&format!(
+                "/repos/{full_name}/commits?author={}&per_page=1",
                 encode_path(address)
-            );
+            ));
             match fetch(url).await {
                 Some(commits) => {
                     let picture = accounts_of(commits).remove(address.as_str()).flatten();

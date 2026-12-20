@@ -250,7 +250,7 @@ async fn listing() -> Result<Option<Vec<Fork>>> {
     let client = client()?;
     let mut names = Vec::new();
     for page in 1..=MOST_PAGES {
-        let url = format!("https://api.github.com/user/repos?type=owner&per_page=100&page={page}");
+        let url = crate::github::url(&format!("/user/repos?type=owner&per_page=100&page={page}"));
         let body = answer(
             api_request(&client, url, Some(&token)),
             "list your repositories",
@@ -274,7 +274,7 @@ async fn listing() -> Result<Option<Vec<Fork>>> {
         .map(|full_name| {
             let (client, token) = (client.clone(), token.clone());
             tauri::async_runtime::spawn(async move {
-                let url = format!("https://api.github.com/repos/{full_name}");
+                let url = crate::github::url(&format!("/repos/{full_name}"));
                 let body = answer(
                     api_request(&client, url, Some(&token)),
                     "say what it's a fork of",
@@ -303,11 +303,11 @@ pub async fn status(fork: &Fork) -> Result<ForkStatus> {
         plain_name(&fork.name)?,
         plain_name(&fork.parent.owner)?,
     );
-    let url = format!(
-        "https://api.github.com/repos/{owner}/{name}/compare/{owner}:{}...{parent}:{}",
+    let url = crate::github::url(&format!(
+        "/repos/{owner}/{name}/compare/{owner}:{}...{parent}:{}",
         path_branch(&fork.branch),
         path_branch(&fork.parent.branch)
-    );
+    ));
     let what = format!("compare it with {}/{}", fork.parent.owner, fork.parent.name);
     let body = answer(api_request(&client()?, url, Some(&token)), &what).await?;
     let comparison: RawComparison =
@@ -320,9 +320,9 @@ pub async fn sync(fork: &Fork) -> Result<ForkSync> {
     let token = token().await?;
     let (owner, name) = (plain_name(&fork.owner)?, plain_name(&fork.name)?);
     let response = client()?
-        .post(format!(
-            "https://api.github.com/repos/{owner}/{name}/merge-upstream"
-        ))
+        .post(crate::github::url(&format!(
+            "/repos/{owner}/{name}/merge-upstream"
+        )))
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .bearer_auth(&token)

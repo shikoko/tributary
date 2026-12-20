@@ -134,7 +134,7 @@ pub(crate) async fn commit_states(
         return states;
     };
     let answer = client
-        .post("https://api.github.com/graphql")
+        .post(crate::github::url("/graphql"))
         .bearer_auth(token)
         .json(&serde_json::json!({ "query": query }))
         .send()
@@ -230,7 +230,7 @@ fn failed_and_cancelled(jobs: &[RunJob], out_of_time: &HashSet<u64>) -> (bool, b
 /// jobs" runs the cancelled ones again too); what that ran.
 pub(crate) async fn rerun_failed(full_name: &str, token: &str, sha: &str) -> Result<Rerun> {
     let client = client()?;
-    let base = format!("https://api.github.com/repos/{full_name}/actions/runs");
+    let base = crate::github::url(&format!("/repos/{full_name}/actions/runs"));
     let runs: Runs = api_request(
         &client,
         format!("{base}?head_sha={sha}&per_page=100"),
@@ -320,7 +320,7 @@ pub(crate) async fn job_log(
     job: u64,
 ) -> Result<(Vec<LogStep>, Option<String>)> {
     let client = client()?;
-    let url = format!("https://api.github.com/repos/{full_name}/actions/jobs/{job}");
+    let url = crate::github::url(&format!("/repos/{full_name}/actions/jobs/{job}"));
     let answer = api_request(&client, url.clone(), token)
         .send()
         .await
@@ -362,9 +362,9 @@ pub(crate) async fn job_log(
 /// Run GitHub Actions job `job` again.
 pub(crate) async fn rerun_job(full_name: &str, token: &str, job: u64) -> Result<()> {
     let answer = client()?
-        .post(format!(
-            "https://api.github.com/repos/{full_name}/actions/jobs/{job}/rerun"
-        ))
+        .post(crate::github::url(&format!(
+            "/repos/{full_name}/actions/jobs/{job}/rerun"
+        )))
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .bearer_auth(token)

@@ -144,7 +144,7 @@ pub async fn github_repositories(user: Option<&str>) -> Result<Vec<AccountRepo>>
     let client = github::client()?;
     let mut repos = Vec::new();
     for page in 1..=MOST_PAGES {
-        let url = format!("https://api.github.com/user/repos?per_page=100&sort=pushed&page={page}");
+        let url = crate::github::url(&format!("/user/repos?per_page=100&sort=pushed&page={page}"));
         let response = github::api_request(&client, url, Some(&token))
             .send()
             .await

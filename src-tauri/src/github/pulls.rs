@@ -54,9 +54,9 @@ pub(crate) async fn ask_for_reviews(
         return;
     };
     let _ = client
-        .post(format!(
-            "https://api.github.com/repos/{full_name}/pulls/{number}/requested_reviewers"
-        ))
+        .post(crate::github::url(&format!(
+            "/repos/{full_name}/pulls/{number}/requested_reviewers"
+        )))
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .bearer_auth(token)
@@ -80,7 +80,7 @@ pub(crate) async fn create(
         "draft": request.draft,
     });
     let response = client()?
-        .post(format!("https://api.github.com/repos/{full_name}/pulls"))
+        .post(crate::github::url(&format!("/repos/{full_name}/pulls")))
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .bearer_auth(token)
@@ -378,9 +378,9 @@ async fn name_workflows(
     if checks.iter().all(|check| check.suite.is_none()) {
         return;
     }
-    let url = format!(
-        "https://api.github.com/repos/{full_name}/actions/runs?head_sha={sha}&per_page=100"
-    );
+    let url = crate::github::url(&format!(
+        "/repos/{full_name}/actions/runs?head_sha={sha}&per_page=100"
+    ));
     if let Ok(answer) = api_request(client, url, token).send().await
         && answer.status().is_success()
         && let Ok(runs) = answer.json::<RawWorkflowRuns>().await
@@ -429,7 +429,7 @@ pub(crate) async fn commit_checks(
     token: Option<&str>,
     sha: &str,
 ) -> Vec<Check> {
-    let base = format!("https://api.github.com/repos/{full_name}");
+    let base = crate::github::url(&format!("/repos/{full_name}"));
     let get = |url: String| api_request(client, url, token).send();
     let mut checks: Vec<Check> =
         match get(format!("{base}/commits/{sha}/check-runs?per_page=100")).await {
@@ -456,7 +456,7 @@ pub(crate) async fn details(
     number: u64,
 ) -> Result<RequestDetails> {
     let client = client()?;
-    let base = format!("https://api.github.com/repos/{full_name}");
+    let base = crate::github::url(&format!("/repos/{full_name}"));
     let response = api_request(&client, format!("{base}/pulls/{number}"), token)
         .send()
         .await
