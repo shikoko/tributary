@@ -3,7 +3,7 @@ import { lfsHealth, type LfsHealth, type RepoSnapshot } from "../api";
 import { useRepoSetting } from "../lib/repoPrefs";
 
 /** Whether `health` reports anything to fix. */
-export function needsAttention(health: LfsHealth | null): health is LfsHealth {
+function needsAttention(health: LfsHealth | null): health is LfsHealth {
   return Boolean(health && (health.notInstalled || health.notSetUp || health.pointers > 0));
 }
 

@@ -18,7 +18,7 @@ const cleanHost = (text: string) =>
     .toLowerCase();
 
 /** GitLab's page for making a token that can use the API and push. */
-export const newGitLabTokenUrl = (host: string) => `https://${host}/-/user_settings/personal_access_tokens?name=Tributary&scopes=api,write_repository`;
+const newGitLabTokenUrl = (host: string) => `https://${host}/-/user_settings/personal_access_tokens?name=Tributary&scopes=api,write_repository`;
 
 interface Props {
   /** The server signed in to before (or gitlab.com). */

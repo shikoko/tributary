@@ -6,7 +6,7 @@ function key(name: string, path: string) {
   return `tributary.${name}:${path}`;
 }
 
-export function readRepoSetting<T>(name: string, path: string, fallback: T): T {
+function readRepoSetting<T>(name: string, path: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key(name, path));
     return raw === null ? fallback : (JSON.parse(raw) as T);

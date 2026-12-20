@@ -20,7 +20,7 @@ export interface ScheduledRun {
 }
 
 /** How long after the set time a run still starts (a computer woken from sleep): after that, the day is skipped. */
-export const GRACE_MINUTES = 60;
+const GRACE_MINUTES = 60;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

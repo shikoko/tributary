@@ -15,7 +15,7 @@ interface Phrase {
 }
 
 /** English's phrases, by key (the part before `_one` for one with plural forms). */
-export function phrasesOf(english: Messages): Map<string, Phrase> {
+function phrasesOf(english: Messages): Map<string, Phrase> {
   const phrases = new Map<string, Phrase>();
   for (const [key, text] of Object.entries(english)) {
     const form = PLURAL_FORM.exec(key);

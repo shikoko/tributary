@@ -68,7 +68,7 @@ export const DEFAULT_KINDS: BranchKind[] = [
   { name: "Releases", patterns: ["release/*"], colour: null, preset: "releases" },
 ];
 
-export const DEFAULT_MAIN_NAMES = ["main", "master"];
+const DEFAULT_MAIN_NAMES = ["main", "master"];
 export const MAX_KINDS = 12;
 const MAX_NAMES = 20;
 
@@ -100,7 +100,7 @@ export interface Appearance {
   shades: boolean;
 }
 
-export const DEFAULT_ACCENT = "#1fb5ff";
+const DEFAULT_ACCENT = "#1fb5ff";
 
 export const DEFAULT_APPEARANCE: Appearance = {
   theme: "dark",

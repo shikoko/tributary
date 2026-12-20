@@ -22,7 +22,7 @@ export function unitySetup(path: string): Promise<UnitySetup> {
 }
 
 /** The kinds of files Unity saves as YAML, which Smart Merge can merge. */
-export const UNITY_YAML = ["unity", "prefab", "asset", "mat", "anim", "controller", "overrideController", "physicMaterial", "physicsMaterial2D", "playable", "mask", "brush", "flare", "fontsettings", "guiskin", "giparams", "renderTexture", "spriteatlas", "terrainlayer", "mixer", "shadervariants", "preset", "lighting", "signal"];
+const UNITY_YAML = ["unity", "prefab", "asset", "mat", "anim", "controller", "overrideController", "physicMaterial", "physicsMaterial2D", "playable", "mask", "brush", "flare", "fontsettings", "guiskin", "giparams", "renderTexture", "spriteatlas", "terrainlayer", "mixer", "shadervariants", "preset", "lighting", "signal"];
 
 /** Whether Unity saves a file like this as YAML (a scene, prefab, material, …). */
 export function isUnityYaml(path: string): boolean {

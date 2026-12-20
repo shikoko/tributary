@@ -11,7 +11,7 @@ export interface ReviewThread {
 }
 
 /** Where on the changes a line is: its side and number. */
-export const lineAt = (side: LineSide, line: number) => `${side}:${line}`;
+const lineAt = (side: LineSide, line: number) => `${side}:${line}`;
 
 /**
  * The threads on `path`, in the order they were started, each with its replies: a thread

@@ -123,19 +123,6 @@
   color: var(--text-muted);
 }
 
-/* An open request's controls: draft, reviewers, auto-merge. */
-.request-controls {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-
-.request-control-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6);
-}
-
 .request-ask {
   display: flex;
   gap: var(--space-6);
@@ -150,7 +137,6 @@
   content: "·";
   margin-right: var(--space-8);
 }
-
 
 /* A name that slides along to show the rest while its row is pointed at (SlidingText). At
    rest it's cut short with an ellipsis, as before; sliding, it's whole, moved along by

@@ -8,7 +8,7 @@ import { t, list } from "../i18n";
 /** What a command does: run a program, open a file with its app, or open a web page. */
 export type CommandKind = "run" | "file" | "web";
 
-export const KINDS: readonly CommandKind[] = ["file", "web", "run"];
+const KINDS: readonly CommandKind[] = ["file", "web", "run"];
 
 /** Where a command can be offered: the command palette, the toolbar's Open menu, a commit's menu, a branch's menu. */
 export type CommandPlace = "commit" | "branch" | "palette" | "open";
@@ -59,7 +59,7 @@ export const CUSTOM_COMMANDS = "customCommands";
 export const TRUSTED_COMMANDS = "customCommands.trusted";
 
 /** The values Tributary fills in, by their name in braces. */
-export const PLACEHOLDERS = ["sha", "branch", "remote", "folder", "repository"] as const;
+const PLACEHOLDERS = ["sha", "branch", "remote", "folder", "repository"] as const;
 export type Placeholder = (typeof PLACEHOLDERS)[number];
 
 /** What a run fills in: from what was right-clicked, the repository, and what was typed. */
@@ -83,7 +83,7 @@ export function blankCommand(repositories: string[] = [], kind: CommandKind = "r
   return { id: newCommandId(), name: "", kind, program: "", args: [], places: ["palette"], repositories, quiet: false, confirm: true, direct: false };
 }
 
-export function newCommandId(): string {
+function newCommandId(): string {
   return `command-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 

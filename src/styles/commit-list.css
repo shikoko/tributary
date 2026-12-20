@@ -455,32 +455,6 @@ body:not(.resizing):not(.list-resizing) .commit-list:not(.graph-growing) .graph-
   flex: none;
 }
 
-/* A commit's CI: passed, failed or running (in its details). */
-.ci-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-
-.ci-dot.success {
-  background: var(--check-success);
-}
-
-.ci-dot.failure {
-  background: var(--check-failure);
-}
-
-/* Cancelled (replaced by a newer run, say): neither passed nor failed. */
-.ci-dot.cancelled {
-  background: var(--text-faint);
-}
-
-.ci-dot.pending {
-  background: var(--check-pending);
-  animation: request-pending 1.4s ease-in-out infinite;
-}
-
 /* A commit you jumped to (from the sidebar, a search, a link in the details…; CommitList,
    ListRow): the row's edge lights up in its lane's colour (--lane), with a little glow, and
    fades. The row's grid places it over the whole row. Nothing moves, so it's the same with

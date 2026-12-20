@@ -25,7 +25,7 @@ interface Options {
 }
 
 /** The keys that move the open repository's tab, as each system writes them. */
-export const MOVE_TAB_KEYS = isMac ? ["⌃⇧PgUp", "⌃⇧PgDn"] : ["Ctrl+Shift+PgUp", "Ctrl+Shift+PgDn"];
+const MOVE_TAB_KEYS = isMac ? ["⌃⇧PgUp", "⌃⇧PgDn"] : ["Ctrl+Shift+PgUp", "Ctrl+Shift+PgDn"];
 /** The keys that open the tab closed last again (not Ctrl+Shift+T, a browser's: that's Team Activity). */
 export const REOPEN_TAB_KEYS = "CmdOrCtrl+Shift+R";
 

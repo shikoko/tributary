@@ -77,7 +77,7 @@ export interface SignedInAccount extends KnownSignIn {
 export const avatarName = (login: string) => login.replace(/[-_.]+/g, " ");
 
 /** Whether two accounts are the same one: on the same server, under the same name. */
-export const sameAccount = (a: KnownAccount, b: KnownAccount) => a.host.toLowerCase() === b.host.toLowerCase() && a.user.toLowerCase() === b.user.toLowerCase();
+const sameAccount = (a: KnownAccount, b: KnownAccount) => a.host.toLowerCase() === b.host.toLowerCase() && a.user.toLowerCase() === b.user.toLowerCase();
 
 /** Your accounts on one site, of `accounts`. */
 export const accountsOn = <T extends KnownAccount>(accounts: T[], host: string) => accounts.filter((account) => account.host.toLowerCase() === host.toLowerCase());

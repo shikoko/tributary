@@ -37,7 +37,7 @@ export function RingedAvatar({ person, color, size }: { person: { name: string; 
 }
 
 /** A dot of someone's colour, for legends. */
-export function Swatch({ color }: { color: string }) {
+function Swatch({ color }: { color: string }) {
   return <span className="team-swatch" style={{ background: color }} />;
 }
 

@@ -5,7 +5,7 @@ import { ChevronRightIcon } from "./Icons";
 import { t } from "../i18n";
 
 /** Which parts of a commit's details are folded, the same for every commit, and folding or opening one. */
-export function useFoldedParts(): { isFolded: (part: DetailsPart) => boolean; toggle: (part: DetailsPart) => void } {
+function useFoldedParts(): { isFolded: (part: DetailsPart) => boolean; toggle: (part: DetailsPart) => void } {
   const [stored, setStored] = useStoredState<unknown>(FOLDED_KEY, []);
   const folded = foldedParts(stored);
   return {

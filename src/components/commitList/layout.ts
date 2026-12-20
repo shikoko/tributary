@@ -4,7 +4,7 @@ import type { Slot } from "../../lib/days";
 
 export const ROW_HEIGHT = 36;
 export const DENSE_ROW_HEIGHT = 24;
-export const LANE_WIDTH = 20;
+const LANE_WIDTH = 20;
 /** Lanes are further apart with authors' pictures on the commits, so the pictures don't touch. */
 export function laneWidthFor(avatars: boolean, dense: boolean): number {
   return avatars ? (dense ? 22 : 28) : LANE_WIDTH;

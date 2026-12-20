@@ -36,7 +36,7 @@ function accessWords(access: Access | undefined): string {
 }
 
 /** "maya@acme-studio.example · GitHub account maya-acme, which can push here". */
-export function identityDetail(identity: Identity, account: RepoAccountControl): string {
+function identityDetail(identity: Identity, account: RepoAccountControl): string {
   const site = account.account;
   const own = accountOn(identity, site?.host);
   if (!site || !own) return identity.email;

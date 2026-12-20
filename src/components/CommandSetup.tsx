@@ -702,7 +702,7 @@ function Where({ path, kind }: { path: string; kind: "program" | "file" }) {
  * arguments; or the file, or the page. With `onArgs`, each argument is in a box of its own, to
  * change, move, fill in, take out, or add one.
  */
-export function CommandPreview({ command, sample, onArgs }: { command: CustomCommand; sample: CommandValues | null; onArgs?: (args: string[]) => void }) {
+function CommandPreview({ command, sample, onArgs }: { command: CustomCommand; sample: CommandValues | null; onArgs?: (args: string[]) => void }) {
   const values = previewValues(sample);
   if (command.kind === "web") {
     const address = command.program.trim();

@@ -555,35 +555,6 @@ function StatusCard({
   );
 }
 
-/** How long a check has been running, ticking, or how long it took. */
-function CheckTime({ check, time }: { check: RequestCheck; time: string }) {
-  const running = check.state === "pending";
-  return (
-    <span className="request-check-time" title={running ? t("pullRequestView.runningForTime", { time }) : t("pullRequestView.tookTime", { time })}>
-      {time}
-    </span>
-  );
-}
-
-/** A check in a commit's details: its state, its name, how long it took, and its page. */
-export function CheckRow({ check, time, openUrl }: { check: RequestCheck; time: string | null; openUrl: (url: string) => void }) {
-  const state = checkState(check);
-  const words = { success: t("common.passed"), failure: t("common.failed"), pending: t("common.running"), cancelled: t("common.cancelled"), skipped: t("pullRequestView.skipped") }[state];
-  return (
-    <li className={`request-check ${state}`}>
-      <span className="request-check-dot" aria-label={words} title={words} />
-      <span className="request-check-name">{check.name}</span>
-      {check.detail && <span className="request-check-detail">{check.detail}</span>}
-      {time && <CheckTime check={check} time={time} />}
-      {check.url && (
-        <Button kind="link" className="request-check-link" onClick={() => openUrl(check.url!)} data-url={check.url}>
-          {t("pullRequestView.details")}
-        </Button>
-      )}
-    </li>
-  );
-}
-
 /** A branch the request is from or into: clicking it copies its name (right-click for more). */
 function BranchChip({ name, onMenu }: { name: string; onMenu: (x: number, y: number) => void }) {
   const [copied, setCopied] = useState(false);

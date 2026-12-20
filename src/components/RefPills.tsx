@@ -33,7 +33,7 @@ interface Props {
 }
 
 /** The name git knows a label by, if it can be merged or rebased onto. */
-export function revisionOf(pill: RefPill): string | null {
+function revisionOf(pill: RefPill): string | null {
   return pill.kind === "branch" || pill.kind === "tag" ? pill.name : null;
 }
 

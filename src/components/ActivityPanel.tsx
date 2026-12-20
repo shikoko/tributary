@@ -261,7 +261,7 @@ function quote(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
-export function commandLine(entry: LogEntry): string {
+function commandLine(entry: LogEntry): string {
   return ["git", ...entry.args.map(quote)].join(" ");
 }
 

@@ -14,7 +14,7 @@ const FIRST_CHECK = 5_000;
 const CHECK_EVERY = 6 * 60 * 60 * 1000;
 
 /** A newer version, if there is one: a beta too, if `beta`. */
-export function checkForUpdate(beta = false): Promise<UpdateInfo | null> {
+function checkForUpdate(beta = false): Promise<UpdateInfo | null> {
   return invoke("check_for_update", { beta });
 }
 

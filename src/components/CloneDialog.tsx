@@ -21,14 +21,14 @@ interface Props {
 }
 
 /** "https://github.com/owner/repo.git" → "repo". */
-export function repoNameFromUrl(url: string): string {
+function repoNameFromUrl(url: string): string {
   const trimmed = url.trim().replace(/[/\\]+$/, "").replace(/\.git$/, "");
   const last = trimmed.split(/[/\\:]/).pop() ?? "";
   return last.replace(/[^\w.-]/g, "-");
 }
 
 /** "Content/Maps, Source\nDocs" → ["Content/Maps", "Source", "Docs"]. */
-export function parseFolders(text: string): string[] {
+function parseFolders(text: string): string[] {
   return text
     .split(/[\n,]/)
     .map((folder) => folder.trim().replace(/^\/+|\/+$/g, ""))
