@@ -19,6 +19,30 @@ mod requests;
 pub(crate) mod reviews;
 pub(crate) use requests::{create, details, publish_release};
 
+/// Where the GitLab server `host` is (its address before `/api/v4`): `base`, from the
+/// remote's address, or `https://{host}`; or a stand-in server on this computer that the
+/// tests name with `TRIBUTARY_GITLAB_API` (read only in a debug build), in gitlab.com's
+/// place. Sign-ins are still kept for gitlab.com.
+pub(crate) fn server(host: &str, base: Option<&str>) -> String {
+    if let Some(stand_in) = stand_in()
+        && host == "gitlab.com"
+    {
+        return stand_in;
+    }
+    base.map_or_else(|| format!("https://{host}"), str::to_owned)
+}
+
+/// The tests' stand-in for gitlab.com's API, if they named one (`TRIBUTARY_GITLAB_API`).
+pub(crate) fn stand_in() -> Option<String> {
+    if cfg!(debug_assertions)
+        && let Ok(address) = std::env::var("TRIBUTARY_GITLAB_API")
+        && address.starts_with("http://127.0.0.1:")
+    {
+        return Some(address.trim_end_matches('/').to_owned());
+    }
+    None
+}
+
 /// At most this many merge requests get their pipeline looked up.
 const MAX_CHECKED: usize = 25;
 
@@ -73,10 +97,15 @@ pub(crate) fn gitlab_project(path: &Path) -> Result<Option<Project>, Error> {
     Ok(chosen.and_then(|remote| {
         let (base, project) = split_project_url(&remote.url)?;
         let host = base.split_once("://")?.1.to_owned();
+        let api = format!(
+            "{}/api/v4/projects/{}",
+            server(&host, Some(base)),
+            encode_path(project)
+        );
         Some(Project {
             remote: remote.name.clone(),
             host,
-            api: format!("{base}/api/v4/projects/{}", encode_path(project)),
+            api,
         })
     }))
 }
