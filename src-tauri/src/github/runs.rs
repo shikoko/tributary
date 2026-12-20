@@ -315,8 +315,9 @@ pub(crate) async fn annotations(
     token: Option<&str>,
     id: u64,
 ) -> Vec<String> {
-    let url =
-        format!("https://api.github.com/repos/{full_name}/check-runs/{id}/annotations?per_page=20");
+    let url = crate::github::url(&format!(
+        "/repos/{full_name}/check-runs/{id}/annotations?per_page=20"
+    ));
     match conditional::send(
         &conditional::key(&url, token),
         api_request(client, url, token),
@@ -383,7 +384,7 @@ async fn workflow_jobs(
         return jobs.clone();
     }
     let jobs = if path.starts_with(".github/") {
-        let url = format!("https://api.github.com/repos/{full_name}/contents/{path}?ref={sha}");
+        let url = crate::github::url(&format!("/repos/{full_name}/contents/{path}?ref={sha}"));
         let mut request = client
             .get(url)
             .header("Accept", "application/vnd.github.raw")
@@ -461,9 +462,9 @@ pub(crate) async fn commit_runs(
     token: Option<&str>,
     sha: &str,
 ) -> (Vec<Run>, HashSet<u64>) {
-    let url = format!(
-        "https://api.github.com/repos/{full_name}/actions/runs?head_sha={sha}&per_page=100"
-    );
+    let url = crate::github::url(&format!(
+        "/repos/{full_name}/actions/runs?head_sha={sha}&per_page=100"
+    ));
     let raw = match conditional::send(
         &conditional::key(&url, token),
         api_request(client, url, token),
@@ -479,10 +480,10 @@ pub(crate) async fn commit_runs(
     let mut suites = HashSet::new();
     for run in latest_runs(raw).into_iter().take(MOST_RUNS) {
         suites.insert(run.check_suite_id);
-        let url = format!(
-            "https://api.github.com/repos/{full_name}/actions/runs/{}/jobs?per_page=100",
+        let url = crate::github::url(&format!(
+            "/repos/{full_name}/actions/runs/{}/jobs?per_page=100",
             run.id
-        );
+        ));
         let raw_jobs: Vec<RawJob> = match conditional::send(
             &conditional::key(&url, token),
             api_request(client, url, token),

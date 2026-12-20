@@ -294,9 +294,9 @@ pub async fn recent_requests(path: &Path) -> Result<Vec<RecentRequest>> {
             full_name, token, ..
         } => {
             let client = crate::github::client()?;
-            let url = format!(
-                "https://api.github.com/repos/{full_name}/pulls?state=all&sort=updated&direction=desc&per_page=100"
-            );
+            let url = crate::github::url(&format!(
+                "/repos/{full_name}/pulls?state=all&sort=updated&direction=desc&per_page=100"
+            ));
             let response = crate::github::api_request(&client, url, token.as_deref())
                 .send()
                 .await
@@ -791,7 +791,7 @@ pub async fn publish_release(
         } => {
             let token = token.ok_or("Sign in to GitHub first (Settings, GitHub).")?;
             let response = crate::github::client()?
-                .post(format!("https://api.github.com/repos/{full_name}/releases"))
+                .post(crate::github::url(&format!("/repos/{full_name}/releases")))
                 .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28")
                 .bearer_auth(&token)

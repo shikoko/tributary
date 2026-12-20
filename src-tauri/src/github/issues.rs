@@ -55,7 +55,7 @@ pub(crate) async fn issues(
     let client = client()?;
     let mut found = Vec::new();
     for number in numbers {
-        let url = format!("https://api.github.com/repos/{full_name}/issues/{number}");
+        let url = crate::github::url(&format!("/repos/{full_name}/issues/{number}"));
         if let Ok(answer) = api_request(&client, url, token).send().await
             && answer.status().is_success()
             && let Ok(raw) = answer.json::<RawIssue>().await
@@ -69,17 +69,17 @@ pub(crate) async fn issues(
 /// The open issues in the repository assigned to you, most recently updated first.
 pub(crate) async fn assigned(full_name: &str, token: &str) -> Result<Vec<Issue>> {
     let client = client()?;
-    let me: Login = api_request(&client, "https://api.github.com/user".into(), Some(token))
+    let me: Login = api_request(&client, crate::github::url("/user"), Some(token))
         .send()
         .await
         .map_err(|e| format!("Couldn't reach GitHub ({e})"))?
         .json()
         .await
         .map_err(|_| "GitHub didn't accept the token git keeps: sign in again in Settings.")?;
-    let url = format!(
-        "https://api.github.com/repos/{full_name}/issues?assignee={}&state=open&sort=updated&per_page=50",
+    let url = crate::github::url(&format!(
+        "/repos/{full_name}/issues?assignee={}&state=open&sort=updated&per_page=50",
         me.login
-    );
+    ));
     let answer = api_request(&client, url, Some(token))
         .send()
         .await

@@ -23,9 +23,34 @@ use crate::links::Host;
 /// GitHub's host, for git's credential helper.
 pub(crate) const HOST: &str = "github.com";
 
-/// An HTTP client for GitHub's API.
+/// GitHub's API.
+const API: &str = "https://api.github.com";
+
+/// Where GitHub's API is: api.github.com, or a stand-in server on this computer that the
+/// tests name with `TRIBUTARY_GITHUB_API` (read only in a debug build). Sign-ins are still
+/// kept for github.com.
+fn api() -> Option<String> {
+    if cfg!(debug_assertions)
+        && let Ok(address) = std::env::var("TRIBUTARY_GITHUB_API")
+        && address.starts_with("http://127.0.0.1:")
+    {
+        return Some(address.trim_end_matches('/').to_owned());
+    }
+    None
+}
+
+/// The address of `path` (like `/repos/acme/notebook/pulls`) in GitHub's API.
+pub(crate) fn url(path: &str) -> String {
+    match api() {
+        Some(root) => format!("{root}{path}"),
+        None => format!("{API}{path}"),
+    }
+}
+
+/// An HTTP client for GitHub's API (and GitLab's, Forgejo's and Bitbucket's), through the
+/// computer's proxy unless the tests' stand-in for GitHub is on this computer.
 pub(crate) fn client() -> Result<reqwest::Client> {
-    client_waiting(Duration::from_secs(20), true)
+    client_waiting(Duration::from_secs(20), api().is_none())
 }
 
 /// An HTTP client that waits up to `timeout` for an answer, through the computer's proxy
@@ -250,9 +275,9 @@ pub async fn pull_requests(path: &Path) -> Result<Vec<PullRequest>, Error> {
         async move { crate::conditional::send(&key, request).await }
     };
 
-    let answer = get(format!(
-        "https://api.github.com/repos/{full_name}/pulls?state=open&per_page=100"
-    ))
+    let answer = get(crate::github::url(&format!(
+        "/repos/{full_name}/pulls?state=open&per_page=100"
+    )))
     .await
     .map_err(|e| format!("Couldn't reach GitHub ({e})"))?;
     if !answer.status.is_success() {
@@ -295,9 +320,9 @@ where
     F: Fn(String) -> R,
     R: std::future::Future<Output = reqwest::Result<crate::conditional::Answer>>,
 {
-    let runs: Option<CheckRuns> = match get(format!(
-        "https://api.github.com/repos/{full_name}/commits/{sha}/check-runs?per_page=100"
-    ))
+    let runs: Option<CheckRuns> = match get(crate::github::url(&format!(
+        "/repos/{full_name}/commits/{sha}/check-runs?per_page=100"
+    )))
     .await
     {
         Ok(answer) if answer.status.is_success() => serde_json::from_str(&answer.body).ok(),
@@ -306,9 +331,9 @@ where
     if let Some(state) = runs.and_then(|runs| summarize(&runs.check_runs)) {
         return Some(state);
     }
-    let answer = get(format!(
-        "https://api.github.com/repos/{full_name}/commits/{sha}/status"
-    ))
+    let answer = get(crate::github::url(&format!(
+        "/repos/{full_name}/commits/{sha}/status"
+    )))
     .await
     .ok()?;
     if !answer.status.is_success() {

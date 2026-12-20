@@ -482,7 +482,7 @@ async fn ask(site: &Site, sign_in: &Credential) -> Result<Access> {
     match site {
         Site::GitHub { full_name, .. } => {
             let client = crate::github::client()?;
-            let url = format!("https://api.github.com/repos/{full_name}");
+            let url = crate::github::url(&format!("/repos/{full_name}"));
             let response = crate::github::api_request(&client, url, Some(&sign_in.password))
                 .send()
                 .await
