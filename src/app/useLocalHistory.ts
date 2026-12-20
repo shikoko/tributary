@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { takeSnapshot } from "../api";
 import type { Tab } from "../components/TabBar";
+import { keepFailure } from "../lib/problems";
 
 interface Options {
   /** Every open tab's repository gets snapshots. */
@@ -28,7 +29,7 @@ export function useLocalHistory({ tabs, minutes, maxMB, days }: Options) {
       if (running) return;
       running = true;
       for (const path of paths.current) {
-        await takeSnapshot(path, maxMB * 1_000_000, days).catch(() => null);
+        await takeSnapshot(path, maxMB * 1_000_000, days).catch(keepFailure("taking a local history snapshot"));
       }
       running = false;
     };

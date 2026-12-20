@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { gitInstall, lookForGit, type GitInstall } from "../api";
+import { keepFailure } from "../lib/problems";
 
 /**
  * Where git is, asked once when the app starts. While it's missing, it's looked for again
@@ -12,7 +13,7 @@ export function useGitInstall(onFound: () => void) {
   useEffect(() => {
     gitInstall()
       .then(setInstall)
-      .catch(() => {});
+      .catch(keepFailure("looking for git"));
   }, []);
   const missing = install !== null && install.path === null;
   const lookAgain = useCallback(async () => {
@@ -28,7 +29,7 @@ export function useGitInstall(onFound: () => void) {
   }, [onFound]);
   useEffect(() => {
     if (!missing) return;
-    const again = () => void lookAgain().catch(() => {});
+    const again = () => void lookAgain().catch(keepFailure("looking for git again"));
     window.addEventListener("focus", again);
     return () => window.removeEventListener("focus", again);
   }, [missing, lookAgain]);

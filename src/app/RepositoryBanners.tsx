@@ -29,6 +29,7 @@ import type { OpenDialog } from "../menus";
 import { RepoErrorBanner } from "./RepoErrorBanner";
 import { Button } from "../components/ui/Button";
 import { t } from "../i18n";
+import { keepFailure } from "../lib/problems";
 
 interface Props {
   snapshot: RepoSnapshot;
@@ -80,7 +81,7 @@ export function RepositoryBanners(props: Props) {
   // The progress bar slides open and closed, easing what's under it down and back up.
   const strip = usePresence(
     Boolean(progress?.visible),
-    progress?.visible ? <ProgressStrip label={progress.label} progress={progress.value} onCancel={progress.cancellable ? () => cancelAction(snapshot.path).catch(() => {}) : undefined} /> : null,
+    progress?.visible ? <ProgressStrip label={progress.label} progress={progress.value} onCancel={progress.cancellable ? () => cancelAction(snapshot.path).catch(keepFailure("cancelling an action")) : undefined} /> : null,
     180,
   );
   return (

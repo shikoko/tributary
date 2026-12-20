@@ -9,6 +9,7 @@ import { describeProblem, keepProblem } from "../lib/problems";
 import { openInBrowser } from "../lib/weblinks";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { keepFailure } from "../lib/problems";
 
 /** The bug report form's System for this computer. */
 export const thisSystem = (): ReportSystem => (isMac ? "macOS" : isWindows ? "Windows" : "Linux");
@@ -81,7 +82,7 @@ function ErrorScreen({ problem, log }: { problem: string; log: string | null }) 
         </p>
         <div className="error-screen-buttons">
           {log && (
-            <Button kind="secondary" onClick={() => void revealItemInDir(log).catch(() => {})}>
+            <Button kind="secondary" onClick={() => void revealItemInDir(log).catch(keepFailure("showing the problems log"))}>
               {t("errorScreen.showProblemReports")}
             </Button>
           )}
