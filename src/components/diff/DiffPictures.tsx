@@ -21,14 +21,14 @@ function pictureMedia(change: PictureChange): Media {
 }
 
 /** "PNG, line 3": what the picture is and where (where it was, for one taken out). */
-export function describePicture(change: PictureChange): string {
+function describePicture(change: PictureChange): string {
   const picture = (change.after ?? change.before)!;
   const where = change.after ? t("diffPictures.lineLine", { line: change.after.line }) : t("diffPictures.wasLineLine", { line: change.before!.line });
   return `${pictureFormat(picture.type)}, ${where}`;
 }
 
 /** "412 bytes → 431 bytes", "Added, 431 bytes" or "Taken out (it was 412 bytes)". */
-export function describePictureSizes(change: PictureChange): string {
+function describePictureSizes(change: PictureChange): string {
   const { before, after } = change;
   if (!before && after) return t("diffPictures.addedSize", { size: formatBytes(after.bytes) });
   if (before && !after) return t("diffPictures.takenOutItWasSize", { size: formatBytes(before.bytes) });
@@ -46,7 +46,7 @@ function Thumb({ picture, side }: { picture: EmbeddedPicture | null; side: "befo
 }
 
 /** Before → after, small. */
-export function PictureThumbs({ change }: { change: PictureChange }) {
+function PictureThumbs({ change }: { change: PictureChange }) {
   return (
     <span className="diff-picture-thumbs">
       <Thumb picture={change.before} side="before" />
@@ -59,7 +59,7 @@ export function PictureThumbs({ change }: { change: PictureChange }) {
 }
 
 /** The full comparison of a picture change (side by side, swipe, onion skin, changed pixels). */
-export function PictureComparison({ change, path }: { change: PictureChange; path: string }) {
+function PictureComparison({ change, path }: { change: PictureChange; path: string }) {
   const media = useMemo(() => pictureMedia(change), [change]);
   return (
     <div className="diff-picture-compare">

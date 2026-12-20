@@ -42,35 +42,6 @@
   min-width: max-content;
 }
 
-.repo-name {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-width: 0;
-  height: 28px;
-  padding: 0 var(--space-6);
-  border: none;
-  border-radius: var(--radius-md);
-  background: transparent;
-  font-size: var(--type-md);
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.repo-name span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.repo-name svg {
-  flex: none;
-  color: var(--text-muted);
-}
-
-.repo-name:hover {
-  background: var(--bg-raised);
-}
-
 .icon-button.active {
   color: var(--accent-ink);
 }

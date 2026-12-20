@@ -15,7 +15,7 @@ interface Props {
 }
 
 /** What to say about `health`, and which button fixes it. */
-export function describeLfsHealth(health: LfsHealth): { text: string; fix: "install" | "setUp" | "download" } {
+function describeLfsHealth(health: LfsHealth): { text: string; fix: "install" | "setUp" | "download" } {
   if (health.notInstalled)
     return {
       text: t("lfsHealthBanner.thisRepositoryStoresFilesWithGit"),

@@ -7,7 +7,7 @@ import { useStoredState } from "./settings";
 let found: Promise<InstalledApp[]> | null = null;
 
 /** The editors and terminals installed here (null while they're looked for). */
-export function useInstalledApps(): InstalledApp[] | null {
+function useInstalledApps(): InstalledApp[] | null {
   const [apps, setApps] = useState<InstalledApp[] | null>(null);
   useEffect(() => {
     let current = true;

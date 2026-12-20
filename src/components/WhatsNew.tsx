@@ -45,7 +45,7 @@ function slidesOf(releases: Release[]): Slide[] {
 }
 
 /** How many new things and fixes a version brings, in a few words: "3 new · 7 fixes". */
-export function counts(release: Release): string {
+function counts(release: Release): string {
   const { items, rest } = featured(release);
   const others = rest.reduce((sum, section) => sum + section.items.length, 0);
   const parts = [items.length > 0 && t("whatsNew.itemcountNew", { itemCount: items.length }), others > 0 && `${others} ${t("whatsNew.fixes", { count: others })}`].filter(Boolean);

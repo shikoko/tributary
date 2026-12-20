@@ -356,7 +356,7 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
 }
 
 /** Right-click on the uncommitted changes row. */
-export function uncommittedMenu(ctx: MenuContext): MenuItem[] {
+function uncommittedMenu(ctx: MenuContext): MenuItem[] {
   const { snapshot, canChange } = ctx;
   const head = labelledRows(snapshot).find((commit) => commit.id === snapshot.headCommit);
   return [

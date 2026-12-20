@@ -10,7 +10,7 @@ export function setWindowTitle(title: string) {
     .catch(() => {});
 }
 
-export function applyZoom(level: number) {
+function applyZoom(level: number) {
   getCurrentWebview()
     .setZoom(level)
     .catch(() => {});

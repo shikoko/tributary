@@ -19,7 +19,7 @@ const cleanHost = (text: string) =>
     .toLowerCase();
 
 /** The server's page for making an access token. */
-export const newForgejoTokenUrl = (host: string) => `https://${host}/user/settings/applications`;
+const newForgejoTokenUrl = (host: string) => `https://${host}/user/settings/applications`;
 
 interface Props {
   /** The server to sign in to, or "" for one to type. */

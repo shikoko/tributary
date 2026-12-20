@@ -26,7 +26,7 @@ export type Value = string | number | boolean | null | undefined;
 export type Params = Record<string, Value>;
 
 /** The setting: a language's code, or "system" for the system's language. */
-export const LANGUAGE_KEY = "tributary.language";
+const LANGUAGE_KEY = "tributary.language";
 export const SYSTEM = "system";
 export const ENGLISH = "en";
 
@@ -251,7 +251,7 @@ export async function startLanguage(): Promise<void> {
 }
 
 /** Use language `code` from now on (loading its file). */
-export async function setLanguage(code: string): Promise<void> {
+async function setLanguage(code: string): Promise<void> {
   const load = loaders.get(code);
   applyMessages(code, load ? await load() : ENGLISH_MESSAGES);
 }

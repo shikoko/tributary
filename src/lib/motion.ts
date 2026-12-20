@@ -3,10 +3,10 @@
 // who ask their system for less motion.
 
 /** The app's easing: quick to start, gentle to settle. */
-export const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
 /** The system asks for less motion. */
-export function lessMotion(): boolean {
+function lessMotion(): boolean {
   try {
     return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   } catch {

@@ -10,7 +10,7 @@ import type { Tip } from "./parts";
 import { locale, t } from "../../i18n";
 import { tx } from "../../i18n/rich";
 
-export const KIND_NAMES: Record<FileKind, string> = {
+const KIND_NAMES: Record<FileKind, string> = {
   code: t("teamStats.code"),
   art: t("teamStats.artAssets"),
   levels: t("teamStats.levels"),

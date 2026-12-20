@@ -127,23 +127,6 @@
   text-transform: uppercase;
 }
 
-.copy-button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  /* Odd, for its words: see --cap-pixels. */
-  height: 25px;
-  padding: 0 var(--space-8);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--bg-raised);
-  color: var(--text-secondary);
-}
-
-.copy-button:hover {
-  color: var(--text);
-}
-
 .details-scroll {
   flex: 1;
   min-height: 0;
@@ -669,10 +652,6 @@
   direction: ltr;
 }
 
-.more-files {
-  padding: var(--space-6) var(--space-8);
-}
-
 .details-error {
   color: var(--danger-text);
   overflow-wrap: anywhere;
@@ -846,7 +825,6 @@ button.commit-check-row:hover {
 button.commit-check-row:hover svg {
   color: var(--text-secondary);
 }
-
 
 /* List or Tree, at the end of the Changed files heading, or in the Working tree panel's header. */
 .details-section-head .files-layout {

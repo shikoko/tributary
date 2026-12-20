@@ -51,13 +51,6 @@
   color: var(--success-text);
 }
 
-.checks-summary-end {
-  display: flex;
-  align-items: center;
-  gap: var(--space-16);
-  margin-left: auto;
-}
-
 .checks-summary-time {
   font-variant-numeric: tabular-nums;
 }

@@ -13,7 +13,7 @@ const shown = new WeakMap<Element, Hunk[]>();
 const CELL = ".diff-text[data-line]";
 
 /** The side a selection in these lines started on, side by side: "left" (before) or "right" (after). */
-export function selectingSide(root: HTMLElement): "left" | "right" | null {
+function selectingSide(root: HTMLElement): "left" | "right" | null {
   const side = root.dataset.selecting;
   return side === "left" || side === "right" ? side : null;
 }
@@ -65,7 +65,7 @@ function offsetIn(cell: Element, node: Node, offset: number, length: number, isE
 }
 
 /** The parts of lines a selection takes in, in each diff it reaches (in order). */
-export function selectedSpans(range: Range): { root: HTMLElement; hunks: Hunk[]; spans: LineSpan[] }[] {
+function selectedSpans(range: Range): { root: HTMLElement; hunks: Hunk[]; spans: LineSpan[] }[] {
   const ancestor = range.commonAncestorContainer;
   const scope = ancestor instanceof Element ? ancestor : ancestor.parentElement;
   if (!scope) return [];
@@ -88,7 +88,7 @@ export function selectedSpans(range: Range): { root: HTMLElement; hunks: Hunk[];
 }
 
 /** The code a selection takes in, from every diff it reaches; null when it reaches none. */
-export function selectedCode(range: Range): string | null {
+function selectedCode(range: Range): string | null {
   const found = selectedSpans(range);
   return found.length > 0 ? found.map(({ hunks, spans }) => spansText(hunks, spans)).join("\n") : null;
 }

@@ -61,7 +61,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 }
 
 /** What's shown instead of the interface when an error stopped it. */
-export function ErrorScreen({ problem, log }: { problem: string; log: string | null }) {
+function ErrorScreen({ problem, log }: { problem: string; log: string | null }) {
   const [copied, setCopied] = useState(false);
   const [headline] = problem.split("\n");
   const copy = async () => {
