@@ -5,6 +5,7 @@ import { relativeTime } from "../lib/format";
 import { checkMerge, describeMergeCheck } from "../lib/mergeChecks";
 import { describeMergeable, describeReviews, forgeSite, requestNoun, requestNumber, requestStanding } from "../lib/pullRequests";
 import { useCloseOnEscape } from "../lib/overlays";
+import { SITES } from "../lib/sites";
 import { Avatar } from "./Avatar";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { ChevronDownIcon, ChevronRightIcon, CloseIcon, CopyIcon, ExternalLinkIcon, EyeIcon, HistoryIcon, MergeIcon, PencilIcon, PullRequestIcon, RebaseIcon, RefreshIcon, UserIcon } from "./Icons";
@@ -80,10 +81,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
   const forge = details?.forge ?? request.forge;
   const noun = requestNoun(forge);
   const site = forgeSite(forge, details?.url ?? request.url);
-  // Forgejo's drafts and reviewers are changed on the site, for now; only GitHub and GitLab
-  // merge one by itself once its checks pass.
-  const controls = forge === "github" || forge === "gitlab" || forge === "bitbucket";
-  const autoMerge = forge === "github" || forge === "gitlab";
+  const { controls, mergesByItself: autoMerge } = SITES[forge];
 
   const load = useCallback(() => {
     let current = true;
@@ -322,7 +320,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                         onClick={(event) =>
                           showMenu(event.currentTarget, [
                             {
-                              label: details.forge === "gitlab" ? t("pullRequestView.mergeWhenThePipelineSucceeds") : t("pullRequestView.mergeWhenChecksPass"),
+                              label: SITES[details.forge].pipelines ? t("pullRequestView.mergeWhenThePipelineSucceeds") : t("pullRequestView.mergeWhenChecksPass"),
                               checked: details.autoMerge,
                               detail: details.autoMerge ? t("pullRequestView.itMergesByItselfChooseAgain") : t("pullRequestView.itMergesByItselfOnceThey"),
                               onSelect: () => void change({ kind: "autoMerge", on: !details.autoMerge, method: conversation.mergeMethods[0] }),
@@ -338,7 +336,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
               }
               note={
                 conversation && !conversation.you && open
-                  ? details.forge === "gitlab"
+                  ? SITES[details.forge].tokenFromGit
                     ? t("pullRequestView.toCommentReviewOrMergeHere")
                     : t("pullRequestView.toCommentReviewOrMergeHere2", { site })
                   : null

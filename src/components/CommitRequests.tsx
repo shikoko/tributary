@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { pullRequestDetails, type RequestDetails } from "../api";
 import { forgeSite, requestStanding, type Standing } from "../lib/pullRequests";
+import { SITES } from "../lib/sites";
 import { openInBrowser } from "../lib/weblinks";
 import { SectionButton, SiteChip } from "./DetailsSite";
 import { DetailsSection } from "./DetailsSection";
@@ -21,14 +22,14 @@ const known = new Map<string, RequestDetails>();
  */
 export function CommitRequests({ repoPath, requests }: { repoPath: string; requests: Mentioned[] }) {
   if (requests.length === 0) return null;
-  const gitlab = requests.every((mention) => mention.request?.forge === "gitlab");
+  const merge = requests.every((mention) => mention.request && SITES[mention.request.forge].mergeRequests);
   const first = requests.find((mention) => mention.request)?.request;
   // Folded: each one's number and where it stands, in its colour.
   const summary = requests.map((mention) => <RequestLine key={mention.key} repoPath={repoPath} mention={mention} />);
   return (
     <DetailsSection
       part="requests"
-      title={gitlab ? t("commitRequests.mergeRequests", { count: requests.length }) : t("commitRequests.pullRequests", { count: requests.length })}
+      title={merge ? t("commitRequests.mergeRequests", { count: requests.length }) : t("commitRequests.pullRequests", { count: requests.length })}
       summary={summary}
       head={first && <SiteChip site={forgeSite(first.forge, first.url)} />}
       className="commit-requests"

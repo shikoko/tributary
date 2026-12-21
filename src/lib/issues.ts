@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { RepoSnapshot, Tracker, WebRemote } from "../api";
 import { referenceUrl, type MessagePart } from "./weblinks";
+import { siteOf } from "./sites";
 
 /** The repository's issue tracker, for commit messages, details and new branches. */
 export const IssueTrackerContext = createContext<{ repoPath: string; tracker: Tracker | null; remote: WebRemote | undefined }>({
@@ -21,10 +22,8 @@ export function effectiveTracker(setting: TrackerSetting, snapshot: Pick<RepoSna
   if (setting === "off") return null;
   if (setting) return setting;
   const host = snapshot?.webRemotes.find((remote) => remote.name === "origin")?.host ?? snapshot?.webRemotes[0]?.host;
-  if (host === "github") return { kind: "github", site: "", keys: [] };
-  if (host === "gitlab") return { kind: "gitlab", site: "", keys: [] };
-  if (host === "gitea") return { kind: "forgejo", site: "", keys: [] };
-  return null;
+  const kind = siteOf(host)?.issues;
+  return kind ? { kind, site: "", keys: [] } : null;
 }
 
 /** Jira's and Linear's keys look like FEAST-12; GitHub's, GitLab's and Forgejo's like #12. */

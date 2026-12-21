@@ -3,6 +3,7 @@ import type { Access } from "../api";
 import type { RepoIdentityControl } from "../app/useIdentities";
 import type { RepoAccountControl } from "../app/useRepoAccount";
 import { accountOn, type Identity } from "../lib/identities";
+import { SITES } from "../lib/sites";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { IdentityBadge } from "./IdentityBadge";
 import { CheckIcon, PencilIcon, PlusIcon, UserIcon } from "./Icons";
@@ -54,7 +55,7 @@ export function IdentityChip({ control, identities, account, onNew, onManage }: 
   const { current, repo } = control;
   const email = repo.email ?? repo.localEmail ?? repo.globalEmail;
   const who = repo.name && email ? `${repo.name} <${email}>` : (email ?? t("identityChip.noNameOrEmail"));
-  const requests = account.account?.forge === "gitlab" ? t("identityChip.mergeRequests") : t("identityChip.pullRequests");
+  const requests = account.account && SITES[account.account.forge].mergeRequests ? t("identityChip.mergeRequests") : t("identityChip.pullRequests");
   const title = current
     ? t("identityChip.thisRepositoryUsesYourCurrentlabelIdentity", { currentLabel: current.label, value: account.account ? t("identityChip.pushesAndRequests", { requests }) : t("identityChip.andPushes") })
     : t("identityChip.commitsHereAreMadeAsWho", { who });

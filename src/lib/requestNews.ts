@@ -1,5 +1,6 @@
 import type { PullRequest, RequestCheck, RequestConversation, RequestDetails } from "../api";
 import { requestNumber } from "./pullRequests";
+import { SITES } from "./sites";
 import { list, t } from "../i18n";
 
 /** What was known of a pull request the last time it was looked at. */
@@ -54,9 +55,9 @@ export function describeRequestNews(pr: PullRequest, before: RequestSeen, now: R
     const people = [...new Set(comments.map((comment) => comment.author))];
     news.push(t("requestNews.commentcountNewCommentsOnNumberFrom", { commentCount: comments.length, number, value: people.length > 2 ? t("requestNews.peopleAndOthers", { people: people.slice(0, 2).join(t("common.listSeparator")) }) : list(people) }));
   }
-  const gitlab = pr.forge === "gitlab";
-  if (now.checks === "failure" && before.checks !== "failure") news.push(gitlab ? t("requestNews.numberSPipelineFailed", { number }) : t("requestNews.numberSChecksFailed", { number }));
-  else if (now.checks === "success" && before.checks === "pending") news.push(gitlab ? t("requestNews.numberSPipelinePassed", { number }) : t("requestNews.numberSChecksPassed", { number }));
+  const { pipelines } = SITES[pr.forge];
+  if (now.checks === "failure" && before.checks !== "failure") news.push(pipelines ? t("requestNews.numberSPipelineFailed", { number }) : t("requestNews.numberSChecksFailed", { number }));
+  else if (now.checks === "success" && before.checks === "pending") news.push(pipelines ? t("requestNews.numberSPipelinePassed", { number }) : t("requestNews.numberSChecksPassed", { number }));
   return news;
 }
 

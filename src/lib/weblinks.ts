@@ -1,5 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { RepoSnapshot, WebRemote } from "../api";
+import { CODEBERG, siteOf } from "./sites";
 
 /** A web address's host ("codeberg.org"), or "" when it isn't one. */
 function hostOf(url: string): string {
@@ -10,20 +11,9 @@ function hostOf(url: string): string {
   }
 }
 
-/** "GitHub" for a GitHub remote, and so on; null when the site isn't known. */
+/** "GitHub" for a GitHub remote, and so on: Codeberg or its address for a Forgejo server, and the address of a server Tributary doesn't know. */
 export function siteName(remote: WebRemote): string {
-  switch (remote.host) {
-    case "github":
-      return "GitHub";
-    case "gitlab":
-      return "GitLab";
-    case "bitbucket":
-      return "Bitbucket";
-    case "gitea":
-      return hostOf(remote.url) === "codeberg.org" ? "Codeberg" : new URL(remote.url).host;
-    default:
-      return new URL(remote.url).host;
-  }
+  return siteOf(remote.host)?.name ?? (hostOf(remote.url) === CODEBERG ? "Codeberg" : new URL(remote.url).host);
 }
 
 /** The remote to link to: the one `branch` tracks, else origin, else the first one with a web page. */
@@ -37,68 +27,25 @@ export function webRemote(snapshot: RepoSnapshot, remoteName?: string | null): W
   );
 }
 
-/** Each part of a branch name escaped, keeping the slashes. */
-const path = (branch: string) => branch.split("/").map(encodeURIComponent).join("/");
-
 export function commitUrl(remote: WebRemote, id: string): string | null {
-  switch (remote.host) {
-    case "github":
-    case "gitea":
-      return `${remote.url}/commit/${id}`;
-    case "gitlab":
-      return `${remote.url}/-/commit/${id}`;
-    case "bitbucket":
-      return `${remote.url}/commits/${id}`;
-    default:
-      return null;
-  }
+  return siteOf(remote.host)?.pages.commit(remote.url, id) ?? null;
 }
 
 export function branchUrl(remote: WebRemote, branch: string): string | null {
-  switch (remote.host) {
-    case "github":
-      return `${remote.url}/tree/${path(branch)}`;
-    case "gitlab":
-      return `${remote.url}/-/tree/${path(branch)}`;
-    case "bitbucket":
-      return `${remote.url}/branch/${path(branch)}`;
-    case "gitea":
-      return `${remote.url}/src/branch/${path(branch)}`;
-    default:
-      return null;
-  }
+  return siteOf(remote.host)?.pages.branch(remote.url, branch) ?? null;
 }
 
 /** The page for opening a pull (or merge) request from `branch`. */
 export function newPullRequestUrl(remote: WebRemote, branch: string): string | null {
-  switch (remote.host) {
-    case "github":
-      return `${remote.url}/compare/${path(branch)}?expand=1`;
-    case "gitlab":
-      return `${remote.url}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${encodeURIComponent(branch)}`;
-    case "bitbucket":
-      return `${remote.url}/pull-requests/new?source=${encodeURIComponent(branch)}`;
-    case "gitea":
-      // Into the repository's default branch.
-      return `${remote.url}/compare/${path(branch)}`;
-    default:
-      return null;
-  }
+  return siteOf(remote.host)?.pages.newRequest(remote.url, branch) ?? null;
 }
 
 /** "#123" (and on GitLab "!123", a merge request) in a commit message. */
 export function referenceUrl(remote: WebRemote, reference: string): string | null {
   const number = reference.slice(1);
-  if (reference.startsWith("!")) return remote.host === "gitlab" ? `${remote.url}/-/merge_requests/${number}` : null;
-  switch (remote.host) {
-    case "github":
-    case "gitea":
-      return `${remote.url}/issues/${number}`;
-    case "gitlab":
-      return `${remote.url}/-/issues/${number}`;
-    default:
-      return null;
-  }
+  const pages = siteOf(remote.host)?.pages;
+  const page = reference.startsWith("!") ? pages?.mergeRequest : pages?.issue;
+  return page?.(remote.url, number) ?? null;
 }
 
 /** Open a web page in the default browser. */

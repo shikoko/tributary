@@ -5,6 +5,7 @@ import { BranchIcon, BroomIcon, CheckIcon, CloneIcon, CloseIcon, CodeIcon, Commi
 import { showsSome } from "../lib/graph";
 import type { NativeMenu } from "../lib/nativeMenu";
 import { isMac } from "../lib/platform";
+import { siteOf } from "../lib/sites";
 import { newPullRequestUrl, openInBrowser, siteName, webRemote } from "../lib/weblinks";
 import { splitRemoteBranch, type OpenDialog } from "../menus";
 import { isSubmenu, type AppCommand, type MenuEntry } from "./appCommand";
@@ -231,7 +232,7 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
               { id: "new-tag", label: t("appMenus.newTag"), icon: <TagIcon />, enabled: Boolean(head) && canChange, run: () => head && run.dialog({ kind: "tag", target: head }) },
               { id: "new-worktree", label: t("appMenus.newWorktree"), icon: <FolderIcon />, enabled: Boolean(head) && canChange, run: () => head && run.dialog({ kind: "newWorktree", start: head }) },
               ...(prUrl
-                ? [{ id: "pull-request", label: remote?.host === "gitlab" ? t("appMenus.createMergeRequest") : t("appMenus.createPullRequest"), icon: <PullRequestIcon />, run: () => run.dialog({ kind: "createPullRequest", branch: prBranch!, local: snapshot.headBranch, url: prUrl }) }]
+                ? [{ id: "pull-request", label: siteOf(remote?.host)?.mergeRequests ? t("appMenus.createMergeRequest") : t("appMenus.createPullRequest"), icon: <PullRequestIcon />, run: () => run.dialog({ kind: "createPullRequest", branch: prBranch!, local: snapshot.headBranch, url: prUrl }) }]
                 : []),
               "-",
               { id: "prune", label: t("appMenus.pruneBranches"), icon: <BroomIcon />, enabled: canChange, run: () => run.dialog({ kind: "prune" }) },

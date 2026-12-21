@@ -82,6 +82,7 @@ import type { RepoIdentityControl } from "./useIdentities";
 import { useCustomCommandsHere } from "./useCustomCommands";
 import type { Missing } from "./useMissing";
 import { accountOn, type Identity } from "../lib/identities";
+import { siteOf } from "../lib/sites";
 import type { SignedInAccount } from "./useAccounts";
 import { t } from "../i18n";
 import { whileCurrent } from "../lib/whileCurrent";
@@ -638,7 +639,7 @@ export function RepositoryView(props: Props) {
   };
 
   return (
-    <Contexts repository={repository} issueTracker={issueTracker} checkWhy={issueTracker.remote?.host === "gitea" ? null : setWhy} graphColours={graphColours}>
+    <Contexts repository={repository} issueTracker={issueTracker} checkWhy={siteOf(issueTracker.remote?.host)?.checkLogs === false ? null : setWhy} graphColours={graphColours}>
       {!preferences.simpleMode && (
         <Toolbar
           historyLeft={historyLeft}

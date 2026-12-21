@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { avatarName, type SignedInAccount } from "../app/useAccounts";
 import { describeAccess, type RepoAccountControl } from "../app/useRepoAccount";
+import { SITES } from "../lib/sites";
 import { Avatar } from "./Avatar";
 import { ContextMenu } from "./ContextMenu";
 import { CheckIcon, UserIcon } from "./Icons";
@@ -41,7 +42,7 @@ export function RepoAccountChip({ control, signedIn, onSignInAnother }: Props) {
           setMenu({ x: box.left, y: box.bottom + 2, above: box.top - 2 });
           control.askAccess();
         }}
-        title={t(account.forge === "gitlab" ? "repoAccountChip.pushesAndMergeRequestsHereUse" : "repoAccountChip.pushesAndPullRequestsHereUse", { site: account.site, login, chosenBy })}
+        title={t(SITES[account.forge].mergeRequests ? "repoAccountChip.pushesAndMergeRequestsHereUse" : "repoAccountChip.pushesAndPullRequestsHereUse", { site: account.site, login, chosenBy })}
         aria-haspopup="menu"
       >
         {picture(account.user, login, 14)}
