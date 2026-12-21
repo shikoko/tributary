@@ -133,3 +133,56 @@ Add a section for your language here, named by its code, with the word you use f
 - Activity: активность
 - Command palette: палитра команд
 - Tour: обзор
+
+### zh-CN
+
+- Repository: 仓库
+- Commit: 提交
+- Branch: 分支
+- Remote: 远程仓库
+- Upstream: 上游分支
+- Tag: 标签
+- Stash: 贮藏
+- Fetch: 抓取
+- Pull: 拉取
+- Push: 推送
+- Force-push: 强制推送
+- Sync: 同步
+- Merge: 合并
+- Rebase: 变基
+- Cherry-pick: 拣选
+- Squash: 压缩合并
+- Amend: 修补上次提交
+- Revert: 还原提交
+- Reset: 重置
+- Conflict: 冲突
+- Staged, Unstaged: 已暂存、未暂存
+- Uncommitted changes: 未提交的更改
+- Working tree: 工作树
+- Worktree: 工作树
+- Submodule: 子模块
+- Detached HEAD: HEAD 分离
+- Ahead, Behind: 领先、落后
+- Lock: 锁、锁定
+- Pull request: 拉取请求
+- Merge request: 合并请求
+- Draft: 草稿
+- Review, Reviewer: 审查、审查者
+- Check: 检查
+- Job, Pipeline: 作业、流水线
+- Fork: 复刻仓库、复刻
+- Issue: 议题
+- Account, Token: 账号、令牌
+- History, Graph: 历史、提交图
+- Lane: 轨道
+- Changes: 更改
+- Who changed each line: 查看每行的修改者
+- Local history: 本地历史
+- Snapshot: 快照
+- Shelf: 搁置项
+- Identity: 身份
+- Workspace: 工作区
+- Custom command: 自定义命令
+- Activity: 动态
+- Command palette: 命令面板
+- Tour: 导览
