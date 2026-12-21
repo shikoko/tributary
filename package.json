@@ -20,7 +20,7 @@
     "tauri": "tauri",
     "test": "vitest run",
     "i18n:check": "vitest run src/i18n",
-    "lint": "eslint src"
+    "lint": "eslint src tools .github/scripts site"
   },
   "dependencies": {
     "@fontsource-variable/google-sans": "^5.3.4",

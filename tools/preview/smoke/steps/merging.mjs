@@ -1,7 +1,7 @@
 // The smoke test: Bisecting, resolving conflicts, comparing branches, blame and searching history.
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { decodePng } from "../../../e2e/png.mjs";
 
 /**

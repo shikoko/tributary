@@ -6,7 +6,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "src-tauri", "node_modules", "tools", "docs", "site"] },
+  { ignores: ["dist", "src-tauri", "node_modules", "docs", "tools/preview/out", "site/assets"] },
   {
     files: ["src/**/*.{ts,tsx}"],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -18,5 +18,24 @@ export default tseslint.config(
       // Unused names are already errors in TypeScript's own check (noUnusedLocals).
       "@typescript-eslint/no-unused-vars": "off",
     },
+  },
+  // The scripts: the preview, the smoke test and the recordings (tools/), the workflows'
+  // scripts (.github/scripts) and the website (site/). JavaScript's recommended checks, so a
+  // mistake in a script that only runs on a release shows here first. The preview's scripts
+  // run in Node and hand callbacks to the page (page.evaluate), so they know both.
+  {
+    files: ["tools/**/*.{js,mjs}", ".github/scripts/**/*.mjs"],
+    extends: [js.configs.recommended],
+    languageOptions: { ecmaVersion: "latest", sourceType: "module", globals: { ...globals.node, ...globals.browser } },
+    rules: {
+      // A step's arguments name what it's given, used or not; and "_" marks one left unused.
+      "no-unused-vars": ["error", { args: "none", caughtErrors: "none", ignoreRestSiblings: true, varsIgnorePattern: "^_" }],
+    },
+  },
+  {
+    files: ["tools/preview/shim.js", "site/**/*.js"],
+    extends: [js.configs.recommended],
+    languageOptions: { ecmaVersion: "latest", sourceType: "script", globals: globals.browser },
+    rules: { "no-unused-vars": ["error", { args: "none", caughtErrors: "none", ignoreRestSiblings: true, varsIgnorePattern: "^_" }] },
   },
 );

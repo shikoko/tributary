@@ -153,7 +153,7 @@ function releasePage() {
   if (elsewhere.length > 0) wrong(`The release page links pictures elsewhere than this commit: ${elsewhere.join(", ")}.`);
   if (absent.length > 0) wrong(`The release page links pictures that aren't there: ${absent.join(", ")}.`);
   if (elsewhere.length === 0 && absent.length === 0) ok(`The release page links ${links.length} picture${links.length === 1 ? "" : "s"} at ${commit.slice(0, 7)}.`);
-  let pushed = false;
+  let pushed;
   try {
     pushed = git("branch", "-r", "--contains", commit) !== "";
   } catch {
