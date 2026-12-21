@@ -1074,6 +1074,8 @@
   "errorScreen.reportOnGithub": "Report on GitHub",
   "errorScreen.aNewBugReportOnGithub": "A new bug report on GitHub, filled in, to read and send there",
   "errorScreen.reload": "Reload",
+  "loadedAgainBar.theWindowWasLoadedAgain": "The window stopped responding and was loaded again.",
+  "loadedAgainBar.yourRepositoriesArentAffected": "Your repositories and changes aren't affected.",
   "diagnosticsDialog.diagnostics": "Diagnostics",
   "diagnosticsDialog.passwordsAndTokensInAddressesAre": "Passwords and tokens in addresses are left out.",
   "diagnosticsDialog.showProblemReports": "Show Problem Reports",

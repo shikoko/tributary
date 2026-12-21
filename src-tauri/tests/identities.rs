@@ -355,3 +355,18 @@ fn reads_the_identity_git_commits_with() {
     );
     let _ = std::fs::remove_file(&included);
 }
+
+/// Settings that aren't set are normal: reading them on every return to the window mustn't
+/// fill the activity log, or Diagnostics, with commands that failed.
+#[test]
+fn reading_who_you_are_isnt_logged() {
+    let repo = TempRepo::new("identity-unlogged");
+    repo_identity(repo.path()).unwrap();
+    signing_settings(repo.path()).unwrap();
+    let folder = repo.path().display().to_string();
+    let read: Vec<_> = tributary_lib::git::activity()
+        .into_iter()
+        .filter(|entry| entry.folder == folder && entry.args.iter().any(|arg| arg == "--get"))
+        .collect();
+    assert!(read.is_empty(), "{read:?}");
+}

@@ -287,7 +287,7 @@ commands! {
         stop_update_restart() -> ();
         updated_by() -> updates::UpdatedBy;
         report_problem(what: String) -> Option<String>;
-        take_recovery_note() -> Option<String>;
+        take_loaded_again() -> bool;
         startup_folders() -> Vec<String>;
         action_info(action: Action) -> actions::ActionInfo;
         cancel_action(path: Option<String>) -> bool;

@@ -1010,7 +1010,7 @@ export type Commands = {
   stop_update_restart: { args: Record<string, never>; returns: void };
   updated_by: { args: Record<string, never>; returns: UpdatedBy };
   report_problem: { args: { what: string }; returns: string | null };
-  take_recovery_note: { args: Record<string, never>; returns: string | null };
+  take_loaded_again: { args: Record<string, never>; returns: boolean };
   startup_folders: { args: Record<string, never>; returns: Array<string> };
   action_info: { args: { action: Action }; returns: ActionInfo };
   cancel_action: { args: { path?: string | null }; returns: boolean };

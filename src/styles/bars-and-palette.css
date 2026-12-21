@@ -2,7 +2,8 @@
 
 .progress-strip,
 .operation-bar,
-.view-banner {
+.view-banner,
+.loaded-again-bar {
   display: flex;
   align-items: center;
   gap: var(--space-12);
@@ -13,6 +14,27 @@
 
 .progress-strip {
   background: var(--bg-panel);
+}
+
+/* The window went empty and was loaded again (LoadedAgainBar.tsx). */
+.loaded-again-bar {
+  background: rgb(var(--info-rgb) / 0.08);
+  color: var(--text-secondary);
+}
+
+.loaded-again-bar > svg {
+  flex: none;
+  color: var(--info-text);
+}
+
+/* Its words, which take the room the buttons leave. */
+.loaded-again-bar > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.loaded-again-bar strong {
+  color: var(--text);
 }
 
 /* A bar that slides open under the toolbar (and closed again), easing what's below it

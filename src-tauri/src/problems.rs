@@ -1,29 +1,22 @@
 //! What went wrong in the window, kept in the app's log folder so it can be sent with a
-//! report afterwards: a small log of panics in the Rust side, of WebKit's web content process
-//! stopping (macOS) and of errors in the interface, and on macOS copies of the crash reports
-//! macOS wrote for Tributary and its WebKit processes. When the web content process stops,
-//! the window would stay empty: it's loaded again, and the interface says so once it's back.
+//! report afterwards: a small log of panics in the Rust side, of the window's web content
+//! process stopping (see `web_content`) and of errors in the interface, and on macOS copies of
+//! the crash reports macOS wrote for Tributary and its WebKit processes.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use ts_rs::TS;
 
 /// Where the log goes (the app's log folder), once the app knows it.
 static FOLDER: Mutex<Option<PathBuf>> = Mutex::new(None);
-/// Why the window was loaded again, for the interface to say once it's back.
-static RECOVERED: Mutex<Option<String>> = Mutex::new(None);
-/// When the window was last loaded again, to stop if it keeps happening.
-static RELOADS: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
 
 /// The log starts over (the old one kept beside it) past this size.
 const MAX_SIZE: u64 = 256 * 1024;
-/// More than this many reloads in a minute, and the window is left as it is.
-const MAX_RELOADS: usize = 3;
 /// Crash reports older than this aren't copied.
 const REPORTS_FROM: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 /// Nor bigger ones (they're usually well under 1 MB).
@@ -123,38 +116,6 @@ fn append(path: &Path, what: &str) {
 /// The folder with the log and the saved crash reports, once the app knows it.
 pub fn folder() -> Option<PathBuf> {
     FOLDER.lock().ok()?.clone()
-}
-
-/// WebKit's web content process stopped. Noted, and true if the window should be loaded
-/// again (not when it's already happened more than a few times in the last minute).
-pub fn web_content_stopped() -> bool {
-    note("the window's web content process stopped (WebKit), so the window was empty");
-    // macOS writes a crash report a few seconds later, if it crashed (rather than being
-    // stopped for using too much memory): copy it once it's there.
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(20));
-        save_crash_reports();
-    });
-    let Ok(mut reloads) = RELOADS.lock() else {
-        return false;
-    };
-    let now = Instant::now();
-    reloads.retain(|at| now.duration_since(*at) < Duration::from_secs(60));
-    if reloads.len() >= MAX_RELOADS {
-        note("not loading the window again: it stopped too often in the last minute");
-        return false;
-    }
-    reloads.push(now);
-    if let Ok(mut recovered) = RECOVERED.lock() {
-        *recovered = Some("The window stopped responding and was loaded again.".into());
-    }
-    note("loading the window again");
-    true
-}
-
-/// Why the window was loaded again, once: for the interface to say so when it's back.
-pub fn take_recovery() -> Option<String> {
-    RECOVERED.lock().ok()?.take()
 }
 
 /// What Diagnostics shows of the log and the saved crash reports.
@@ -425,13 +386,5 @@ mod tests {
         assert!(line.contains("problems.rs:"), "{line}");
         assert!(line.ends_with(": the texture's header is broken"), "{line}");
         fs::remove_dir_all(&folder).unwrap();
-    }
-
-    #[test]
-    fn stops_reloading_when_it_keeps_happening() {
-        let reloaded: Vec<bool> = (0..5).map(|_| web_content_stopped()).collect();
-        assert_eq!(reloaded, [true, true, true, false, false]);
-        assert!(take_recovery().is_some());
-        assert_eq!(take_recovery(), None);
     }
 }

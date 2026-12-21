@@ -65,6 +65,8 @@ const REMOTE_ACTIONS: Record<RemoteAction, Action> = {
 
 export interface RepositoryViewProps {
   snapshot: RepoSnapshot;
+  /** The bar that says the window was loaded again, when it was (useLoadedAgain). */
+  loadedAgain: React.ReactNode;
   repo: Repository;
   selection: Selection;
   search: Search;
@@ -179,6 +181,7 @@ export function RepositoryView(props: RepositoryViewProps) {
           onClose={() => props.closeTab(snapshot.path)}
         />
       )}
+      {props.loadedAgain}
       <RepositoryBanners
         onCommitted={() => props.draft.setDraft(EMPTY_DRAFT)}
         since={sinceHere.since}

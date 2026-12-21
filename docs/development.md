@@ -284,7 +284,8 @@ The Website workflow (`.github/workflows/website.yml`) publishes it on GitHub Pa
 | `src-tauri/src/unreal.rs` | Names Unreal actors saved in their own files, from their asset registry tags |
 | `src-tauri/src/locks.rs` | Lists Git LFS file locks, telling yours from everyone else's |
 | `src-tauri/src/diagnostics.rs` | What **Copy Diagnostics** shows |
-| `src-tauri/src/problems.rs` | The problems log (panics in the Rust side, the window's errors, WebKit's web content process stopping), loading the window again when it stops, and copies of macOS's crash reports. Work in the interface with nowhere on screen to say it failed (local history's snapshots, watching a repository, answering git, a cancel) keeps its error there too, with `keepFailure()` in `src/lib/problems.ts`, rather than dropping it |
+| `src-tauri/src/problems.rs` | The problems log (panics in the Rust side, the window's errors, its web content process stopping), and copies of macOS's crash reports. Work in the interface with nowhere on screen to say it failed (local history's snapshots, watching a repository, answering git, a cancel) keeps its error there too, with `keepFailure()` in `src/lib/problems.ts`, rather than dropping it |
+| `src-tauri/src/web_content.rs` | Loads the window again when its web content process stops (WebKit's on macOS and Linux, WebView2's on Windows), which empties it |
 | `src-tauri/src/links.rs` | Turns remote addresses into web pages (GitHub, GitLab, …) |
 | `src-tauri/src/updates.rs` | Finds, downloads and installs new versions from the GitHub releases |
 | `src-tauri/tests/` | Integration tests, one file per area, on throwaway repositories. A long one has its parts in a folder of its name (`merging/`, `remote/`, `reading/`, `branches/`), each a module of it (`#[path = "merging/merges.rs"] mod merges;`): a file directly in `tests/` is a test program of its own |

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { forgetAvatars, setAsideBranches, takeRecoveryNote, WORKTREE_ID, type Action, type RepoSnapshot } from "./api";
+import { forgetAvatars, setAsideBranches, WORKTREE_ID, type Action, type RepoSnapshot } from "./api";
 import { useLfsLocks } from "./lib/locks";
 import { labelledRows } from "./lib/refs";
 import { usePullRequestNews } from "./app/usePullRequestNews";
@@ -59,6 +59,7 @@ import { commandRepository } from "./menus/customCommandItems";
 import { siteName, webRemote } from "./lib/weblinks";
 import type { IdentityEdit } from "./app/AppOverlays";
 import { blankIdentity } from "./lib/identities";
+import { useLoadedAgain } from "./app/useLoadedAgain";
 import { useSearch } from "./app/useSearch";
 import { useSelection } from "./app/useSelection";
 import { useTabs } from "./app/useTabs";
@@ -88,13 +89,7 @@ export default function App() {
   // Stable, so the message's timer doesn't start over when the app re-renders.
   const hideToast = useCallback(() => setToast(null), []);
   const showOverlay = overlays.show;
-  // When the window was loaded again because WebKit's web content process stopped (macOS),
-  // say so once it's back, with the way to the saved problem reports.
-  useEffect(() => {
-    takeRecoveryNote()
-      .then((note) => note && setToast({ text: note, action: { label: t("app.diagnostics"), onClick: () => showOverlay("diagnostics") } }))
-      .catch(() => {});
-  }, [showOverlay]);
+  const loadedAgain = useLoadedAgain(() => showOverlay("diagnostics"));
   /** The repository dialog that's open (the clone dialog shows on the start screen too). */
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const { teamOpen, closeTeam, toggleTeam, forksOpen, closeForks, toggleForks, showForks, viewOpen, closeView, toggleView, shownRequest, showRequest, closeRequest } = usePanels(preferences.forksShown);
@@ -356,9 +351,11 @@ export default function App() {
             ) : (
               <GitNeededBanner install={git} />
             ))}
+          {!snapshot && loadedAgain}
           {snapshot ? (
             <RepositoryView
               snapshot={snapshot}
+              loadedAgain={loadedAgain}
               repo={repo}
               selection={selection}
               search={search}
