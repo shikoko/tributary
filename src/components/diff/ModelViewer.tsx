@@ -8,6 +8,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
+import { MEDIA_SIDES, MediaCaption, sideClass, sidesClass, type MediaSides, type Side } from "./MediaSides";
 import type { FileDiff, Media } from "../../api";
 import { useThemeColors } from "../../app/useAppearance";
 import { dataUrlBytes, missingSide } from "../../lib/media";
@@ -74,7 +75,6 @@ function factsOf(object: THREE.Object3D): ModelFacts {
   return { meshes, vertices, triangles: Math.round(triangles), materials: materials.size, size: [size.x, size.y, size.z] };
 }
 
-type Side = "before" | "after";
 interface View {
   side: Side;
   canvas: HTMLCanvasElement;
@@ -86,7 +86,7 @@ interface View {
 type Loaded = { object: THREE.Object3D; facts: ModelFacts } | { error: string } | null;
 
 /** Both versions, side by side, turning together. */
-export default function ModelViewer({ diff, media }: { diff: FileDiff; media: Media }) {
+export default function ModelViewer({ diff, media, sides }: { diff: FileDiff; media: Media; sides?: MediaSides }) {
   const canvases = { before: useRef<HTMLCanvasElement>(null), after: useRef<HTMLCanvasElement>(null) };
   const [loaded, setLoaded] = useState<Record<Side, Loaded>>({ before: null, after: null });
   const [wireframe, setWireframe] = useState(false);
@@ -232,19 +232,19 @@ export default function ModelViewer({ diff, media }: { diff: FileDiff; media: Me
     return model && "facts" in model ? model.facts : null;
   };
   return (
-    <div className="diff-media diff-model">
-      {(["before", "after"] as const).map((side) => {
+    <div className={`${sidesClass(sides)} diff-model`}>
+      {MEDIA_SIDES.map((side) => {
         const model = loaded[side];
         return (
-          <figure key={side} className="diff-media-side">
-            <figcaption>{side === "before" ? t("common.before") : t("common.after")}</figcaption>
+          <figure key={side} className={sideClass(side, sides)}>
+            <MediaCaption side={side} sides={sides} />
             {!media[side] ? (
               <div className="diff-media-missing diff-model-frame">{missingSide(diff, side)}</div>
             ) : model && "error" in model ? (
               <div className="diff-media-missing diff-model-frame">{t("modelViewer.couldntReadThisModelError", { error: model.error })}</div>
             ) : (
               <div className="diff-model-frame">
-                <canvas ref={canvases[side]} className="diff-model-canvas" aria-label={t("modelViewer.diffpathSideIn3d", { diffPath: diff.path, side })} />
+                <canvas ref={canvases[side]} className="diff-model-canvas" aria-label={t("modelViewer.diffpathSideIn3d", { diffPath: diff.path, side: sides ? sides[side].name : side })} />
                 {!model && (
                   <span className="diff-model-loading">
                     <Loader inline size={22} title={t("modelViewer.loadingTheModel")} />

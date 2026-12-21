@@ -1924,8 +1924,6 @@
   "conflictEditor.countLeft_other": "Осталось {count} конфликта",
   "conflictEditor.couldntReadTheFile": "Не удалось прочитать файл",
   "conflictEditor.readingTheConflict": "Чтение конфликта",
-  "conflictEditor.thisConflictCantBeResolvedHere": "Здесь этот конфликт разрешить нельзя",
-  "conflictEditor.keepMineOrTakeTheirsFrom": "Кнопками у файла в списке выберите свою или чужую версию либо откройте файл в программе для слияния.",
   "conflictEditor.theConflictMarkersDontAddUp": "Маркеры конфликта не совпадают",
   "conflictEditor.fixTheFileInAnEditor": "Исправьте файл в редакторе или программе для слияния, затем добавьте его в индекс, чтобы отметить конфликт как разрешённый.",
   "conflictEditor.noConflictsLeftInThisFile": "В файле больше нет конфликтов",

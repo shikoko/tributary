@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { conflictCommits, conflictText, type Action, type SideCommit } from "../../api";
+import { conflictCommits, conflictText, fileDiff, type Action, type SideCommit, type WholeBecause } from "../../api";
 import { forgetChoices } from "../../lib/conflictChoices";
 import { person, render, screen, waitFor, within } from "../../test/interface";
 import { ConflictEditor } from "./ConflictEditor";
 
-vi.mock("../../api", async (original) => ({ ...(await original<typeof import("../../api")>()), conflictText: vi.fn(), conflictCommits: vi.fn() }));
+vi.mock("../../api", async (original) => ({ ...(await original<typeof import("../../api")>()), conflictText: vi.fn(), conflictCommits: vi.fn(), fileDiff: vi.fn() }));
 const read = vi.mocked(conflictText);
 const commits = vi.mocked(conflictCommits);
 
@@ -17,7 +17,7 @@ ${block("", "// Later\n")}`;
 const by = (summary: string): SideCommit => ({ id: summary, summary, author: "Maya Chen", time: Date.now() / 1000 - 7200 });
 
 beforeEach(() => {
-  read.mockReset().mockResolvedValue({ text: THREE, reason: null, theirsFirst: false });
+  read.mockReset().mockResolvedValue({ text: THREE, whole: null, theirsFirst: false });
   commits.mockReset().mockResolvedValue({ mine: null, theirs: null, conflicts: [] });
 });
 afterEach(() => forgetChoices("/work/notebook"));
@@ -77,7 +77,7 @@ describe("a file's conflicts", () => {
   });
 
   it("keeps your branch's lines as mine while rebasing", async () => {
-    read.mockResolvedValue({ text: THREE, reason: null, theirsFirst: true });
+    read.mockResolvedValue({ text: THREE, whole: null, theirsFirst: true });
     const { card } = await show();
     expect(card(1).querySelector(".conflict-lines.mine")!.textContent).toBe("const VERSION = 4;");
   });
@@ -227,14 +227,14 @@ describe("a file's conflicts", () => {
   it("keeps the choices that still fit when the file changes", async () => {
     const { button, rerender, bar, user } = await show();
     await user.click(button(1, "Use theirs"));
-    read.mockResolvedValue({ text: `// New at the top\n${THREE.replace("keep();", "keepAll();")}`, reason: null, theirsFirst: false });
+    read.mockResolvedValue({ text: `// New at the top\n${THREE.replace("keep();", "keepAll();")}`, whole: null, theirsFirst: false });
     rerender("src/store.ts", 1);
     await screen.findByText("keepAll", { exact: false });
     expect(bar()).toContain("2 left");
   });
 
   it("has only what one conflict needs", async () => {
-    read.mockResolvedValue({ text: block("a\n", "b\n"), reason: null, theirsFirst: false });
+    read.mockResolvedValue({ text: block("a\n", "b\n"), whole: null, theirsFirst: false });
     await show();
     const bar = within(document.querySelector<HTMLElement>(".conflict-bar")!);
     expect(bar.getAllByRole("button").map((button) => button.textContent)).toEqual(["Save and mark resolved"]);
@@ -243,16 +243,19 @@ describe("a file's conflicts", () => {
 });
 
 describe("a file whose conflicts can't be fixed here", () => {
-  const shown = async (text: string | null, reason: string | null = null) => {
-    read.mockResolvedValue({ text, reason, theirsFirst: false });
+  const shown = async (text: string | null, whole: WholeBecause | null = null) => {
+    read.mockResolvedValue({ text, whole, theirsFirst: false });
     const ran: Action[] = [];
     render(<ConflictEditor repoPath="/work/notebook" path="a" mine="main" theirs="x" version={0} run={(action) => void ran.push(action)} next={null} />);
     return ran;
   };
 
-  it("says why", async () => {
-    await shown(null, "This file is too big to resolve here.");
-    expect(await screen.findByText("This file is too big to resolve here.")).toBeTruthy();
+  it("takes one side of it whole, and says why", async () => {
+    vi.mocked(fileDiff).mockReset().mockRejectedValue("It can't be read");
+    const ran = await shown(null, "tooBig");
+    expect(await screen.findByText("It's too big to combine them here, so keep one, or use a merge tool")).toBeTruthy();
+    await person().click(screen.getByRole("button", { name: "Use theirs" }));
+    expect(ran).toEqual([{ kind: "resolveConflicts", paths: ["a"], keep: "theirs" }]);
   });
 
   it("says when its markers don't add up", async () => {

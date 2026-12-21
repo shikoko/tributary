@@ -12,18 +12,35 @@ use super::support::{LITERAL, describe_files, file_name, in_batches};
 use super::validate::{check_file_paths, in_progress};
 use crate::error::{Error, Result};
 use crate::git::Git;
-use crate::repo::{EDITING_MARKER, MAX_CONFLICT_BYTES, mergeable_text, sides_swapped};
+use crate::repo::{
+    EDITING_MARKER, MAX_CONFLICT_BYTES, count_marks, left_as_ours, mergeable_text, sides_swapped,
+};
 
 /// A conflicted file as it is now, with git's conflict markers, to resolve in the app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ConflictText {
-    /// None when it can't be resolved here, and why.
+    /// None when it can't be fixed line by line, and why: one of its versions is taken whole.
     pub text: Option<String>,
-    pub reason: Option<String>,
+    pub whole: Option<WholeBecause>,
     /// Whether theirs comes before mine in each conflict: while rebasing, git writes the
     /// branch being rebased onto first, and your own commit after it.
     pub theirs_first: bool,
+}
+
+/// Why a conflicted file can't be fixed line by line in the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum WholeBecause {
+    /// It isn't on the disk any more.
+    Gone,
+    TooBig,
+    NotText,
+    /// It's text, in another encoding than UTF-8.
+    NotUtf8,
+    /// git left it as one side has it, with nothing marked: it's told not to merge files like
+    /// this one (by .gitattributes).
+    NotMerged,
 }
 
 /// The conflicted `file` in the repository at `path`, as text.
@@ -36,34 +53,31 @@ pub fn conflict_text(path: &Path, file: &str) -> Result<ConflictText> {
     let checked = check_file_paths(std::slice::from_ref(&file.to_owned()))?.join("");
     let full = workdir.join(&checked);
     let theirs_first = sides_swapped(&repo);
-    let unreadable = |reason: &str| ConflictText {
+    let whole = |because| ConflictText {
         text: None,
-        reason: Some(reason.to_owned()),
+        whole: Some(because),
         theirs_first,
     };
     let Ok(metadata) = std::fs::metadata(&full) else {
-        return Ok(unreadable(
-            "One side deleted this file: keep mine or take theirs instead.",
-        ));
+        return Ok(whole(WholeBecause::Gone));
     };
     if metadata.len() > MAX_CONFLICT_BYTES {
-        return Ok(unreadable("This file is too big to resolve here."));
+        return Ok(whole(WholeBecause::TooBig));
     }
     let bytes = std::fs::read(&full).map_err(|e| format!("Couldn't read {file}: {e}"))?;
     if !mergeable_text(&bytes) {
-        return Ok(unreadable(
-            "This file isn't text: keep mine or take theirs instead.",
-        ));
+        return Ok(whole(WholeBecause::NotText));
+    }
+    if count_marks(&bytes) == 0 && left_as_ours(&repo, &checked, &bytes) {
+        return Ok(whole(WholeBecause::NotMerged));
     }
     match String::from_utf8(bytes) {
         Ok(text) => Ok(ConflictText {
             text: Some(text),
-            reason: None,
+            whole: None,
             theirs_first,
         }),
-        Err(_) => Ok(unreadable(
-            "This file isn't UTF-8 text: resolve it in a merge tool.",
-        )),
+        Err(_) => Ok(whole(WholeBecause::NotUtf8)),
     }
 }
 

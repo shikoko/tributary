@@ -19,6 +19,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-6) var(--space-10);
+  /* As tall with a button or a switch in it as without, from one file to the next. */
+  min-height: 50px;
+  box-sizing: border-box;
   padding: var(--space-8) var(--space-14);
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel);

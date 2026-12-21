@@ -1855,8 +1855,6 @@
   "conflictEditor.countLeft_other": "Encore {count}",
   "conflictEditor.couldntReadTheFile": "Impossible de lire le fichier",
   "conflictEditor.readingTheConflict": "Lecture du conflit",
-  "conflictEditor.thisConflictCantBeResolvedHere": "Impossible de résoudre ce conflit ici",
-  "conflictEditor.keepMineOrTakeTheirsFrom": "Dans la liste, utilisez les boutons du fichier pour garder votre version ou prendre la leur, ou ouvrez le fichier dans l’outil de fusion.",
   "conflictEditor.theConflictMarkersDontAddUp": "Les marqueurs de conflit ne correspondent pas",
   "conflictEditor.fixTheFileInAnEditor": "Corrigez le fichier dans un éditeur ou l’outil de fusion, puis indexez-le pour marquer le conflit comme résolu.",
   "conflictEditor.noConflictsLeftInThisFile": "Plus aucun conflit dans ce fichier",
