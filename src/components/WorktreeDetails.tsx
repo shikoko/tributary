@@ -120,6 +120,7 @@ export function WorktreeDetailsPanel(props: Props) {
           {total > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={conflicts.filter((row) => row.changed).length + staged.length + unstaged.length} total={total} />}
           {conflicts.length > 0 && (
             <ConflictList
+              repoPath={snapshot.path}
               rows={conflicts}
               status={status}
               {...conflictSides(snapshot)}

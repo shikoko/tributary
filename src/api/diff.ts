@@ -1,7 +1,7 @@
 // What changed in a file: line by line, or (for pictures, sounds, videos, 3D models and other binary files) before and after.
 import { invoke } from "./invoke";
-import type { Blame, BlameCommit, BlameLine, ConflictSides, ConflictText, DiffLine, DiffSource, FileDiff, Hunk, Media, MediaKind, SideCommit, SubmoduleChange } from "./generated";
-export type { Blame, BlameCommit, BlameLine, ConflictSides, ConflictText, DiffLine, DiffSource, FileDiff, Hunk, Media, MediaKind, SideCommit, SubmoduleChange };
+import type { Blame, BlameCommit, BlameLine, ConflictSides, ConflictText, DiffLine, DiffSource, FileDiff, Hunk, Media, MediaKind, OneConflictSides, SideCommit, SubmoduleChange } from "./generated";
+export type { Blame, BlameCommit, BlameLine, ConflictSides, ConflictText, DiffLine, DiffSource, FileDiff, Hunk, Media, MediaKind, OneConflictSides, SideCommit, SubmoduleChange };
 
 export function fileDiff(path: string, source: DiffSource, file: string, oldPath?: string, ignoreWhitespace = false): Promise<FileDiff> {
   return invoke("file_diff", { path, source, file, oldPath: oldPath ?? null, ignoreWhitespace });

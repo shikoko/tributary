@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import type { Action, ConflictedFile, DiffSource } from "../../api";
+import { changeChoices, forgetChoices } from "../../lib/conflictChoices";
 import { conflictRows } from "../../lib/conflictedFiles";
 import { conflict, mergeStatus } from "../../test/conflicts";
-import { person, render, screen, within } from "../../test/interface";
+import { act, person, render, screen, within } from "../../test/interface";
 import { ConflictList } from "./ConflictList";
 
 function show(conflicts: ConflictedFile[], more: { smartMerge?: string; busy?: boolean; shown?: string } = {}) {
@@ -13,6 +14,7 @@ function show(conflicts: ConflictedFile[], more: { smartMerge?: string; busy?: b
   const status = mergeStatus(conflicts);
   render(
     <ConflictList
+      repoPath="/work/notebook"
       rows={conflictRows(status)}
       status={status}
       mine="main"
@@ -32,6 +34,20 @@ function show(conflicts: ConflictedFile[], more: { smartMerge?: string; busy?: b
 }
 
 describe("the list of conflicted files", () => {
+  it("says how far a file is that isn't saved yet", () => {
+    const { row } = show([conflict("src/store.ts", { conflicts: 2 }), conflict("src/search.ts", { conflicts: 1 })]);
+    const pick = (...keys: string[]) =>
+      act(() => changeChoices("/work/notebook", "src/store.ts", ["a", "b"], () => ({ choices: Object.fromEntries(keys.map((key) => [key, { kind: "side", side: "mine" } as const])) })));
+    pick("a");
+    expect(row("store.ts").textContent).toContain("1 of 2 fixed");
+    expect(row("search.ts").textContent).toContain("1 conflict");
+    pick("a", "b");
+    expect(row("store.ts").textContent).toContain("Not saved yet");
+    pick();
+    expect(row("store.ts").textContent).toContain("2 conflicts");
+    act(() => forgetChoices("/work/notebook"));
+  });
+
   it("says how many are fixed, and what's wrong in each", () => {
     const { row } = show([conflict("src/store.ts", { conflicts: 3 }), conflict("docs/storage.md", { kind: "theirsDeleted" }), conflict("coin.png", { fixed: "theirs" })]);
     expect(screen.getByRole("heading").textContent).toContain("1 of 3 fixed");

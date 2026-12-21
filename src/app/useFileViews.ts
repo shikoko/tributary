@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { prefetchLfs, WORKTREE_ID, type CommitRow, type DiffSource, type FileChange, type RepoSnapshot } from "../api";
+import { forgetChoices } from "../lib/conflictChoices";
+import { countConflicts } from "../lib/conflictedFiles";
 import { commitTargets, findTarget, highlightedFirst, rangeTargets, worktreeTargets, type CommitSteps, type DiffTarget, type ShownDiff } from "../lib/diffTargets";
 import type { CommitDetailsCache } from "./useCommitDetails";
 import { useComparison } from "./useComparison";
@@ -133,6 +135,12 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
     setBlameAt(null);
     setDiffAt({ origin: requestOrigin, source: { kind: "range", from: request.base, to: request.head }, path: file.path });
   };
+  // The merge is over: what was chosen in its files and not saved goes with it.
+  const conflicts = countConflicts(snapshot.worktree).total;
+  useEffect(() => {
+    if (!snapshot.operation && conflicts === 0) forgetChoices(snapshot.path);
+  }, [snapshot.operation, conflicts, snapshot.path]);
+
   /** The first of your files that still has conflicts, to fix it. */
   const fixConflicts = () => {
     const first = worktreeTargets(snapshot.worktree).find((target) => target.conflict);
