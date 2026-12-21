@@ -2,21 +2,11 @@ import { useState } from "react";
 import { signInToForgejo, type ForgejoAccount, type ForgejoStatus } from "../api";
 import { forgejoName } from "../app/useAccounts";
 import { openInBrowser } from "../lib/weblinks";
-import { Dialog } from "./Dialog";
+import { TextField, cleanHost } from "./signIn/fields";
+import { SignInDialog, useSignIn } from "./signIn/SignInDialog";
 import { Button } from "./ui/Button";
-import { Field } from "./ui/Field";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
-
-const CREDENTIAL_MANAGER_URL = "https://gh.io/gcm";
-
-/** "https://Git.Example.org/" → "git.example.org" (the server checks it properly). */
-const cleanHost = (text: string) =>
-  text
-    .trim()
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/+$/, "")
-    .toLowerCase();
 
 /** The server's page for making an access token. */
 const newForgejoTokenUrl = (host: string) => `https://${host}/user/settings/applications`;
@@ -35,114 +25,57 @@ interface Props {
 export function ForgejoSignInDialog({ host: startHost, status, another = false, onCancel, onDone }: Props) {
   const [host, setHost] = useState(startHost);
   const [token, setToken] = useState("");
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const signIn = useSignIn();
   const server = cleanHost(host);
   // A server already chosen: its name in the title, and no field to change it.
   const fixed = startHost !== "";
+  const name = forgejoName(startHost);
 
-  const signIn = async () => {
-    if (running || !server || !token.trim()) return;
-    setRunning(true);
-    setError(null);
-    try {
-      onDone(await signInToForgejo(server, token), server);
-    } catch (e) {
-      setError(String(e));
-      setRunning(false);
-    }
+  const start = () => {
+    if (!server || !token.trim()) return;
+    void signIn.run(
+      "token",
+      () => signInToForgejo(server, token),
+      (account) => onDone(account, server),
+    );
   };
 
   return (
-    <Dialog
-      title={fixed ? (another ? t("forgejoSignInDialog.signInToAnotherForgejonameAccount", { forgejoName: forgejoName(startHost) }) : t("forgejoSignInDialog.signInToForgejoname", { forgejoName: forgejoName(startHost) })) : t("forgejoSignInDialog.signInToAForgejoServer")}
-      error={error}
-      busy={running}
-      onCancel={onCancel}
-      buttons={
-        <>
-          <Button kind="secondary" onClick={onCancel} disabled={running}>
-            {t("common.cancel")}
-          </Button>
-          <Button kind="primary" onClick={signIn} disabled={running || !server || !token.trim()}>
-            {running ? t("common.checking") : t("common.signIn")}
-          </Button>
-        </>
+    <SignInDialog
+      title={
+        fixed
+          ? another
+            ? t("forgejoSignInDialog.signInToAnotherForgejonameAccount", { forgejoName: name })
+            : t("forgejoSignInDialog.signInToForgejoname", { forgejoName: name })
+          : t("forgejoSignInDialog.signInToAForgejoServer")
       }
+      intro={another && fixed ? t("forgejoSignInDialog.yourOtherForgejonameAccountStaysSigned", { forgejoName: name }) : t("forgejoSignInDialog.withYourSignInTributaryLists")}
+      signIn={signIn}
+      incomplete={!server || !token.trim()}
+      onSignIn={start}
+      onCancel={onCancel}
+      noHelper={Boolean(status && !status.canKeepToken)}
     >
-      {another && fixed ? (
-        <p>
-          {t("forgejoSignInDialog.yourOtherForgejonameAccountStaysSigned", { forgejoName: forgejoName(startHost) })}
-        </p>
-      ) : (
-        <p>
-          {t("forgejoSignInDialog.withYourSignInTributaryLists")}
-        </p>
+      {!fixed && (
+        <TextField
+          label={t("forgejoSignInDialog.server")}
+          value={host}
+          onChange={signIn.typed(setHost)}
+          placeholder={t("forgejoSignInDialog.likeGitExampleOrg")}
+          autoFocus
+          disabled={signIn.busy}
+        />
       )}
-      <form
-        className="dialog-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void signIn();
-        }}
-      >
-        {!fixed && (
-          <Field label={t("forgejoSignInDialog.server")}>
-            <input
-              className="text-input"
-              value={host}
-              onChange={(event) => {
-                setHost(event.target.value);
-                setError(null);
-              }}
-              placeholder={t("forgejoSignInDialog.likeGitExampleOrg")}
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-              autoFocus
-              disabled={running}
-            />
-          </Field>
-        )}
-        <Field label={t("forgejoSignInDialog.accessToken")}>
-          <input
-            className="text-input"
-            type="password"
-            value={token}
-            onChange={(event) => {
-              setToken(event.target.value);
-              setError(null);
-            }}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            autoComplete="off"
-            autoFocus={fixed}
-            disabled={running}
-          />
-        </Field>
-        <p className="hint">
-          {tx("forgejoSignInDialog.linkWithReadAndWrite", {
-            link: (
-              <Button type="button" kind="link" onClick={() => server && openInBrowser(newForgejoTokenUrl(server))} disabled={!server} data-url={server ? newForgejoTokenUrl(server) : undefined}>
-                {t("forgejoSignInDialog.makeATokenOnValue", { value: server ? forgejoName(server) : t("forgejoSignInDialog.theServer") })}
-              </Button>
-            ),
-          })}
-        </p>
-        {status && !status.canKeepToken && (
-          <p className="hint warning">
-            {tx("common.gitHasNoCredentialHelperInstall", {
-              install: (
-                <Button type="button" kind="link" onClick={() => openInBrowser(CREDENTIAL_MANAGER_URL)} data-url={CREDENTIAL_MANAGER_URL}>
-                  {t("common.installGitCredentialManager")}
-                </Button>
-              ),
-            })}
-          </p>
-        )}
-        <button type="submit" hidden />
-      </form>
-    </Dialog>
+      <TextField label={t("forgejoSignInDialog.accessToken")} value={token} onChange={signIn.typed(setToken)} secret autoFocus={fixed} disabled={signIn.busy} />
+      <p className="hint">
+        {tx("forgejoSignInDialog.linkWithReadAndWrite", {
+          link: (
+            <Button type="button" kind="link" onClick={() => server && openInBrowser(newForgejoTokenUrl(server))} disabled={!server} data-url={server ? newForgejoTokenUrl(server) : undefined}>
+              {t("forgejoSignInDialog.makeATokenOnValue", { value: server ? forgejoName(server) : t("forgejoSignInDialog.theServer") })}
+            </Button>
+          ),
+        })}
+      </p>
+    </SignInDialog>
   );
 }
