@@ -56,6 +56,12 @@ jobs:
           python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --quiet --break-system-packages pyyaml
           python3 .github/scripts/check-workflows.py
 
+      # At most 500 lines a file of code, the website's too, so it runs here, where nothing
+      # is skipped. The files that were longer when the limit came in may only get shorter
+      # (.github/scripts/long-files.json).
+      - name: File lengths
+        run: node .github/scripts/file-lengths.mjs
+
       - name: Which parts?
         id: files
         env:

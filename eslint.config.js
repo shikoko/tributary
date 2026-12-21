@@ -1,9 +1,16 @@
-// Linting the frontend: TypeScript's recommended checks, and React's rules of hooks (hooks
-// called in the same order every render, and effects listing what they use).
+// Linting the frontend: TypeScript's recommended checks, React's rules of hooks (hooks
+// called in the same order every render, and effects listing what they use), and at most 500
+// lines a file (as .github/scripts/file-lengths.mjs checks for every file of code, in the
+// Checks). The files that were longer when that came in, listed in long-files.json, are left
+// to that check, which holds each to the length it had.
+import { readFileSync } from "node:fs";
 import js from "@eslint/js";
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+
+const listed = JSON.parse(readFileSync(new URL("./.github/scripts/long-files.json", import.meta.url), "utf8"));
+const longFiles = Object.keys(listed).filter((path) => /^src\/.*\.tsx?$/.test(path));
 
 export default tseslint.config(
   { ignores: ["dist", "src-tauri", "node_modules", "docs", "tools/preview/out", "site/assets"] },
@@ -17,6 +24,7 @@ export default tseslint.config(
       "react-hooks/exhaustive-deps": "warn",
       // Unused names are already errors in TypeScript's own check (noUnusedLocals).
       "@typescript-eslint/no-unused-vars": "off",
+      "max-lines": ["error", { max: 500 }],
     },
   },
   // The scripts: the preview, the smoke test and the recordings (tools/), the workflows'
@@ -40,4 +48,6 @@ export default tseslint.config(
   },
   // The website's script is ES modules: site.js and a module for each part of the page in js/.
   { files: ["site/**/*.js"], languageOptions: { sourceType: "module" } },
+  // generated.ts is written by ts-rs (cargo test), not by hand.
+  { files: [...longFiles, "src/api/generated.ts"], rules: { "max-lines": "off" } },
 );
