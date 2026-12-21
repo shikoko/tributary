@@ -58,6 +58,23 @@ export function worktreeTargets(status: WorktreeStatus | null | undefined): Diff
   ];
 }
 
+/** The file to fix after the one at `path`: the next one with conflicts, or else the first; null when it's the only one. */
+export function nextConflict(targets: DiffTarget[], path: string): DiffTarget | null {
+  const others = targets.filter((target) => target.conflict && target.file.path !== path);
+  return others.find((target) => target.file.path > path) ?? others[0] ?? null;
+}
+
+/**
+ * What to show once the conflicted file at `path` was being shown and has changed: the next
+ * file to fix, "allFixed" when it was the last one of what's `going` on (a merge, a rebase…),
+ * or null when it isn't fixed, or there's nothing after it.
+ */
+export function afterConflict(status: WorktreeStatus | null | undefined, going: boolean, path: string): DiffTarget | "allFixed" | null {
+  const targets = worktreeTargets(status);
+  if (targets.some((target) => target.conflict && target.file.path === path)) return null;
+  return nextConflict(targets, path) ?? (going && status?.conflicts.length ? "allFixed" : null);
+}
+
 const sameSource = (a: DiffSource, b: DiffSource) =>
   a.kind === "commit"
     ? b.kind === "commit" && a.id === b.id

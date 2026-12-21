@@ -45,6 +45,8 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
   const file = (name) => panel.locator(".file", { hasText: name });
   const heading = panel.locator("h3");
   const commit = page.locator(".commit-button");
+  /** Waits for a file to be the one shown. */
+  const title = (name) => page.locator(".diff-title", { hasText: name }).waitFor({ timeout: 10_000 });
 
   await step("says what's wrong in each conflicted file, and holds the commit until they're fixed", async () => {
     await bar.getByText("0 of 3 files fixed.").waitFor({ timeout: 10_000 });
@@ -110,6 +112,8 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     expect(existsSync(join(folder, "src/note.ts")), "the file was deleted");
     await heading.getByText("1 of 3 fixed").waitFor({ timeout: 10_000 });
     expect((await file("note.ts").locator(".file-note").innerText()) === "Kept the file", "it doesn't say the file was kept");
+    // It's fixed, so the next file with conflicts is shown.
+    await title("store.ts");
     await dismissToast();
   });
 
@@ -121,11 +125,11 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await page.locator(".diff-view").getByRole("button", { name: "Delete it" }).click();
     await page.locator(".toast", { hasText: "Deleted note.ts" }).waitFor({ timeout: 10_000 });
     expect(!existsSync(join(folder, "src/note.ts")), "the file is still there");
+    await title("store.ts");
     await dismissToast();
   });
 
   await step("fixes a file's conflicts one by one, with the keys and by ticking lines", async () => {
-    await file("store.ts").click();
     const card = page.locator(".conflict-card").first();
     await card.waitFor({ timeout: 10_000 });
     // Each side says which commit its lines are from, and the word that differs is marked.
@@ -133,7 +137,7 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await card.locator(".theirs .conflict-side-commit", { hasText: "Version 4 · Priya Nair" }).waitFor({ timeout: 10_000 });
     const marked = await card.locator("mark").allInnerTexts();
     expect(marked.join() === "3,4", `marked "${marked.join()}", not the 3 and the 4`);
-    const save = page.getByRole("button", { name: "Save and mark resolved" });
+    const save = page.getByRole("button", { name: "Save and go to filter.tsx" });
     expect(await save.isDisabled(), "saving before every conflict was fixed");
     await accessible("a file's conflicts");
     // Lines of both sides, theirs first.
@@ -163,32 +167,59 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await card.getByText("Theirs (smoke/version)").waitFor({ timeout: 5000 });
   });
 
-  await step("saves a fixed file, and undoes it with the choices still there", async () => {
-    const save = page.getByRole("button", { name: "Save and mark resolved" });
-    await save.click();
+  await step("saves a fixed file and opens the next, and undoes it with the choices still there", async () => {
+    await page.getByRole("button", { name: "Save and go to filter.tsx" }).click();
     await page.locator(".toast", { hasText: "Resolved the conflicts in store.ts" }).waitFor({ timeout: 10_000 });
     expect(!git(["ls-files", "-u"]).includes("store.ts"), "still conflicted after saving");
     expect(read("src/store.ts").includes("const VERSION = 4;"), "theirs wasn't kept");
+    await title("filter.tsx");
+    await page.getByRole("button", { name: "Save and mark resolved" }).waitFor({ timeout: 10_000 });
     await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
     await page.locator(".toast", { hasText: "Put the conflicts back" }).waitFor({ timeout: 10_000 });
     expect(read("src/store.ts").includes("<<<<<<<"), "the conflict didn't come back");
+    await file("store.ts").click();
     await page.locator(".conflict-card").getByText("Theirs (smoke/version)").waitFor({ timeout: 10_000 });
     await dismissToast();
+  });
+
+  const allFixed = page.locator(".conflicts-fixed");
+  await step("says when every file is fixed, and shows what it came to", async () => {
+    // From the keyboard: saves this one, then takes mine in the next and saves it.
+    await page.getByRole("button", { name: "Save and go to filter.tsx" }).press("Enter");
+    await title("filter.tsx");
+    await page.locator(".conflict-card").first().waitFor({ timeout: 10_000 });
+    await page.keyboard.press("1");
+    await page.keyboard.press("Enter");
+    await allFixed.getByRole("heading", { name: "All 3 files are fixed" }).waitFor({ timeout: 10_000 });
+    expect(read("src/ui/filter.tsx") === "mine\n", "mine wasn't kept");
+    await heading.getByText("3 of 3 fixed").waitFor({ timeout: 10_000 });
+    await bar.getByText("All 3 files are fixed.").waitFor({ timeout: 10_000 });
+    await dismissToast();
+    await accessible("every conflict fixed");
+    // Putting a conflict back goes back to its file.
+    await file("filter.tsx").getByRole("button", { name: /^Put the conflict back/ }).click();
+    await title("filter.tsx");
+    await dismissToast();
+    await file("filter.tsx").getByRole("button", { name: "Mine" }).click();
+    await allFixed.waitFor({ timeout: 10_000 });
+    await dismissToast();
+    await allFixed.getByRole("button", { name: "Look over the changes" }).click();
+    // From the first of them: the file that was deleted, then store.ts.
+    await title("note.ts");
+    await page.getByRole("button", { name: "Next file" }).click();
+    await page.locator(".diff-row.added", { hasText: "const VERSION = 4;" }).waitFor({ timeout: 10_000 });
     await page.keyboard.press("Escape");
     await page.locator(".diff-view").waitFor({ state: "detached", timeout: 5000 });
   });
 
-  await step("commits the merge once every file is fixed", async () => {
-    await panel.getByRole("button", { name: "All mine" }).click();
-    await heading.getByText("3 of 3 fixed").waitFor({ timeout: 10_000 });
-    await bar.getByText("All 3 files are fixed.").waitFor({ timeout: 10_000 });
-    await dismissToast();
+  await step("commits the merge with the message in the commit box", async () => {
     expect((await commit.innerText()) === "Commit merge", `the commit button says "${await commit.innerText()}"`);
+    await page.getByLabel("Commit summary").fill("Merge version 4");
     await accessible("a merge with every conflict fixed");
-    await commit.click();
+    await bar.getByRole("button", { name: "Commit merge" }).click();
     await bar.waitFor({ state: "detached", timeout: 10_000 });
     expect(git(["rev-list", "--parents", "-1", "HEAD"]).split(" ").length === 3, "it isn't a merge");
-    expect(read("src/store.ts").includes("const VERSION = 3;"), "mine wasn't kept");
+    expect(git(["log", "-1", "--format=%s"]) === "Merge version 4", `committed as "${git(["log", "-1", "--format=%s"])}"`);
     await dismissToast();
   });
 
@@ -203,7 +234,7 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     expect((await bar.locator(".operation-steps i").count()) === 2, "it doesn't show the two commits");
     // Opens the file to fix, from wherever you are.
     await bar.getByRole("button", { name: "Fix conflicts" }).click();
-    await page.locator(".diff-title", { hasText: "store.ts" }).waitFor({ timeout: 10_000 });
+    await title("store.ts");
     // Mine is the commit being made again, though git writes main's lines first.
     const card = page.locator(".conflict-card").first();
     await card.locator(".mine .conflict-line", { hasText: "const VERSION = 4;" }).waitFor({ timeout: 10_000 });

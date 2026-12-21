@@ -14,6 +14,7 @@ import { EMPTY_DRAFT } from "../components/worktree/CommitBox";
 import { ListOverlays } from "./ListOverlays";
 import { BranchIcon, ShieldIcon, StashIcon, TagIcon } from "../components/Icons";
 import { protectedName } from "../lib/protectedBranches";
+import { useCarryOn } from "./useCarryOn";
 import { ResizeHandle } from "../components/ResizeHandle";
 import { SidebarStrip } from "../components/sidebar/SidebarStrip";
 import { StatusBar } from "../components/StatusBar";
@@ -136,6 +137,7 @@ export function RepositoryView(props: RepositoryViewProps) {
     changesShown, panelWidth, panelResize, sinceHere, notLoaded, goTo, elsewhereAt, setElsewhereAt, viewButton, theme, laneLabel, hoverLane,
     showBranch, activityHere, lastHere, canFetch, sidebarShown, repository, detailsOpen
   } = here;
+  const carryOn = useCarryOn(snapshot, props.draft, act);
   const searchResults = searchResultsFor(here);
   // The side panels slide open and closed (see usePresence).
   const sidebarPanel = usePresence(sidebarShown, sidebarFor(here));
@@ -218,6 +220,7 @@ export function RepositoryView(props: RepositoryViewProps) {
         }}
         showWholeHistory={() => preferences.setFirstParentOnly(false)}
         openDialog={openDialog}
+        onCarryOn={carryOn}
         onFixConflicts={
           views.shownDiff?.conflict
             ? null
@@ -337,6 +340,8 @@ export function RepositoryView(props: RepositoryViewProps) {
             />
             <ListOverlays
               snapshot={snapshot}
+              onCarryOn={carryOn}
+              busy={running !== null}
               views={views}
               highlight={highlight}
               run={run}

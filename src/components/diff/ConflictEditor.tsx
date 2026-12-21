@@ -4,6 +4,7 @@ import { changeChoices, conflictKeys, isFixed, useFileChoices } from "../../lib/
 import { conflictsIn, parseConflicts, resolvedText, takeBoth, type Choice, type Segment, type Side } from "../../lib/conflicts";
 import { lessMotion } from "../../lib/motion";
 import { useViewKeys } from "../../lib/overlays";
+import { baseName } from "../../lib/paths";
 import { languageFor } from "../../lib/syntax";
 import { whileCurrent } from "../../lib/whileCurrent";
 import { Loader } from "../Loader";
@@ -23,6 +24,8 @@ interface Props {
   /** Changes when the repository reloads: the file is read again. */
   version: unknown;
   run: (action: Action) => void | Promise<unknown>;
+  /** The file with conflicts that's shown once this one is saved; null when it's the last one. */
+  next: string | null;
 }
 
 /**
@@ -89,7 +92,7 @@ const without = <T,>(record: Readonly<Record<string, T>>, key: string): Record<s
   Object.fromEntries(Object.entries(record).filter(([other]) => other !== key));
 
 /** The file's conflicts, each a card, with the lines that merged cleanly between them. */
-function Conflicts({ repoPath, path, mine, theirs, run, text, segments }: Props & { text: string; segments: Segment[] }) {
+function Conflicts({ repoPath, path, mine, theirs, run, next, text, segments }: Props & { text: string; segments: Segment[] }) {
   const view = useRef<HTMLDivElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const language = languageFor(path);
@@ -110,7 +113,7 @@ function Conflicts({ repoPath, path, mine, theirs, run, text, segments }: Props 
   const current = at !== null && at < conflicts.length ? at : null;
   // Cards fold once they're fixed, which moves the ones after them. One you clicked stays
   // where it was under the pointer; one you were taken to is brought into view.
-  const moving = useRef<{ card: Element; top: number } | "show" | null>(null);
+  const moving = useRef<{ card: Element; top: number } | "show" | "first" | null>("first");
   const cardAt = (index: number) => view.current?.querySelectorAll<HTMLElement>(".conflict-card")[index];
   const goTo = (index: number | null, clicked?: Element) => {
     if (index === current) return;
@@ -122,6 +125,13 @@ function Conflicts({ repoPath, path, mine, theirs, run, text, segments }: Props 
     moving.current = null;
     const scroller = view.current?.closest(".diff-body");
     if (!move || !scroller) return;
+    if (move === "first") {
+      // From the top of the file, unless what's left is further down.
+      scroller.scrollTop = 0;
+      const card = current !== null && cardAt(current);
+      if (card) showCard(scroller, card, "instant");
+      return;
+    }
     if (move !== "show") {
       scroller.scrollTop += move.card.getBoundingClientRect().top - move.top;
       return;
@@ -132,7 +142,7 @@ function Conflicts({ repoPath, path, mine, theirs, run, text, segments }: Props 
     }
     const card = cardAt(current);
     if (!card) return;
-    showCard(scroller, card);
+    showCard(scroller, card, lessMotion() ? "instant" : "smooth");
     // The button just pressed may be gone, folded with its card.
     if (!card.contains(document.activeElement)) card.focus({ preventScroll: true });
   }, [current]);
@@ -201,7 +211,7 @@ function Conflicts({ repoPath, path, mine, theirs, run, text, segments }: Props 
           onClick={() => void save()}
           title={result === null ? t("conflictEditor.fixEveryConflictFirst") : t("conflictEditor.saveTheFileAndStageIt")}
         >
-          {saving ? t("conflictEditor.saving") : t("conflictEditor.saveAndMarkResolved")}
+          {saving ? t("conflictEditor.saving") : next ? t("conflictEditor.saveAndGoToFile", { file: baseName(next) }) : t("conflictEditor.saveAndMarkResolved")}
         </Button>
       </ConflictBar>
       <div className="conflict-segments">
@@ -235,10 +245,10 @@ function Conflicts({ repoPath, path, mine, theirs, run, text, segments }: Props 
 }
 
 /** Scroll `card` into view under the bar, with a little of what's before it, if some of it is out of view. */
-function showCard(scroller: Element, card: Element) {
+function showCard(scroller: Element, card: Element, behavior: ScrollBehavior) {
   const bar = scroller.querySelector(".conflict-bar")?.getBoundingClientRect().bottom ?? 0;
   const { top, bottom } = card.getBoundingClientRect();
   const room = 24;
   if (top >= bar + room && bottom <= scroller.getBoundingClientRect().bottom - room) return;
-  scroller.scrollBy({ top: top - bar - room * 3, behavior: lessMotion() ? "instant" : "smooth" });
+  scroller.scrollBy({ top: top - bar - room * 3, behavior });
 }

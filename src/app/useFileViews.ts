@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { prefetchLfs, WORKTREE_ID, type CommitRow, type DiffSource, type FileChange, type RepoSnapshot } from "../api";
 import { forgetChoices } from "../lib/conflictChoices";
 import { countConflicts } from "../lib/conflictedFiles";
-import { commitTargets, findTarget, highlightedFirst, rangeTargets, worktreeTargets, type CommitSteps, type DiffTarget, type ShownDiff } from "../lib/diffTargets";
+import { afterConflict, commitTargets, findTarget, highlightedFirst, rangeTargets, worktreeTargets, type CommitSteps, type DiffTarget, type ShownDiff } from "../lib/diffTargets";
 import type { CommitDetailsCache } from "./useCommitDetails";
 import { useComparison } from "./useComparison";
 import type { Highlight } from "./useHighlight";
@@ -62,10 +62,36 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
   }, [diffAt, snapshot.worktree, commitFiles, highlight.isHistoryFile, byId, compareOrigin, compared, requestOrigin, request]);
   const diffIndex = diffAt && (diffAt.origin === origin || diffAt.origin === requestOrigin) ? findTarget(diffTargets, diffAt.source, diffAt.path) : -1;
   const shownDiff = diffIndex >= 0 ? diffTargets[diffIndex] : null;
-  // Another commit was selected, or the file isn't changed any more.
-  useEffect(() => {
-    if (diffAt && !shownDiff) setDiffAt(null);
-  }, [diffAt, shownDiff]);
+  // Every conflicted file is fixed: said in the changes' place, once the last one was.
+  const [allFixed, setAllFixed] = useState(false);
+  const conflicts = countConflicts(snapshot.worktree);
+  const going = snapshot.operation !== null;
+  // The conflicted file that was shown, to go on to the next one when it's fixed, however
+  // that was: here, with a button in the list, or in a merge tool.
+  const fixing = useRef<string | null>(null);
+  // Before it's drawn, so the fixed file's changes don't show for a moment.
+  useLayoutEffect(() => {
+    const was = fixing.current;
+    fixing.current = diffAt?.origin === WORKTREE_ID && shownDiff?.conflict ? diffAt.path : null;
+    const open = (target: DiffTarget) => setDiffAt({ origin: WORKTREE_ID, source: target.source, path: target.file.path });
+    if (allFixed) {
+      const first = worktreeTargets(snapshot.worktree).find((target) => target.conflict);
+      const here = origin === WORKTREE_ID && going && conflicts.total > 0;
+      if (here && !first) return;
+      // A conflict was put back, or the rebase stopped at the next commit.
+      setAllFixed(false);
+      if (here && first) open(first);
+      return;
+    }
+    if (!diffAt) return;
+    const next = was === diffAt.path && origin === WORKTREE_ID ? afterConflict(snapshot.worktree, going, was) : null;
+    if (next === "allFixed") {
+      setDiffAt(null);
+      setAllFixed(true);
+    } else if (next) open(next);
+    // Another commit was selected, or the file isn't changed any more.
+    else if (!shownDiff) setDiffAt(null);
+  }, [diffAt, shownDiff, allFixed, snapshot.worktree, origin, going, conflicts.total]);
 
   // From a commit's file to the same file in the commit before or after it (the list's
   // commits, newest first), keeping the changes open: that commit is selected, and the
@@ -126,6 +152,7 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
 
   const showChanges = (file: FileChange, source: DiffSource) => {
     setBlameAt(null);
+    setAllFixed(false);
     closeOthers();
     if (origin) setDiffAt({ origin, source, path: file.path });
   };
@@ -136,10 +163,9 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
     setDiffAt({ origin: requestOrigin, source: { kind: "range", from: request.base, to: request.head }, path: file.path });
   };
   // The merge is over: what was chosen in its files and not saved goes with it.
-  const conflicts = countConflicts(snapshot.worktree).total;
   useEffect(() => {
-    if (!snapshot.operation && conflicts === 0) forgetChoices(snapshot.path);
-  }, [snapshot.operation, conflicts, snapshot.path]);
+    if (!going && conflicts.total === 0) forgetChoices(snapshot.path);
+  }, [going, conflicts.total, snapshot.path]);
 
   /** The first of your files that still has conflicts, to fix it. */
   const fixConflicts = () => {
@@ -152,6 +178,7 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
   };
   const showBlame = (path: string, source: DiffSource) => {
     setDiffAt(null);
+    setAllFixed(false);
     closeOthers();
     setBlameAt({ path, at: source.kind === "commit" ? source.id : source.kind === "range" ? source.to : null });
   };
@@ -159,7 +186,12 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
     const target = diffTargets[index];
     if (target && diffAt) setDiffAt({ origin: diffAt.origin, source: target.source, path: target.file.path });
   };
-  const closeDiff = useCallback(() => setDiffAt(null), []);
+  const closeDiff = useCallback(() => {
+    setDiffAt(null);
+    setAllFixed(false);
+  }, []);
+  /** Your changes, from the first of what's staged: what a merge came to, once it's fixed. */
+  const firstStaged = worktreeTargets(snapshot.worktree).find((target) => target.source.kind === "staged");
   const closeBlame = useCallback(() => setBlameAt(null), []);
 
   /** The changes shown are an open pull request's: over it, with a way back to it. */
@@ -173,6 +205,9 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
     showChanges,
     showRequestChanges,
     fixConflicts,
+    /** How many files were fixed, once they all are and the last one was open; null otherwise. */
+    allFixed: allFixed ? conflicts.total : null,
+    lookOver: firstStaged ? () => showChanges(firstStaged.file, firstStaged.source) : null,
     overRequest,
     stepDiff,
     closeDiff,

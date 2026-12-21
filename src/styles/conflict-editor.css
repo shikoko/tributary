@@ -345,3 +345,53 @@
   justify-content: flex-end;
   gap: var(--space-8);
 }
+
+/* Where the last conflicted file was, once they're all fixed. */
+.conflicts-fixed {
+  outline: none;
+}
+
+.conflicts-fixed .diff-close {
+  margin-left: auto;
+}
+
+.conflicts-fixed-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-10);
+  padding: var(--space-24);
+  text-align: center;
+}
+
+.conflicts-fixed-tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgb(var(--added-rgb) / 0.14);
+  color: var(--added);
+}
+
+.conflicts-fixed-body h2 {
+  margin: var(--space-4) 0 0;
+  font-size: var(--type-lg);
+  font-weight: 600;
+}
+
+.conflicts-fixed-body p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.conflicts-fixed-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-8);
+  margin-top: var(--space-6);
+}
