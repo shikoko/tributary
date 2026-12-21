@@ -1,0 +1,282 @@
+/* Details panel, continued: the message's body, the author, and the commit's SHA. */
+
+/* The message's body, reflowed into paragraphs, list items and code (see lib/message.ts). */
+.details-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: var(--space-12) 0 0;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.body-paragraph {
+  margin: 0;
+}
+
+.body-item {
+  display: flex;
+  gap: var(--space-8);
+}
+
+/* List items follow each other closely. */
+.body-item + .body-item {
+  margin-top: calc(var(--space-4) * -1);
+}
+
+.body-marker {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.body-code {
+  margin: 0;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  font: inherit;
+  font-size: var(--type-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.details-refs {
+  margin-bottom: var(--space-12);
+}
+
+.details-refs .ref-pills {
+  flex-wrap: wrap;
+  max-width: none;
+}
+
+/* As wide as the panel lets them (in the history they stop at 200px): a branch's whole name,
+   shortened only when even that isn't enough. */
+.details-refs .ref-pill {
+  max-width: 100%;
+}
+
+.people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.person-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Name and email on one line; long ones are cut short with "…" (hover shows them in full). */
+.person-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-6);
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.person-full-name {
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+}
+
+.person-email {
+  min-width: 0;
+  color: var(--text-muted);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.person-when {
+  margin-top: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: var(--space-12) var(--space-20);
+  margin: 0;
+}
+
+.meta dt {
+  color: var(--text-muted);
+}
+
+.meta dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The full SHA copies itself when clicked, as its icon says. */
+.meta .full-sha {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  max-width: 100%;
+  margin: calc(var(--space-2) * -1) calc(var(--space-6) * -1);
+  padding: var(--space-2) var(--space-6);
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--type-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.meta .full-sha > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.meta .full-sha > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-faint);
+  transition: color 120ms;
+}
+
+.meta .full-sha:hover {
+  background: var(--bg-hover);
+}
+
+.meta .full-sha:hover > svg,
+.meta .full-sha:focus-visible > svg {
+  color: var(--text-secondary);
+}
+
+.meta .full-sha.copied > svg {
+  color: var(--success-text);
+}
+
+.parents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+/* A commit's short SHA as a link: its letters trimmed (.button-label) and in its middle. */
+.sha-link {
+  display: inline-flex;
+  align-items: center;
+  /* Odd, for words at --type-sm: see --cap-pixels. */
+  height: 21px;
+  padding: 0 var(--space-6);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--accent-text);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+}
+
+.sha-link:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.sha-link:disabled {
+  color: var(--text-muted);
+}
+
+.files + .files {
+  border-top: none;
+  padding-top: var(--space-4);
+}
+
+.files {
+  margin-top: var(--space-16);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--border);
+}
+
+.details .details-section.files {
+  margin-top: var(--space-32);
+  padding-top: 0;
+  border-top: none;
+}
+
+.details-section .details-actions {
+  margin-top: var(--space-20);
+}
+
+.files h3 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-8);
+  font-size: var(--type-base);
+  font-weight: 600;
+}
+
+.files .hint {
+  color: var(--text-faint);
+  font-size: var(--type-sm);
+  font-weight: 400;
+}
+
+.file-list {
+  margin: 0 calc(var(--space-8) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 26px;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+}
+
+.file:hover {
+  background: var(--bg-raised);
+}
+
+.file-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  font-weight: 700;
+  flex: none;
+}
+
+.file-name {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-dir {
+  min-width: 0;
+  color: var(--text-faint);
+  font-size: var(--type-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* A long folder is cut at its start ("…Generated/Level03"): its last folders say the most. */
+  direction: rtl;
+  text-align: left;
+}

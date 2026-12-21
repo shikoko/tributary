@@ -1,0 +1,277 @@
+/* Sidebar, continued: buttons in messages and panels, then the sidebar's branch rows. */
+
+/* Its words trimmed to their capitals, in the middle of a height they can be centred in. */
+.toast-button {
+  display: inline-flex;
+  align-items: center;
+  height: 25px;
+  margin-left: var(--space-6);
+  padding: 0 var(--space-10);
+  border: 1px solid rgb(var(--success-rgb) / 0.4);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--success-strong-text);
+  font-weight: 600;
+}
+
+.toast-button:hover {
+  background: rgb(var(--success-rgb) / 0.12);
+}
+
+.error-action {
+  flex: none;
+  margin-left: var(--space-8);
+  padding: var(--space-4) var(--space-10);
+  border: 1px solid rgb(var(--danger-rgb) / 0.5);
+  border-radius: var(--radius-md);
+  background: rgb(var(--danger-rgb) / 0.15);
+  color: var(--danger-bright-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.error-action:hover:not(:disabled) {
+  background: rgb(var(--danger-rgb) / 0.25);
+}
+
+.dialog .error-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.dialog .error-banner span {
+  flex: 1;
+}
+
+.details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.outline-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  /* Odd, for words at --type-sm: see --cap-pixels. */
+  height: 29px;
+  padding: 0 var(--space-10);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.outline-button:hover {
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent-ink);
+  font-size: var(--type-sm);
+  font-weight: 500;
+}
+
+.link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.link-button:disabled {
+  color: var(--text-faint);
+}
+
+.files h3 .spacer {
+  flex: 1;
+}
+
+.file {
+  position: relative;
+}
+
+.file-action {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  flex: none;
+}
+
+.file:hover .file-action,
+.file-action:focus-visible {
+  display: inline-flex;
+}
+
+.file-action:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* A branch built on another unmerged branch: "on feat/api". It gives way before the
+   branch's name does, so the name is never squeezed out. */
+.sidebar-stack {
+  flex: 0 1000 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-size: var(--type-xs);
+}
+
+.sidebar-stack.moved {
+  color: var(--warning-text);
+}
+
+/* Branch rows and folders start with a chevron's width (see rowIndent). */
+.sidebar-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  flex: none;
+  color: var(--text-faint);
+}
+
+.sidebar-group-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+/* A branch only on this computer. */
+.sidebar-local {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--text-faint);
+  flex: none;
+}
+
+.sidebar-local + .pr-badge,
+.sidebar-local + .sidebar-counts {
+  margin-left: var(--space-4);
+}
+
+.sidebar-local + .sidebar-eye {
+  margin-left: 0;
+}
+
+.sidebar-item:hover .sidebar-local + .sidebar-eye,
+.sidebar-item:focus-within .sidebar-local + .sidebar-eye {
+  margin-left: var(--space-4);
+}
+
+.sidebar-divider {
+  height: 1px;
+  margin: var(--space-4) var(--space-8);
+  background: var(--border);
+}
+
+/* The checked-out branch is always marked, not only when it's selected. */
+.sidebar-item.current {
+  background: rgb(var(--accent-rgb) / 0.1);
+}
+
+/* On the checked-out branch's tint, the faintest grey is too faint. */
+.sidebar-item.current .sidebar-counts {
+  color: var(--text-muted);
+}
+
+.sidebar-item.current.selected {
+  background: rgb(var(--accent-rgb) / 0.16);
+}
+
+/* "on feat/…" needs room beside a name: in a narrow sidebar it's left to the hover. */
+@container sidebar (width < 300px) {
+  .sidebar-stack {
+    display: none;
+  }
+}
+
+/* In a narrow window, the sidebar is a strip of icons (SidebarStrip), one for each of its
+   sections, and opens over the commit list from them. */
+.sidebar-strip {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  width: 48px;
+  padding-top: var(--space-10);
+  border-right: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.sidebar-strip-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.sidebar-strip-button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.sidebar-strip-button.open {
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+/* Each icon's name, for screen readers (and the tooltip shows it). */
+.sidebar-strip-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* How many there are, where it's worth noticing (stashes kept, files locked): on the icon's
+   corner, made as the toolbar's counts are (repository.css), so the digits sit in its middle. */
+.sidebar-strip-count {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-xl);
+  background: var(--accent-fill);
+  color: var(--on-accent-fill);
+  font-size: var(--type-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.sidebar-strip-count > span {
+  display: block;
+  text-box: trim-both cap alphabetic;
+  height: var(--cap-pixels);
+  align-content: unsafe end;
+}

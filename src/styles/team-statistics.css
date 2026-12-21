@@ -1,0 +1,263 @@
+/* Team activity, continued: each statistic (kinds of work, lines of code, hotspots, when the team works, pull requests, each person's rhythm). */
+
+/* Kinds of work: one whole in parts. */
+.team-kinds {
+  display: flex;
+  gap: var(--space-2);
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.team-kinds.tall {
+  height: 28px;
+  border-radius: var(--radius-md);
+}
+
+.team-kind {
+  display: flex;
+  flex-basis: 0;
+  align-items: center;
+  min-width: 3px;
+}
+
+.team-kind-share {
+  padding-left: var(--space-8);
+  color: var(--on-bright);
+  font-size: var(--type-sm);
+  font-weight: 600;
+}
+
+/* On the grey of "other", in either theme, the theme's own text reads best. */
+.team-kind.kind-other .team-kind-share {
+  color: var(--text);
+}
+
+.team-kind-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6) var(--space-16);
+  margin: 0;
+  padding: 0;
+  font-size: var(--type-sm);
+  list-style: none;
+}
+
+.team-kind-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+/* Lines of code: added above the line, removed below. */
+.team-lines-totals {
+  display: flex;
+  gap: var(--space-10);
+  font-size: var(--type-base);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.added {
+  color: var(--added-number);
+}
+
+.removed {
+  color: var(--removed-number);
+}
+
+.team-mirror {
+  display: flex;
+  flex-direction: column;
+}
+
+.team-mirror-axis {
+  border-top: 1px solid var(--border-strong);
+}
+
+/* Hotspots. */
+.team-hotspots,
+.team-request-authors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-hotspots li,
+.team-request-authors li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+  font-size: var(--type-base);
+}
+
+.team-hotspot-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.team-hotspot-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.team-hotspot-file .mono {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--type-sm);
+  text-overflow: ellipsis;
+}
+
+.team-hotspot-name > .muted {
+  overflow: hidden;
+  font-size: var(--type-xs);
+  text-overflow: ellipsis;
+}
+
+.team-hotspot-risk {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 16px;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-pill);
+  background: rgb(var(--notice-rgb) / 0.14);
+  color: var(--notice-text);
+  font-size: var(--type-xs);
+}
+
+.team-hotspot-bar {
+  flex: 0 0 64px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+
+.team-hotspot-bar span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(to right, rgb(var(--accent-rgb) / 0.45), var(--accent));
+}
+
+.team-hotspot-count {
+  flex: none;
+  min-width: 22px;
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.team-request-author {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-request-authors .team-hotspot-count {
+  min-width: 64px;
+}
+
+/* When the team works: weekdays by hours. */
+.team-punch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.team-punch-row {
+  display: flex;
+  align-items: center;
+}
+
+.team-punch-day {
+  flex: 0 0 34px;
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.team-punch-cell {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  min-width: 0;
+}
+
+.team-punch-row:not(.team-punch-hours) .team-punch-cell::before {
+  content: "";
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.team-punch-dot {
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.team-punch-hours .team-punch-cell {
+  justify-content: flex-start;
+  overflow: visible;
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  white-space: nowrap;
+}
+
+/* Pull requests. */
+.team-figures {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: var(--space-4) var(--space-28);
+}
+
+.team-figures > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.team-figures .muted {
+  font-size: var(--type-sm);
+}
+
+.team-figure {
+  font-size: var(--type-2xl);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+/* Each person's rhythm. */
+.team-rhythm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-14);
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+.team-rhythm strong {
+  color: var(--text);
+  font-weight: 600;
+}
