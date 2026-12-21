@@ -1,10 +1,10 @@
 //! Fetching, pulling and pushing.
 
 use super::Extra;
-use super::support::count;
 use super::validate::current_branch;
 use crate::error::{Error, ErrorKind, Result};
 use crate::git::{Git, Progress};
+use crate::said::{Said, said};
 
 mod pushing;
 mod requests;
@@ -85,7 +85,7 @@ pub(super) fn pull(
     repo: &gix::Repository,
     git: &Git,
     on_progress: &dyn Fn(Progress),
-) -> Result<String> {
+) -> Result<Said> {
     pull_with(repo, git, on_progress, false)
 }
 
@@ -96,7 +96,7 @@ fn pull_with(
     git: &Git,
     on_progress: &dyn Fn(Progress),
     rebase: bool,
-) -> Result<String> {
+) -> Result<Said> {
     let branch = current_branch(repo)?;
     // `--no-edit`: never wait for a merge message in an editor nobody can see.
     let mut args = vec!["pull", "--no-edit", "--progress"];
@@ -147,7 +147,7 @@ fn pull_with(
         )
     };
     git.run_progress_counting(&args, &[], on_progress, &expected)?;
-    Ok(format!("Pulled {branch}"))
+    Ok(said!("done.pulledBranch", branch))
 }
 
 /// Fetch latest: fetch, then bring the checked-out branch up to date only when that's a
@@ -162,6 +162,7 @@ pub(super) fn fetch_latest(
     git: &Git,
     update_others: bool,
     on_progress: &dyn Fn(Progress),
+    extra: &mut Extra,
 ) -> Result<String> {
     let branch = current_branch(repo)?;
     let remotes: Vec<String> = repo
@@ -177,7 +178,9 @@ pub(super) fn fetch_latest(
     let updated = before
         .map(|before| super::update::update_others(git, &before))
         .unwrap_or_default();
-    bring_up_to_date(repo, git, &branch, on_progress).map(|message| message + &updated)
+    // With others brought up to date too, the message says more than the phrase.
+    let said = bring_up_to_date(repo, git, &branch, on_progress)?;
+    Ok(extra.say(said) + &updated)
 }
 
 /// The rest of [`fetch_latest`]: bring the checked-out `branch` up to date after fetching,
@@ -187,22 +190,20 @@ fn bring_up_to_date(
     git: &Git,
     branch: &str,
     on_progress: &dyn Fn(Progress),
-) -> Result<String> {
+) -> Result<Said> {
     if git
         .run(&["rev-parse", "--verify", "--quiet", "@{upstream}"])
         .is_err()
     {
-        return Ok(format!("Fetched: {branch} isn't on a remote"));
+        return Ok(said!("done.fetchedBranchIsntOnARemote", branch));
     }
     let counts = git.run(&["rev-list", "--left-right", "--count", "HEAD...@{upstream}"])?;
     let (ahead, behind) = parse_counts(&counts);
     if behind == 0 {
-        return Ok(format!("Fetched: {branch} is up to date"));
+        return Ok(said!("done.fetchedBranchIsUpToDate", branch));
     }
     if ahead > 0 {
-        return Ok(format!(
-            "Fetched: {branch} has commits of its own, so it's left for you to pull"
-        ));
+        return Ok(said!("done.fetchedBranchHasCommitsOfItsOwn", branch));
     }
     let common = repo.common_dir().to_owned();
     let before = git
@@ -236,7 +237,7 @@ fn bring_up_to_date(
         on_progress,
         &expected,
     )?;
-    Ok(format!("Brought {branch} up to date"))
+    Ok(said!("done.broughtBranchUpToDate", branch))
 }
 
 /// Sync the checked-out branch with its remote branch: fetch, pull when the remote branch has
@@ -250,7 +251,7 @@ pub(super) fn sync(
     git: &Git,
     on_progress: &dyn Fn(Progress),
     extra: &mut Extra,
-) -> Result<String> {
+) -> Result<Said> {
     let branch = current_branch(repo)?;
     if git
         .run(&["rev-parse", "--verify", "--quiet", "@{upstream}"])
@@ -301,20 +302,24 @@ pub(super) fn sync(
     if ahead > 0 {
         push(repo, git, Force::No, false, on_progress, extra)?;
     }
+    let commits = |n: u32| said!("count.commit", count = n);
     Ok(match (behind, ahead) {
-        (0, 0) => format!("{branch} was already in sync with {upstream}"),
-        (0, _) => format!(
-            "Synced {branch}: pushed {}",
-            count(ahead as usize, "commit")
+        (0, 0) => said!("done.branchWasAlreadyInSyncWithUpstream", branch, upstream),
+        (0, _) => said!(
+            "done.syncedBranchPushedCommits",
+            branch,
+            commits = commits(ahead)
         ),
-        (_, 0) => format!(
-            "Synced {branch}: pulled {}",
-            count(behind as usize, "commit")
+        (_, 0) => said!(
+            "done.syncedBranchPulledCommits",
+            branch,
+            commits = commits(behind)
         ),
-        _ => format!(
-            "Synced {branch}: pulled {}, then pushed {}",
-            count(behind as usize, "commit"),
-            count(ahead as usize, "commit")
+        _ => said!(
+            "done.syncedBranchPulledThenPushed",
+            branch,
+            pulled = commits(behind),
+            pushed = commits(ahead)
         ),
     })
 }

@@ -6,6 +6,7 @@ use gix::bstr::ByteSlice;
 use crate::actions::validate::{known_remote, require_ref};
 use crate::error::{Error, Result};
 use crate::git::Git;
+use crate::said::{Said, said};
 
 /// Where `branch` pushes to, for a branch with an upstream: its remote and the remote
 /// branch there. That's the remote branch it tracks, unless it pushes to another remote
@@ -66,7 +67,7 @@ pub(in crate::actions) fn set_push_remote(
     git: &Git,
     branch: String,
     remote: String,
-) -> Result<String> {
+) -> Result<Said> {
     require_ref(repo, &format!("refs/heads/{branch}"), &branch)?;
     let remote = known_remote(repo, &remote)?;
     let key = format!("branch.{branch}.pushRemote");
@@ -83,7 +84,7 @@ pub(in crate::actions) fn set_push_remote(
     if usual_remote(&fresh, &branch).as_deref() != Some(remote.as_str()) {
         git.run(&["config", &key, &remote])?;
     }
-    Ok(format!("{branch} pushes to {remote} from now on"))
+    Ok(said!("done.branchPushesToRemoteFromNowOn", branch, remote))
 }
 
 /// The remote to push a branch without an upstream to: the configured default,

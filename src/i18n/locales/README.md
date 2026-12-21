@@ -17,6 +17,8 @@ The language pickers (Settings → General, and the globe under the start screen
 
 Keys are an area and a name, like `welcome.openRepositoryKey`: the area is the part of the app the phrase is in. They're names, not the words: a key stays the same when its English changes.
 
+Phrases in the `done.` area say what an action has just done ("Pushed main to origin"), in the message shown after it.
+
 ## Placeholders
 
 `{name}` in a phrase is filled in by the app: a branch, a file, a number, or another phrase. Keep every placeholder the English has, spelled the same, and put each where your language needs it. Don't add any.

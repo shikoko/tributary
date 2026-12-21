@@ -4,6 +4,7 @@ use super::support::{LITERAL, describe_files};
 use super::validate::check_file_paths;
 use crate::error::{Error, Result};
 use crate::git::Git;
+use crate::said::{Said, said};
 
 /// `git stash push`.
 pub(super) fn stash_push(
@@ -44,24 +45,24 @@ pub(super) fn stash_push(
 }
 
 /// Apply `stash@{index}`, which must be the stash commit `id`, and keep it.
-pub(super) fn stash_apply(git: &Git, index: usize, id: String) -> Result<String> {
+pub(super) fn stash_apply(git: &Git, index: usize, id: String) -> Result<Said> {
     let name = stash_name(git, index, &id)?;
     git.run(&["stash", "apply", "--quiet", &name])?;
-    Ok(format!("Applied {name}"))
+    Ok(said!("done.appliedName", name))
 }
 
 /// Apply `stash@{index}` and remove it from the stash list.
-pub(super) fn stash_pop(git: &Git, index: usize, id: String) -> Result<String> {
+pub(super) fn stash_pop(git: &Git, index: usize, id: String) -> Result<Said> {
     let name = stash_name(git, index, &id)?;
     git.run(&["stash", "pop", "--quiet", &name])?;
-    Ok(format!("Applied and removed {name}"))
+    Ok(said!("done.appliedAndRemovedName", name))
 }
 
 /// Remove `stash@{index}` without applying it.
-pub(super) fn stash_drop(git: &Git, index: usize, id: String) -> Result<String> {
+pub(super) fn stash_drop(git: &Git, index: usize, id: String) -> Result<Said> {
     let name = stash_name(git, index, &id)?;
     git.run(&["stash", "drop", "--quiet", &name])?;
-    Ok(format!("Dropped {name}"))
+    Ok(said!("done.droppedName", name))
 }
 
 /// The id of the newest stash, if there is one.

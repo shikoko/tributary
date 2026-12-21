@@ -28,9 +28,11 @@ pub(super) fn perform(
     let git = Git::find(workdir)?;
 
     match action {
-        Action::ResetHard { id } => branches::reset_hard(&repo, &git, id),
+        Action::ResetHard { id } => {
+            branches::reset_hard(&repo, &git, id).map(|said| extra.say(said))
+        }
         Action::CheckoutBranch { name } => {
-            branches::checkout_branch(&repo, &git, name, on_progress)
+            branches::checkout_branch(&repo, &git, name, on_progress).map(|said| extra.say(said))
         }
         Action::CheckoutRemoteBranch { name } => {
             branches::checkout_remote_branch(&repo, &git, name, on_progress)
@@ -64,14 +66,15 @@ pub(super) fn perform(
         Action::CheckoutCommit { id } => branches::checkout_commit(&repo, &git, id, on_progress),
         Action::CreateBranch { name, id, checkout } => {
             branches::create_branch(&repo, &git, name, id, checkout, on_progress)
+                .map(|said| extra.say(said))
         }
         Action::Fetch {
             background,
             update_others,
         } => remote::fetch(&repo, &git, background, update_others, on_progress),
-        Action::Pull => remote::pull(&repo, &git, on_progress),
+        Action::Pull => remote::pull(&repo, &git, on_progress).map(|said| extra.say(said)),
         Action::FetchLatest { update_others } => {
-            remote::fetch_latest(&repo, &git, update_others, on_progress)
+            remote::fetch_latest(&repo, &git, update_others, on_progress, extra)
         }
         Action::UpdateBranch { branch, from, tip } => {
             update::update_branch(&repo, &git, branch, from, tip, extra)
@@ -94,7 +97,7 @@ pub(super) fn perform(
             },
             on_progress,
         ),
-        Action::Sync => remote::sync(&repo, &git, on_progress, extra),
+        Action::Sync => remote::sync(&repo, &git, on_progress, extra).map(|said| extra.say(said)),
         Action::Push {
             force,
             no_verify,
@@ -106,14 +109,16 @@ pub(super) fn perform(
                 (true, true) => Force::Overwrite,
             };
             remote::push(&repo, &git, force, no_verify, on_progress, extra)
+                .map(|said| extra.say(said))
         }
         Action::PushTo {
             branch,
             remote: to,
             no_verify,
-        } => remote::push_to(&repo, &git, branch, to, no_verify, on_progress, extra),
+        } => remote::push_to(&repo, &git, branch, to, no_verify, on_progress, extra)
+            .map(|said| extra.say(said)),
         Action::SetPushRemote { branch, remote: to } => {
-            remote::set_push_remote(&repo, &git, branch, to)
+            remote::set_push_remote(&repo, &git, branch, to).map(|said| extra.say(said))
         }
         Action::Shelve {
             paths,
@@ -172,52 +177,75 @@ pub(super) fn perform(
             include_untracked,
             paths,
         } => stash::stash_push(&git, message, include_untracked, paths),
-        Action::StashApply { index, id } => stash::stash_apply(&git, index, id),
-        Action::StashPop { index, id } => stash::stash_pop(&git, index, id),
-        Action::StashDrop { index, id } => stash::stash_drop(&git, index, id),
-        Action::Stage { paths } => changes::stage(&git, paths),
+        Action::StashApply { index, id } => {
+            stash::stash_apply(&git, index, id).map(|said| extra.say(said))
+        }
+        Action::StashPop { index, id } => {
+            stash::stash_pop(&git, index, id).map(|said| extra.say(said))
+        }
+        Action::StashDrop { index, id } => {
+            stash::stash_drop(&git, index, id).map(|said| extra.say(said))
+        }
+        Action::Stage { paths } => changes::stage(&git, paths).map(|said| extra.say(said)),
         Action::StageIgnored { paths } => ignored::stage_ignored(&git, paths),
-        Action::Unstage { paths } => changes::unstage(&repo, &git, paths),
-        Action::StageAll => changes::stage_all(&repo, &git),
-        Action::UnstageAll => changes::unstage_all(&repo, &git),
+        Action::Unstage { paths } => {
+            changes::unstage(&repo, &git, paths).map(|said| extra.say(said))
+        }
+        Action::StageAll => changes::stage_all(&repo, &git).map(|said| extra.say(said)),
+        Action::UnstageAll => changes::unstage_all(&repo, &git).map(|said| extra.say(said)),
         Action::Commit {
             message,
             amend,
             no_verify,
-        } => changes::commit(&repo, &git, message, amend, no_verify),
+        } => changes::commit(&repo, &git, message, amend, no_verify).map(|said| extra.say(said)),
         Action::ResetSoft { id } => branches::reset_soft(&repo, &git, id),
-        Action::DeleteBranch { name, force } => branches::delete_branch(&repo, &git, name, force),
-        Action::DeleteRemoteBranch { name } => branches::delete_remote_branch(&repo, &git, name),
+        Action::DeleteBranch { name, force } => {
+            branches::delete_branch(&repo, &git, name, force).map(|said| extra.say(said))
+        }
+        Action::DeleteRemoteBranch { name } => {
+            branches::delete_remote_branch(&repo, &git, name).map(|said| extra.say(said))
+        }
         Action::DeleteBranches { branches } => branches::delete_branches(&repo, &git, branches),
         Action::RestoreBranches { branches } => branches::restore_branches(&repo, &git, branches),
         Action::RestoreRemoteBranch { name, id } => {
             branches::restore_remote_branch(&repo, &git, name, id, on_progress)
+                .map(|said| extra.say(said))
         }
         Action::RestoreBackup { reference } => {
             backups::restore_backup(&repo, &git, reference, on_progress)
         }
         Action::RemoveBackup { reference } => backups::remove_backup(&git, reference),
         Action::RenameBranch { name, new_name } => {
-            branches::rename_branch(&repo, &git, name, new_name)
+            branches::rename_branch(&repo, &git, name, new_name).map(|said| extra.say(said))
         }
         Action::SetUpstream {
             branch,
             upstream,
             rename_to,
         } => branches::set_upstream(&repo, &git, branch, upstream, rename_to),
-        Action::Merge { target, mode } => history::merge(&repo, &git, target, mode),
-        Action::Rebase { onto } => history::rebase(&repo, &git, onto),
-        Action::CherryPick { id } => history::cherry_pick(&repo, &git, id),
-        Action::CherryPickOnto { id, branch } => {
-            history::cherry_pick_onto(&repo, &git, id, branch, extra)
+        Action::Merge { target, mode } => {
+            history::merge(&repo, &git, target, mode).map(|said| extra.say(said))
         }
-        Action::DropTip { branch, id } => history::drop_tip(&repo, &git, branch, id),
-        Action::Revert { id } => history::revert(&repo, &git, id),
+        Action::Rebase { onto } => history::rebase(&repo, &git, onto),
+        Action::CherryPick { id } => {
+            history::cherry_pick(&repo, &git, id).map(|said| extra.say(said))
+        }
+        Action::CherryPickOnto { id, branch } => {
+            history::cherry_pick_onto(&repo, &git, id, branch, extra).map(|said| extra.say(said))
+        }
+        Action::DropTip { branch, id } => {
+            history::drop_tip(&repo, &git, branch, id).map(|said| extra.say(said))
+        }
+        Action::Revert { id } => history::revert(&repo, &git, id).map(|said| extra.say(said)),
         Action::ContinueOperation => conflicts::continue_operation(&repo, &git),
         Action::SkipCommit => conflicts::skip_commit(&repo, &git),
         Action::AbortOperation => conflicts::abort_operation(&repo, &git),
-        Action::CherryPickMany { ids } => history::cherry_pick_many(&repo, &git, ids),
-        Action::RevertMany { ids } => history::revert_many(&repo, &git, ids),
+        Action::CherryPickMany { ids } => {
+            history::cherry_pick_many(&repo, &git, ids).map(|said| extra.say(said))
+        }
+        Action::RevertMany { ids } => {
+            history::revert_many(&repo, &git, ids).map(|said| extra.say(said))
+        }
         Action::InteractiveRebase { onto, steps } => {
             history::interactive_rebase(&repo, &git, onto, steps)
         }
@@ -246,10 +274,18 @@ pub(super) fn perform(
             patterns,
             everything,
         } => size::migrate_to_lfs(&repo, &git, patterns, everything),
-        Action::CreateTag { name, id, message } => tags::create_tag(&repo, &git, name, id, message),
-        Action::DeleteTag { name } => tags::delete_tag(&repo, &git, name),
-        Action::RestoreTag { name, id } => tags::restore_tag(&repo, &git, name, id),
-        Action::PushTag { name, remote } => tags::push_tag(&repo, &git, name, remote, on_progress),
+        Action::CreateTag { name, id, message } => {
+            tags::create_tag(&repo, &git, name, id, message).map(|said| extra.say(said))
+        }
+        Action::DeleteTag { name } => {
+            tags::delete_tag(&repo, &git, name).map(|said| extra.say(said))
+        }
+        Action::RestoreTag { name, id } => {
+            tags::restore_tag(&repo, &git, name, id).map(|said| extra.say(said))
+        }
+        Action::PushTag { name, remote } => {
+            tags::push_tag(&repo, &git, name, remote, on_progress).map(|said| extra.say(said))
+        }
         Action::PushTags { names, remote } => {
             tags::push_tags(&repo, &git, names, remote, on_progress)
         }
@@ -259,7 +295,7 @@ pub(super) fn perform(
             remembered,
         } => push_branches::push_branches(&repo, &git, names, remote, remembered, on_progress),
         Action::DeleteRemoteTag { name, remote } => {
-            tags::delete_remote_tag(&repo, &git, name, remote)
+            tags::delete_remote_tag(&repo, &git, name, remote).map(|said| extra.say(said))
         }
         Action::ResolveConflicts { paths, keep } => {
             conflicts::resolve_conflicts(&repo, &git, paths, keep)
@@ -269,12 +305,12 @@ pub(super) fn perform(
         Action::LockFiles { paths } => lfs::lock_files(&git, paths),
         Action::TrackWithLfs { patterns, paths } => lfs::track_with_lfs(&git, patterns, paths),
         Action::DiscardFiles { paths } => changes::discard_files(&repo, &git, paths, extra),
-        Action::DiscardAll => changes::discard_all(&repo, &git, extra),
+        Action::DiscardAll => changes::discard_all(&repo, &git, extra).map(|said| extra.say(said)),
         Action::RestoreDiscarded { reference } => {
             if partial::is_discarded_lines(&git, &reference) {
                 partial::restore_discarded_lines(&repo, &git, &reference)
             } else {
-                changes::restore_discarded(&repo, &git, reference)
+                changes::restore_discarded(&repo, &git, reference).map(|said| extra.say(said))
             }
         }
         Action::ApplyLines {

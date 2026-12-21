@@ -9,6 +9,7 @@ use crate::actions::support::ref_id;
 use crate::actions::validate::{check_new_branch_name, commit_id, current_branch, require_ref};
 use crate::error::{Error, Result};
 use crate::git::{Git, Progress};
+use crate::said::{Said, said};
 
 /// Delete a local branch. Without `force`, git refuses if it isn't merged.
 pub(in crate::actions) fn delete_branch(
@@ -16,7 +17,7 @@ pub(in crate::actions) fn delete_branch(
     git: &Git,
     name: String,
     force: bool,
-) -> Result<String> {
+) -> Result<Said> {
     require_ref(repo, &format!("refs/heads/{name}"), &name)?;
     if current_branch(repo).ok().as_deref() == Some(name.as_str()) {
         return Err(format!("{name} is checked out. Check out another branch first.").into());
@@ -27,7 +28,7 @@ pub(in crate::actions) fn delete_branch(
     if let Some(id) = before {
         back_up(repo, git, &full_name, BackupEvent::Deleted, id);
     }
-    Ok(format!("Deleted branch {name}"))
+    Ok(said!("done.deletedBranchName", name))
 }
 
 /// Delete several local branches (pruning), each only if it still points at the
@@ -140,7 +141,7 @@ pub(in crate::actions) fn delete_remote_branch(
     repo: &gix::Repository,
     git: &Git,
     name: String,
-) -> Result<String> {
+) -> Result<Said> {
     require_ref(repo, &format!("refs/remotes/{name}"), &name)?;
     let (remote, branch) = name
         .split_once('/')
@@ -158,7 +159,7 @@ pub(in crate::actions) fn delete_remote_branch(
     if let Some(id) = before {
         back_up(repo, git, &full_name, BackupEvent::DeletedFromRemote, id);
     }
-    Ok(format!("Deleted {branch} from {remote}"))
+    Ok(said!("done.deletedBranchFromRemote", branch, remote))
 }
 
 /// Push a deleted remote branch like `origin/feature` back, at commit `id` (undo).
@@ -168,7 +169,7 @@ pub(in crate::actions) fn restore_remote_branch(
     name: String,
     id: String,
     on_progress: &dyn Fn(Progress),
-) -> Result<String> {
+) -> Result<Said> {
     let (remote, branch) = split_remote_branch(repo, &name)?;
     let id = commit_id(repo, &id)?;
     if ref_id(repo, &format!("refs/remotes/{name}")).is_some() {
@@ -176,5 +177,5 @@ pub(in crate::actions) fn restore_remote_branch(
     }
     let refspec = format!("{id}:refs/heads/{branch}");
     git.run_progress(&["push", "--progress", &remote, &refspec], on_progress)?;
-    Ok(format!("Pushed {branch} back to {remote}"))
+    Ok(said!("done.pushedBranchBackToRemote", branch, remote))
 }
