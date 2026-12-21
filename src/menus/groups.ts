@@ -1,7 +1,7 @@
 // Putting a long menu in order: runs of items that go together under one row that opens them
 // beside it, and lines between the parts.
 import type { ReactNode } from "react";
-import type { MenuItem } from "../components/ContextMenu";
+import type { MenuItem, MenuNote } from "../components/ContextMenu";
 
 interface GroupOptions {
   /** A line above it. */
@@ -40,6 +40,11 @@ export function sections(...parts: MenuItem[][]): MenuItem[] {
     items.push({ ...first, separated: items.length > 0 }, ...rest);
   }
   return items;
+}
+
+/** A menu with something to know about what it's for at its top, above a line. */
+export function noted(note: MenuNote, items: MenuItem[]): MenuItem[] {
+  return items.map((item, index) => (index === 0 ? { ...item, note } : item));
 }
 
 /** Every item that can be picked, those in submenus included, in order. */

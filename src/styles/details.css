@@ -250,7 +250,9 @@
   margin: 0;
   font-size: var(--type-lg);
   font-weight: 650;
-  line-height: 1.4;
+  /* A whole pixel (22, not 22.4), so what's below it starts on one: at 150% the headings' words
+     were a screen pixel off their middle otherwise. */
+  line-height: round(nearest, 1.4em, 1px);
   overflow-wrap: anywhere;
 }
 

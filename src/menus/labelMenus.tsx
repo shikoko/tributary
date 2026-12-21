@@ -2,13 +2,14 @@
 import type { Action, AppError, CommitRow } from "../api";
 import { branchesTracking, branchUpdate } from "../lib/branchUpdate";
 import { copyText } from "../lib/clipboard";
+import { protectedName } from "../lib/protectedBranches";
 import { copyWords, destinationWords } from "../lib/pushDestinations";
 import { labelledRows, type RefEntry, type RefPill } from "../lib/refs";
 import type { MenuItem } from "../components/ContextMenu";
 import {
   BranchIcon,
   BranchPlusIcon,
-  LockIcon,
+  ShieldIcon,
   CloudIcon,
   EyeIcon,
   FolderIcon,
@@ -25,7 +26,7 @@ import {
   NotesIcon } from "../components/Icons";
 import { worktreeOf, splitRemoteBranch, headSide, canResetTo, type MenuContext } from "./context";
 import { customCommandItems } from "./customCommandItems";
-import { group, sections } from "./groups";
+import { group, noted, sections } from "./groups";
 import { mergeItems, visibilityItems, webItems } from "./shared";
 import { stashMenu } from "./commitMenus";
 import { checkedOutItems } from "./moveItems";
@@ -263,7 +264,7 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
       },
       {
         label: ctx.protectedBranches.includes(pill.name) ? t("labelMenus.unprotectPillname", { pillName: pill.name }) : t("labelMenus.protectPillname", { pillName: pill.name }),
-        icon: <LockIcon />,
+        icon: <ShieldIcon />,
         onSelect: () => ctx.toggleProtected(pill.name),
       },
       {
@@ -317,7 +318,7 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
     sha: commit.id,
     remote: tracked ? splitRemoteBranch(tracked, snapshot.remotes).remote : (pill.remotes[0] ?? null),
   });
-  return sections(
+  const items = sections(
     top,
     [...(pill.current ? [] : mergeInto([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset])), ...compare],
     [...showAndHide([highlight, ...rewritten, ...visibilityItems(ctx, pill)]), ...group(t("labelMenus.renameProtectOrDelete"), <PencilIcon />, manage)],
@@ -332,6 +333,10 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
     // Last, as in a commit's menu.
     custom,
   );
+  // Protected: said first, with what that means, whichever of its labels this is.
+  const guardedAs = protectedName(pill, ctx.protectedBranches, snapshot.remotes);
+  if (guardedAs === null) return items;
+  return noted({ label: t("labelMenus.nameIsProtected", { name: guardedAs }), detail: t("labelMenus.cantBeDeletedRebaseHardReset"), icon: <ShieldIcon /> }, items);
 }
 
 /** A sidebar entry, as the label it stands for. */

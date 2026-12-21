@@ -48,12 +48,6 @@
 
 /* Branch safety: protected branches, what a delete would lose, restoring backups. */
 
-.sidebar-lock {
-  display: inline-flex;
-  color: var(--text-faint);
-  flex: none;
-}
-
 .type-to-confirm {
   display: flex;
   flex-direction: column;

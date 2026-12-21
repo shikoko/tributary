@@ -3,9 +3,10 @@ import { fullRefName, type Stacked, type Visibility } from "../../api";
 import { describeRebased, describeSync, type BranchSync } from "../../lib/branchSync";
 import { pressLabel } from "../../lib/drag";
 import { entryLane, type LaneLabel } from "../../lib/lanes";
+import { describeProtected, ProtectedBranchesContext } from "../../lib/protectedBranches";
 import { PullRequestsContext } from "../../lib/pullRequests";
 import type { RefEntry } from "../../lib/refs";
-import { CheckIcon, EyeIcon, EyeOffIcon, LaptopIcon, LockIcon, RebaseIcon } from "../Icons";
+import { CheckIcon, EyeIcon, EyeOffIcon, LaptopIcon, RebaseIcon, ShieldCheckIcon, ShieldIcon } from "../Icons";
 import { PullRequestBadge } from "../RefPills";
 import { t } from "../../i18n";
 
@@ -42,16 +43,17 @@ interface Props {
   counts?: BranchSync;
   /** For a branch built on another unmerged branch: which, and whether that was rewritten since. */
   stack?: Stacked;
-  isProtected: boolean;
   handlers: RefHandlers;
   /** A local branch that isn't on any remote. */
   localOnly?: boolean;
 }
 
 /** A branch, remote branch, tag or stash in the sidebar. Branches can be dragged onto commits to merge or rebase. */
-export function RefItem({ entry, label, icon, depth = 0, selected, visibility, counts, stack, isProtected, handlers, localOnly = false }: Props) {
+export function RefItem({ entry, label, icon, depth = 0, selected, visibility, counts, stack, handlers, localOnly = false }: Props) {
   const pullRequests = useContext(PullRequestsContext);
   const lane = entryLane(entry);
+  // A shield in place of its icon, with the checked-out branch's tick in it.
+  const protectedBranch = useContext(ProtectedBranchesContext)(entry);
   // The branch below, without the folder both are in ("on export" for feature/export).
   const folder = label && entry.name.endsWith(label) ? entry.name.slice(0, entry.name.length - label.length) : "";
   const below = stack && folder && stack.on.startsWith(folder) ? stack.on.slice(folder.length) : stack?.on;
@@ -93,7 +95,13 @@ export function RefItem({ entry, label, icon, depth = 0, selected, visibility, c
         title={entry.kind === "stash" ? `${entry.name}: ${entry.summary}` : entry.hidden ? t("refItem.entrynameHidden", { entryName: entry.name }) : entry.name}
       >
         <span className="sidebar-chevron" />
-        <span className="sidebar-icon">{entry.current ? <CheckIcon size={13} /> : icon}</span>
+        {protectedBranch ? (
+          <span className="sidebar-icon" title={describeProtected(protectedBranch)}>
+            {entry.current ? <ShieldCheckIcon size={13} /> : <ShieldIcon size={13} />}
+          </span>
+        ) : (
+          <span className="sidebar-icon">{entry.current ? <CheckIcon size={13} /> : icon}</span>
+        )}
         <span className="sidebar-name">{label}</span>
         {stack && (
           <span
@@ -105,11 +113,6 @@ export function RefItem({ entry, label, icon, depth = 0, selected, visibility, c
             }
           >
             {stack.moved ? t("refItem.belowMoved", { below }) : t("refItem.onBelow", { below })}
-          </span>
-        )}
-        {isProtected && (
-          <span className="sidebar-lock" title={t("refItem.entrynameIsProtectedItCantBe", { entryName: entry.name })}>
-            <LockIcon size={11} />
           </span>
         )}
         {localOnly && (

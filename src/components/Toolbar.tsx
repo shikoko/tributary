@@ -6,7 +6,6 @@ import { shortId } from "../lib/format";
 import { isMac, modKey } from "../lib/platform";
 import { pasteOnOneLine } from "../lib/search";
 import {
-  BranchIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   CloseIcon,
@@ -24,6 +23,8 @@ import {
   ForkIcon,
 } from "./Icons";
 import { relativeTime } from "../lib/format";
+import { describeProtected, useProtected } from "../lib/protectedBranches";
+import { BranchMark } from "./BranchMark";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 
@@ -103,6 +104,7 @@ export function Toolbar(props: Props) {
 
   const hasRemotes = snapshot.remotes.length > 0 && !snapshot.bare;
   const onBranch = snapshot.headBranch !== null && !snapshot.bare;
+  const headProtected = useProtected(snapshot.headBranch);
   const fetchDisabled = running !== null || !hasRemotes;
   const pullDisabled = running !== null || !onBranch || !snapshot.upstream;
   const pushDisabled = running !== null || !onBranch || !hasRemotes;
@@ -146,8 +148,8 @@ export function Toolbar(props: Props) {
             <span className="head-chip-name chip-text">{t("toolbar.editingACommitOfBranch", { branch: snapshot.operation.branch })}</span>
           </span>
         ) : snapshot.headBranch ? (
-          <span className="head-chip" title={t("toolbar.checkedOutBranch")} data-tour="head">
-            <BranchIcon size={14} />
+          <span className="head-chip" title={t("toolbar.checkedOutBranch") + (headProtected ? `\n${describeProtected(snapshot.headBranch)}` : "")} data-tour="head">
+            <BranchMark branch={snapshot.headBranch} size={14} />
             <span className="head-chip-name chip-text">{snapshot.headBranch}</span>
           </span>
         ) : snapshot.headCommit ? (
