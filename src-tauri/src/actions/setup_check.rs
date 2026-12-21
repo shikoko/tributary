@@ -14,6 +14,13 @@ use super::support::{LITERAL, in_batches};
 use crate::error::{Error, Result};
 use crate::git::Git;
 
+mod fixing;
+mod kinds;
+
+pub(super) use fixing::fix_setup;
+pub use kinds::{case_clashes, find_project, generated_folders};
+use kinds::{extension, lfs_kinds, lockable_kinds};
+
 /// Files this big, outside Git LFS, are worth moving into it.
 const BIG: u64 = 10_000_000;
 /// Paths longer than this (in the repository) leave little room on Windows, where a clone
@@ -81,112 +88,6 @@ pub struct ProjectSetup {
     /// The project's folder in the repository ("" for the top), like "Game".
     pub project: Option<String>,
     pub checks: Vec<SetupCheck>,
-}
-
-/// Where the engine's project is: the folder of an Unreal `.uproject`, or of a Unity
-/// project (`Assets` beside `ProjectSettings`), at the top or one folder down.
-pub fn find_project(files: &[&str]) -> Option<(Engine, String)> {
-    let folder = |path: &str| {
-        path.rsplit_once('/')
-            .map_or(String::new(), |(dir, _)| dir.to_owned())
-    };
-    let depth = |path: &str| path.matches('/').count();
-    if let Some(project) = files
-        .iter()
-        .filter(|path| path.ends_with(".uproject") && depth(path) <= 1)
-        .min_by_key(|path| depth(path))
-    {
-        return Some((Engine::Unreal, folder(project)));
-    }
-    files
-        .iter()
-        .filter(|path| path.ends_with("ProjectSettings/ProjectVersion.txt") && depth(path) <= 2)
-        .min_by_key(|path| depth(path))
-        .map(|path| {
-            // The folder ProjectSettings is in.
-            let settings = folder(path);
-            (Engine::Unity, folder(&settings))
-        })
-}
-
-/// The folders the engine makes on each computer, which don't belong in the repository.
-pub fn generated_folders(engine: Engine) -> &'static [&'static str] {
-    match engine {
-        Engine::Unreal => &[
-            "Binaries",
-            "DerivedDataCache",
-            "Intermediate",
-            "Saved",
-            ".vs",
-        ],
-        Engine::Unity => &[
-            "Library",
-            "Temp",
-            "Obj",
-            "Logs",
-            "UserSettings",
-            "MemoryCaptures",
-            "Build",
-            "Builds",
-        ],
-    }
-}
-
-/// The kinds of file Git LFS should store, for the engine.
-fn lfs_kinds(engine: Option<Engine>) -> Vec<&'static str> {
-    let mut kinds = vec![
-        "png", "jpg", "jpeg", "tga", "psd", "exr", "hdr", "tif", "tiff", "dds", "fbx", "obj",
-        "blend", "abc", "ma", "mb", "max", "wav", "mp3", "ogg", "flac", "mp4", "mov", "ttf", "otf",
-        "zip",
-    ];
-    match engine {
-        Some(Engine::Unreal) => kinds.extend(["uasset", "umap", "ubulk", "uexp", "upk"]),
-        Some(Engine::Unity) => kinds.extend(["cubemap", "unitypackage", "bank"]),
-        None => {}
-    }
-    kinds
-}
-
-/// The kinds of file that can't be merged and should be lockable, so two people don't
-/// change one at once.
-fn lockable_kinds(engine: Option<Engine>) -> Vec<&'static str> {
-    let mut kinds = vec!["psd", "blend", "fbx", "ma", "mb", "max"];
-    if engine == Some(Engine::Unreal) {
-        kinds.extend(["uasset", "umap"]);
-    }
-    kinds
-}
-
-/// The extension of `path`, lower-case.
-fn extension(path: &str) -> Option<String> {
-    let name = path.rsplit('/').next()?;
-    let (stem, extension) = name.rsplit_once('.')?;
-    (!stem.is_empty()).then(|| extension.to_ascii_lowercase())
-}
-
-/// Names that differ only in capitals: one file or folder on Windows and macOS.
-pub fn case_clashes(files: &[&str]) -> Vec<String> {
-    let mut names: HashMap<String, BTreeSet<String>> = HashMap::new();
-    for path in files {
-        let mut prefix = String::new();
-        for part in path.split('/') {
-            if !prefix.is_empty() {
-                prefix.push('/');
-            }
-            prefix.push_str(part);
-            names
-                .entry(prefix.to_lowercase())
-                .or_default()
-                .insert(prefix.clone());
-        }
-    }
-    let mut clashes: Vec<String> = names
-        .into_values()
-        .filter(|spellings| spellings.len() > 1)
-        .map(|spellings| spellings.into_iter().collect::<Vec<_>>().join(" and "))
-        .collect();
-    clashes.sort();
-    clashes
 }
 
 /// The value of attribute `name` for each of `paths` ("set", "unset", "unspecified" or a value).
@@ -512,139 +413,5 @@ pub fn project_setup(path: &Path) -> Result<ProjectSetup, Error> {
     })
 }
 
-/// Put one check right.
-pub(super) fn fix_setup(git: &Git, workdir: &Path, fix: SetupFix) -> Result<String> {
-    match fix {
-        SetupFix::Ignore { patterns } => {
-            let file = workdir.join(".gitignore");
-            let mut text = std::fs::read_to_string(&file).unwrap_or_default();
-            if !text.is_empty() && !text.ends_with('\n') {
-                text.push('\n');
-            }
-            text.push_str(
-                "\n# The engine's own folders, made on each computer (added by Tributary)\n",
-            );
-            for pattern in &patterns {
-                text.push_str(pattern);
-                text.push('\n');
-            }
-            std::fs::write(&file, text).map_err(|e| format!("Couldn't write .gitignore: {e}"))?;
-            Ok(format!(
-                "Added {} to .gitignore: commit it to share it",
-                plural(patterns.len(), "folder")
-            ))
-        }
-        SetupFix::Untrack { folders } => {
-            let mut args = vec!["rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--"];
-            args.extend(folders.iter().map(String::as_str));
-            git.run_with_env(&args, &LITERAL)?;
-            Ok(format!(
-                "Stopped tracking {}: they're still on disk, and the next commit takes them out of the repository",
-                plural(folders.len(), "folder")
-            ))
-        }
-        SetupFix::Track { patterns } => super::lfs::track_with_lfs(git, patterns, Vec::new()),
-        SetupFix::Lockable { patterns } => {
-            let file = workdir.join(".gitattributes");
-            let text = std::fs::read_to_string(&file).unwrap_or_default();
-            let text = with_lockable(&text, &patterns);
-            std::fs::write(&file, text)
-                .map_err(|e| format!("Couldn't write .gitattributes: {e}"))?;
-            Ok(format!(
-                "Made {} lockable: commit .gitattributes to share it",
-                patterns.join(", ")
-            ))
-        }
-        SetupFix::TextAuto => {
-            let file = workdir.join(".gitattributes");
-            let text = std::fs::read_to_string(&file).unwrap_or_default();
-            // First, so the lines after it (Git LFS's) still apply to their files.
-            std::fs::write(&file, format!("* text=auto\n{text}"))
-                .map_err(|e| format!("Couldn't write .gitattributes: {e}"))?;
-            Ok("Text files' line endings are now the same for everyone: commit .gitattributes to share it".into())
-        }
-        SetupFix::LongPaths => {
-            git.run(&["config", "--local", "core.longpaths", "true"])?;
-            Ok("Turned long paths on in this repository".into())
-        }
-        SetupFix::InstallLfs => {
-            git.run(&["lfs", "install", "--local"])?;
-            Ok("Set up Git LFS in this repository".into())
-        }
-    }
-}
-
-/// .gitattributes with `lockable` added to each of `patterns`' lines (or a new Git LFS line
-/// for a pattern it doesn't have).
-pub fn with_lockable(text: &str, patterns: &[String]) -> String {
-    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
-    for pattern in patterns {
-        let found = lines
-            .iter_mut()
-            .rfind(|line| line.split_whitespace().next() == Some(pattern.as_str()));
-        match found {
-            Some(line) if line.split_whitespace().any(|word| word == "lockable") => {}
-            Some(line) => line.push_str(" lockable"),
-            None => lines.push(format!(
-                "{pattern} filter=lfs diff=lfs merge=lfs -text lockable"
-            )),
-        }
-    }
-    let mut text = lines.join("\n");
-    text.push('\n');
-    text
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn finds_the_engines_project() {
-        assert_eq!(
-            find_project(&["Game/Game.uproject", "Game/Content/A.uasset"]),
-            Some((Engine::Unreal, "Game".into()))
-        );
-        assert_eq!(
-            find_project(&["Tavern.uproject"]),
-            Some((Engine::Unreal, String::new()))
-        );
-        assert_eq!(
-            find_project(&["ProjectSettings/ProjectVersion.txt", "Assets/A.png"]),
-            Some((Engine::Unity, String::new()))
-        );
-        assert_eq!(
-            find_project(&["Client/ProjectSettings/ProjectVersion.txt"]),
-            Some((Engine::Unity, "Client".into()))
-        );
-        assert_eq!(
-            find_project(&["README.md", "deep/down/x/Thing.uproject"]),
-            None
-        );
-    }
-
-    #[test]
-    fn finds_names_that_differ_only_in_capitals() {
-        let clashes = case_clashes(&[
-            "Content/Props/Chair.uasset",
-            "Content/props/Stool.uasset",
-            "README.md",
-            "readme.md",
-        ]);
-        assert_eq!(
-            clashes,
-            vec!["Content/Props and Content/props", "README.md and readme.md"]
-        );
-        assert!(case_clashes(&["a/b.txt", "a/c.txt"]).is_empty());
-    }
-
-    #[test]
-    fn makes_patterns_lockable() {
-        let text = "* text=auto\n*.uasset filter=lfs diff=lfs merge=lfs -text\n*.png filter=lfs diff=lfs merge=lfs -text lockable\n";
-        let result = with_lockable(text, &["*.uasset".into(), "*.png".into(), "*.umap".into()]);
-        assert_eq!(
-            result,
-            "* text=auto\n*.uasset filter=lfs diff=lfs merge=lfs -text lockable\n*.png filter=lfs diff=lfs merge=lfs -text lockable\n*.umap filter=lfs diff=lfs merge=lfs -text lockable\n"
-        );
-    }
-}
+mod tests;
