@@ -48,11 +48,16 @@ pub use worktrees::{Worktree, worktrees};
 /// than to Windows' one. When the distribution's git is the one that runs there (see
 /// [`crate::git::wsl`]), that git decides whether the repository can be used, as it does in
 /// a terminal there, so it's trusted here too.
+///
+/// A link on a Windows drive that leads into WSL (`C:\sources\notebook`) opens the repository
+/// where it leads: that's its path from then on, for everything Tributary does there.
 #[expect(
     clippy::disallowed_methods,
     reason = "the one place that calls gix::discover"
 )]
 pub(crate) fn discover(path: &Path) -> gix::Result<gix::Repository> {
+    let real = crate::git::wsl::through_link(path);
+    let path = real.as_deref().unwrap_or(path);
     match trust(path) {
         Some(trust) => gix::discover_opts(
             path,
@@ -73,6 +78,8 @@ pub(crate) fn discover(path: &Path) -> gix::Result<gix::Repository> {
     reason = "the one place that calls gix::open"
 )]
 pub(crate) fn open_at(path: &Path) -> gix::Result<gix::Repository> {
+    let real = crate::git::wsl::through_link(path);
+    let path = real.as_deref().unwrap_or(path);
     match trust(path) {
         Some(trust) => gix::open_opts(
             path,

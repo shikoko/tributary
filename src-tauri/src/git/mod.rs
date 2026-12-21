@@ -63,8 +63,10 @@ impl Git {
 
     /// The user's git, to run in `workdir`: the one found before (see [`install`], which
     /// knows where to look, and never runs Apple's placeholder git). For a repository inside
-    /// WSL, the git installed there (Windows' own when it has none).
+    /// WSL, the git installed there (Windows' own when it has none), also when `workdir` is
+    /// a link that leads there.
     pub(crate) fn find(workdir: PathBuf) -> Result<Self, Error> {
+        let workdir = wsl::through_link(&workdir).unwrap_or(workdir);
         let inside = match wsl::inside(&workdir) {
             Some(Ok(inside)) => Some(inside),
             Some(Err(distro)) if install::executable().is_none() => {
@@ -151,7 +153,7 @@ impl Git {
     /// variable: for a repository inside WSL, the path there.
     pub(crate) fn path_arg(&self, path: &Path) -> Result<String> {
         match &self.wsl {
-            Some(inside) => inside.distro.linux_path(path).ok_or_else(|| {
+            Some(inside) => inside.linux_path(path).ok_or_else(|| {
                 Error::from(format!(
                     "{} can't be reached from {}, where this repository's git runs.",
                     path.display(),

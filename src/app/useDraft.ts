@@ -37,10 +37,12 @@ export function useDraft(repoPath: string | null) {
     const timer = setTimeout(() => save(map), 400);
     return () => clearTimeout(timer);
   }, [draft, repoPath]);
-  /** A repository was opened: back to the message you were writing there. */
-  const restore = useCallback((path: string) => {
-    drafts.current ??= load();
-    setDraft(drafts.current.get(path) ?? EMPTY_DRAFT);
+  /** A repository was opened: back to the message you were writing there (or, before, by its `link`). */
+  const restore = useCallback((path: string, link: string | null = null) => {
+    const map = (drafts.current ??= load());
+    const byLink = link === null ? undefined : map.get(link);
+    if (link !== null) map.delete(link);
+    setDraft(map.get(path) ?? byLink ?? EMPTY_DRAFT);
   }, []);
   return { draft, setDraft, restore };
 }
