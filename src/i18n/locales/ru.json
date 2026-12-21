@@ -2944,7 +2944,6 @@
   "repoSettingsDialog.signing": "Подпись",
   "repoSettingsDialog.remotes": "Удалённые репозитории",
   "repoSettingsDialog.protectedBranches": "Защищённые ветки",
-  "repoSettingsDialog.cantBeDeletedRebasingHardResetting": "Такие ветки нельзя удалить. Для перебазирования, жёсткого сброса или принудительной отправки нужно ввести имя ветки.",
   "repoSettingsDialog.addABranch": "Добавить ветку",
   "repoSettingsDialog.folders": "Папки",
   "repoSettingsDialog.speed": "Скорость",

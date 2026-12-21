@@ -2857,7 +2857,6 @@
   "repoSettingsDialog.signing": "Signature",
   "repoSettingsDialog.remotes": "Dépôts distants",
   "repoSettingsDialog.protectedBranches": "Branches protégées",
-  "repoSettingsDialog.cantBeDeletedRebasingHardResetting": "Impossible de les supprimer. Pour les rebaser, les réinitialiser en mode dur ou forcer leur poussée, vous devez saisir leur nom.",
   "repoSettingsDialog.addABranch": "Ajouter une branche",
   "repoSettingsDialog.folders": "Dossiers",
   "repoSettingsDialog.speed": "Performances",

@@ -28,6 +28,7 @@ import { openInBrowser } from "../lib/weblinks";
 import { CheckWhy } from "../components/CheckWhy";
 import type { ActionHistory } from "./useActionHistory";
 import { undoState } from "../lib/history";
+import { repositoryBranches } from "../lib/branchesToProtect";
 import type { Actions } from "./useActions";
 import type { BranchCounts } from "./useBranchCounts";
 import type { CommitDetailsCache } from "./useCommitDetails";
@@ -421,6 +422,7 @@ export function RepositoryView(props: RepositoryViewProps) {
           name={snapshot.name}
           path={snapshot.path}
           automaticTracker={effectiveTracker(null, snapshot)}
+          branches={repositoryBranches(snapshot)}
           protectedBranches={settings.protectedBranches}
           setProtectedBranches={settings.setProtectedBranches}
           run={(action) => act(action)}

@@ -2683,7 +2683,6 @@
   "repoSettingsDialog.signing": "签名",
   "repoSettingsDialog.remotes": "远程仓库",
   "repoSettingsDialog.protectedBranches": "受保护的分支",
-  "repoSettingsDialog.cantBeDeletedRebasingHardResetting": "这些分支无法删除。变基、硬重置或强制推送前必须输入分支名称。",
   "repoSettingsDialog.addABranch": "添加分支",
   "repoSettingsDialog.folders": "文件夹",
   "repoSettingsDialog.speed": "性能",

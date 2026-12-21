@@ -1,0 +1,114 @@
+/* A repository's settings: its protected branches. */
+
+/* What protecting one does. */
+.protected-rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  margin: var(--space-8) 0 0;
+  padding: var(--space-14) var(--space-16);
+  border-radius: var(--radius-lg);
+  background: rgb(var(--overlay-rgb) / 0.035);
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+  list-style: none;
+}
+
+.protected-rules li {
+  display: flex;
+  gap: var(--space-10);
+}
+
+/* As tall as a line of the words, so it's level with the first when they take two. */
+.protected-rules svg {
+  flex: none;
+  height: 1.5em;
+  color: var(--text-muted);
+}
+
+.protected-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin: var(--space-24) 0 var(--space-10);
+}
+
+.protected-head h4 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--type-base);
+  font-weight: 600;
+}
+
+.protected-head .add-picker-list {
+  width: 300px;
+}
+
+.protected-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  list-style: none;
+}
+
+.protected-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: 41px;
+  padding: 0 var(--space-10) 0 var(--space-14);
+}
+
+.protected-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.protected-list li > svg {
+  flex: none;
+  color: var(--accent-ink);
+}
+
+.protected-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.protected-current {
+  flex: none;
+  background: rgb(var(--accent-rgb) / 0.12);
+  color: var(--accent-text);
+}
+
+.protected-note {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+/* Protected, but the repository has no such branch. */
+.protected-list li.missing > svg,
+.protected-list li.missing .protected-name {
+  color: var(--text-muted);
+}
+
+.protected-list .icon-button {
+  margin-left: auto;
+}
+
+.protected-none {
+  margin: 0;
+  padding: var(--space-14);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}

@@ -8,10 +8,12 @@ import { useSpeedRows } from "./SpeedSettingsRows";
 import { useIssueRows } from "./IssueSettingsRows";
 import { useTemplateRows } from "./TemplateSettingsRows";
 import { useUnityRows } from "./UnitySettingsRows";
-import { NameList, SettingsDialog, type SettingRow, type SettingsSection } from "./SettingsDialog";
+import { ProtectedBranches } from "./ProtectedBranches";
+import { SettingsDialog, type SettingRow, type SettingsSection } from "./SettingsDialog";
 import { Button } from "./ui/Button";
 import { IdentityBadge } from "./IdentityBadge";
 import { describeIdentity, type Identity } from "../lib/identities";
+import type { RepositoryBranches } from "../lib/branchesToProtect";
 import { siteName } from "../app/useAccounts";
 import type { RepoIdentityControl } from "../app/useIdentities";
 import { t } from "../i18n";
@@ -22,6 +24,8 @@ interface Props {
   path: string;
   /** The remote's own issues, when it has them (GitHub, GitLab, Forgejo). */
   automaticTracker: Tracker | null;
+  /** The branches there are, to protect and to say which protected ones there are. */
+  branches: RepositoryBranches;
   protectedBranches: string[];
   setProtectedBranches: (names: string[]) => void;
   /** Runs a git action; resolves to true when it worked. */
@@ -46,7 +50,7 @@ function describe(name: string | null, email: string | null): string {
  * One repository's own settings, from its tab's menu or the Repository menu: who commits
  * are made as here, its protected branches, and its Git LFS files.
  */
-export function RepoSettingsDialog({ name, path, automaticTracker, protectedBranches, setProtectedBranches, run, identity: identities, onCleanUpLfs, onClose, section }: Props) {
+export function RepoSettingsDialog({ name, path, automaticTracker, branches, protectedBranches, setProtectedBranches, run, identity: identities, onCleanUpLfs, onClose, section }: Props) {
   const [identity, setIdentity] = useState<RepoIdentity | null>(null);
   // Bumped when one of your identities was used here: the signing settings are read again.
   const [round, setRound] = useState(0);
@@ -186,14 +190,14 @@ export function RepoSettingsDialog({ name, path, automaticTracker, protectedBran
     },
     {
       id: "Branches",
-      title: t("common.branches"),
+      title: t("repoSettingsDialog.protectedBranches"),
       icon: <LockIcon size={15} />,
+      intro: t("protectedBranches.protectTheBranchesYouDontWant"),
       rows: [
         {
-          kind: "custom",
+          kind: "block",
           label: t("repoSettingsDialog.protectedBranches"),
-          hint: t("repoSettingsDialog.cantBeDeletedRebasingHardResetting"),
-          content: <NameList names={protectedBranches} onChange={setProtectedBranches} placeholder={t("repoSettingsDialog.addABranch")} />,
+          content: <ProtectedBranches names={protectedBranches} branches={branches} onChange={setProtectedBranches} />,
         },
       ],
     },
