@@ -1,18 +1,23 @@
 //! A repository's site: GitHub, GitLab, a Forgejo server or Bitbucket. Each has a module of
 //! its own that implements [`RepoSite`] (`github/site.rs`, `gitlab/site.rs`, `forgejo/site.rs`
 //! and `bitbucket/site.rs`): what Tributary does there, with the sign-in git keeps for it.
-//! Code that works on any site finds the repository's with [`site_of`] and asks it through
-//! [`on_site!`], so a new site is mostly a new module.
+//! [`CheckSite`] and [`IssueSite`] are its CI and its issues. Code that works on any site
+//! finds the repository's with [`site_of`] and asks it through [`on_site!`], so a new site
+//! is mostly a new module.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use crate::bitbucket::site::BitbucketSite;
+use crate::ci::Run;
+use crate::ci_log::CheckLog;
 use crate::error::{Error, Result};
 use crate::forgejo::site::ForgejoSite;
 use crate::github::site::GitHubSite;
-use crate::github::{Forge, PullRequest};
+use crate::github::{CheckState, Forge, PullRequest};
 use crate::gitlab::site::GitLabSite;
-use crate::requests::{NewRequest, RecentRequest, RequestChange, RequestDetails};
+use crate::issues::Issue;
+use crate::requests::{Check, NewRequest, RecentRequest, RequestChange, RequestDetails};
 use crate::reviews::{Conversation, MergeRequestOptions, ReviewVerdict};
 
 /// A repository's site, with the sign-in git keeps for it.
@@ -42,6 +47,9 @@ pub(crate) use on_site;
 
 /// What Tributary does on a site, for one repository there.
 pub(crate) trait RepoSite {
+    /// Its name as people know it: "GitHub", "GitLab", the Forgejo server's ("Codeberg"),
+    /// "Bitbucket".
+    fn name(&self) -> String;
     fn forge(&self) -> Forge;
     /// The repository's remote on it, like "origin".
     fn remote(&self) -> &str;
@@ -68,6 +76,44 @@ pub(crate) trait RepoSite {
     async fn review(&self, number: u64, verdict: ReviewVerdict, body: &str) -> Result<String>;
     /// Merge request `number`.
     async fn merge(&self, number: u64, options: &MergeRequestOptions) -> Result<String>;
+}
+
+/// A site's CI, for one repository there: commits' checks (or jobs), their runs and logs,
+/// and running them again.
+pub(crate) trait CheckSite {
+    /// The most commits to ask about at once: fewer without a sign-in, where each may be a
+    /// request of its own, or where the site allows few.
+    fn most_commits(&self) -> usize;
+    /// Each of these commits' overall state, for the ones that have CI.
+    async fn commit_states(&self, ids: &[String]) -> Result<HashMap<String, CheckState>>;
+    /// Where commit `id`'s checks are on the site, when a page lists them.
+    fn checks_page(&self, id: &str) -> Option<String>;
+    /// Commit `id`'s checks, and the page that has them.
+    async fn commit_checks(&self, id: &str) -> Result<(Vec<Check>, Option<String>)>;
+    /// Commit `id`'s CI run by run with its jobs in groups, its other checks as a list, and
+    /// the page that has them.
+    async fn commit_runs(&self, id: &str) -> Result<(Vec<Run>, Vec<Check>, Option<String>)>;
+    /// Whether Tributary can run the site's jobs again here (signed in, on a site where it
+    /// knows how).
+    fn runs_again(&self) -> bool;
+    /// Whether `check` is one Tributary runs again, when it runs the site's jobs again.
+    fn runs_again_check(&self, _check: &Check) -> bool {
+        true
+    }
+    /// Run commit `id`'s failed and cancelled checks again; says what it ran.
+    async fn rerun_failed(&self, id: &str) -> Result<String>;
+    /// Check `url`'s job: its steps, and the end of the log of the step it stopped at.
+    async fn check_log(&self, url: &str) -> Result<CheckLog>;
+    /// Run check `url`'s job again; says what it ran.
+    async fn rerun_job(&self, url: &str) -> Result<String>;
+}
+
+/// A site's own issues, for one repository there.
+pub(crate) trait IssueSite {
+    /// Issues `numbers`, the ones that can be found.
+    async fn issues(&self, numbers: &[u64]) -> Result<Vec<Issue>>;
+    /// The open issues assigned to you, most recently updated first.
+    async fn assigned(&self) -> Result<Vec<Issue>>;
 }
 
 impl Site {

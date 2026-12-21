@@ -7,9 +7,12 @@ use crate::bitbucket::{Repo, needs_sign_in, pulls};
 use crate::error::Result;
 use crate::git::Credential;
 use crate::github::{Forge, PullRequest};
+use crate::issues::Issue;
 use crate::requests::{NewRequest, RecentRequest, RequestChange, RequestDetails};
 use crate::reviews::{Conversation, MergeRequestOptions, ReviewVerdict};
-use crate::site::RepoSite;
+use crate::site::{IssueSite, RepoSite};
+
+mod checks;
 
 /// A repository on Bitbucket Cloud.
 pub(crate) struct BitbucketSite {
@@ -25,6 +28,10 @@ impl BitbucketSite {
 }
 
 impl RepoSite for BitbucketSite {
+    fn name(&self) -> String {
+        crate::bitbucket::SITE.to_owned()
+    }
+
     fn forge(&self) -> Forge {
         Forge::Bitbucket
     }
@@ -71,5 +78,19 @@ impl RepoSite for BitbucketSite {
 
     async fn merge(&self, number: u64, options: &MergeRequestOptions) -> Result<String> {
         pulls::merge(&self.repo, &self.needs_sign_in()?, number, options).await
+    }
+}
+
+/// Bitbucket's own issues are mostly turned off for Jira: they aren't read.
+impl IssueSite for BitbucketSite {
+    async fn issues(&self, _: &[u64]) -> Result<Vec<Issue>> {
+        Ok(Vec::new())
+    }
+
+    async fn assigned(&self) -> Result<Vec<Issue>> {
+        Err(
+            "Tributary doesn't read Bitbucket's issues: pick Jira in the repository's settings."
+                .into(),
+        )
     }
 }
