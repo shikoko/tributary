@@ -18,6 +18,13 @@ use serde_json::Value;
 use ts_rs::{Config, TS, TypeVisitor};
 
 use super::*;
+use crate::actions::{self, Action};
+use crate::{forks, git, repo_account};
+// What only the commands' results name, for their TypeScript types.
+#[cfg(test)]
+use crate::{
+    accounts, actions::Outcome, bitbucket, diagnostics, forgejo, github, locks, repo, updates,
+};
 
 /// A command's arguments and result, in TypeScript, for `Commands` in `src/api/generated.ts`.
 #[cfg(test)]
@@ -312,7 +319,7 @@ mod tests {
     /// checks their types, not their names).
     #[test]
     fn the_names_are_the_commands_own() {
-        let source = include_str!("mod.rs");
+        let source = command_files();
         let config = Config::new();
         for signature in signatures(&config) {
             let start = ["(", "<"]
@@ -353,9 +360,20 @@ mod tests {
             .collect()
     }
 
+    /// The files the commands are in, one after another.
+    fn command_files() -> String {
+        [
+            include_str!("app.rs"),
+            include_str!("changing.rs"),
+            include_str!("hosting.rs"),
+            include_str!("reading.rs"),
+        ]
+        .concat()
+    }
+
     #[test]
     fn lists_every_command_once() {
-        let source = include_str!("mod.rs");
+        let source = command_files();
         let commands = source.matches("#[tauri::command]").count();
         let mut names: Vec<&str> = signatures(&Config::new()).iter().map(|s| s.name).collect();
         assert_eq!(names.len(), commands, "a command is missing from the list");
