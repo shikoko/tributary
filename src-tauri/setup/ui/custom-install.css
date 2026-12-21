@@ -1,0 +1,128 @@
+/* Custom install: for whom, and where. */
+.custom {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 52px 64px 36px;
+}
+
+h1.small {
+  margin: 0;
+  font-size: 24px;
+}
+
+.custom section {
+  margin-top: 34px;
+}
+
+.custom h3 {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 20px 19px 48px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.02);
+  cursor: pointer;
+}
+
+.choice:hover {
+  background: rgb(255 255 255 / 0.05);
+}
+
+.choice.on {
+  border-color: rgb(31 181 255 / 0.7);
+  background: rgb(31 181 255 / 0.08);
+}
+
+/* The radio button, drawn as a ring with a dot. */
+.choice input {
+  appearance: none;
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid #5a6272;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.choice input:checked {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 0 4px, transparent 4.5px);
+}
+
+.choice-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.choice-text {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.folder code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.18);
+  color: var(--text-secondary);
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-note {
+  min-height: 20px;
+  margin-top: 12px;
+}
+
+.folder-note .where {
+  justify-content: flex-start;
+}
+
+.custom-buttons {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: auto;
+}
+
+.custom-buttons .spacer {
+  flex: 1;
+}
+
+.where.warning svg {
+  flex: none;
+}
