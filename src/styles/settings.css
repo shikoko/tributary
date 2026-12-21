@@ -66,11 +66,14 @@
 }
 
 /* A section's name on its own, trimmed to its capitals so it sits in the middle (see
-   .button-label). One with a subtitle under it is left as two lines. */
+   .button-label). One with a subtitle under it is left as two lines. A long name takes two
+   lines of its own, as "Codeberg and Forgejo" can, and its row grows to hold them: so it has
+   no height set, and the margin rounds its first line's capitals to whole screen pixels as
+   --cap-pixels does a word's, with whole pixels to the next line. */
 .settings-tab-text > span:only-child {
   text-box: trim-both cap alphabetic;
-  height: var(--cap-pixels);
-  align-content: unsafe end;
+  margin-top: calc(var(--cap-pixels) - 1cap);
+  line-height: round(nearest, 1.4em, var(--device-pixel, 1px));
 }
 
 .settings-tab-subtitle {
