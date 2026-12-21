@@ -10,6 +10,7 @@ import { YourRepositories, type ListedRepo } from "./YourRepositories";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { t } from "../i18n";
+import { keepFailure } from "../lib/problems";
 
 interface Props {
   onCancel: () => void;
@@ -107,7 +108,7 @@ export function CloneDialog({ onCancel, onDone, accounts, onSignIn }: Props) {
       onCancel={onCancel}
       buttons={
         running ? (
-          <Button kind="secondary" onClick={() => cancelAction().catch(() => {})}>
+          <Button kind="secondary" onClick={() => cancelAction().catch(keepFailure("cancelling a clone"))}>
             {t("common.cancel")}
           </Button>
         ) : (

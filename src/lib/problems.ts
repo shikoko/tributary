@@ -44,6 +44,15 @@ export async function keepProblem(what: string): Promise<string | null> {
   }
 }
 
+/**
+ * For work that has nowhere on screen to say it failed (local history's snapshots, watching
+ * the folder for changes, answering git, a cancel): keeps the error in the problems log, so
+ * Copy Diagnostics shows it, instead of dropping it. `what` names the work.
+ */
+export function keepFailure(what: string): (error: unknown) => void {
+  return (error) => void keepProblem(`${what}: ${describeProblem(error)}`);
+}
+
 /** Keep errors nothing else caught (in event handlers, timers and promises) in the log too. */
 export function watchForProblems() {
   window.addEventListener("error", (event) => {

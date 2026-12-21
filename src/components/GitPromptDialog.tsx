@@ -7,6 +7,7 @@ import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { keepFailure } from "../lib/problems";
 
 /**
  * Asks what git needs for something someone started (a push, a pull): an SSH key's
@@ -26,7 +27,7 @@ export function GitPrompts() {
   if (!prompt) return null;
   const done = (answer: Parameters<typeof answerGitPrompt>[1]) => {
     setPrompts((waiting) => withoutPrompt(waiting, prompt.id));
-    void answerGitPrompt(prompt.id, answer).catch(() => {});
+    void answerGitPrompt(prompt.id, answer).catch(keepFailure("answering git's question"));
   };
   // A fresh window for each question, so nothing typed for one shows in the next.
   return <GitPromptDialog key={prompt.id} prompt={prompt} onAnswer={done} />;

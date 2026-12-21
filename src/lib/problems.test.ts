@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 const reportProblem = vi.fn(async (_what: string) => "/logs/problems.log");
 vi.mock("../api", () => ({ reportProblem: (what: string) => reportProblem(what) }));
 
-const { describeProblem, keepProblem } = await import("./problems");
+const { describeProblem, keepFailure, keepProblem } = await import("./problems");
 
 describe("describeProblem", () => {
   it("gives the error, where it happened and in which part of the interface", () => {
@@ -34,5 +34,21 @@ describe("keepProblem", () => {
   it("never fails, even when the log can't be written", async () => {
     reportProblem.mockRejectedValueOnce(new Error("no log folder"));
     expect(await keepProblem("unhandled: Error")).toBeNull();
+  });
+});
+
+describe("keepFailure", () => {
+  it("keeps the failure of work with nowhere to show it, named, once", async () => {
+    reportProblem.mockClear();
+    const kept = keepFailure("taking a local history snapshot");
+    const full = new Error("No space left on device");
+    kept(full);
+    kept(full);
+    await vi.waitFor(() => expect(reportProblem).toHaveBeenCalledTimes(1));
+    expect(reportProblem.mock.calls[0][0]).toMatch(/^taking a local history snapshot: Error: No space left on device/);
+    // Another failure of the same work is kept too.
+    keepFailure("taking a local history snapshot")("Permission denied");
+    await vi.waitFor(() => expect(reportProblem).toHaveBeenCalledTimes(2));
+    expect(reportProblem.mock.calls[1][0]).toBe("taking a local history snapshot: Permission denied");
   });
 });

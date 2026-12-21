@@ -3,6 +3,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { activityLog, onActivity, onOpenFolder, onRepoChanged, stopWatching, watchRepository, type LogEntry } from "../api";
 import { ACTIVITY_SIZE } from "./constants";
+import { keepFailure } from "../lib/problems";
 
 /** Call `listen` once, and its unlisten when the component goes away (even if that's before it resolved). */
 export function useSubscription(listen: () => Promise<() => void>) {
@@ -95,7 +96,7 @@ export function useRepositoryWatch(path: string | null, onChange: () => void) {
   const watched = useRef(path);
   watched.current = path;
   useEffect(() => {
-    (path ? watchRepository(path) : stopWatching()).catch(() => {});
+    (path ? watchRepository(path) : stopWatching()).catch(keepFailure("watching the repository for changes"));
   }, [path]);
   useSubscription(() => onRepoChanged((changed) => changed === watched.current && handler.current()));
 }
