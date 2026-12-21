@@ -1200,6 +1200,8 @@
   "errorScreen.reportOnGithub": "Сообщить на GitHub",
   "errorScreen.aNewBugReportOnGithub": "Открыть на GitHub готовый отчёт об ошибке для проверки и отправки",
   "errorScreen.reload": "Перезагрузить",
+  "loadedAgainBar.theWindowWasLoadedAgain": "Окно перестало отвечать и было перезагружено.",
+  "loadedAgainBar.yourRepositoriesArentAffected": "Ваши репозитории и изменения не пострадали.",
   "diagnosticsDialog.diagnostics": "Диагностика",
   "diagnosticsDialog.passwordsAndTokensInAddressesAre": "Пароли и токены удалены из адресов.",
   "diagnosticsDialog.showProblemReports": "Показать отчёты о проблемах",

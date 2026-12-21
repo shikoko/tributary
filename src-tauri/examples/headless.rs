@@ -140,7 +140,7 @@ fn own(command: &str, args: &Value) -> Option<Result<Value>> {
             eprintln!("Interface problem: {what}");
             Value::Null
         }),
-        "take_recovery_note" => Ok(Value::Null),
+        "take_loaded_again" => Ok(Value::Bool(false)),
         // What it prints goes out as the preview's events.
         "run_custom_command" => run_custom_command(args),
         // The file is found as the app finds it, but not opened: the preview has no apps to open it with.

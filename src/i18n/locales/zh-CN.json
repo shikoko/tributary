@@ -1011,6 +1011,8 @@
   "errorScreen.reportOnGithub": "在 GitHub 上报告",
   "errorScreen.aNewBugReportOnGithub": "在 GitHub 上新建并预填错误报告，供你查看并发送",
   "errorScreen.reload": "重新加载",
+  "loadedAgainBar.theWindowWasLoadedAgain": "窗口已停止运行，并已重新加载。",
+  "loadedAgainBar.yourRepositoriesArentAffected": "你的仓库和更改不受影响。",
   "diagnosticsDialog.diagnostics": "诊断信息",
   "diagnosticsDialog.passwordsAndTokensInAddressesAre": "已略去地址中的密码和令牌。",
   "diagnosticsDialog.showProblemReports": "显示问题报告",

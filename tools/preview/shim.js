@@ -161,6 +161,12 @@
       document.documentElement.style.zoom = String(value);
       return null;
     },
+    // Loaded again after its page's process stopped, once, when a step sets this and reloads.
+    take_loaded_again: () => {
+      const again = sessionStorage.getItem("preview.loadedAgain") !== null;
+      sessionStorage.removeItem("preview.loadedAgain");
+      return again;
+    },
     check_for_update: () => (preview.update ? { ...preview.update, ready: Boolean(preview.downloaded) } : null),
     updated_by: () => preview.updatedBy,
     download_update: downloadUpdate,

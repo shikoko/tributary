@@ -47,6 +47,7 @@ pub mod textures;
 pub mod unreal;
 pub mod updates;
 pub mod watch;
+mod web_content;
 mod window_place;
 
 use tauri::Emitter;
@@ -69,16 +70,11 @@ pub fn run() {
         tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             open_folder::another_start(app, args);
         }));
-    // On macOS, WebKit's web content process can stop (out of memory, or a crash in WebKit),
-    // which empties the window. Like Tauri does by default, it's loaded again, and also noted
-    // in the problems log, said once it's back, and left alone if it keeps happening.
+    // The window is loaded again when its web content process stops, which empties it. On Linux
+    // and Windows, `web_content::watch` listens for it, once there's a window.
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(|webview| {
-        if problems::web_content_stopped()
-            && let Err(error) = webview.reload()
-        {
-            problems::note(&format!("couldn't load the window again: {error}"));
-        }
+        web_content::stopped(None, || webview.reload());
     });
     let app = builder
         .plugin(tauri_plugin_dialog::init())
@@ -114,6 +110,8 @@ pub fn run() {
             });
             app_icon::restore(app.handle());
             spelling::turn_on(app.handle());
+            #[cfg(not(target_os = "macos"))]
+            web_content::watch(app.handle());
             // The version it was built as (a release's, not Cargo.toml's), for the log and
             // Diagnostics.
             diagnostics::set_app_version(app.package_info().version.to_string());

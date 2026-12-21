@@ -1137,6 +1137,8 @@
   "errorScreen.reportOnGithub": "Signaler sur GitHub",
   "errorScreen.aNewBugReportOnGithub": "Ouvrir sur GitHub un rapport de bug prérempli à relire et à envoyer",
   "errorScreen.reload": "Recharger",
+  "loadedAgainBar.theWindowWasLoadedAgain": "La fenêtre ne répondait plus et a été rechargée.",
+  "loadedAgainBar.yourRepositoriesArentAffected": "Vos dépôts et vos modifications sont intacts.",
   "diagnosticsDialog.diagnostics": "Diagnostic",
   "diagnosticsDialog.passwordsAndTokensInAddressesAre": "Les mots de passe et les jetons sont exclus des adresses.",
   "diagnosticsDialog.showProblemReports": "Afficher les rapports de problèmes",

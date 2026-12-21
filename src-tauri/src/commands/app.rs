@@ -264,10 +264,10 @@ pub fn startup_folders() -> Vec<String> {
     crate::open_folder::take()
 }
 
-/// Why the window was loaded again (its web content process stopped), once, if it was.
+/// Whether the window was loaded again, as its web content process stopped: said once.
 #[tauri::command]
-pub fn take_recovery_note() -> Option<String> {
-    crate::problems::take_recovery()
+pub fn take_loaded_again() -> bool {
+    crate::web_content::take_loaded_again()
 }
 
 /// Versions, the platform, and how the repository at `path` (if any) is set up, for

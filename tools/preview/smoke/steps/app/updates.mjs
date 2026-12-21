@@ -43,6 +43,28 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await page.locator(".dialog").getByRole("button", { name: "Close", exact: true }).click();
   });
 
+  await step("says when the window was loaded again, until the bar is closed", async () => {
+    await page.evaluate(() => sessionStorage.setItem("preview.loadedAgain", ""));
+    await page.reload();
+    const bar = page.locator(".loaded-again-bar");
+    await bar.getByText("The window stopped responding and was loaded again.").waitFor({ timeout: 15_000 });
+    await page.locator(".commit-row").first().waitFor({ timeout: 15_000 });
+    // Over the repository, under the toolbar.
+    const [toolbar, box, list] = await Promise.all([page.locator(".toolbar").boundingBox(), bar.boundingBox(), page.locator(".commit-row").first().boundingBox()]);
+    expect(toolbar.y + toolbar.height <= box.y + 1 && box.y + box.height <= list.y, `the bar is at ${JSON.stringify(box)}, the toolbar at ${JSON.stringify(toolbar)}`);
+    await accessible("the bar after the window was loaded again");
+    await bar.getByRole("button", { name: "Diagnostics" }).click();
+    await page.locator(".diagnostics-text").filter({ hasText: "Repository:" }).waitFor({ timeout: 10_000 });
+    await page.locator(".dialog").getByRole("button", { name: "Close", exact: true }).click();
+    // Still there, until it's closed.
+    await bar.getByRole("button", { name: "Dismiss" }).click();
+    await bar.waitFor({ state: "detached", timeout: 5000 });
+    // And only after that reload, not the next.
+    await page.reload();
+    await page.locator(".commit-row").first().waitFor({ timeout: 15_000 });
+    expect((await bar.count()) === 0, "the bar came back");
+  });
+
   await step("checks for updates in Help → About Tributary", async () => {
     await page.locator(".menu-bar-item", { hasText: "Help" }).dispatchEvent("mousedown", { button: 0 });
     await page.locator(".menu-item", { hasText: "About Tributary" }).click();
