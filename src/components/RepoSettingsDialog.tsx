@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { repoIdentity, signingSettings, type Action, type RepoIdentity, type SigningMode, type SigningSettings, type Tracker } from "../api";
-import { ActivityIcon, CheckIcon, CloudIcon, FolderIcon, GlobeIcon, KeyIcon, LockIcon, MergeIcon, UserIcon } from "./Icons";
+import { ActivityIcon, CheckIcon, CloudIcon, FolderIcon, GlobeIcon, KeyIcon, MergeIcon, ShieldIcon, UserIcon } from "./Icons";
 import { useRemoteRows } from "./RemoteSettingsRows";
 import { useLfsSettingsRows } from "./LfsSettingsRows";
 import { useSparseRows } from "./SparseSettingsRows";
@@ -191,7 +191,7 @@ export function RepoSettingsDialog({ name, path, automaticTracker, branches, pro
     {
       id: "Branches",
       title: t("repoSettingsDialog.protectedBranches"),
-      icon: <LockIcon size={15} />,
+      icon: <ShieldIcon size={15} />,
       intro: t("protectedBranches.protectTheBranchesYouDontWant"),
       rows: [
         {

@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RepositoryBranches } from "../lib/branchesToProtect";
-import { person, render, screen, within } from "../test/interface";
+import { person, render, screen, startsWithIcon, within } from "../test/interface";
+import { ShieldCheckIcon, ShieldIcon } from "./Icons";
 import { ProtectedBranches } from "./ProtectedBranches";
 
 const REPO: RepositoryBranches = { names: ["main", "develop", "feature/export", "feature/tour", "updates"], current: "main", complete: true };
@@ -38,6 +39,15 @@ describe("the protected branches in a repository's settings", () => {
     expect(screen.getByText("You're asked to type the branch's name before a rebase, hard reset or force push.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "3 protected" })).toBeTruthy();
     expect(said()).toEqual(["mainChecked out", "develop", "masterNot in this repository"]);
+  });
+
+  it("have the shield they have in the sidebar, with a tick for the checked-out one", () => {
+    const [shield, shieldTick] = [<ShieldIcon />, <ShieldCheckIcon />].map((icon) => render(icon).container.cloneNode(true) as Element);
+    draw(["main", "develop", "master"]);
+    const [main, develop, master] = rows();
+    expect(startsWithIcon(main, shieldTick)).toBe(true);
+    expect(startsWithIcon(develop, shield)).toBe(true);
+    expect(startsWithIcon(master, shield)).toBe(true);
   });
 
   it("don't say a branch isn't there when some of the history isn't loaded", () => {

@@ -1,14 +1,15 @@
 import { useRef } from "react";
 import { branchesToProtect, protectedRows, type RepositoryBranches } from "../lib/branchesToProtect";
 import { t } from "../i18n";
-import { BranchIcon, CloseIcon, KeyboardIcon, LockIcon, PlusIcon, TrashIcon } from "./Icons";
+import { BranchIcon, CloseIcon, KeyboardIcon, PlusIcon, ShieldCheckIcon, ShieldIcon, TrashIcon } from "./Icons";
 import { AddPicker } from "./ui/AddPicker";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 
 /**
  * A repository's protected branches, in its settings: what protecting one does, the branches
- * that are, a row each, and Add a branch, with the others there are (or a name typed).
+ * that are, a row each (with the shield they have in the sidebar), and Add a branch, with
+ * the others there are (or a name typed).
  */
 export function ProtectedBranches({ names, branches, onChange }: { names: string[]; branches: RepositoryBranches; onChange: (names: string[]) => void }) {
   const addButton = useRef<HTMLButtonElement>(null);
@@ -58,7 +59,7 @@ export function ProtectedBranches({ names, branches, onChange }: { names: string
             const unprotectName = t("labelMenus.unprotectPillname", { pillName: name });
             return (
               <li key={name} className={missing ? "missing" : undefined}>
-                <LockIcon size={13} />
+                {current ? <ShieldCheckIcon size={13} /> : <ShieldIcon size={13} />}
                 <span className="protected-name" title={name}>
                   {name}
                 </span>
