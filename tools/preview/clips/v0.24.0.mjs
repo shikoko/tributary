@@ -66,6 +66,7 @@ function doorChecks() {
   const check = (name, state, from, to, detail = null) => ({ name, state, url: `https://github.com/example/feast/actions/runs/7/job/${name.length}`, detail, startedAt: ago(from), finishedAt: ago(to), workflow: "Asset checks", trigger: "on the pull request" });
   return {
     site: "GitHub",
+    forge: "github",
     canRerun: true,
     checks: [
       check("Audio loudness", "failure", 300, 262, "door_creak.wav peaks at -0.4 dB"),

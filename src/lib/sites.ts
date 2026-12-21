@@ -21,6 +21,8 @@ export interface Site {
   mergeRequests: boolean;
   /** It calls a request's checks its pipeline, and each check a job. */
   pipelines: boolean;
+  /** Its pipelines' parts are steps, and a pipeline is run again whole: it can't run one step again. */
+  steps: boolean;
   /** A request's draft state and reviewers are changed from the app, not only on the site. */
   controls: boolean;
   /** A request can be set to merge by itself once its checks pass. */
@@ -65,6 +67,7 @@ export const SITES: Record<Forge, Site> = {
     issues: "github",
     mergeRequests: false,
     pipelines: false,
+    steps: false,
     controls: true,
     mergesByItself: true,
     asksTeams: true,
@@ -90,6 +93,7 @@ export const SITES: Record<Forge, Site> = {
     issues: "gitlab",
     mergeRequests: true,
     pipelines: true,
+    steps: false,
     controls: true,
     mergesByItself: true,
     asksTeams: false,
@@ -115,6 +119,7 @@ export const SITES: Record<Forge, Site> = {
     issues: null,
     mergeRequests: false,
     pipelines: false,
+    steps: true,
     controls: true,
     mergesByItself: false,
     asksTeams: false,
@@ -140,6 +145,7 @@ export const SITES: Record<Forge, Site> = {
     issues: "forgejo",
     mergeRequests: false,
     pipelines: false,
+    steps: false,
     // Drafts and reviewers are changed on the site, for now.
     controls: false,
     mergesByItself: false,
@@ -166,6 +172,14 @@ export const FORGES = Object.keys(SITES) as Forge[];
 /** The site a kind of remote is on, or null for a server Tributary doesn't know. */
 export function forgeOf(host: WebHost | undefined): Forge | null {
   return FORGES.find((forge) => SITES[forge].web === host) ?? null;
+}
+
+/**
+ * The site a page is on, by its address: GitHub, GitLab, Bitbucket or Codeberg; null for a
+ * server of its own (a studio's GitLab, or a Forgejo server).
+ */
+export function forgeOfPage(url: string): Forge | null {
+  return FORGES.find((forge) => url.startsWith(`https://${SITES[forge].server}/`)) ?? null;
 }
 
 /** What's known about the site a kind of remote is on, or null for a server Tributary doesn't know. */

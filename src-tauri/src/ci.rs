@@ -12,7 +12,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::error::Result;
-use crate::github::CheckState;
+use crate::github::{CheckState, Forge};
 use crate::requests::{Check, Site, site_of};
 
 /// At most this many commits are asked about at once.
@@ -48,6 +48,9 @@ pub struct CommitChecks {
     pub can_rerun: bool,
     /// "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
     pub site: String,
+    /// Which site it is, for what the interface calls things there (a GitLab pipeline's
+    /// jobs, a Bitbucket pipeline's steps).
+    pub forge: Forge,
     /// The commit's checks on the site.
     pub url: Option<String>,
 }
@@ -68,6 +71,8 @@ pub struct CommitRuns {
     pub signed_in: bool,
     /// "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
     pub site: String,
+    /// Which site it is, as for [`CommitChecks`].
+    pub forge: Forge,
     /// The commit's checks on the site.
     pub url: Option<String>,
 }
@@ -245,7 +250,7 @@ pub(crate) fn checks_page(site: &Site, id: &str) -> Option<String> {
 pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
     let site = site_of(path).await?;
     let mut url = checks_page(&site, &id);
-    let (checks, signed_in, name) = match &site {
+    let (checks, signed_in, name, forge) = match &site {
         Site::GitHub {
             full_name, token, ..
         } => {
@@ -255,13 +260,14 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
                     .await,
                 token.is_some(),
                 "GitHub".to_owned(),
+                Forge::GitHub,
             )
         }
         Site::GitLab { project, token } => {
             let (pipeline, jobs) =
                 crate::gitlab::ci::commit_checks(project, token.as_deref(), &id).await;
             url = pipeline;
-            (jobs, token.is_some(), "GitLab".to_owned())
+            (jobs, token.is_some(), "GitLab".to_owned(), Forge::GitLab)
         }
         Site::Forgejo { repo, sign_in } => {
             let client = crate::github::client()?;
@@ -270,6 +276,7 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
                 // Running Forgejo's jobs again isn't in Tributary yet.
                 false,
                 repo.site(),
+                Forge::Forgejo,
             )
         }
         Site::Bitbucket { repo, sign_in } => {
@@ -288,6 +295,7 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
                 checks,
                 sign_in.is_some() && pipelines_stopped,
                 crate::bitbucket::SITE.to_owned(),
+                Forge::Bitbucket,
             )
         }
     };
@@ -310,6 +318,7 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
         checks,
         can_rerun,
         site: name,
+        forge,
         url,
     })
 }
@@ -318,7 +327,7 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
 /// pipeline), with its jobs in groups and which group waits for which.
 pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
     let site = site_of(path).await?;
-    let (runs, others, signed_in, name, url) = match &site {
+    let (runs, others, signed_in, name, forge, url) = match &site {
         Site::GitHub {
             full_name, token, ..
         } => {
@@ -337,6 +346,7 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
                 others,
                 token.is_some(),
                 "GitHub".to_owned(),
+                Forge::GitHub,
                 checks_page(&site, &id),
             )
         }
@@ -349,7 +359,8 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
             } else {
                 vec![pipeline(url.clone(), jobs)]
             };
-            (runs, Vec::new(), token.is_some(), "GitLab".to_owned(), url)
+            let name = "GitLab".to_owned();
+            (runs, Vec::new(), token.is_some(), name, Forge::GitLab, url)
         }
         // Its checks as a list: Forgejo's runs, with their jobs' order, come later.
         Site::Forgejo { repo, sign_in } => {
@@ -361,6 +372,7 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
                 others,
                 false,
                 repo.site(),
+                Forge::Forgejo,
                 checks_page(&site, &id),
             )
         }
@@ -384,6 +396,7 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
                 others,
                 sign_in.is_some(),
                 crate::bitbucket::SITE.to_owned(),
+                Forge::Bitbucket,
                 checks_page(&site, &id),
             )
         }
@@ -419,6 +432,7 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
         can_rerun,
         signed_in,
         site: name,
+        forge,
         url,
     })
 }

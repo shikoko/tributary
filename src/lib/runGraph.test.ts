@@ -67,7 +67,7 @@ describe("run graphs", () => {
   });
 
   it("counts jobs by how they're doing, with the groups still waiting", () => {
-    const runs: CommitRuns = { runs: [build], others: [{ name: "Deploy preview", state: null, url: null, detail: null, startedAt: null, finishedAt: null, workflow: null, trigger: null }], canRerun: false, signedIn: true, site: "GitHub", url: null };
+    const runs: CommitRuns = { runs: [build], others: [{ name: "Deploy preview", state: null, url: null, detail: null, startedAt: null, finishedAt: null, workflow: null, trigger: null }], canRerun: false, signedIn: true, site: "GitHub", forge: "github", url: null };
     expect(countStates(runs)).toEqual([
       ["running", 1],
       ["waiting", 4],

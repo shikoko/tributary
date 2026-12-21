@@ -20,6 +20,7 @@ import { macFocus } from "./mac-focus.mjs";
 export function studioFakes(demos) {
   const commitChecks = {
     site: "GitHub",
+    forge: "github",
     url: "https://github.com/example/feast/commit/4f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39/checks",
     canRerun: true,
     checks: [

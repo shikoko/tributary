@@ -141,6 +141,7 @@ const shots = {
     const ran = (from, to) => ({ startedAt: ago(from), finishedAt: ago(to), workflow: "Checks", trigger: "on push to main" });
     const commitChecks = {
       site: "GitHub",
+      forge: "github",
       canRerun: false,
       checks: [
         { name: "Build (macOS)", state: "success", url: "https://github.com/example/notebook/actions/runs/1", detail: null, ...ran(3 * 86_400 + 600, 3 * 86_400 + 408) },

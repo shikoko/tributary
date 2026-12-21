@@ -44,6 +44,7 @@ function studioChecks() {
   const check = (name, state, from, to, detail = null) => ({ name, state, url: `https://github.com/example/feast/actions/runs/41/job/${name.length}`, detail, startedAt: ago(from), finishedAt: to === null ? null : ago(to), workflow: "Build", trigger: "on push to main" });
   return {
     site: "GitHub",
+    forge: "github",
     canRerun: true,
     checks: [
       check("Audio loudness", "failure", 410, 290, "2 files too loud"),

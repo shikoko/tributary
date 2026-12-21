@@ -392,16 +392,16 @@ describe("rerunLabel", () => {
 
 describe("rerunHint", () => {
   it("says Bitbucket runs whole pipelines again, and the others their jobs", () => {
-    expect(rerunHint("Bitbucket", 1, 0)).toBe("Run the failed pipelines again: Bitbucket can't run a single step again");
-    expect(rerunHint("GitHub", 1, 0)).toBe("Run the failed jobs again");
-    expect(rerunHint("GitLab", 1, 0)).toBe("Run the failed jobs again");
+    expect(rerunHint("bitbucket", 1, 0)).toBe("Run the failed pipelines again: Bitbucket can't run a single step again");
+    expect(rerunHint("github", 1, 0)).toBe("Run the failed jobs again");
+    expect(rerunHint("gitlab", 1, 0)).toBe("Run the failed jobs again");
   });
 
   it("says which: failed, cancelled, or both", () => {
-    expect(rerunHint("GitHub", 0, 2)).toBe("Run the cancelled jobs again");
-    expect(rerunHint("GitLab", 1, 1)).toBe("Run the failed and cancelled jobs again");
-    expect(rerunHint("Bitbucket", 0, 1)).toBe("Run the cancelled pipelines again: Bitbucket can't run a single step again");
-    expect(rerunHint("Codeberg", 1, 1)).toBe("Run the failed and cancelled jobs again");
+    expect(rerunHint("github", 0, 2)).toBe("Run the cancelled jobs again");
+    expect(rerunHint("gitlab", 1, 1)).toBe("Run the failed and cancelled jobs again");
+    expect(rerunHint("bitbucket", 0, 1)).toBe("Run the cancelled pipelines again: Bitbucket can't run a single step again");
+    expect(rerunHint("forgejo", 1, 1)).toBe("Run the failed and cancelled jobs again");
   });
 });
 

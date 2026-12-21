@@ -185,6 +185,7 @@ export function studioCommitRuns() {
     canRerun: true,
     signedIn: true,
     site: "GitHub",
+    forge: "github",
     url: "https://github.com/example/feast/commit/main/checks",
   };
 }
