@@ -1,7 +1,10 @@
 // What changed in each version, shown once after an update (and from About Tributary), and
 // whether to greet someone new with the tour instead. The words are each version's release
 // notes (docs/release-notes), built into the app: the same as the release page and the
-// update window say. So are the pictures of the new things in them.
+// update window say. So are the pictures of the new things in the last few releases; an
+// older release's load from GitHub, at its tag, when they're shown (tools/release-pictures.mjs).
+
+import { builtIn, pictures } from "virtual:release-pictures";
 
 /** One thing that changed: its name (the notes' bold start), and the rest of what they say. */
 export interface NoteItem {
@@ -15,7 +18,7 @@ export interface NoteItem {
 export interface Picture {
   /** Where the notes keep it, from docs/release-notes ("v0.5.0/lane-lights-up.webp"). */
   path: string;
-  /** Its address in the app, or "" when there's no such file. */
+  /** Its address: in the app, or on GitHub for an older release's; "" when there's no such file. */
   src: string;
   /** What it shows, for someone who can't see it. */
   alt: string;
@@ -71,14 +74,26 @@ export function featured(release: Release): { items: NoteItem[]; rest: NoteSecti
 }
 
 const NOTES = import.meta.glob("../../docs/release-notes/v*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-const PICTURES = import.meta.glob("../../docs/release-notes/v*/*.{webp,png,gif}", { query: "?url", import: "default", eager: true }) as Record<string, string>;
+
+/** Where older releases' pictures are: the repository's files on GitHub. */
+export const PICTURES_ONLINE = "https://raw.githubusercontent.com/shikoko/tributary";
+
+/**
+ * Where version `version`'s picture `path` ("v0.21.0/lanes.webp") is: in the app, or on
+ * GitHub at the release's tag, which never changes; "" when docs/release-notes has no such
+ * file.
+ */
+export function pictureSrc(version: string, path: string, inApp: Record<string, string> = builtIn, all: string[] = pictures): string {
+  if (inApp[path]) return inApp[path];
+  return all.includes(path) ? `${PICTURES_ONLINE}/v${version}/docs/release-notes/${path}` : "";
+}
 
 /** Every version's notes, newest first, with their pictures. */
 export const RELEASES: Release[] = Object.entries(NOTES)
   .map(([path, markdown]) => parseNotes(/v([^/]+)\.md$/.exec(path)![1], markdown))
   .map((release) => {
     for (const item of release.sections.flatMap((section) => section.items)) {
-      if (item.picture) item.picture.src = PICTURES[`../../docs/release-notes/${item.picture.path}`] ?? "";
+      if (item.picture) item.picture.src = pictureSrc(release.version, item.picture.path);
     }
     return release;
   })
