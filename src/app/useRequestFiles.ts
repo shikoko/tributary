@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { compareCommits, findCommit, type Comparison, type RequestDetails } from "../api";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** A pull request's files, read here from its two commits, and how to open their changes. */
 export interface RequestFiles {
@@ -30,13 +31,11 @@ export function useRequestFiles(repoPath: string, details: RequestDetails | null
   const here = found && found.sides === sides ? found.here : null;
   useEffect(() => {
     if (!sides || !baseSha || !headSha || here) return;
-    let current = true;
-    Promise.all([findCommit(repoPath, baseSha), findCommit(repoPath, headSha)])
-      .then(([base, head]) => current && setFound({ sides, here: Boolean(base && head) }))
-      .catch(() => current && setFound({ sides, here: false }));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(
+      Promise.all([findCommit(repoPath, baseSha), findCommit(repoPath, headSha)]),
+      ([base, head]) => setFound({ sides, here: Boolean(base && head) }),
+      () => setFound({ sides, here: false }),
+    );
     // `sides` covers the repository and the two commits; once they're here, they stay.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sides, here, reloaded]);
@@ -45,13 +44,11 @@ export function useRequestFiles(repoPath: string, details: RequestDetails | null
   const [loaded, setLoaded] = useState<{ key: string; comparison: Comparison | null; error: string | null } | null>(null);
   useEffect(() => {
     if (!key || !baseSha || !headSha) return;
-    let current = true;
-    compareCommits(repoPath, baseSha, headSha, true)
-      .then((comparison) => current && setLoaded({ key, comparison, error: null }))
-      .catch((e) => current && setLoaded({ key, comparison: null, error: String(e) }));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(
+      compareCommits(repoPath, baseSha, headSha, true),
+      (comparison) => setLoaded({ key, comparison, error: null }),
+      (e) => setLoaded({ key, comparison: null, error: String(e) }),
+    );
     // `key` covers the repository and the two commits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

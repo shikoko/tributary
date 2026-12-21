@@ -11,6 +11,7 @@ import { BranchIcon, CheckIcon, FetchIcon, HistoryIcon, LockIcon, PullIcon, Push
 import type { CommitDraft } from "./worktree/CommitBox";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   snapshot: RepoSnapshot;
@@ -68,13 +69,7 @@ export function SimpleView({ snapshot, ahead, behind, running, act, locks, check
       setFrom([]);
       return;
     }
-    let current = true;
-    commitsBetween(snapshot.path, snapshot.headCommit, upstream)
-      .then((between) => current && setFrom(between.authors))
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
+    return whileCurrent(commitsBetween(snapshot.path, snapshot.headCommit, upstream), (between) => setFrom(between.authors), () => {});
   }, [snapshot.path, snapshot.headCommit, upstream, behind]);
 
   const lockedByOthers = chosen.filter((file) => locks.byPath.get(file.path) && !locks.byPath.get(file.path)!.mine);

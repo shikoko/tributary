@@ -5,6 +5,7 @@ import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   repoPath: string;
@@ -33,18 +34,15 @@ export function ChooseUpstreamDialog({ repoPath, branch, localBranches, onCancel
   const [rename, setRename] = useState(true);
 
   useEffect(() => {
-    let live = true;
-    upstreamChoices(repoPath, branch)
-      .then((found) => {
-        if (!live) return;
+    return whileCurrent(
+      upstreamChoices(repoPath, branch),
+      (found) => {
         setChoices(found);
         setChosen(found.suggested ?? found.branches[0]?.name ?? null);
         setRename(shortName(found.gone, found.remote) === branch);
-      })
-      .catch((e) => live && setError(String(e)));
-    return () => {
-      live = false;
-    };
+      },
+      (e) => setError(String(e)),
+    );
   }, [repoPath, branch]);
 
   const remote = choices?.remote ?? t("common.theRemote");

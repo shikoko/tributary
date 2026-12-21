@@ -11,6 +11,7 @@ import { Button } from "../ui/Button";
 import { useAiMessage } from "./AiMessage";
 import { t } from "../../i18n";
 import { tx } from "../../i18n/rich";
+import { whileCurrent } from "../../lib/whileCurrent";
 
 export interface CommitDraft {
   summary: string;
@@ -105,14 +106,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
   const wantPushed = (menu !== null || draft.amend) && head !== null && !editing;
   useEffect(() => {
     if (!wantPushed || !head) return;
-    let live = true;
-    pushedTo(snapshot.path, head).then(
-      (to) => live && setPushed({ id: head, to }),
-      () => live && setPushed(null),
-    );
-    return () => {
-      live = false;
-    };
+    return whileCurrent(pushedTo(snapshot.path, head), (to) => setPushed({ id: head, to }), () => setPushed(null));
     // Asked again when a push or a fetch may have changed the answer.
   }, [wantPushed, snapshot.path, head, snapshot.upstream?.commit, snapshot.lastFetched]);
   const lastPushedTo = pushed !== null && pushed.id === head ? pushed.to : undefined;

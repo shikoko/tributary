@@ -6,6 +6,7 @@ import { BranchIcon } from "./Icons";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   repoPath: string;
@@ -25,13 +26,7 @@ export function KeepRememberedDialog({ repoPath, onCancel, onKeep, onForget }: P
   const [found, setFound] = useState<RememberedBranch[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    let live = true;
-    setAsideBranches(repoPath)
-      .then((list) => live && setFound(list))
-      .catch((e) => live && setError(String(e)));
-    return () => {
-      live = false;
-    };
+    return whileCurrent(setAsideBranches(repoPath), (list) => setFound(list), (e) => setError(String(e)));
   }, [repoPath]);
 
   const list = found ?? [];

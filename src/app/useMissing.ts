@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { missingCommits, type MissingCommits, type RepoSnapshot } from "../api";
 import type { PickedMarks } from "../lib/picked";
 import type { CompareSide } from "./useComparison";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** List the commits `to` has that `from` doesn't. */
 export interface MissingRequest {
@@ -40,13 +41,11 @@ export function useMissing(repoPath: string | null, tips: string) {
 
   useEffect(() => {
     if (!request || !repoPath || !key) return;
-    let live = true;
-    missingCommits(repoPath, request.from.id, request.from.label, request.to.id, request.to.label)
-      .then((result) => live && setLoaded((was) => (was?.key === key && sameResult(was.result, result) ? was : { key, result, error: null })))
-      .catch((e) => live && setLoaded({ key, result: null, error: String(e) }));
-    return () => {
-      live = false;
-    };
+    return whileCurrent(
+      missingCommits(repoPath, request.from.id, request.from.label, request.to.id, request.to.label),
+      (result) => setLoaded((was) => (was?.key === key && sameResult(was.result, result) ? was : { key, result, error: null })),
+      (e) => setLoaded({ key, result: null, error: String(e) }),
+    );
     // `key` covers the request; `tips` asks again when a branch moves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tips]);

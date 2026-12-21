@@ -54,6 +54,7 @@ import { SettingsPageButtons, useCloseSettings } from "./SettingsDialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { whileCurrent } from "../lib/whileCurrent";
 
 export interface CommandSetupProps {
   edit: CommandEdit;
@@ -158,14 +159,7 @@ function useOpensAWindow(command: CustomCommand, shown: Shown): boolean {
   const [found, setFound] = useState<{ program: string; path: string; app: boolean } | null>(null);
   useEffect(() => {
     if (!program) return;
-    let current = true;
-    customProgramIsApp(path, program).then(
-      (app) => current && setFound({ program, path, app }),
-      () => {},
-    );
-    return () => {
-      current = false;
-    };
+    return whileCurrent(customProgramIsApp(path, program), (app) => setFound({ program, path, app }), () => {});
   }, [program, path]);
   return found !== null && found.program === program && found.path === path && found.app;
 }

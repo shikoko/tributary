@@ -9,6 +9,7 @@ import { useOpenRepository } from "./OpenRepository";
 import { SSH_KEYS_SECTION } from "./settingsSections";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   error: RepoError;
@@ -39,13 +40,7 @@ export function RepoErrorBanner({ error, head, running, onDismiss }: Props) {
   const [unseen, setUnseen] = useState<UnseenCommits | null>(null);
   useEffect(() => {
     if (!stale || !upstream) return;
-    let live = true;
-    unseenCommits(snapshot.path, upstream, error.upstreamWas ?? null)
-      .then((found) => live && setUnseen(found))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
+    return whileCurrent(unseenCommits(snapshot.path, upstream, error.upstreamWas ?? null), (found) => setUnseen(found), () => {});
   }, [stale, snapshot.path, upstream, error.upstreamWas, error.message]);
 
   // The branch's remote branch is gone: what it could go with instead.
@@ -53,13 +48,7 @@ export function RepoErrorBanner({ error, head, running, onDismiss }: Props) {
   const [others, setOthers] = useState<UpstreamChoices | null>(null);
   useEffect(() => {
     if (!gone || !snapshot.headBranch) return;
-    let live = true;
-    upstreamChoices(snapshot.path, snapshot.headBranch)
-      .then((found) => live && setOthers(found))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
+    return whileCurrent(upstreamChoices(snapshot.path, snapshot.headBranch), (found) => setOthers(found), () => {});
   }, [gone, snapshot.path, snapshot.headBranch, error.message]);
 
   // Whose commits they are: who pushed them isn't known (a merge brings in others' commits).

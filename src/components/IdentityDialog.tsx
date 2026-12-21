@@ -6,6 +6,7 @@ import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   /** The identity to change, or a new one (filled in from a repository, perhaps). */
@@ -62,20 +63,18 @@ export function IdentityDialog({ identity: start, isNew, others, signedIn, repoN
   const [keys, setKeys] = useState<{ signing: SigningKey[]; ssh: SshKey[] } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
-    let live = true;
-    Promise.all([signingKeys().catch(() => []), sshKeys().catch(() => [])]).then(([signing, ssh]) => {
-      if (!live) return;
-      setKeys({ signing, ssh });
-      // A key read from a repository's settings is written as git takes it (forward slashes): the listed one.
-      const same = (file: string) => file.replace(/\\/g, "/").toLowerCase();
-      setIdentity((now) => {
-        const listed = now.sshKey ? ssh.find((key) => same(key.path) === same(now.sshKey!)) : undefined;
-        return listed && listed.path !== now.sshKey ? { ...now, sshKey: listed.path } : now;
-      });
-    });
-    return () => {
-      live = false;
-    };
+    return whileCurrent(
+      Promise.all([signingKeys().catch(() => []), sshKeys().catch(() => [])]),
+      ([signing, ssh]) => {
+        setKeys({ signing, ssh });
+        // A key read from a repository's settings is written as git takes it (forward slashes): the listed one.
+        const same = (file: string) => file.replace(/\\/g, "/").toLowerCase();
+        setIdentity((now) => {
+          const listed = now.sshKey ? ssh.find((key) => same(key.path) === same(now.sshKey!)) : undefined;
+          return listed && listed.path !== now.sshKey ? { ...now, sshKey: listed.path } : now;
+        });
+      },
+    );
   }, []);
   const change = (part: Partial<Identity>) => {
     setIdentity((now) => ({ ...now, ...part }));

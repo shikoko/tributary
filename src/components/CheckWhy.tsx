@@ -9,6 +9,7 @@ import { Loader } from "./Loader";
 import { RunStateIcon } from "./RunStateIcon";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** A failed or cancelled check to say why of: its name, its page, and what it's part of. */
 export interface WhyCheck {
@@ -63,14 +64,7 @@ export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPa
   const cancelled = check.state === "cancelled";
 
   useEffect(() => {
-    let current = true;
-    checkLog(repoPath, check.url).then(
-      (found) => current && setLog(found),
-      (reason) => current && setError(String(reason)),
-    );
-    return () => {
-      current = false;
-    };
+    return whileCurrent(checkLog(repoPath, check.url), (found) => setLog(found), (reason) => setError(String(reason)));
   }, [repoPath, check.url]);
 
   // Where it failed is at the end: start there.

@@ -7,6 +7,7 @@ import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   repoPath: string;
@@ -32,13 +33,7 @@ export function NewBranchDialog({ repoPath, target, from, canCheckout, onCancel,
   const [issue, setIssue] = useState("");
   useEffect(() => {
     if (!tracker) return;
-    let current = true;
-    myIssues(repoPath, tracker)
-      .then((found) => current && setIssues(found))
-      .catch((e) => current && setIssuesNote(String(e)));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(myIssues(repoPath, tracker), (found) => setIssues(found), (e) => setIssuesNote(String(e)));
   }, [repoPath, tracker]);
 
   const run = async (action: Action) => {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { installedApps, type InstalledApp } from "../api";
 import { useStoredState } from "./settings";
+import { whileCurrent } from "./whileCurrent";
 
 let found: Promise<InstalledApp[]> | null = null;
 
@@ -10,12 +11,8 @@ let found: Promise<InstalledApp[]> | null = null;
 function useInstalledApps(): InstalledApp[] | null {
   const [apps, setApps] = useState<InstalledApp[] | null>(null);
   useEffect(() => {
-    let current = true;
     found ??= installedApps().catch(() => []);
-    found.then((list) => current && setApps(list));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(found, (list) => setApps(list));
   }, []);
   return apps;
 }

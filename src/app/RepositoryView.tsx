@@ -84,6 +84,7 @@ import type { Missing } from "./useMissing";
 import { accountOn, type Identity } from "../lib/identities";
 import type { SignedInAccount } from "./useAccounts";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 const REMOTE_ACTIONS: Record<RemoteAction, Action> = {
   fetch: { kind: "fetch" },
@@ -293,13 +294,7 @@ export function RepositoryView(props: Props) {
   // Who committed this week, for the status bar: read again when the commits change (after a fetch, say).
   const [pulse, setPulse] = useState<{ path: string; people: number; commits: number } | null>(null);
   useEffect(() => {
-    let current = true;
-    teamPulse(snapshot.path, 7)
-      .then((found) => current && setPulse({ path: snapshot.path, ...found }))
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
+    return whileCurrent(teamPulse(snapshot.path, 7), (found) => setPulse({ path: snapshot.path, ...found }), () => {});
   }, [snapshot.path, snapshot.commits]);
 
   // What the commit, branch, file and list menus need.

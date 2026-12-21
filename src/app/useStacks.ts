@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { branchStacks, type RepoSnapshot, type Stacked } from "../api";
 import { labelledRows } from "../lib/refs";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /**
  * Which local branches are built on other unmerged ones (stacked), by branch name. Asked
@@ -13,13 +14,11 @@ export function useStacks(snapshot: RepoSnapshot): Map<string, Stacked> {
     .flatMap((commit) => commit.refs.filter((ref) => ref.kind === "branch").map((ref) => `${ref.name}@${commit.id}`))
     .join("\n");
   useEffect(() => {
-    let current = true;
-    branchStacks(snapshot.path)
-      .then((found) => current && setStacks(new Map(found.map((stacked) => [stacked.branch, stacked]))))
-      .catch(() => current && setStacks(new Map()));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(
+      branchStacks(snapshot.path),
+      (found) => setStacks(new Map(found.map((stacked) => [stacked.branch, stacked]))),
+      () => setStacks(new Map()),
+    );
     // The signature stands for where the branches are.
   }, [snapshot.path, signature]);
   return stacks;

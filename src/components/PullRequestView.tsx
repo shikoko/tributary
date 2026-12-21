@@ -41,6 +41,7 @@ import { Chip } from "./ui/Chip";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
 import { everyWhileShown } from "../lib/whileShown";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** While checks are running, they're asked about again this often. */
 const POLL = 20_000;
@@ -139,17 +140,14 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
   }, [repoPath, request.number]);
 
   const loadConversation = useCallback(() => {
-    let current = true;
-    requestConversation(repoPath, request.number)
-      .then((found) => {
-        if (!current) return;
+    return whileCurrent(
+      requestConversation(repoPath, request.number),
+      (found) => {
         setConversation(found);
         setConversationError(null);
-      })
-      .catch((e) => current && setConversationError(String(e)));
-    return () => {
-      current = false;
-    };
+      },
+      (e) => setConversationError(String(e)),
+    );
   }, [repoPath, request.number]);
 
   useEffect(() => {
@@ -208,13 +206,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
   useEffect(() => {
     setLocal(null);
     if (!wanted || !details?.headSha || !details.baseSha) return;
-    let current = true;
-    checkMerge(repoPath, details.headSha, details.baseSha, wanted)
-      .then((found) => current && setLocal(found))
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
+    return whileCurrent(checkMerge(repoPath, details.headSha, details.baseSha, wanted), (found) => setLocal(found), () => {});
     // `wanted` stands for the two commits.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoPath, wanted]);
