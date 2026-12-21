@@ -33,7 +33,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["tools/preview/shim.js", "site/**/*.js"],
+    files: ["tools/preview/shim.js", "tools/preview/shim/*.js", "site/**/*.js"],
     extends: [js.configs.recommended],
     languageOptions: { ecmaVersion: "latest", sourceType: "script", globals: globals.browser },
     rules: { "no-unused-vars": ["error", { args: "none", caughtErrors: "none", ignoreRestSiblings: true, varsIgnorePattern: "^_" }] },
