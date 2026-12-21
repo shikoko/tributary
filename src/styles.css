@@ -78,3 +78,7 @@
 @import "./styles/joints.css";
 @import "./styles/custom-commands.css";
 @import "./styles/command-setup.css";
+@import "./styles/command-setup-values.css";
+@import "./styles/command-setup-places.css";
+@import "./styles/command-setup-arguments.css";
+@import "./styles/command-setup-repositories.css";

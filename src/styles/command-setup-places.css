@@ -1,0 +1,342 @@
+/* Setting up a custom command (CommandSetup), continued: where it's started, a saved command's summary, and how it runs. */
+
+/* Where you start it: a picture of each place. */
+.setup-places {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+
+.setup-place {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+label.setup-place {
+  cursor: pointer;
+}
+
+label.setup-place:hover {
+  border-color: var(--border-strong);
+}
+
+.setup-place.picked {
+  border-color: rgb(var(--accent-rgb) / 0.65);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.13);
+}
+
+.setup-place-text {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-12) var(--space-12);
+  border-top: 1px solid var(--border);
+}
+
+.setup-place-text input {
+  margin-top: var(--space-2);
+  accent-color: var(--accent);
+}
+
+.setup-place-text > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.setup-place-name {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.setup-place-hint {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  line-height: 1.45;
+}
+
+.setup-places.small .setup-place-text {
+  padding: var(--space-8) var(--space-12);
+  font-size: var(--type-sm);
+}
+
+.setup-direct {
+  margin-top: var(--space-16);
+}
+
+/* The picture: the app's own palette and menus, drawn at their size and made to fit. */
+.place-picture {
+  position: relative;
+  aspect-ratio: 2.3;
+  overflow: hidden;
+  background: var(--bg-panel);
+  pointer-events: none;
+}
+
+.place-scene {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+  font-size: var(--type-base);
+}
+
+.place-scene .context-menu,
+.place-scene .palette {
+  position: absolute;
+  animation: none;
+}
+
+.place-rows {
+  position: absolute;
+  inset: 0;
+  padding: var(--space-10) 0;
+}
+
+.place-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  height: 32px;
+  padding: 0 var(--space-16);
+}
+
+.place-row.lit {
+  background: var(--bg-selected);
+}
+
+.place-dot {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  flex: none;
+}
+
+.place-bar {
+  height: 7px;
+  border-radius: var(--radius-sm);
+  background: var(--border-strong);
+}
+
+.place-pill {
+  padding: 1px var(--space-8);
+  border-radius: var(--radius-sm);
+  background: rgb(var(--accent-rgb) / 0.2);
+  color: var(--accent-text);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  font-weight: 600;
+}
+
+.place-palette {
+  top: 22px;
+  left: 40px;
+  width: 420px;
+  max-height: none;
+}
+
+.place-palette .palette-input {
+  height: 40px;
+  color: var(--text-muted);
+}
+
+.place-typed {
+  color: var(--text);
+}
+
+.place-palette .palette-list {
+  padding: var(--space-6);
+}
+
+.place-toolbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-6);
+  height: 40px;
+  padding: var(--space-6) var(--space-14);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.place-in-open .place-rows {
+  top: 40px;
+}
+
+.place-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+}
+
+.place-tool.lit {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.place-open-menu {
+  top: 44px;
+  right: 14px;
+}
+
+/* A row's menu, with its submenu beside it however wide the words make it. */
+.place-menus {
+  position: absolute;
+  top: 72px;
+  left: 56px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.place-in-branch .place-menus {
+  top: 52px;
+  left: 96px;
+}
+
+.place-scene .place-menus .context-menu {
+  position: relative;
+  min-width: 180px;
+}
+
+.place-scene .place-menus .place-submenu {
+  margin-top: 60px; /* level with Custom commands in the menu */
+}
+
+.place-lit .menu-label {
+  font-weight: 500;
+}
+
+/* A saved command: its name, what it does, and each part with Change. */
+.setup-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.setup-title h3 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-about {
+  margin: var(--space-6) 0 var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+}
+
+/* Under the name, clear of Try it beside it. */
+.setup-title + .setup-about {
+  margin-top: var(--space-12);
+}
+
+.setup-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  margin-top: var(--space-16);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--border);
+}
+
+.setup-part-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.setup-part-head h4 {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  font-weight: 500;
+}
+
+.setup-part .setup-card {
+  padding: var(--space-12) var(--space-16);
+}
+
+.setup-name-line {
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+}
+
+.setup-name-line .setup-about {
+  margin: var(--space-2) 0 0;
+}
+
+.setup-remove {
+  margin-top: var(--space-24);
+}
+
+/* Its name, and how it runs. */
+input.setup-name {
+  height: 40px;
+  font-family: var(--font);
+  font-size: var(--type-lg);
+}
+
+.setup-options {
+  margin-top: var(--space-20);
+}
+
+/* How a program runs: three cards under their label, between the rows above and below. */
+.setup-run-modes {
+  padding: var(--space-14) 0 var(--space-16);
+  border-bottom: 1px solid var(--border);
+}
+
+.setup-run-modes-label {
+  display: block;
+  margin-bottom: var(--space-10);
+  color: var(--text);
+}
+
+.setup-run-modes .setup-cards {
+  gap: var(--space-8);
+}
+
+.setup-run-modes .setup-card {
+  padding: var(--space-10) var(--space-14);
+}
+
+/* Beside the app card's name, when it's picked because its program opens a window. */
+.setup-picked-for-you {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  margin-left: var(--space-8);
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-sm);
+  background: rgb(var(--accent-rgb) / 0.14);
+  color: var(--accent-text);
+  font-size: var(--type-xs);
+  font-weight: 500;
+  vertical-align: 1px;
+}
+
+.setup-ask-row {
+  cursor: pointer;
+}
+
+.setup-ask-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}

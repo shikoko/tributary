@@ -1,0 +1,321 @@
+/* Setting up a custom command (CommandSetup), continued: the values that go in what it runs, what it runs here, and what it printed when tried. */
+
+/* After a "{": the values, and what each is here. */
+.setup-offers {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: min(440px, 100%);
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: 0 10px 30px var(--shadow);
+}
+
+.setup-offer {
+  display: grid;
+  grid-template-columns: 120px 120px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-10);
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.setup-offer.active {
+  background: var(--bg-active);
+}
+
+.setup-offer code {
+  color: var(--accent-text);
+}
+
+.setup-offer span {
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+}
+
+.setup-offer em {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setup-putin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.setup-putin-label {
+  margin-right: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.setup-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 24px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.setup-chip:hover,
+.setup-chip:focus-visible {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.setup-chip code {
+  color: var(--accent-text);
+  font-size: var(--type-xs);
+}
+
+.setup-chooser {
+  margin-left: auto;
+}
+
+.setup-chooser .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--type-xs);
+}
+
+/* What the value pointed at is: kept a line tall, so the page doesn't jump. */
+.setup-explained {
+  min-height: 18px;
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  line-height: 1.5;
+}
+
+.setup-explained code {
+  color: var(--text-secondary);
+}
+
+.setup-warning,
+.setup-opened,
+.setup-problem {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+  color: var(--warning-text);
+  font-size: var(--type-xs);
+  line-height: 1.45;
+}
+
+.setup-warning svg,
+.setup-opened svg,
+.setup-problem svg {
+  flex: none;
+}
+
+.setup-warning code {
+  color: inherit;
+}
+
+.setup-opened {
+  color: var(--success-text);
+}
+
+.setup-problem {
+  margin-top: var(--space-16);
+  font-size: var(--type-sm);
+}
+
+/* "On main, it runs:", Try it, and what it runs. */
+.setup-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: var(--space-20);
+}
+
+.setup-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.setup-try-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.setup-try {
+  gap: var(--space-6);
+}
+
+input.setup-ask {
+  width: 140px;
+  height: 28px;
+  font-size: var(--type-xs);
+}
+
+/* The program, then its arguments; the file; or the page. */
+.setup-preview {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.setup-preview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-14);
+}
+
+.setup-preview-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.setup-preview-name {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--type-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.setup-preview-name.plain {
+  font-family: var(--font);
+}
+
+.setup-preview-where {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  overflow-wrap: anywhere;
+}
+
+code.setup-preview-where,
+.setup-preview-where code {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.setup-args {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-10) var(--space-14) var(--space-12);
+  border-top: 1px solid var(--border);
+}
+
+.setup-args-title {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.setup-arg-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-arg-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.setup-arg-number {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.setup-arg-list code {
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  overflow-wrap: anywhere;
+}
+
+/* A value filled in, picked out; one that isn't there, faint. */
+.setup-filled {
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+  background: rgb(var(--accent-rgb) / 0.12);
+  color: var(--accent-text);
+}
+
+.setup-unfilled {
+  color: var(--text-faint);
+}
+
+/* What it printed when it was tried. */
+.setup-output {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.setup-output-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-10);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+}
+
+.setup-output.done .setup-output-head svg {
+  color: var(--success-text);
+}
+
+.setup-output.failed .setup-output-head,
+.setup-output.stopped .setup-output-head {
+  color: var(--warning-text);
+}
+
+.setup-output.running .setup-output-head svg {
+  color: var(--accent-text);
+}
+
+.setup-output pre {
+  max-height: 160px;
+  margin: 0;
+  padding: var(--space-8) var(--space-10);
+  overflow: auto;
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
