@@ -7,9 +7,13 @@ use std::path::Path;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::bitbucket::site::BitbucketSite;
 use crate::error::Result;
+use crate::forgejo::site::ForgejoSite;
 use crate::github::CheckState;
-use crate::requests::{Site, site_of};
+use crate::github::site::GitHubSite;
+use crate::gitlab::site::GitLabSite;
+use crate::site::{Site, site_of};
 
 mod reading;
 
@@ -70,9 +74,9 @@ pub enum LogLineKind {
 /// Check `url`'s job: its steps, and the end of the log of the step it stopped at.
 pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
     match site_of(path).await? {
-        Site::GitHub {
+        Site::GitHub(GitHubSite {
             full_name, token, ..
-        } => {
+        }) => {
             let Some(job) = github_job(&url, &full_name) else {
                 return Ok(elsewhere("GitHub Actions"));
             };
@@ -113,7 +117,7 @@ pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
                 can_rerun: token.is_some(),
             })
         }
-        Site::GitLab { project, token } => {
+        Site::GitLab(GitLabSite { project, token }) => {
             let Some(job) = gitlab_job(&url, &project.host) else {
                 return Ok(elsewhere("GitLab CI"));
             };
@@ -139,11 +143,11 @@ pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
             })
         }
         // Forgejo's job logs come later: its page has them.
-        Site::Forgejo { repo, .. } => Ok(CheckLog {
+        Site::Forgejo(ForgejoSite { repo, .. }) => Ok(CheckLog {
             missing: Some(format!("Its log is on {}: open it there.", repo.site())),
             ..CheckLog::default()
         }),
-        Site::Bitbucket { repo, sign_in } => {
+        Site::Bitbucket(BitbucketSite { repo, sign_in }) => {
             crate::bitbucket::pipelines::step_log(&repo, sign_in.as_ref(), &url).await
         }
     }
@@ -152,21 +156,21 @@ pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
 /// Run check `url`'s job again.
 pub async fn rerun_job(path: &Path, url: String) -> Result<String> {
     match site_of(path).await? {
-        Site::GitHub {
+        Site::GitHub(GitHubSite {
             full_name, token, ..
-        } => {
+        }) => {
             let job = github_job(&url, &full_name).ok_or("That isn't a GitHub Actions job.")?;
             let token = token.ok_or("Sign in to GitHub first (Settings, Accounts).")?;
             crate::github::ci::rerun_job(&full_name, &token, job).await?;
         }
-        Site::GitLab { project, token } => {
+        Site::GitLab(GitLabSite { project, token }) => {
             let job = gitlab_job(&url, &project.host).ok_or("That isn't a GitLab job.")?;
             let token = token.ok_or(
                 "Git has no token for this GitLab server yet: push or fetch once to sign in.",
             )?;
             crate::gitlab::ci::retry_job(&project, &token, job).await?;
         }
-        Site::Forgejo { repo, .. } => {
+        Site::Forgejo(ForgejoSite { repo, .. }) => {
             return Err(format!(
                 "Tributary can't run {}'s jobs again yet: run it there.",
                 repo.site()
@@ -174,7 +178,7 @@ pub async fn rerun_job(path: &Path, url: String) -> Result<String> {
             .into());
         }
         // Bitbucket runs a whole pipeline again, not one step.
-        Site::Bitbucket { repo, sign_in } => {
+        Site::Bitbucket(BitbucketSite { repo, sign_in }) => {
             let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
             let build =
                 crate::bitbucket::pipelines::rerun_pipeline_of(&repo, &sign_in, &url).await?;

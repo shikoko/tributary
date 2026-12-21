@@ -10,6 +10,7 @@ pub(crate) mod issues;
 pub(crate) mod pulls;
 pub(crate) mod reviews;
 pub(crate) mod runs;
+pub(crate) mod site;
 
 use std::path::Path;
 use std::time::Duration;

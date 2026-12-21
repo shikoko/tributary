@@ -4,10 +4,10 @@
 use std::path::Path;
 
 use super::bases::bases_for;
-use super::{CommitMessage, NewRequestInfo, RequestChanges, Site, site_of};
+use super::{CommitMessage, NewRequestInfo, RequestChanges};
 use crate::error::{Error, Result};
 use crate::git::Git;
-use crate::github::Forge;
+use crate::site::{RepoSite, on_site, site_of};
 
 /// The branches a new request could go into, and which to suggest.
 ///
@@ -18,14 +18,8 @@ pub async fn new_request_info(
     local: Option<String>,
 ) -> Result<NewRequestInfo> {
     let site = site_of(path).await?;
-    let (forge, remote, signed_in) = match &site {
-        Site::GitHub { remote, token, .. } => (Forge::GitHub, remote.clone(), token.is_some()),
-        Site::GitLab { project, token } => (Forge::GitLab, project.remote.clone(), token.is_some()),
-        Site::Forgejo { repo, sign_in } => (Forge::Forgejo, repo.remote.clone(), sign_in.is_some()),
-        Site::Bitbucket { repo, sign_in } => {
-            (Forge::Bitbucket, repo.remote.clone(), sign_in.is_some())
-        }
-    };
+    let (forge, remote, signed_in) =
+        on_site!(&site, site => (site.forge(), site.remote().to_owned(), site.signed_in()));
     let path = path.to_owned();
     let remote_name = remote.clone();
     let (bases, base, on_remote, changes) = tauri::async_runtime::spawn_blocking(move || {

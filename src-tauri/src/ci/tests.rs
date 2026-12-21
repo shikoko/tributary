@@ -1,19 +1,23 @@
 use super::runs::pipeline;
 use super::*;
+use crate::bitbucket::site::BitbucketSite;
+use crate::forgejo::site::ForgejoSite;
+use crate::github::site::GitHubSite;
+use crate::gitlab::site::GitLabSite;
 
 #[test]
 fn links_a_commits_checks_on_each_site() {
     let id = "4f2a9c1";
-    let github = Site::GitHub {
+    let github = Site::GitHub(GitHubSite {
         remote: "origin".into(),
         full_name: "acme/notebook".into(),
         token: None,
-    };
+    });
     assert_eq!(
         checks_page(&github, id).as_deref(),
         Some("https://github.com/acme/notebook/commit/4f2a9c1/checks")
     );
-    let forgejo = Site::Forgejo {
+    let forgejo = Site::Forgejo(ForgejoSite {
         repo: crate::forgejo::Repo {
             remote: "origin".into(),
             host: "codeberg.org".into(),
@@ -21,32 +25,32 @@ fn links_a_commits_checks_on_each_site() {
             full_name: "acme/notebook".into(),
         },
         sign_in: None,
-    };
+    });
     assert_eq!(
         checks_page(&forgejo, id).as_deref(),
         Some("https://codeberg.org/acme/notebook/commit/4f2a9c1")
     );
-    let bitbucket = Site::Bitbucket {
+    let bitbucket = Site::Bitbucket(BitbucketSite {
         repo: crate::bitbucket::Repo {
             remote: "origin".into(),
             workspace: "northwind".into(),
             slug: "atlas-ui".into(),
         },
         sign_in: None,
-    };
+    });
     assert_eq!(
         checks_page(&bitbucket, id).as_deref(),
         Some("https://bitbucket.org/northwind/atlas-ui/commits/4f2a9c1")
     );
     // GitLab's is its latest pipeline's page, which comes with the pipeline.
-    let gitlab = Site::GitLab {
+    let gitlab = Site::GitLab(GitLabSite {
         project: crate::gitlab::Project {
             remote: "origin".into(),
             host: "gitlab.com".into(),
             api: "https://gitlab.com/api/v4/projects/acme%2Fnotebook".into(),
         },
         token: None,
-    };
+    });
     assert_eq!(checks_page(&gitlab, id), None);
 }
 

@@ -11,9 +11,14 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::bitbucket::site::BitbucketSite;
 use crate::error::Result;
+use crate::forgejo::site::ForgejoSite;
+use crate::github::site::GitHubSite;
 use crate::github::{CheckState, Forge};
-use crate::requests::{Check, Site, site_of};
+use crate::gitlab::site::GitLabSite;
+use crate::requests::Check;
+use crate::site::{Site, site_of};
 
 mod rerun;
 mod runs;
@@ -164,16 +169,16 @@ pub async fn commit_states(path: &Path, ids: Vec<String>) -> Result<HashMap<Stri
         return Ok(states);
     }
     let found: HashMap<String, CheckState> = match site_of(path).await? {
-        Site::GitHub {
+        Site::GitHub(GitHubSite {
             full_name,
             token: Some(token),
             ..
-        } => crate::github::ci::commit_states(&full_name, &token, &wanted).await,
-        Site::GitHub {
+        }) => crate::github::ci::commit_states(&full_name, &token, &wanted).await,
+        Site::GitHub(GitHubSite {
             full_name,
             token: None,
             ..
-        } => {
+        }) => {
             wanted.truncate(MOST_WITHOUT_TOKEN);
             let client = crate::github::client()?;
             let mut found = HashMap::new();
@@ -186,13 +191,13 @@ pub async fn commit_states(path: &Path, ids: Vec<String>) -> Result<HashMap<Stri
             }
             found
         }
-        Site::GitLab { project, token } => {
+        Site::GitLab(GitLabSite { project, token }) => {
             crate::gitlab::ci::commit_states(&project, token.as_deref(), &wanted)
                 .await
                 .into_iter()
                 .collect()
         }
-        Site::Forgejo { repo, sign_in } => {
+        Site::Forgejo(ForgejoSite { repo, sign_in }) => {
             if sign_in.is_none() {
                 wanted.truncate(MOST_WITHOUT_TOKEN);
             }
@@ -202,7 +207,7 @@ pub async fn commit_states(path: &Path, ids: Vec<String>) -> Result<HashMap<Stri
                 .collect()
         }
         // Bitbucket allows few requests: the newest commits only.
-        Site::Bitbucket { repo, sign_in } => {
+        Site::Bitbucket(BitbucketSite { repo, sign_in }) => {
             wanted.truncate(crate::bitbucket::ci::most_commits(sign_in.is_some()));
             crate::bitbucket::ci::commit_states(&repo, sign_in.as_ref(), &wanted)
                 .await
@@ -243,13 +248,17 @@ pub(crate) fn summary(checks: &[Check]) -> Option<CheckState> {
 /// the commit's latest pipeline, which only asking for the pipeline finds.
 pub(crate) fn checks_page(site: &Site, id: &str) -> Option<String> {
     match site {
-        Site::GitHub { full_name, .. } => Some(format!(
+        Site::GitHub(GitHubSite { full_name, .. }) => Some(format!(
             "https://{}/{full_name}/commit/{id}/checks",
             crate::github::HOST
         )),
-        Site::GitLab { .. } => None,
-        Site::Forgejo { repo, .. } => Some(format!("{}/{}/commit/{id}", repo.base, repo.full_name)),
-        Site::Bitbucket { repo, .. } => Some(format!("{}/commits/{id}", repo.page())),
+        Site::GitLab(_) => None,
+        Site::Forgejo(ForgejoSite { repo, .. }) => {
+            Some(format!("{}/{}/commit/{id}", repo.base, repo.full_name))
+        }
+        Site::Bitbucket(BitbucketSite { repo, .. }) => {
+            Some(format!("{}/commits/{id}", repo.page()))
+        }
     }
 }
 
@@ -258,9 +267,9 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
     let site = site_of(path).await?;
     let mut url = checks_page(&site, &id);
     let (checks, signed_in, name, forge) = match &site {
-        Site::GitHub {
+        Site::GitHub(GitHubSite {
             full_name, token, ..
-        } => {
+        }) => {
             let client = crate::github::client()?;
             (
                 crate::github::pulls::commit_checks(&client, full_name, token.as_deref(), &id)
@@ -270,13 +279,13 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
                 Forge::GitHub,
             )
         }
-        Site::GitLab { project, token } => {
+        Site::GitLab(GitLabSite { project, token }) => {
             let (pipeline, jobs) =
                 crate::gitlab::ci::commit_checks(project, token.as_deref(), &id).await;
             url = pipeline;
             (jobs, token.is_some(), "GitLab".to_owned(), Forge::GitLab)
         }
-        Site::Forgejo { repo, sign_in } => {
+        Site::Forgejo(ForgejoSite { repo, sign_in }) => {
             let client = crate::github::client()?;
             (
                 crate::forgejo::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await,
@@ -286,7 +295,7 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
                 Forge::Forgejo,
             )
         }
-        Site::Bitbucket { repo, sign_in } => {
+        Site::Bitbucket(BitbucketSite { repo, sign_in }) => {
             let client = crate::bitbucket::client()?;
             let checks =
                 crate::bitbucket::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;

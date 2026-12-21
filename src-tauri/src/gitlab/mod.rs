@@ -17,6 +17,7 @@ pub(crate) mod forks;
 pub(crate) mod issues;
 mod requests;
 pub(crate) mod reviews;
+pub(crate) mod site;
 pub(crate) use requests::{create, details, publish_release};
 
 /// Where the GitLab server `host` is (its address before `/api/v4`): `base`, from the

@@ -4,9 +4,14 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::Instant;
 
+use crate::bitbucket::site::BitbucketSite;
 use crate::error::Result;
+use crate::forgejo::site::ForgejoSite;
+use crate::github::site::GitHubSite;
 use crate::github::{CheckState, Forge};
-use crate::requests::{Check, Site, site_of};
+use crate::gitlab::site::GitLabSite;
+use crate::requests::Check;
+use crate::site::{Site, site_of};
 
 use super::{CommitRuns, Job, JobGroup, KNOWN, Run, checks_page, summary};
 
@@ -15,9 +20,9 @@ use super::{CommitRuns, Job, JobGroup, KNOWN, Run, checks_page, summary};
 pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
     let site = site_of(path).await?;
     let (runs, others, signed_in, name, forge, url) = match &site {
-        Site::GitHub {
+        Site::GitHub(GitHubSite {
             full_name, token, ..
-        } => {
+        }) => {
             let client = crate::github::client()?;
             let token = token.as_deref();
             let (runs, suites) =
@@ -37,7 +42,7 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
                 checks_page(&site, &id),
             )
         }
-        Site::GitLab { project, token } => {
+        Site::GitLab(GitLabSite { project, token }) => {
             let (url, jobs) = crate::gitlab::ci::pipeline_jobs(project, token.as_deref(), &id)
                 .await
                 .unwrap_or_default();
@@ -50,7 +55,7 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
             (runs, Vec::new(), token.is_some(), name, Forge::GitLab, url)
         }
         // Its checks as a list: Forgejo's runs, with their jobs' order, come later.
-        Site::Forgejo { repo, sign_in } => {
+        Site::Forgejo(ForgejoSite { repo, sign_in }) => {
             let client = crate::github::client()?;
             let others =
                 crate::forgejo::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
@@ -64,7 +69,7 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
             )
         }
         // Its pipelines with their steps, and other servers' builds as a list.
-        Site::Bitbucket { repo, sign_in } => {
+        Site::Bitbucket(BitbucketSite { repo, sign_in }) => {
             let client = crate::bitbucket::client()?;
             let runs =
                 crate::bitbucket::pipelines::commit_runs(&client, repo, sign_in.as_ref(), &id)

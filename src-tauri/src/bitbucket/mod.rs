@@ -26,6 +26,7 @@ pub(crate) mod ci;
 pub mod forks;
 pub(crate) mod pipelines;
 pub(crate) mod pulls;
+pub(crate) mod site;
 
 mod errors;
 mod listing;

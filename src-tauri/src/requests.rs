@@ -8,8 +8,9 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::github::{CheckState, Forge};
+use crate::site::{RepoSite, on_site, site_of};
 
 mod bases;
 mod changing;
@@ -190,95 +191,10 @@ pub struct RequestDetails {
     pub auto_merge: bool,
 }
 
-/// The site the repository's pull requests are on, and its token.
-pub(crate) enum Site {
-    GitHub {
-        remote: String,
-        full_name: String,
-        token: Option<String>,
-    },
-    GitLab {
-        project: crate::gitlab::Project,
-        token: Option<String>,
-    },
-    /// Codeberg, or another Forgejo server, with the sign-in git keeps for it.
-    Forgejo {
-        repo: crate::forgejo::Repo,
-        sign_in: Option<crate::git::Credential>,
-    },
-    /// Bitbucket Cloud, with the sign-in git keeps for its API (an Atlassian account's email
-    /// and an API token).
-    Bitbucket {
-        repo: crate::bitbucket::Repo,
-        sign_in: Option<crate::git::Credential>,
-    },
-}
-
-impl Site {
-    /// Whether git keeps a sign-in for the site.
-    pub(crate) fn signed_in(&self) -> bool {
-        match self {
-            Site::GitHub { token, .. } | Site::GitLab { token, .. } => token.is_some(),
-            Site::Forgejo { sign_in, .. } | Site::Bitbucket { sign_in, .. } => sign_in.is_some(),
-        }
-    }
-}
-
-/// The repository's site (GitHub, then GitLab, then a Forgejo server, then Bitbucket, like
-/// the badges),
-/// with the token git keeps.
-pub(crate) fn site(path: &Path) -> Result<Site> {
-    use crate::accounts::repo_sign_in;
-    if let Some((remote, full_name)) = crate::github::github_repository(path)? {
-        let token =
-            repo_sign_in(path, &remote, crate::github::HOST).map(|sign_in| sign_in.password);
-        return Ok(Site::GitHub {
-            remote,
-            full_name,
-            token,
-        });
-    }
-    if let Some(project) = crate::gitlab::gitlab_project(path)? {
-        let token =
-            repo_sign_in(path, &project.remote, &project.host).map(|sign_in| sign_in.password);
-        return Ok(Site::GitLab { project, token });
-    }
-    if let Some(repo) = crate::forgejo::forgejo_repo(path)? {
-        let sign_in = crate::forgejo::stored_sign_in(path, &repo);
-        return Ok(Site::Forgejo { repo, sign_in });
-    }
-    if let Some(repo) = crate::bitbucket::bitbucket_repo(path)? {
-        let sign_in = crate::bitbucket::stored_sign_in(path);
-        return Ok(Site::Bitbucket { repo, sign_in });
-    }
-    Err("This repository isn't on GitHub, GitLab, Bitbucket or a Forgejo server.".into())
-}
-
-pub(crate) async fn site_of(path: &Path) -> Result<Site> {
-    // A remote on a server not known yet may be on one that runs Forgejo: ask it first.
-    crate::forgejo::servers::recognize(path).await;
-    let path = path.to_owned();
-    tauri::async_runtime::spawn_blocking(move || site(&path))
-        .await
-        .map_err(|e| Error::Message(e.to_string()))?
-}
-
 /// One request's details: description, reviews, checks, and whether it can be merged.
 pub async fn request_details(path: &Path, number: u64) -> Result<RequestDetails> {
-    match site_of(path).await? {
-        Site::GitHub {
-            full_name, token, ..
-        } => crate::github::pulls::details(&full_name, token.as_deref(), number).await,
-        Site::GitLab { project, token } => {
-            crate::gitlab::details(&project, token.as_deref(), number).await
-        }
-        Site::Forgejo { repo, sign_in } => {
-            crate::forgejo::pulls::details(&repo, sign_in.as_ref(), number).await
-        }
-        Site::Bitbucket { repo, sign_in } => {
-            crate::bitbucket::pulls::details(&repo, sign_in.as_ref(), number, path).await
-        }
-    }
+    let site = site_of(path).await?;
+    on_site!(&site, site => site.details(path, number).await)
 }
 
 /// The message of an error answer from GitHub or GitLab: GitHub's `message` and
@@ -353,53 +269,8 @@ pub async fn publish_release(
     } else {
         title.trim().to_owned()
     };
-    match site_of(path).await? {
-        Site::GitHub {
-            full_name, token, ..
-        } => {
-            let token = token.ok_or("Sign in to GitHub first (Settings, GitHub).")?;
-            let response = crate::github::client()?
-                .post(crate::github::url(&format!("/repos/{full_name}/releases")))
-                .header("Accept", "application/vnd.github+json")
-                .header("X-GitHub-Api-Version", "2022-11-28")
-                .bearer_auth(&token)
-                .json(&serde_json::json!({ "tag_name": tag, "name": title, "body": notes }))
-                .send()
-                .await
-                .map_err(|e| format!("Couldn't reach GitHub ({e})"))?;
-            let status = response.status();
-            let answer: serde_json::Value = response.json().await.unwrap_or_default();
-            if !status.is_success() {
-                let message = error_message(&answer).unwrap_or_else(|| status.to_string());
-                return Err(match status.as_u16() {
-                    422 if message.contains("already_exists")
-                        || message.contains("already exists") =>
-                    {
-                        format!("{tag} already has a release on GitHub.").into()
-                    }
-                    422 => format!("GitHub didn't publish it ({message}). Is {tag} pushed?").into(),
-                    401 => "GitHub didn't accept the token git keeps: sign in again in Settings."
-                        .into(),
-                    _ => format!("GitHub didn't publish it: {message}").into(),
-                });
-            }
-            Ok(answer["html_url"].as_str().unwrap_or_default().to_owned())
-        }
-        Site::GitLab { project, token } => {
-            let token = token.ok_or(
-                "Git has no token for this GitLab server yet: push or fetch once to sign in.",
-            )?;
-            crate::gitlab::publish_release(&project, &token, &tag, &title, &notes).await
-        }
-        Site::Forgejo { repo, .. } => Err(format!(
-            "Tributary can't publish releases on {} yet: publish it there.",
-            repo.site()
-        )
-        .into()),
-        Site::Bitbucket { .. } => {
-            Err("Bitbucket has no releases: the tag is all there is to it.".into())
-        }
-    }
+    let site = site_of(path).await?;
+    on_site!(&site, site => site.publish_release(&tag, &title, &notes).await)
 }
 
 #[cfg(test)]
