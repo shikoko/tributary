@@ -1,0 +1,94 @@
+/* The progress bar, while it installs, updates or uninstalls. */
+.bar {
+  width: 320px;
+  height: 6px;
+  margin-top: 64px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.08);
+  overflow: hidden;
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-pair));
+  box-shadow: 0 0 12px rgb(31 181 255 / 0.5);
+  transition: width 120ms linear;
+}
+
+/* The terms, over the window. */
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: rgb(8 9 12 / 0.6);
+}
+
+.sheet {
+  position: absolute;
+  inset: 36px 64px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.5);
+}
+
+.sheet h2 {
+  margin: 0;
+  padding: 22px 26px 14px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.terms {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 26px 8px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.6;
+  user-select: text;
+}
+
+.terms p {
+  margin: 0 0 12px;
+}
+
+.terms b,
+.terms h4 {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.terms h4 {
+  margin: 20px 0 10px;
+  font-size: 13.5px;
+}
+
+.terms::-webkit-scrollbar {
+  width: 10px;
+}
+
+.terms::-webkit-scrollbar-thumb {
+  border: 3px solid var(--bg-panel);
+  border-radius: 5px;
+  background: rgb(88 97 116 / 0.6);
+}
+
+.sheet .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 22px 18px;
+  border-top: 1px solid var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar span {
+    transition: none;
+  }
+}
