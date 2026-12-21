@@ -261,8 +261,23 @@ button.commit-check-row:hover svg {
 }
 
 /* List or Tree, at the end of the Changed files heading, or in the Working tree panel's header. */
-.details-section-head .files-layout {
+.details-section-head .files-layout,
+.compare-files-head .files-layout {
   margin-left: auto;
+}
+
+/* Over the files that differ between two commits: how many there are, and List or Tree at
+   its end. As high without the switch, so the files don't move when it comes. */
+.compare-files-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 28px;
+  margin-bottom: var(--space-8);
+}
+
+.files .compare-files-head h3 {
+  margin: 0;
 }
 
 /* In the Working tree panel's header, before its buttons. */

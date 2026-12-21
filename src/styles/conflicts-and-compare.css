@@ -262,10 +262,12 @@
   margin-bottom: var(--space-12);
 }
 
+/* Its words, trimmed to their capitals so they sit in the middle (see .button-label). */
 .compare-side {
   min-width: 0;
   overflow: hidden;
-  padding: var(--space-4) var(--space-8);
+  padding: var(--space-8);
+  text-box: trim-both cap alphabetic;
   border-radius: var(--radius-md);
   background: var(--bg-raised);
   font-size: var(--type-sm);

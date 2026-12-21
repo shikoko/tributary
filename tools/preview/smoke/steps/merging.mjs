@@ -171,6 +171,19 @@ export default async function ({ browserName, browser, userAgent, preview, page,
     await view.waitFor({ state: "detached", timeout: 5000 });
     await panel.getByRole("button", { name: "Directly" }).click();
     await panel.locator(".files h3", { hasText: /different files/ }).waitFor({ timeout: 10_000 });
+    // In their folders, by the switch every list of files shares: folded, opened, and back.
+    await panel.getByRole("button", { name: "Tree" }).click();
+    const src = panel.getByRole("button", { name: "src", exact: true });
+    await src.waitFor({ timeout: 5000 });
+    const listed = () => panel.locator(".file:not(.file-folder)").count();
+    const open = await listed();
+    await accessible("a comparison's files in their folders");
+    await src.click();
+    expect((await src.getAttribute("aria-expanded")) === "false" && (await listed()) < open, `${await listed()} of ${open} files are listed with src folded`);
+    await src.click();
+    expect((await listed()) === open, `${await listed()} of ${open} files are listed with src open again`);
+    await panel.getByRole("button", { name: "List" }).click();
+    await src.waitFor({ state: "detached", timeout: 5000 });
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "detached", timeout: 5000 });
   });
