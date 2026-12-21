@@ -279,7 +279,7 @@ The Website workflow (`.github/workflows/website.yml`) publishes it on GitHub Pa
 | `src-tauri/src/issues.rs` | Issue trackers: GitHub and GitLab issues, Jira and Linear |
 | `src-tauri/src/textures.rs` | Reads textures the window can't show (Photoshop, Targa, DDS, OpenEXR, TIFF, HDR, Blender's and Unreal's previews) into PNG previews |
 | `src-tauri/src/codeowners.rs` | Reads `CODEOWNERS`: who owns which files |
-| `src-tauri/src/ci.rs` | CI for any commit on GitHub or GitLab: each one's state, its checks or jobs, re-running failed ones |
+| `src-tauri/src/ci.rs` | CI for any commit on GitHub, GitLab or Bitbucket: each one's state and its checks; its runs and jobs in `ci/runs.rs`, re-running failed ones in `ci/rerun.rs` |
 | `src-tauri/src/apps.rs` | Finds the editors and terminals installed, and opens a repository or file in one |
 | `src-tauri/src/unreal.rs` | Names Unreal actors saved in their own files, from their asset registry tags |
 | `src-tauri/src/locks.rs` | Lists Git LFS file locks, telling yours from everyone else's |
