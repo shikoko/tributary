@@ -1,11 +1,10 @@
 // The README's later recordings (clips/readme.mjs), after the first ones: release notes' scenes
 // recorded again (custom commands, identities, languages, moving a branch, picking commits for
 // a release, passwords), WSL, conflicts, the simple view and project setup.
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import release024 from "../v0.24.0.mjs";
 import release025 from "../v0.25.0.mjs";
 import release026 from "../v0.26.0.mjs";
+import { stopMerge } from "../../demo/conflicts.mjs";
 import { beside, WINDOW, CORNER, glide, tap, type, park, around, menu, row, ROSA, PRIYA, git, teammate, NEAR, again } from "./common.mjs";
 
 export default {
@@ -80,44 +79,34 @@ export default {
     region: { x: 0, y: 0, width: 900, height: 640 },
   }),
 
-  /** A merge conflict in store.ts, resolved here with both sides, mine first. */
+  /**
+   * A merge that stopped: their side of store.ts's first conflict, both of the second, saving
+   * it, their coin in the next file, and what's left to do. It fades back to how it started.
+   */
   async conflicts({ open, demos, record }) {
     const folder = demos.notebook;
-    const store = join(folder, "src", "store.ts");
-    const before = readFileSync(store, "utf8");
-    git(folder, ["stash", "push", "-q", "--include-untracked"]);
-    git(folder, ["switch", "-q", "-c", "feature/storage-v4"], PRIYA);
-    writeFileSync(store, before.replace("const VERSION = 2;", "const VERSION = 4;").replace("const PAGE_SIZE = 200;", "const PAGE_SIZE = 250;"));
-    git(folder, ["commit", "-q", "-am", "Move notes to storage version 4"], PRIYA);
-    git(folder, ["switch", "-q", "main"]);
-    writeFileSync(store, before.replace("const VERSION = 2;", "const VERSION = 3;").replace("const PAGE_SIZE = 200;", "const PAGE_SIZE = 500;"));
-    git(folder, ["commit", "-q", "-am", "Load more notes at once"]);
-    try {
-      git(folder, ["merge", "feature/storage-v4"]);
-    } catch {
-      // It stops with the conflict, as it should.
-    }
+    stopMerge(folder, git, PRIYA);
     const page = await open(folder, WINDOW);
     await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
     await page.locator(".details .conflicts .file", { hasText: "store.ts" }).click();
-    const card = page.locator(".conflict-card").first();
-    await card.waitFor({ timeout: 10_000 });
+    const card = (number) => page.locator(".conflict-card").nth(number - 1);
+    await card(1).locator(".conflict-side-commit", { hasText: "Priya Nair" }).waitFor({ timeout: 10_000 });
     await page.waitForTimeout(600);
-    const region = await around(page, page.locator(".diff-view"), 0, { maxHeight: 420 });
+    const region = await around(page, page.locator(".diff-view"), 0, { maxHeight: 450 });
     await park(page);
     await record(
       page,
       region,
       async () => {
-        await page.waitForTimeout(400);
-        await glide(page, card.getByRole("button", { name: "Mine", exact: true }), { ms: 380 });
-        await page.waitForTimeout(350);
-        await glide(page, card.getByRole("button", { name: "Theirs", exact: true }), { ms: 220 });
-        await page.waitForTimeout(350);
-        await tap(page, card.getByRole("button", { name: "Mine, then theirs" }), 1700, { ms: 220 });
+        await page.waitForTimeout(500);
+        await tap(page, card(1).getByRole("button", { name: "Use theirs" }), 700);
+        await tap(page, card(2).getByRole("button", { name: "Use both" }), 700);
+        await tap(page, page.getByRole("button", { name: "Save and go to coin.png" }), 1000);
+        await tap(page, page.locator(".conflict-whole").getByRole("button", { name: "Use theirs" }), 400);
         await glide(page, CORNER, { ms: 300 });
+        await page.waitForTimeout(1000);
       },
-      beside({ fadeBack: true }),
+      beside({ fadeBack: true, width: 880 }),
     );
     await page.close();
   },

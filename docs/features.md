@@ -123,7 +123,7 @@ Everything Tributary does, in detail. For a quick look, see the [README](../READ
 
 ## Conflicts
 
-![A merge conflict in a code file, with mine and theirs kept one after the other, ready to save and mark resolved](images/conflicts.png)
+![The second of two conflicts in a code file, with a line of each side ticked and what they make under them, ready to save and go on to the next file](images/conflicts.png)
 
 - **Fix conflicts here:** click a conflicted text file to go through its conflicts one by one: your side and theirs next to each other, each with the commit that changed those lines, and the words that differ between them marked (with what it was before either change, when git wrote that). Take a whole side with **Use mine** or **Use theirs**, or **Use both**; or tick just the lines you want from each, with **Swap order** for whose come first, and see what you'll get under them. **Write it yourself** starts from what's picked so far. A fixed conflict folds to its result, with **Change** to open it again. **All mine** and **All theirs** answer the ones that are left. **Save and mark resolved** saves the file and stages it, with **Undo** to put the conflicts back.
 - **One file after another:** once a file is fixed (here, with a button in the list, or in a merge tool), the next one with conflicts opens: the button says which, like **Save and go to search.ts**. After the last one, **All 4 files are fixed** offers to **Look over the changes**, or **Commit merge** (or **Continue**) with the message in the commit box.
