@@ -12,10 +12,7 @@ use super::support::{LITERAL, describe_files, file_name, in_batches};
 use super::validate::{check_file_paths, in_progress};
 use crate::error::{Error, Result};
 use crate::git::Git;
-use crate::repo::EDITING_MARKER;
-
-/// Conflicted files bigger than this are left to a merge tool.
-const MAX_CONFLICT_BYTES: u64 = 5 * 1024 * 1024;
+use crate::repo::{EDITING_MARKER, MAX_CONFLICT_BYTES, mergeable_text, sides_swapped};
 
 /// A conflicted file as it is now, with git's conflict markers, to resolve in the app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -53,7 +50,7 @@ pub fn conflict_text(path: &Path, file: &str) -> Result<ConflictText> {
         return Ok(unreadable("This file is too big to resolve here."));
     }
     let bytes = std::fs::read(&full).map_err(|e| format!("Couldn't read {file}: {e}"))?;
-    if bytes.contains(&0) {
+    if !mergeable_text(&bytes) {
         return Ok(unreadable(
             "This file isn't text: keep mine or take theirs instead.",
         ));
@@ -125,7 +122,7 @@ pub(super) fn recreate_conflicts(
     let (mut both, mut ours, mut theirs) = (Vec::new(), Vec::new(), Vec::new());
     for &path in &paths {
         match stages.get(path) {
-            Some(found) if found.contains(&'2') && found.contains(&'3') => both.push(path),
+            Some(found) if both_sides(found) => both.push(path),
             Some(found) if found.contains(&'2') => ours.push(path),
             Some(found) if found.contains(&'3') => theirs.push(path),
             _ => {}
@@ -229,14 +226,9 @@ pub(super) fn conflict_stages(
     Ok(stages)
 }
 
-/// Whether git's "ours" is the other side: while rebasing, it's the branch being rebased
-/// onto, and "theirs" is your own commit being made again on top of it.
-fn sides_swapped(repo: &gix::Repository) -> bool {
-    use gix::state::InProgress;
-    matches!(
-        repo.state(),
-        Some(InProgress::Rebase | InProgress::RebaseInteractive | InProgress::ApplyMailboxRebase)
-    )
+/// Whether both sides still have a file that conflicted in `stages`.
+fn both_sides(stages: &[char]) -> bool {
+    stages.contains(&'2') && stages.contains(&'3')
 }
 
 fn take_side(
@@ -283,6 +275,17 @@ fn take_side(
         let mut args = vec!["rm", "--quiet", "--"];
         args.extend(batch);
         git.run_with_env(&args, &LITERAL)?;
+    }
+    // A file one side deleted: kept or deleted, whichever side that was.
+    let kept_or_deleted = match (take.as_slice(), delete.as_slice()) {
+        ([], [path]) => Some(format!("Deleted {}", file_name(path))),
+        ([path], []) if stages.get(*path).is_some_and(|found| !both_sides(found)) => {
+            Some(format!("Kept {}", file_name(path)))
+        }
+        _ => None,
+    };
+    if let Some(message) = kept_or_deleted {
+        return Ok(message);
     }
     let mut resolved = take;
     resolved.extend(delete);

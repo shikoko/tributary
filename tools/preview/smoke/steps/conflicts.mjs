@@ -1,0 +1,143 @@
+// The smoke test: Fixing the conflicts a merge or a rebase stopped at.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export default async function ({ page, demos, step, accessible, expect, dismissToast, openNotebook }) {
+  const folder = demos.notebook;
+  const who = (name, email) => ({ GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email });
+  const maya = who("Maya Chen", "maya@example.com");
+  const priya = who("Priya Nair", "priya@example.com");
+  const git = (args, as = maya) => execFileSync("git", ["-C", folder, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...as } }).trim();
+  const read = (path) => readFileSync(join(folder, path), "utf8");
+  const edit = (path, from, to) => {
+    expect(read(path).includes(from), `${path} has no ${from}`);
+    writeFileSync(join(folder, path), read(path).replace(from, to));
+  };
+
+  // Before the app opens it: main and smoke/version both changed store.ts and filter.tsx, and
+  // smoke/version deleted note.ts, which main changed.
+  git(["stash", "push", "-q", "--include-untracked"]);
+  git(["switch", "-q", "-c", "smoke/version"]);
+  edit("src/store.ts", "const VERSION = 2;", "const VERSION = 4;");
+  git(["commit", "-q", "-am", "Version 4"], priya);
+  writeFileSync(join(folder, "src/ui/filter.tsx"), "theirs\n");
+  git(["rm", "-q", "src/note.ts"]);
+  git(["commit", "-q", "-am", "Move the note model"], priya);
+  git(["switch", "-q", "main"]);
+  edit("src/store.ts", "const VERSION = 2;", "const VERSION = 3;");
+  writeFileSync(join(folder, "src/ui/filter.tsx"), "mine\n");
+  writeFileSync(join(folder, "src/note.ts"), `${read("src/note.ts")}// Pinned notes come first.\n`);
+  git(["commit", "-q", "-am", "Version 3, with pinned notes"]);
+  const stops = (...args) => {
+    try {
+      git(args);
+    } catch {
+      // It stops with the conflicts, as it should.
+    }
+    expect(git(["ls-files", "-u"]) !== "", `git ${args.join(" ")} had no conflicts`);
+  };
+  stops("merge", "smoke/version");
+  await openNotebook();
+
+  const bar = page.locator(".operation-bar");
+  const panel = page.locator(".details .conflicts");
+  const file = (name) => panel.locator(".file", { hasText: name });
+  const heading = panel.locator("h3");
+  const commit = page.locator(".commit-button");
+
+  await step("says what's wrong in each conflicted file, and holds the commit until they're fixed", async () => {
+    await bar.getByText("0 of 3 files fixed.").waitFor({ timeout: 10_000 });
+    const said = (await bar.locator(".operation-text").innerText()).replace(/\s+/g, " ").trim();
+    expect(said === "Merging smoke/version into main. 0 of 3 files fixed.", `the bar says "${said}"`);
+    await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
+    for (const [name, note] of [["filter.tsx", "1 conflict"], ["note.ts", "They deleted it"], ["store.ts", "1 conflict"]]) {
+      const shown = await file(name).locator(".file-note").innerText();
+      expect(shown === note, `${name}: "${shown}", not "${note}"`);
+    }
+    expect((await commit.innerText()) === "Fix the conflicts first" && (await commit.isDisabled()), "it can be committed with conflicts");
+    await accessible("your changes while a merge is stopped");
+  });
+
+  await step("asks whether to keep a file the other side deleted", async () => {
+    await file("note.ts").click();
+    const view = page.locator(".diff-view");
+    await view.getByText("You changed this file, and smoke/version deleted it").waitFor({ timeout: 10_000 });
+    await view.locator(".diff-row.added", { hasText: "Pinned notes come first." }).waitFor({ timeout: 10_000 });
+    await view.locator(".conflict-side-commit", { hasText: "Version 3, with pinned notes · Maya Chen" }).waitFor({ timeout: 10_000 });
+    await view.locator(".conflict-side-commit", { hasText: "Move the note model · Priya Nair" }).waitFor({ timeout: 10_000 });
+    // One of them is open, so the bar doesn't offer to open one.
+    expect((await bar.getByRole("button", { name: "Fix conflicts" }).count()) === 0, "the bar offers to fix the conflict that's open");
+    await accessible("a file the other side deleted");
+    // 1 keeps mine: the file.
+    await page.keyboard.press("1");
+    await page.locator(".toast", { hasText: "Kept note.ts" }).waitFor({ timeout: 10_000 });
+    expect(existsSync(join(folder, "src/note.ts")), "the file was deleted");
+    await heading.getByText("1 of 3 fixed").waitFor({ timeout: 10_000 });
+    expect((await file("note.ts").locator(".file-note").innerText()) === "Kept the file", "it doesn't say the file was kept");
+    await dismissToast();
+  });
+
+  await step("puts a fixed file's conflict back, and deletes the file instead", async () => {
+    await file("note.ts").getByRole("button", { name: /^Put the conflict back/ }).click();
+    await heading.getByText("0 of 3 fixed").waitFor({ timeout: 10_000 });
+    await dismissToast();
+    await file("note.ts").click();
+    await page.locator(".diff-view").getByRole("button", { name: "Delete it" }).click();
+    await page.locator(".toast", { hasText: "Deleted note.ts" }).waitFor({ timeout: 10_000 });
+    expect(!existsSync(join(folder, "src/note.ts")), "the file is still there");
+    await dismissToast();
+  });
+
+  await step("resolves a merge conflict here, conflict by conflict, and undoes it", async () => {
+    await file("store.ts").click();
+    const card = page.locator(".conflict-card").first();
+    await card.waitFor({ timeout: 10_000 });
+    const save = page.getByRole("button", { name: "Save and mark resolved" });
+    expect(await save.isDisabled(), "saving before every conflict was resolved");
+    await card.getByRole("button", { name: "Theirs", exact: true }).click();
+    await save.click();
+    await page.locator(".toast", { hasText: "Resolved the conflicts in store.ts" }).waitFor({ timeout: 10_000 });
+    expect(!git(["ls-files", "-u"]).includes("store.ts"), "still conflicted after saving");
+    expect(read("src/store.ts").includes("const VERSION = 4;"), "theirs wasn't kept");
+    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    await page.locator(".toast", { hasText: "Put the conflicts back" }).waitFor({ timeout: 10_000 });
+    expect(read("src/store.ts").includes("<<<<<<<"), "the conflict didn't come back");
+    await dismissToast();
+    await page.keyboard.press("Escape");
+    await page.locator(".diff-view").waitFor({ state: "detached", timeout: 5000 });
+  });
+
+  await step("commits the merge once every file is fixed", async () => {
+    await panel.getByRole("button", { name: "All mine" }).click();
+    await heading.getByText("3 of 3 fixed").waitFor({ timeout: 10_000 });
+    await bar.getByText("All 3 files are fixed.").waitFor({ timeout: 10_000 });
+    await dismissToast();
+    expect((await commit.innerText()) === "Commit merge", `the commit button says "${await commit.innerText()}"`);
+    await accessible("a merge with every conflict fixed");
+    await commit.click();
+    await bar.waitFor({ state: "detached", timeout: 10_000 });
+    expect(git(["rev-list", "--parents", "-1", "HEAD"]).split(" ").length === 3, "it isn't a merge");
+    expect(read("src/store.ts").includes("const VERSION = 3;"), "mine wasn't kept");
+    await dismissToast();
+  });
+
+  await step("says which commit a rebase stopped at", async () => {
+    git(["reset", "-q", "--hard", "HEAD~1"]);
+    git(["switch", "-q", "smoke/version"]);
+    stops("rebase", "main");
+    await page.keyboard.press("F5");
+    await bar.getByText("Commit 1 of 2: Version 4").waitFor({ timeout: 10_000 });
+    const said = (await bar.locator(".operation-text").innerText()).replace(/\s+/g, " ").trim();
+    expect(said === "Rebasing smoke/version onto main. Commit 1 of 2: Version 4", `the bar says "${said}"`);
+    expect((await bar.locator(".operation-steps i").count()) === 2, "it doesn't show the two commits");
+    // Opens the file to fix, from wherever you are.
+    await bar.getByRole("button", { name: "Fix conflicts" }).click();
+    await page.locator(".diff-title", { hasText: "store.ts" }).waitFor({ timeout: 10_000 });
+    await page.locator(".conflict-card").first().waitFor({ timeout: 10_000 });
+    await page.keyboard.press("Escape");
+    await bar.getByRole("button", { name: "Abort rebase" }).click();
+    await bar.waitFor({ state: "detached", timeout: 10_000 });
+    await dismissToast();
+  });
+}

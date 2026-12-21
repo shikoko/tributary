@@ -1,4 +1,4 @@
-import type { CommitRow, DiffSource, FileChange, WorktreeStatus } from "../api";
+import type { CommitRow, ConflictedFile, DiffSource, FileChange, WorktreeStatus } from "../api";
 import { shortId } from "./format";
 import { t } from "../i18n";
 
@@ -8,6 +8,8 @@ export interface DiffTarget {
   source: DiffSource;
   /** Like "In 1a2b3c4" or "Staged". */
   label: string;
+  /** What's wrong in it, for a file with conflicts. */
+  conflict?: ConflictedFile;
 }
 
 /** The commit a file's changes are from, among the list's commits, and the way to the one before or after it. */
@@ -48,8 +50,9 @@ export function worktreeTargets(status: WorktreeStatus | null | undefined): Diff
   if (!status) return [];
   const conflicted = status.unstaged.filter((file) => file.status === "conflicted");
   const unstaged = status.unstaged.filter((file) => file.status !== "conflicted");
+  const conflicts = new Map(status.conflicts.map((conflict) => [conflict.path, conflict]));
   return [
-    ...conflicted.filter(showable).map((file) => ({ file, source: { kind: "unstaged" } as DiffSource, label: t("diffTargets.conflicted") })),
+    ...conflicted.filter(showable).map((file) => ({ file, source: { kind: "unstaged" } as DiffSource, label: t("diffTargets.conflicted"), conflict: conflicts.get(file.path) })),
     ...status.staged.filter(showable).map((file) => ({ file, source: { kind: "staged" } as DiffSource, label: t("diffTargets.staged") })),
     ...unstaged.filter(showable).map((file) => ({ file, source: { kind: "unstaged" } as DiffSource, label: file.status === "untracked" ? t("diffTargets.newNotStaged") : t("diffTargets.notStaged") })),
   ];
@@ -60,7 +63,9 @@ const sameSource = (a: DiffSource, b: DiffSource) =>
     ? b.kind === "commit" && a.id === b.id
     : a.kind === "range"
       ? b.kind === "range" && a.from === b.from && a.to === b.to
-      : a.kind === b.kind;
+      : a.kind === "conflict"
+        ? b.kind === "conflict" && a.from === b.from && a.to === b.to
+        : a.kind === b.kind;
 
 /**
  * Where `path` (shown from `source`) is among `targets`. A file you just staged or unstaged

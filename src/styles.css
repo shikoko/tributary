@@ -49,6 +49,7 @@
 @import "./styles/submodules-and-repo-settings.css";
 @import "./styles/media-and-files.css";
 @import "./styles/conflicts-and-compare.css";
+@import "./styles/conflict-files.css";
 @import "./styles/blame-and-team.css";
 @import "./styles/team.css";
 @import "./styles/team-panels.css";

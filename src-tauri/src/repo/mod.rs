@@ -3,6 +3,7 @@
 
 mod bisect;
 mod compare;
+mod conflicts;
 mod details;
 mod operation;
 mod reflog;
@@ -19,8 +20,12 @@ use crate::error::{Error, Result};
 
 pub use bisect::Bisect;
 pub use compare::{Comparison, MissingCommits, compare, missing};
+pub use conflicts::{ConflictKind, ConflictedFile, FixedWith, MAX_CONFLICT_BYTES};
+pub(crate) use conflicts::{mergeable_text, sides_swapped};
 pub use details::{CommitDetails, CommitSignature, Person, SignatureStatus, details};
-pub use operation::{EDITING_MARKER, EditingCommit, Operation, OperationKind, editing};
+pub use operation::{
+    EDITING_MARKER, EditingCommit, Operation, OperationKind, OperationProgress, editing,
+};
 pub use reflog::{ReflogEntry, reflog};
 pub use refs::{HiddenRef, Rebased, RefKind, RefLabel, Upstream, is_long_lived_branch};
 pub(crate) use refs::{

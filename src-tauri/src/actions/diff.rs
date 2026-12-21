@@ -11,6 +11,7 @@ use super::support::LITERAL;
 use super::validate::{check_file_paths, commit_id};
 use crate::error::{Error, Result};
 use crate::git::Git;
+use crate::repo::sides_swapped;
 
 mod media;
 mod parsing;
@@ -45,6 +46,22 @@ pub enum DiffSource {
     Unstaged,
     /// From one commit to another (comparing two commits or branches).
     Range { from: String, to: String },
+    /// Between two of the versions git has of a conflicted file.
+    Conflict {
+        from: ConflictVersion,
+        to: ConflictVersion,
+    },
+}
+
+/// One of the versions git has of a conflicted file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum ConflictVersion {
+    /// What it was before either side changed it.
+    Base,
+    /// The checked-out branch's (for a rebase, the branch being rebased).
+    Mine,
+    Theirs,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -97,6 +114,17 @@ pub struct FileDiff {
     pub submodule: Option<SubmoduleChange>,
 }
 
+impl ConflictVersion {
+    /// Its number in git's index. While rebasing, git's "ours" (2) is the other side.
+    fn stage(self, swapped: bool) -> u8 {
+        match (self, swapped) {
+            (Self::Base, _) => 1,
+            (Self::Mine, false) | (Self::Theirs, true) => 2,
+            (Self::Theirs, false) | (Self::Mine, true) => 3,
+        }
+    }
+}
+
 /// Where each side of a change is: a blob git can show, a file in the working tree, or
 /// nothing (the file was added or deleted).
 enum Side {
@@ -147,6 +175,15 @@ pub fn file_diff(
     };
     let output = if untracked {
         new_file_diff(&git.workdir().join(file))
+    } else if matches!(source, DiffSource::Conflict { .. }) {
+        // git can't compare with a version a side doesn't have: copies of them are compared.
+        let limit = Some(MAX_TEXT_BYTES);
+        let before = read_side(&git, &plan.before, file, false, limit);
+        let after = read_side(&git, &plan.after, file, false, limit);
+        text_diff(&git, file, &before, &after, ignore_whitespace).unwrap_or_else(|| {
+            diff.binary = true;
+            String::new()
+        })
     } else {
         git.run_with_env(&args, &LITERAL)?
     };
@@ -333,6 +370,17 @@ fn plan(
             before: Side::Blob(format!(":{file}")),
             after: Side::Worktree,
         },
+        DiffSource::Conflict { from, to } => {
+            let swapped = sides_swapped(repo);
+            let side = |version: &ConflictVersion| {
+                Side::Blob(format!(":{}:{file}", version.stage(swapped)))
+            };
+            Plan {
+                revisions: Vec::new(),
+                before: side(from),
+                after: side(to),
+            }
+        }
     })
 }
 

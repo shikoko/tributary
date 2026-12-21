@@ -223,6 +223,7 @@ commands! {
         team_activity(path: String, days: u32) -> actions::TeamActivity;
         blame_file(path: String, file: String, at: Option<String>) -> actions::Blame;
         conflict_text(path: String, file: String) -> actions::ConflictText;
+        conflict_sides(path: String, file: String) -> actions::ConflictSides;
         lfs_storage(path: String) -> Option<actions::LfsStorage>;
         avatars(path: String, emails: Vec<String>) -> std::collections::HashMap<String, Option<String>>;
         pull_requests(path: String) -> Vec<github::PullRequest>;

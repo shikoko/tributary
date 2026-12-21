@@ -106,6 +106,14 @@ export const CheckIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Putting something back as it was. */
+export const UndoIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M6 3 3 6l3 3" />
+    <path d="M3 6h6.5a3.5 3.5 0 0 1 0 7H6" />
+  </Icon>
+);
+
 export const CopyIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />

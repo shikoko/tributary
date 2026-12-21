@@ -133,6 +133,15 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
     setBlameAt(null);
     setDiffAt({ origin: requestOrigin, source: { kind: "range", from: request.base, to: request.head }, path: file.path });
   };
+  /** The first of your files that still has conflicts, to fix it. */
+  const fixConflicts = () => {
+    const first = worktreeTargets(snapshot.worktree).find((target) => target.conflict);
+    select(WORKTREE_ID);
+    if (!first) return;
+    setBlameAt(null);
+    closeOthers();
+    setDiffAt({ origin: WORKTREE_ID, source: first.source, path: first.file.path });
+  };
   const showBlame = (path: string, source: DiffSource) => {
     setDiffAt(null);
     closeOthers();
@@ -155,6 +164,7 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
     shownDiff,
     showChanges,
     showRequestChanges,
+    fixConflicts,
     overRequest,
     stepDiff,
     closeDiff,

@@ -5,7 +5,7 @@ import { overlapTitle } from "../lib/elsewhere";
 import { lockOwner } from "../lib/locks";
 import { relativeTime } from "../lib/format";
 import { FileKindIcon } from "./FileKindIcon";
-import { BranchIcon, ChevronRightIcon, CommentIcon, FolderIcon, LockIcon } from "./Icons";
+import { BranchIcon, CheckIcon, ChevronRightIcon, CommentIcon, FolderIcon, LockIcon } from "./Icons";
 import type { FolderRow } from "../lib/fileTree";
 import { locale, t } from "../i18n";
 
@@ -19,6 +19,9 @@ export const FILE_STATUS: Record<FileChange["status"], { letter: string; role: s
   untracked: { letter: "?", role: "teal", label: t("fileLine.untracked") },
   conflicted: { letter: "!", role: "danger", label: t("fileLine.conflicted") },
 };
+
+/** A conflicted file that's fixed: a tick, not a letter. */
+const FIXED = { letter: "", role: "added", label: t("fileLine.fixed") };
 
 interface FileLineProps {
   file: FileChange;
@@ -41,6 +44,12 @@ interface FileLineProps {
   depth?: number;
   /** How many comments a pull request has on its lines. */
   comments?: number;
+  /** A few words about it in its folder's place, like "3 conflicts" for a conflicted file. */
+  note?: string;
+  /** With a note, its folder too: another file listed has the same name. */
+  withFolder?: boolean;
+  /** A conflicted file that's fixed: ticked. */
+  fixed?: boolean;
 }
 
 /** "Locked by you" or "Locked by rosa 2 days ago". */
@@ -49,9 +58,9 @@ export function lockTitle(lock: Lock): string {
   return t("fileLine.lockedByLockownerValue", { lockOwner: lockOwner(lock), value: Number.isNaN(when) ? "" : ` ${relativeTime(when / 1000)}` });
 }
 
-export function FileLine({ file, action, choices, lock, highlighted, onContextMenu, elsewhere, onOpen, shown, depth, comments }: FileLineProps) {
+export function FileLine({ file, action, choices, lock, highlighted, onContextMenu, elsewhere, onOpen, shown, depth, comments, note, withFolder, fixed }: FileLineProps) {
   const inTree = depth !== undefined;
-  const status = FILE_STATUS[file.status];
+  const status = fixed ? FIXED : FILE_STATUS[file.status];
   // Untracked folders are listed as "dir/" when everything inside them is new.
   const isFolder = file.path.endsWith("/");
   const path = isFolder ? file.path.slice(0, -1) : file.path;
@@ -66,7 +75,7 @@ export function FileLine({ file, action, choices, lock, highlighted, onContextMe
   const open = onOpen && !isFolder ? () => onOpen(file) : undefined;
   return (
     <li
-      className={`file${highlighted ? " highlighted" : ""}${choices ? " with-choices" : ""}${open ? " openable" : ""}${shown ? " shown" : ""}${inTree ? " in-tree" : ""}`}
+      className={`file${highlighted ? " highlighted" : ""}${choices ? " with-choices" : ""}${open ? " openable" : ""}${shown ? " shown" : ""}${inTree ? " in-tree" : ""}${fixed ? " fixed" : ""}`}
       style={inTree ? ({ "--depth": depth } as CSSProperties) : undefined}
       title={lock ? `${title}\n${lockTitle(lock)}` : title}
       tabIndex={open ? 0 : undefined}
@@ -89,7 +98,7 @@ export function FileLine({ file, action, choices, lock, highlighted, onContextMe
       }
     >
       <span className="file-status" style={{ color: `var(--${status.role})`, background: `rgb(var(--${status.role}-rgb) / 0.14)` }}>
-        <span className="chip-text">{status.letter}</span>
+        {fixed ? <CheckIcon size={11} /> : <span className="chip-text">{status.letter}</span>}
       </span>
       <FileKindIcon path={file.path} />
       <span className={`file-name${actorName ? " actor" : ""}`}>{name}</span>
@@ -104,7 +113,8 @@ export function FileLine({ file, action, choices, lock, highlighted, onContextMe
           <BranchIcon size={11} />
         </span>
       )}
-      {dir && (
+      {note && <span className="file-note">{note}</span>}
+      {dir && (!note || withFolder) && (
         <span className={`file-dir${actorName ? " actor" : ""}`}>
           <bdi>{dir}</bdi>
         </span>
@@ -125,7 +135,7 @@ export function FileLine({ file, action, choices, lock, highlighted, onContextMe
               disabled={choice.disabled}
               title={choice.title}
             >
-              {choice.label}
+              <span className="button-label">{choice.label}</span>
             </button>
           ))}
         </span>
