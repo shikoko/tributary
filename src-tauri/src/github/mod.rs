@@ -48,9 +48,10 @@ pub(crate) fn url(path: &str) -> String {
 }
 
 /// An HTTP client for GitHub's API (and GitLab's, Forgejo's and Bitbucket's), through the
-/// computer's proxy unless the tests' stand-in for GitHub is on this computer.
+/// computer's proxy unless the tests' stand-in for GitHub or GitLab is on this computer.
 pub(crate) fn client() -> Result<reqwest::Client> {
-    client_waiting(Duration::from_secs(20), api().is_none())
+    let stand_in = api().is_some() || crate::gitlab::stand_in().is_some();
+    client_waiting(Duration::from_secs(20), !stand_in)
 }
 
 /// An HTTP client that waits up to `timeout` for an answer, through the computer's proxy

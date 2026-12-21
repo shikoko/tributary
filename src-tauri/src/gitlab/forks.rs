@@ -176,7 +176,8 @@ async fn listing(host: &str) -> Result<Option<Vec<Fork>>> {
     let mut forks = Vec::new();
     for page in 1..=MOST_PAGES {
         let url = format!(
-            "https://{host}/api/v4/projects?owned=true&archived=false&per_page=100&page={page}"
+            "{}/api/v4/projects?owned=true&archived=false&per_page=100&page={page}",
+            super::server(host, None)
         );
         let raw: Vec<RawProject> =
             get(&client, &url, (&token, bearer), "list your projects").await?;
@@ -201,8 +202,8 @@ pub async fn status(fork: &Fork) -> Result<ForkStatus> {
         .ok_or("Sign in to GitLab in Settings to see your forks.")?;
     let compare = |project: u64, from: &str, to: &str, from_project: u64| {
         format!(
-            "https://{}/api/v4/projects/{project}/repository/compare?from={}&to={}&from_project_id={from_project}&straight=false",
-            fork.server,
+            "{}/api/v4/projects/{project}/repository/compare?from={}&to={}&from_project_id={from_project}&straight=false",
+            super::server(&fork.server, None),
             encode_path(from),
             encode_path(to)
         )

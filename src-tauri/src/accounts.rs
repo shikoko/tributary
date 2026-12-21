@@ -267,7 +267,7 @@ pub(crate) async fn gitlab_user(
     host: &str,
     token: &str,
 ) -> Result<Option<(GitLabAccount, bool)>> {
-    let url = format!("https://{host}/api/v4/user");
+    let url = format!("{}/api/v4/user", crate::gitlab::server(host, None));
     for bearer in [false, true] {
         let response = gitlab_get(client, &url, token, bearer).await?;
         match response.status().as_u16() {
@@ -407,7 +407,8 @@ pub async fn gitlab_repositories(host: &str, user: Option<&str>) -> Result<Vec<A
     let mut repos = Vec::new();
     for page in 1..=MOST_PAGES {
         let url = format!(
-            "https://{host}/api/v4/projects?membership=true&archived=false&order_by=last_activity_at&sort=desc&per_page=100&page={page}"
+            "{}/api/v4/projects?membership=true&archived=false&order_by=last_activity_at&sort=desc&per_page=100&page={page}",
+            crate::gitlab::server(&host, None)
         );
         let response = gitlab_get(&client, &url, &token, bearer).await?;
         if !response.status().is_success() {
