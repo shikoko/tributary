@@ -3,13 +3,11 @@ import { signInToBitbucket, type BitbucketAccount, type BitbucketStatus } from "
 import { BITBUCKET_SCOPES, NEW_BITBUCKET_TOKEN_URL } from "../lib/bitbucket";
 import { copyText } from "../lib/clipboard";
 import { openInBrowser } from "../lib/weblinks";
-import { Dialog } from "./Dialog";
+import { TextField } from "./signIn/fields";
+import { SignInDialog, useSignIn } from "./signIn/SignInDialog";
 import { Button } from "./ui/Button";
-import { Field } from "./ui/Field";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
-
-const CREDENTIAL_MANAGER_URL = "https://gh.io/gcm";
 
 interface Props {
   status: BitbucketStatus | null;
@@ -26,150 +24,77 @@ interface Props {
 export function BitbucketSignInDialog({ status, another = false, onCancel, onDone }: Props) {
   const [email, setEmail] = useState(another ? "" : (status?.account?.email ?? ""));
   const [token, setToken] = useState("");
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [signedIn, setSignedIn] = useState<BitbucketAccount | null>(null);
+  const signIn = useSignIn();
   const ready = email.trim() !== "" && token.trim() !== "";
 
-  const signIn = async () => {
-    if (running || !ready) return;
-    setRunning(true);
-    setError(null);
-    try {
-      const account = await signInToBitbucket(email, token);
-      if (account.gitNote) {
-        setSignedIn(account);
-        setRunning(false);
-      } else onDone(account);
-    } catch (e) {
-      setError(String(e));
-      setRunning(false);
-    }
+  const start = () => {
+    if (!ready) return;
+    void signIn.run(
+      "token",
+      () => signInToBitbucket(email, token),
+      (account) => (account.gitNote ? setSignedIn(account) : onDone(account)),
+    );
   };
 
-  if (signedIn) {
-    return (
-      <Dialog
-        title={t("bitbucketSignInDialog.signedInToBitbucketAsValue", { value: signedIn.username || signedIn.email })}
-        onCancel={() => onDone(signedIn)}
-        buttons={
-          <Button kind="primary" onClick={() => onDone(signedIn)} autoFocus>
-            {t("common.done")}
-          </Button>
-        }
-      >
-        <p>{t("bitbucketSignInDialog.tributaryShowsYourPullRequestsAnd")}</p>
-        <p className="hint warning">{signedIn.gitNote}</p>
-      </Dialog>
-    );
-  }
-
   return (
-    <Dialog
+    <SignInDialog
       title={another ? t("bitbucketSignInDialog.signInToAnotherBitbucketAccount") : t("bitbucketSignInDialog.signInToBitbucket")}
-      error={error}
-      busy={running}
+      intro={another ? t("bitbucketSignInDialog.yourOtherBitbucketAccountStaysSigned") : t("bitbucketSignInDialog.withYourSignInTributaryLists")}
+      signIn={signIn}
+      incomplete={!ready}
+      onSignIn={start}
       onCancel={onCancel}
-      buttons={
-        <>
-          <Button kind="secondary" onClick={onCancel} disabled={running}>
-            {t("common.cancel")}
-          </Button>
-          <Button kind="primary" onClick={signIn} disabled={running || !ready}>
-            {running ? t("common.checking") : t("common.signIn")}
-          </Button>
-        </>
+      noHelper={Boolean(status && !status.canKeepToken)}
+      note={
+        signedIn && {
+          title: t("bitbucketSignInDialog.signedInToBitbucketAsValue", { value: signedIn.username || signedIn.email }),
+          body: (
+            <>
+              <p>{t("bitbucketSignInDialog.tributaryShowsYourPullRequestsAnd")}</p>
+              <p className="hint warning">{signedIn.gitNote}</p>
+            </>
+          ),
+          onDone: () => onDone(signedIn),
+        }
       }
     >
-      {another ? (
-        <p>
-          {t("bitbucketSignInDialog.yourOtherBitbucketAccountStaysSigned")}
-        </p>
-      ) : (
-        <p>
-          {t("bitbucketSignInDialog.withYourSignInTributaryLists")}
-        </p>
-      )}
-      <form
-        className="dialog-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void signIn();
-        }}
-      >
-        <Field label={t("bitbucketSignInDialog.atlassianAccountEmail")}>
-          <input
-            className="text-input"
-            type="email"
-            value={email}
-            onChange={(event) => {
-              setEmail(event.target.value);
-              setError(null);
-            }}
-            placeholder={t("common.youExampleCom")}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            autoFocus={!email}
-            disabled={running}
-          />
-        </Field>
-        <Field label={t("bitbucketSignInDialog.apiToken")}>
-          <input
-            className="text-input"
-            type="password"
-            value={token}
-            onChange={(event) => {
-              setToken(event.target.value);
-              setError(null);
-            }}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            autoComplete="off"
-            autoFocus={Boolean(email)}
-            disabled={running}
-          />
-        </Field>
-        <div className="hint">
-          {tx("bitbucketSignInDialog.linkWithCreateApiToken", {
-            link: (
-              <Button type="button" kind="link" onClick={() => openInBrowser(NEW_BITBUCKET_TOKEN_URL)} data-url={NEW_BITBUCKET_TOKEN_URL}>
-                {t("bitbucketSignInDialog.makeAnApiToken")}
-              </Button>
-            ),
-          })}
-          <ul className="token-scopes">
-            {BITBUCKET_SCOPES.map((scope) => (
-              <li key={scope}>
-                <code>{scope}</code>
-              </li>
-            ))}
-          </ul>
-          <Button
-            type="button"
-            kind="link"
-            onClick={() => {
-              void copyText(BITBUCKET_SCOPES.join("\n")).then(() => setCopied(true));
-            }}
-          >
-            {copied ? t("common.copied") : t("bitbucketSignInDialog.copyTheScopes")}
-          </Button>
-        </div>
-        {status && !status.canKeepToken && (
-          <p className="hint warning">
-            {tx("common.gitHasNoCredentialHelperInstall", {
-              install: (
-                <Button type="button" kind="link" onClick={() => openInBrowser(CREDENTIAL_MANAGER_URL)} data-url={CREDENTIAL_MANAGER_URL}>
-                  {t("common.installGitCredentialManager")}
-                </Button>
-              ),
-            })}
-          </p>
-        )}
-        <button type="submit" hidden />
-      </form>
-    </Dialog>
+      <TextField
+        label={t("bitbucketSignInDialog.atlassianAccountEmail")}
+        type="email"
+        value={email}
+        onChange={signIn.typed(setEmail)}
+        placeholder={t("common.youExampleCom")}
+        autoFocus={!email}
+        disabled={signIn.busy}
+      />
+      <TextField label={t("bitbucketSignInDialog.apiToken")} value={token} onChange={signIn.typed(setToken)} secret autoFocus={Boolean(email)} disabled={signIn.busy} />
+      <div className="hint">
+        {tx("bitbucketSignInDialog.linkWithCreateApiToken", {
+          link: (
+            <Button type="button" kind="link" onClick={() => openInBrowser(NEW_BITBUCKET_TOKEN_URL)} data-url={NEW_BITBUCKET_TOKEN_URL}>
+              {t("bitbucketSignInDialog.makeAnApiToken")}
+            </Button>
+          ),
+        })}
+        <ul className="token-scopes">
+          {BITBUCKET_SCOPES.map((scope) => (
+            <li key={scope}>
+              <code>{scope}</code>
+            </li>
+          ))}
+        </ul>
+        <Button
+          type="button"
+          kind="link"
+          onClick={() => {
+            void copyText(BITBUCKET_SCOPES.join("\n")).then(() => setCopied(true));
+          }}
+        >
+          {copied ? t("common.copied") : t("bitbucketSignInDialog.copyTheScopes")}
+        </Button>
+      </div>
+    </SignInDialog>
   );
 }
