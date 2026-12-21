@@ -28,6 +28,17 @@ retry() {
   done
   return 1
 }
+# Downloads $2 to $1, unless Checks' "WSL images" step brought it back from the cache. A
+# download that can't connect in 20 seconds or takes over 4 minutes is tried again, twice.
+fetch() {
+  if [[ -s $1 ]]; then
+    echo "$(basename "$1") is cached"
+    return
+  fi
+  curl -fsSL --connect-timeout 20 --max-time 240 --retry 2 --retry-delay 15 --retry-all-errors \
+    -o "$1.part" "$2"
+  mv "$1.part" "$1"
+}
 
 # Windows Server 2025 comes without WSL.
 installed() { [[ $(wsl_says --status) != *"is not installed"* ]]; }
@@ -59,7 +70,7 @@ temp="$(cygpath -m "${RUNNER_TEMP:-$TEMP}")/wsl"
 mkdir -p "$temp"
 
 echo "Installing $debian"
-curl -fsSL --retry 3 -o "$temp/debian.wsl" "$debian_url"
+fetch "$temp/debian.wsl" "$debian_url"
 if [[ $(wsl_says --help) == *--from-file* ]]; then
   wsl --install --from-file "$(cygpath -w "$temp/debian.wsl")" --no-launch --name "$debian"
 else
@@ -82,7 +93,7 @@ if [[ $(in_debian whoami | tr -d '\r') != sam ]]; then
 fi
 
 echo "Installing $alpine"
-curl -fsSL --retry 3 -o "$temp/alpine.tar.gz" "$alpine_url"
+fetch "$temp/alpine.tar.gz" "$alpine_url"
 wsl --import "$alpine" "$(cygpath -w "$temp/$alpine")" "$(cygpath -w "$temp/alpine.tar.gz")"
 if wsl --distribution "$alpine" --exec sh -c 'command -v git'; then
   echo "::error::$alpine has git, and it's meant not to."

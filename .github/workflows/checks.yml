@@ -196,6 +196,17 @@ jobs:
           BITBUCKET_TEST_REPO: ${{ vars.BITBUCKET_TEST_REPO }}
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test bitbucket_live -- --ignored --nocapture
 
+      # The distributions' images for the WSL step, kept between runs so an unreachable
+      # download site (salsa.debian.org) doesn't stop them. A new wsl.sh downloads them again.
+      - name: WSL images
+        if: runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/wsl/debian.wsl
+            ${{ runner.temp }}/wsl/alpine.tar.gz
+          key: wsl-images-${{ hashFiles('.github/scripts/wsl.sh') }}
+
       # Repositories inside WSL run git there (src-tauri/tests/wsl.rs): a Debian with git and
       # an Alpine without.
       - name: WSL
