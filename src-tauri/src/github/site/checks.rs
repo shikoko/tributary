@@ -9,10 +9,13 @@ use crate::ci_log::{CheckLog, elsewhere, github_job, github_lines, seconds, stop
 use crate::error::Result;
 use crate::github::CheckState;
 use crate::requests::Check;
+use crate::said::{Said, said};
 use crate::site::CheckSite;
 
 /// What's said when running jobs again needs a sign-in GitHub doesn't have yet.
-const SIGN_IN: &str = "Sign in to GitHub first (Settings, Accounts).";
+fn sign_in() -> Said {
+    said!("failed.signInToSiteFirst", site = "GitHub")
+}
 
 impl CheckSite for GitHubSite {
     fn most_commits(&self) -> usize {
@@ -74,7 +77,7 @@ impl CheckSite for GitHubSite {
     }
 
     async fn rerun_failed(&self, id: &str) -> Result<String> {
-        let token = self.token.as_deref().ok_or(SIGN_IN)?;
+        let token = self.token.as_deref().ok_or_else(sign_in)?;
         let rerun = crate::github::ci::rerun_failed(&self.full_name, token, id).await?;
         Ok(rerun.said(false))
     }
@@ -120,8 +123,9 @@ impl CheckSite for GitHubSite {
     }
 
     async fn rerun_job(&self, url: &str) -> Result<String> {
-        let job = github_job(url, &self.full_name).ok_or("That isn't a GitHub Actions job.")?;
-        let token = self.token.as_deref().ok_or(SIGN_IN)?;
+        let job = github_job(url, &self.full_name)
+            .ok_or_else(|| said!("failed.thatIsntAGitHubActionsJob"))?;
+        let token = self.token.as_deref().ok_or_else(sign_in)?;
         crate::github::ci::rerun_job(&self.full_name, token, job).await?;
         Ok("Running the job again".to_owned())
     }

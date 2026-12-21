@@ -5,6 +5,7 @@ use serde::Deserialize;
 use super::{api_request, client};
 use crate::error::Result;
 use crate::issues::Issue;
+use crate::said::said;
 
 #[derive(Deserialize)]
 struct RawIssue {
@@ -75,7 +76,7 @@ pub(crate) async fn assigned(full_name: &str, token: &str) -> Result<Vec<Issue>>
         .map_err(|e| format!("Couldn't reach GitHub ({e})"))?
         .json()
         .await
-        .map_err(|_| "GitHub didn't accept the token git keeps: sign in again in Settings.")?;
+        .map_err(|_| said!("failed.siteRefusedTheToken", site = "GitHub"))?;
     let url = crate::github::url(&format!(
         "/repos/{full_name}/issues?assignee={}&state=open&sort=updated&per_page=50",
         me.login

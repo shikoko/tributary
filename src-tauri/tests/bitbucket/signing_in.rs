@@ -183,6 +183,11 @@ pub(super) fn refused_and_signed_out(bitbucket: &StandIn, repo: &TempRepo) {
         "{slow}"
     );
     assert!(slow.to_string().contains("in 2 minutes"), "{slow}");
+    // Said as a phrase whose count picks "minute" or "minutes" in the language in use.
+    assert_eq!(
+        serde_json::to_value(&slow).unwrap()["said"],
+        json!({ "key": "failed.bitbucketAskedToSlowDownFor", "values": { "count": 2 } })
+    );
     bitbucket.asked();
     assert!(wait(request_details(repo.path(), 5647)).is_err());
     assert!(bitbucket.asked().is_empty(), "asked while waiting");

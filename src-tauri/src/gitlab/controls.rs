@@ -8,6 +8,7 @@ use super::{Project, auth_mode, get};
 use crate::error::Result;
 use crate::github::client;
 use crate::requests::RequestChange;
+use crate::said::said;
 
 #[derive(Deserialize)]
 struct Raw {
@@ -46,9 +47,9 @@ pub(crate) async fn change(
     change: RequestChange,
 ) -> Result<String> {
     let client = client()?;
-    let bearer = auth_mode(&client, project, token).await?.ok_or(
-        "GitLab didn't accept the token git keeps for it. Push or fetch to sign in again.",
-    )?;
+    let bearer = auth_mode(&client, project, token)
+        .await?
+        .ok_or_else(|| said!("failed.gitLabRefusedTheToken"))?;
     let url = format!("{}/merge_requests/{iid}", project.api);
     let send = |request: reqwest::RequestBuilder| {
         let request = if bearer {

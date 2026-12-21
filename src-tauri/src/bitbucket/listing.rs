@@ -14,6 +14,7 @@ use super::{
 use crate::error::{Error, Result};
 use crate::git::Credential;
 use crate::github::{Forge, PullRequest};
+use crate::said::said;
 
 /// The fields the branch labels need, so each answer is small.
 const LIST_FIELDS: &str = "next,values.id,values.title,values.draft,values.author.display_name,values.author.nickname,values.source.branch.name,values.source.commit.hash,values.source.repository.full_name,values.links.html.href";
@@ -131,7 +132,7 @@ async fn open_pulls(
     }
     if answer.status == reqwest::StatusCode::TOO_MANY_REQUESTS {
         *QUIET_UNTIL.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now() + SLOW_DOWN);
-        return Err(waiting().unwrap_or_else(|| "Bitbucket asked Tributary to slow down.".into()));
+        return Err(waiting().unwrap_or_else(|| said!("failed.bitbucketAskedToSlowDown").into()));
     }
     if !answer.status.is_success() {
         // No access (a private repository without a sign-in): no badges.

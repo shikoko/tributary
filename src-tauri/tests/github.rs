@@ -93,7 +93,12 @@ fn without_signing_in(repo: &TempRepo, github: &StandIn) {
     let refused = wait(create_request(repo.path(), opening)).unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "Sign in to GitHub first (Settings, GitHub), or open it in the browser."
+        "Sign in to GitHub first (Settings, Accounts), or open it in the browser."
+    );
+    // Said as a phrase, so the interface shows it in the language in use.
+    assert_eq!(
+        serde_json::to_value(&refused).unwrap()["said"],
+        json!({ "key": "failed.signInToGitHubOrUseTheBrowser", "values": {} })
     );
     assert!(github.asked().is_empty());
 }

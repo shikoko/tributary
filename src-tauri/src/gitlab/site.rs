@@ -9,15 +9,20 @@ use crate::gitlab::Project;
 use crate::issues::Issue;
 use crate::requests::{NewRequest, RecentRequest, RequestChange, RequestDetails};
 use crate::reviews::{Conversation, MergeRequestOptions, ReviewVerdict};
+use crate::said::{Said, said};
 use crate::site::{IssueSite, RepoSite};
 
 mod checks;
 
 /// What's said when something needs a token git doesn't keep for the server yet.
-const NO_TOKEN: &str =
-    "Git has no token for this GitLab server yet: push or fetch once to sign in.";
+fn no_token() -> Said {
+    said!("failed.gitHasNoGitLabToken")
+}
+
 /// The same, for something that can be done on GitLab's own page instead.
-const SIGN_IN: &str = "Git has no token for this GitLab server yet: push or fetch once to sign in, or open it on GitLab.";
+fn sign_in() -> Said {
+    said!("failed.gitHasNoGitLabTokenOrOpenItThere")
+}
 
 /// A project on gitlab.com or another GitLab server.
 pub(crate) struct GitLabSite {
@@ -26,8 +31,8 @@ pub(crate) struct GitLabSite {
 }
 
 impl GitLabSite {
-    fn token(&self, missing: &'static str) -> Result<&str> {
-        self.token.as_deref().ok_or_else(|| missing.into())
+    fn token(&self, missing: fn() -> Said) -> Result<&str> {
+        self.token.as_deref().ok_or_else(|| missing().into())
     }
 }
 
@@ -53,14 +58,12 @@ impl RepoSite for GitLabSite {
     }
 
     async fn create(&self, request: &NewRequest) -> Result<PullRequest> {
-        let token = self.token(
-            "Git has no token for this GitLab server yet: push or fetch once to sign in, or open it in the browser.",
-        )?;
+        let token = self.token(|| said!("failed.gitHasNoGitLabTokenOrUseTheBrowser"))?;
         crate::gitlab::create(&self.project, token, request).await
     }
 
     async fn change(&self, number: u64, change: RequestChange) -> Result<String> {
-        crate::gitlab::controls::change(&self.project, self.token(NO_TOKEN)?, number, change).await
+        crate::gitlab::controls::change(&self.project, self.token(no_token)?, number, change).await
     }
 
     async fn recent(&self) -> Result<Vec<RecentRequest>> {
@@ -68,7 +71,7 @@ impl RepoSite for GitLabSite {
     }
 
     async fn publish_release(&self, tag: &str, title: &str, notes: &str) -> Result<String> {
-        let token = self.token(NO_TOKEN)?;
+        let token = self.token(no_token)?;
         crate::gitlab::publish_release(&self.project, token, tag, title, notes).await
     }
 
@@ -77,17 +80,17 @@ impl RepoSite for GitLabSite {
     }
 
     async fn comment(&self, number: u64, body: &str, thread: Option<&str>) -> Result<String> {
-        let token = self.token(SIGN_IN)?;
+        let token = self.token(sign_in)?;
         crate::gitlab::reviews::comment(&self.project, token, number, body, thread).await
     }
 
     async fn review(&self, number: u64, verdict: ReviewVerdict, body: &str) -> Result<String> {
-        let token = self.token(SIGN_IN)?;
+        let token = self.token(sign_in)?;
         crate::gitlab::reviews::review(&self.project, token, number, verdict, body).await
     }
 
     async fn merge(&self, number: u64, options: &MergeRequestOptions) -> Result<String> {
-        let token = self.token(SIGN_IN)?;
+        let token = self.token(sign_in)?;
         crate::gitlab::reviews::merge(&self.project, token, number, options).await
     }
 }
@@ -98,6 +101,6 @@ impl IssueSite for GitLabSite {
     }
 
     async fn assigned(&self) -> Result<Vec<Issue>> {
-        crate::gitlab::issues::assigned(&self.project, self.token(NO_TOKEN)?).await
+        crate::gitlab::issues::assigned(&self.project, self.token(no_token)?).await
     }
 }

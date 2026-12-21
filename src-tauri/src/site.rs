@@ -19,6 +19,7 @@ use crate::gitlab::site::GitLabSite;
 use crate::issues::Issue;
 use crate::requests::{Check, NewRequest, RecentRequest, RequestChange, RequestDetails};
 use crate::reviews::{Conversation, MergeRequestOptions, ReviewVerdict};
+use crate::said::said;
 
 /// A repository's site, with the sign-in git keeps for it.
 pub(crate) enum Site {
@@ -149,7 +150,7 @@ pub(crate) fn site(path: &Path) -> Result<Site> {
         let sign_in = crate::bitbucket::stored_sign_in(path);
         return Ok(Site::Bitbucket(BitbucketSite { repo, sign_in }));
     }
-    Err("This repository isn't on GitHub, GitLab, Bitbucket or a Forgejo server.".into())
+    Err(said!("failed.thisRepositoryIsntOnASite").into())
 }
 
 /// The repository's site (see [`site`]).

@@ -15,6 +15,7 @@ use crate::error::Result;
 use crate::git::Credential;
 use crate::github::PullRequest;
 use crate::requests::{NewRequest, RecentRequest};
+use crate::said::said;
 
 mod conversation;
 mod details;
@@ -190,7 +191,7 @@ pub(crate) async fn create(
     let (pull, _) = from_repo(vec![raw], repo)
         .into_iter()
         .next()
-        .ok_or("Bitbucket opened it, but from another repository.")?;
+        .ok_or_else(|| said!("failed.bitbucketOpenedItFromAnotherRepository"))?;
     Ok(pull)
 }
 

@@ -9,6 +9,7 @@ use crate::ci_log::CheckLog;
 use crate::error::Result;
 use crate::github::CheckState;
 use crate::requests::Check;
+use crate::said::said;
 use crate::site::CheckSite;
 
 impl CheckSite for ForgejoSite {
@@ -52,11 +53,7 @@ impl CheckSite for ForgejoSite {
     }
 
     async fn rerun_failed(&self, _: &str) -> Result<String> {
-        Err(format!(
-            "Tributary can't run {}'s jobs again yet: run them there.",
-            self.repo.site()
-        )
-        .into())
+        Err(said!("failed.cantRunSitesJobsAgainYet", site = self.repo.site()).into())
     }
 
     /// Forgejo's job logs come later: its page has them.
@@ -71,10 +68,6 @@ impl CheckSite for ForgejoSite {
     }
 
     async fn rerun_job(&self, _: &str) -> Result<String> {
-        Err(format!(
-            "Tributary can't run {}'s jobs again yet: run it there.",
-            self.repo.site()
-        )
-        .into())
+        Err(said!("failed.cantRunSitesJobAgainYet", site = self.repo.site()).into())
     }
 }

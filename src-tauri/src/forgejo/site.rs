@@ -10,6 +10,7 @@ use crate::github::{Forge, PullRequest};
 use crate::issues::Issue;
 use crate::requests::{NewRequest, RecentRequest, RequestChange, RequestDetails};
 use crate::reviews::{Conversation, MergeRequestOptions, ReviewVerdict};
+use crate::said::said;
 use crate::site::{IssueSite, RepoSite};
 
 mod checks;
@@ -53,9 +54,9 @@ impl RepoSite for ForgejoSite {
     }
 
     async fn change(&self, _: u64, _: RequestChange) -> Result<String> {
-        Err(format!(
-            "Tributary can't change pull requests on {} yet: change it there.",
-            self.repo.site()
+        Err(said!(
+            "failed.cantChangePullRequestsOnSiteYet",
+            site = self.repo.site()
         )
         .into())
     }
@@ -65,9 +66,9 @@ impl RepoSite for ForgejoSite {
     }
 
     async fn publish_release(&self, _: &str, _: &str, _: &str) -> Result<String> {
-        Err(format!(
-            "Tributary can't publish releases on {} yet: publish it there.",
-            self.repo.site()
+        Err(said!(
+            "failed.cantPublishReleasesOnSiteYet",
+            site = self.repo.site()
         )
         .into())
     }
@@ -96,10 +97,10 @@ impl IssueSite for ForgejoSite {
     }
 
     async fn assigned(&self) -> Result<Vec<Issue>> {
-        let sign_in = self.sign_in.as_ref().ok_or_else(|| {
-            let site = self.repo.site();
-            format!("Sign in to {site} (Settings, Accounts) to see the issues assigned to you.")
-        })?;
+        let sign_in = self
+            .sign_in
+            .as_ref()
+            .ok_or_else(|| said!("failed.signInToSiteForYourIssues", site = self.repo.site()))?;
         crate::forgejo::issues::assigned(&self.repo, sign_in).await
     }
 }

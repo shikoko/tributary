@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 use crate::error::Error;
+use crate::said::said;
 
 /// The scope an old-style scope name in an error stands for, as an API token's are named:
 /// "pullrequest:write" → "write:pullrequest:bitbucket".
@@ -94,7 +95,7 @@ pub(crate) fn explain(
 ) -> Error {
     let message = error_message(body);
     match status.as_u16() {
-        401 if signed_in => "Bitbucket didn't accept the sign-in git keeps for it: sign in again (Settings, Accounts).".into(),
+        401 if signed_in => said!("failed.bitbucketRefusedTheSignIn").into(),
         401 => format!("Sign in to Bitbucket (Settings, Accounts) to {doing}.").into(),
         403 => {
             let scopes = missing_scopes(body);
@@ -115,7 +116,9 @@ pub(crate) fn explain(
         }
         404 => match message {
             Some(message) => format!("Bitbucket couldn't {doing}: {message}").into(),
-            None => format!("Bitbucket couldn't {doing}: it isn't there, or you can't see it.").into(),
+            None => {
+                format!("Bitbucket couldn't {doing}: it isn't there, or you can't see it.").into()
+            }
         },
         _ => {
             let message = message.unwrap_or_else(|| format!("{status}."));

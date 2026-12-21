@@ -17,6 +17,7 @@ use crate::forks::{
 use crate::git::Credential;
 use crate::github::client;
 use crate::requests::error_message;
+use crate::said::said;
 
 /// Repositories are listed this many at a time (most servers give no more).
 const PAGE: usize = super::PAGE;
@@ -261,9 +262,12 @@ async fn listing(host: &str, site: &str) -> Result<Option<Vec<Fork>>> {
 /// How `fork`'s branch compares with its original's: the original's commits it doesn't
 /// have (asked of the fork), and its own (asked of the original).
 pub async fn status(fork: &Fork) -> Result<ForkStatus> {
-    let sign_in = kept(&fork.server)
-        .await?
-        .ok_or_else(|| format!("Sign in to {} in Settings to see your forks.", fork.site))?;
+    let sign_in = kept(&fork.server).await?.ok_or_else(|| {
+        said!(
+            "failed.signInToSiteToSeeYourForks",
+            site = fork.site.as_str()
+        )
+    })?;
     let client = client()?;
     let compare = |owner: &str, name: &str, base: &str, head_owner: &str, head: &str| {
         format!(
@@ -308,9 +312,12 @@ pub async fn status(fork: &Fork) -> Result<ForkStatus> {
 /// Sync `fork`'s branch with its original's on the server, as its Sync fork button does;
 /// None when the server has no Sync fork.
 pub async fn sync(fork: &Fork) -> Result<Option<ForkSync>> {
-    let sign_in = kept(&fork.server)
-        .await?
-        .ok_or_else(|| format!("Sign in to {} in Settings to sync your forks.", fork.site))?;
+    let sign_in = kept(&fork.server).await?.ok_or_else(|| {
+        said!(
+            "failed.signInToSiteToSyncYourForks",
+            site = fork.site.as_str()
+        )
+    })?;
     let url = format!(
         "https://{}/api/v1/repos/{}/{}/sync_fork/{}",
         fork.server,

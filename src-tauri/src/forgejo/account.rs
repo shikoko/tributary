@@ -13,6 +13,7 @@ use crate::accounts::{
 use crate::error::{Error, Result};
 use crate::git::Credential;
 use crate::github;
+use crate::said::said;
 
 /// You, on a Forgejo server.
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -46,11 +47,7 @@ pub struct ForgejoStatus {
 
 /// A Forgejo server's name, from what was typed: "https://Codeberg.org/" → "codeberg.org".
 pub fn forgejo_host(input: &str) -> Result<String> {
-    server_name(input).ok_or_else(|| {
-        Error::Message(
-            "That isn't a server's name: type it like codeberg.org or git.example.org.".into(),
-        )
-    })
+    server_name(input).ok_or_else(|| said!("failed.thatIsntAServersName").into())
 }
 
 /// How to ask a server who you are: with a token alone (signing in), or with what git
@@ -132,7 +129,7 @@ pub async fn sign_in(host: &str, token: &str) -> Result<ForgejoAccount> {
     let site = site_name(&host);
     let token = token.trim().to_owned();
     if token.is_empty() || token.contains(char::is_whitespace) {
-        return Err(format!("Paste the token {site} made for you.").into());
+        return Err(said!("failed.pasteTheTokenSiteMadeForYou", site).into());
     }
     let account = you(&github::client()?, &host, Who::Token(&token))
         .await?

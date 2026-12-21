@@ -16,6 +16,7 @@ use super::{
 use crate::accounts::{AccountRepo, LOOKUP, NOWHERE_TO_KEEP, forget_sign_in, git, keep_sign_in};
 use crate::error::{Error, Result};
 use crate::git::Credential;
+use crate::said::said;
 
 /// At most this many workspaces have their repositories listed.
 const MOST_WORKSPACES: usize = 10;
@@ -235,7 +236,7 @@ fn checked_email(email: &str) -> Result<String> {
     if fits {
         Ok(email.to_owned())
     } else {
-        Err("Type the email address of your Atlassian account.".into())
+        Err(said!("failed.typeYourAtlassianEmail").into())
     }
 }
 
@@ -245,7 +246,7 @@ pub async fn sign_in(email: &str, token: &str) -> Result<BitbucketAccount> {
     let email = checked_email(email)?;
     let token = token.trim().to_owned();
     if token.is_empty() || token.contains(char::is_whitespace) {
-        return Err("Paste the API token Atlassian made for you.".into());
+        return Err(said!("failed.pasteTheAtlassianAPIToken").into());
     }
     let client = client()?;
     let sign_in = Credential {

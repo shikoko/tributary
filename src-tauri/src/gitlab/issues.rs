@@ -6,6 +6,7 @@ use super::{Project, auth_mode, get};
 use crate::error::Result;
 use crate::github::client;
 use crate::issues::Issue;
+use crate::said::said;
 
 #[derive(Deserialize)]
 struct RawIssue {
@@ -72,9 +73,7 @@ pub(crate) async fn issues(
 pub(crate) async fn assigned(project: &Project, token: &str) -> Result<Vec<Issue>> {
     let client = client()?;
     let (token, bearer) = auth(&client, project, Some(token)).await?;
-    let token = token.ok_or(
-        "GitLab didn't accept the token git keeps for it: push or fetch to sign in again.",
-    )?;
+    let token = token.ok_or_else(|| said!("failed.gitLabRefusedTheToken"))?;
     let url = format!(
         "{}/issues?scope=assigned_to_me&state=opened&order_by=updated_at&per_page=50",
         project.api

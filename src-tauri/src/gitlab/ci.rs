@@ -9,6 +9,7 @@ use crate::ci::{Rerun, failed_and_cancelled};
 use crate::error::Result;
 use crate::github::{CheckState, client};
 use crate::requests::{Check, sort_checks};
+use crate::said::said;
 
 #[derive(Deserialize)]
 struct RawCommit {
@@ -128,12 +129,10 @@ pub(crate) async fn pipeline_jobs(
 pub(crate) async fn retry_pipeline(project: &Project, token: &str, sha: &str) -> Result<Rerun> {
     let client = client()?;
     let (token, bearer) = bearer(&client, project, Some(token)).await;
-    let token = token.ok_or(
-        "GitLab didn't accept the token git keeps for it. Push or fetch to sign in again.",
-    )?;
+    let token = token.ok_or_else(|| said!("failed.gitLabRefusedTheToken"))?;
     let pipeline = last_pipeline(&client, project, Some(&token), bearer, sha)
         .await
-        .ok_or("That commit has no pipeline on GitLab.")?;
+        .ok_or_else(|| said!("failed.thatCommitHasNoPipelineOnGitLab"))?;
     // Which of its jobs failed and which were cancelled, to say so (when they can't be read,
     // that it's the failed ones).
     let url = format!(
@@ -194,9 +193,7 @@ pub(crate) async fn job_trace(
 pub(crate) async fn retry_job(project: &Project, token: &str, job: u64) -> Result<()> {
     let client = client()?;
     let (token, bearer) = bearer(&client, project, Some(token)).await;
-    let token = token.ok_or(
-        "GitLab didn't accept the token git keeps for it. Push or fetch to sign in again.",
-    )?;
+    let token = token.ok_or_else(|| said!("failed.gitLabRefusedTheToken"))?;
     let post = client.post(format!("{}/jobs/{job}/retry", project.api));
     let post = if bearer {
         post.bearer_auth(&token)
