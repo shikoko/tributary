@@ -289,7 +289,7 @@ The Website workflow (`.github/workflows/website.yml`) publishes it on GitHub Pa
 | `src-tauri/src/updates.rs` | Finds, downloads and installs new versions from the GitHub releases |
 | `src-tauri/tests/` | Integration tests, one file per area, on throwaway repositories |
 | `src-tauri/examples/headless.rs` | The app's commands without a window, for the browser preview: the same functions, from the command list, except the few that need the app itself (its window, its events, the files it's installed with), which have their own versions here or a fake in `tools/preview/shim.js` |
-| `src/App.tsx` | Connects the parts: the tabs, the open repository or the start screen, and what opens over them |
+| `src/App.tsx` | Connects the parts: the tabs, the open repository or the start screen, and what opens over them. What its menus, shortcuts and command palette run is put together in `src/app/useAppCommands.tsx`, and what goes on by itself (watching for changes, fetching, syncing forks) in `src/app/useBackgroundWork.ts` |
 | `src/app/` | The app's state, in hooks (the open repository, tabs, selection, search, highlighting, actions, per-repository settings, …), and its screens, menus, command palette and dialogs |
 | `src/api/` | The commands the frontend calls, one file per area; the shapes of what they take and give back are in `generated.ts`, made from the Rust types (see [Test](#test)) |
 | `src/menus/` | The right-click menus of commits, branch and tag labels and the sidebar |
