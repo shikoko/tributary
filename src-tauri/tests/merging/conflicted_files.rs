@@ -357,3 +357,54 @@ fn a_cherry_pick_and_a_revert_say_whose_each_side_is() {
     assert_eq!(sides.mine.unwrap().id, later);
     assert_eq!(sides.theirs.unwrap().id, mine);
 }
+
+#[test]
+fn finds_who_changed_the_lines_of_each_conflict() {
+    let mut repo = TempRepo::new("conflict-lines");
+    with_identity(&repo);
+    let file = |top: &str, middle: &str, end: &str| {
+        let gap = "same\n".repeat(8);
+        format!("{top}\n{gap}{middle}\n{gap}{end}\n")
+    };
+    repo.commit("a.txt", &file("top", "middle", "end"));
+    repo.git(&["switch", "--quiet", "--create", "feature"]);
+    repo.commit("a.txt", &file("their top", "middle", "end"));
+    let their_top = head(&repo);
+    repo.commit("a.txt", &file("their top", "their middle", "their end"));
+    let their_rest = head(&repo);
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.commit("a.txt", &file("my top", "my middle", "end"));
+    let only_mine = head(&repo);
+
+    let ids = |repo: &TempRepo| -> Vec<(Option<String>, Option<String>)> {
+        let sides = actions::conflict_sides(repo.path(), "a.txt").unwrap();
+        let id = |side: Option<actions::SideCommit>| side.map(|commit| commit.id);
+        let each = sides.conflicts.into_iter();
+        each.map(|one| (id(one.mine), id(one.theirs))).collect()
+    };
+    let some = |id: &String| Some(id.clone());
+    let merge = Action::Merge {
+        target: "feature".into(),
+        mode: MergeMode::Default,
+    };
+    run(&repo, merge).unwrap_err();
+    assert_eq!(
+        ids(&repo),
+        [
+            (some(&only_mine), some(&their_top)),
+            (some(&only_mine), some(&their_rest)),
+        ]
+    );
+    // Fixed: there's nothing left to say it of.
+    resolve(&repo, "a.txt", Side::Mine);
+    assert_eq!(ids(&repo), []);
+    run(&repo, Action::AbortOperation).unwrap();
+
+    // While feature is rebased onto main, "mine" is the commit made again.
+    repo.git(&["switch", "--quiet", "feature"]);
+    let onto = Action::Rebase {
+        onto: "main".into(),
+    };
+    run(&repo, onto).unwrap_err();
+    assert_eq!(ids(&repo), [(some(&their_top), some(&only_mine))]);
+}

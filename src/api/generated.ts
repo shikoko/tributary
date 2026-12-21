@@ -1260,7 +1260,15 @@ export type ConflictKind =
 /**
  * The last commit on each side that changed a conflicted file, since the two split.
  */
-export type ConflictSides = { mine: SideCommit | null; theirs: SideCommit | null };
+export type ConflictSides = {
+  mine: SideCommit | null;
+  theirs: SideCommit | null;
+  /**
+   * The same for each conflict in its text, in order: the last commit that changed those
+   * lines. Empty when it isn't text to fix line by line.
+   */
+  conflicts: Array<OneConflictSides>;
+};
 
 /**
  * A conflicted file as it is now, with git's conflict markers, to resolve in the app.
@@ -2662,6 +2670,11 @@ export type NewRequestInfo = {
    */
   owners: Array<string>;
 };
+
+/**
+ * Who changed the lines of one conflict on each side, where that's known.
+ */
+export type OneConflictSides = { mine: SideCommit | null; theirs: SideCommit | null };
 
 export type Operation = {
   kind: OperationKind;
