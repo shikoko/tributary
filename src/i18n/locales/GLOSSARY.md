@@ -80,3 +80,56 @@ Add a section for your language here, named by its code, with the word you use f
 - Branch: …
 - Commit: … (noun), … (verb)
 ```
+
+### ru
+
+- Repository: репозиторий
+- Commit: коммит, создать коммит
+- Branch: ветка
+- Remote: удалённый репозиторий
+- Upstream: вышестоящая ветка
+- Tag: метка
+- Stash: отложенные изменения, отложить
+- Fetch: получение изменений, получить
+- Pull: подтянуть изменения
+- Push: отправка, отправить
+- Force-push: принудительная отправка, отправить принудительно
+- Sync: синхронизация, синхронизировать
+- Merge: слияние, влить
+- Rebase: перебазирование, перебазировать
+- Cherry-pick: перенос коммита, перенести
+- Squash: объединить в один коммит
+- Amend: изменить последний коммит
+- Revert: отменить коммит
+- Reset: сброс, сбросить
+- Conflict: конфликт
+- Staged, Unstaged: в индексе, вне индекса
+- Uncommitted changes: незакоммиченные изменения
+- Working tree: рабочее дерево
+- Worktree: рабочее дерево
+- Submodule: подмодуль
+- Detached HEAD: отсоединённый HEAD
+- Ahead, Behind: опережение, отставание
+- Lock: блокировка, заблокировать
+- Pull request: пул-реквест
+- Merge request: запрос на слияние
+- Draft: черновик
+- Review, Reviewer: ревью, рецензент
+- Check: проверка
+- Job, Pipeline: задание, конвейер
+- Fork: форк
+- Issue: задача
+- Account, Token: аккаунт, токен
+- History, Graph: история, граф
+- Lane: линия
+- Changes: изменения
+- Who changed each line: кто изменил каждую строку
+- Local history: локальная история
+- Snapshot: снимок
+- Shelf: полка
+- Identity: профиль
+- Workspace: рабочее пространство
+- Custom command: пользовательская команда
+- Activity: активность
+- Command palette: палитра команд
+- Tour: обзор
