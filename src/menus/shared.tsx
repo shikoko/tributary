@@ -88,15 +88,19 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
       separated: !page,
       onSelect: () => ctx.showRequest(existing),
     });
-  } else if (remote.host === "github" || remote.host === "gitlab" || remote.host === "gitea") {
+  } else {
+    // On every site with a page for opening one (all but an unknown server), as the
+    // Branches menu offers it.
     const url = newPullRequestUrl(remote, branch);
-    items.push({
-      label: t("shared.createNoun", { noun }),
-      icon: <PullRequestIcon />,
-      separated: !page,
-      disabled: snapshot.bare,
-      onSelect: () => ctx.open({ kind: "createPullRequest", branch, local: pill.local ? pill.name : null, url }),
-    });
+    if (url) {
+      items.push({
+        label: t("shared.createNoun", { noun }),
+        icon: <PullRequestIcon />,
+        separated: !page,
+        disabled: snapshot.bare,
+        onSelect: () => ctx.open({ kind: "createPullRequest", branch, local: pill.local ? pill.name : null, url }),
+      });
+    }
   }
   return items;
 }

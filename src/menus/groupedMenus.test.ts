@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Action, CommitRow, RepoSnapshot } from "../api";
+import type { Action, CommitRow, RepoSnapshot, WebHost } from "../api";
 import type { MenuItem } from "../components/ContextMenu";
 import type { CommandTarget, CustomCommand } from "../lib/customCommands";
 import type { RefPill } from "../lib/refs";
@@ -107,11 +107,21 @@ const HEAD = "8257b84aaaaaaa";
 const exported = commit("e1e1e1e1e1e1", { refs: [{ kind: "branch", name: "feature/export", current: false }] as CommitRow["refs"] });
 const older = commit("c0ffee00c0ffee", { summary: "Use the editor kit's faster rendering", authorName: "Priya Nair", authorEmail: "priya@example.com" });
 
-function context(options: { canChange?: boolean; head?: string | null; bisect?: boolean; staged?: number; hasChecks?: boolean; webRemote?: boolean; rewritable?: CommitRow[] | string } = {}) {
+/** Where `origin` is, on each kind of site. */
+const ORIGINS: Record<WebHost, string> = {
+  github: "https://github.com/acme-studio/notebook",
+  gitlab: "https://gitlab.com/acme-studio/notebook",
+  bitbucket: "https://bitbucket.org/acme-studio/notebook",
+  gitea: "https://codeberg.org/acme-studio/notebook",
+  other: "https://git.acme.example/acme-studio/notebook",
+};
+
+function context(options: { canChange?: boolean; head?: string | null; bisect?: boolean; staged?: number; hasChecks?: boolean; webRemote?: boolean | WebHost; rewritable?: CommitRow[] | string } = {}) {
   const ran: Action[] = [];
   const opened: OpenDialog[] = [];
   const calls: string[] = [];
   const headBranch = options.head === undefined ? "main" : options.head;
+  const webHost = options.webRemote === true || !options.webRemote ? "github" : options.webRemote;
   const snapshot = {
     path: "/work/notebook",
     bare: false,
@@ -120,7 +130,7 @@ function context(options: { canChange?: boolean; head?: string | null; bisect?: 
     operation: null,
     worktree: options.staged ? { staged: Array.from({ length: options.staged }, (_, i) => ({ path: `f${i}` })), unstaged: [] } : null,
     remotes: ["origin"],
-    webRemotes: options.webRemote ? [{ name: "origin", host: "github", url: "https://github.com/acme-studio/notebook", owner: "acme-studio", repo: "notebook", base: "https://github.com" }] : [],
+    webRemotes: options.webRemote ? [{ name: "origin", host: webHost, url: ORIGINS[webHost] }] : [],
     upstream: null,
     commits: [commit(HEAD, { refs: [{ kind: "branch", name: "main", current: true }] as CommitRow["refs"] }), exported],
     unlisted: [],
@@ -330,6 +340,22 @@ describe("a branch's menu, grouped", () => {
     expect(items[at].separated).toBe(true);
     expect(labels(items)[at + 1]).toBe("Create pull request…");
     expectTidy(items);
+  });
+
+  it("offers a new pull or merge request on every site with a page for one", () => {
+    const offered = (host: WebHost) => {
+      const { ctx, opened } = context({ webRemote: host });
+      const items = pillMenu(ctx, branch("feature/export", true), exported);
+      const create = items.find((entry) => /^Create (pull|merge) request…$/.test(entry.label));
+      create?.onSelect();
+      return { label: create?.label ?? null, opened };
+    };
+    expect(offered("github")).toEqual({ label: "Create pull request…", opened: [{ kind: "createPullRequest", branch: "feature/export", local: "feature/export", url: "https://github.com/acme-studio/notebook/compare/feature/export?expand=1" }] });
+    expect(offered("gitlab").label).toBe("Create merge request…");
+    expect(offered("bitbucket")).toEqual({ label: "Create pull request…", opened: [{ kind: "createPullRequest", branch: "feature/export", local: "feature/export", url: "https://bitbucket.org/acme-studio/notebook/pull-requests/new?source=feature%2Fexport" }] });
+    expect(offered("gitea").label).toBe("Create pull request…");
+    // A server Tributary doesn't know has no page to fall back on.
+    expect(offered("other").label).toBeNull();
   });
 });
 

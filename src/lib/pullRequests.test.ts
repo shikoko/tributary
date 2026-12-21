@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
-import type { RequestCheck, RequestDetails } from "../api";
-import { anyRunning, byStart, forgeSite, opensWhy, requestChecksUrl, rerunHint, rerunLabel, requestNoun, requestNumber, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, resuggest, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch, whyHint, whyTitle } from "./pullRequests";
+import type { RepoSnapshot, RequestCheck, RequestDetails, WebHost } from "../api";
+import { anyRunning, asksForRequests, byStart, forgeSite, opensWhy, requestChecksUrl, rerunHint, rerunLabel, requestNoun, requestNumber, checkName, checksVerdict, checkTime, checkTimeline, formatSpan, runningScale, describeCheckProgress, describeMergeable, describeReviews, resuggest, suggestRequest, formatElapsed, groupChecks, startedLater, summarizeChecks, titleFromBranch, whyHint, whyTitle } from "./pullRequests";
+
+describe("asksForRequests", () => {
+  const on = (...hosts: WebHost[]) => ({ webRemotes: hosts.map((host, at) => ({ name: at ? `remote${at}` : "origin", host, url: `https://${host}.example/northwind/atlas` })) }) as Pick<RepoSnapshot, "webRemotes">;
+
+  it("asks wherever a remote has a web page, Bitbucket on its own included", () => {
+    for (const host of ["github", "gitlab", "bitbucket", "gitea", "other"] as const) expect(asksForRequests(on(host)), host).toBe(true);
+    expect(asksForRequests(on("bitbucket", "github"))).toBe(true);
+  });
+
+  it("doesn't ask without one", () => {
+    expect(asksForRequests(on())).toBe(false);
+    expect(asksForRequests(null)).toBe(false);
+  });
+});
 
 describe("suggestRequest", () => {
   it("uses a single commit's message", () => {

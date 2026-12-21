@@ -1,5 +1,5 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { pullRequests, type CommitMessage, type Forge, type PullRequest, type RequestCheck, type RequestDetails, type RequestReview } from "../api";
+import { pullRequests, type CommitMessage, type Forge, type PullRequest, type RequestCheck, type RequestDetails, type RequestReview, type RepoSnapshot } from "../api";
 import { list as listed, t } from "../i18n";
 import { everyWhileShown } from "./whileShown";
 
@@ -443,7 +443,15 @@ export function describeChecks(pr: PullRequest): string {
 }
 
 /**
- * The open pull requests of the repository's GitHub remote (or merge requests of its GitLab one), kept per repository and asked
+ * Whether to ask for a repository's open requests: it has a remote with a web page, on GitHub,
+ * GitLab, Bitbucket, a Forgejo server, or a server Tributary doesn't know (which may run Forgejo).
+ */
+export function asksForRequests(snapshot: Pick<RepoSnapshot, "webRemotes"> | null): boolean {
+  return Boolean(snapshot?.webRemotes.length);
+}
+
+/**
+ * The open pull requests of the repository's remote (or merge requests of its GitLab one), kept per repository and asked
  * for again every minute, and when `refresh` is called (after fetching or coming back to the window).
  */
 export function usePullRequests(path: string | null, enabled: boolean) {
