@@ -7,6 +7,7 @@ use crate::actions::support::now_millis;
 use crate::error::Result;
 use crate::git::{Git, Progress};
 use crate::github::Forge;
+use crate::said::said;
 
 /// Where a pull (or merge) request's own commits are kept once fetched:
 /// `refs/tributary/requests/<millis>/<remote>/<number>`. Its branch can be on a fork, which
@@ -48,19 +49,19 @@ pub(in crate::actions) fn fetch_request(
         branch,
     } = request;
     if !repo.remote_names().iter().any(|name| *name == remote) {
-        return Err(format!("This repository has no remote called {remote}.").into());
+        return Err(said!("failed.thisRepositoryHasNoRemoteCalledRemote", remote).into());
     }
     if !branch_name(git, &base) {
-        return Err(format!("{base} isn't a branch's name.").into());
+        return Err(said!("failed.baseIsntABranchsName", base).into());
     }
     let (theirs, sign) = match forge {
         Forge::GitHub => (format!("refs/pull/{number}/head"), '#'),
         Forge::GitLab => (format!("refs/merge-requests/{number}/head"), '!'),
         Forge::Forgejo => (format!("refs/pull/{number}/head"), '#'),
         Forge::Bitbucket => {
-            let branch = branch.ok_or("Which branch the pull request is from wasn't said.")?;
+            let branch = branch.ok_or_else(|| said!("failed.whichBranchThePullRequestIsFrom"))?;
             if !branch_name(git, &branch) {
-                return Err(format!("{branch} isn't a branch's name.").into());
+                return Err(said!("failed.branchIsntABranchsName", branch).into());
             }
             (format!("refs/heads/{branch}"), '#')
         }

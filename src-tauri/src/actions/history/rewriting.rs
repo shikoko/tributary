@@ -9,6 +9,7 @@ use crate::actions::validate::{commit_id, commit_ids, current_branch};
 use crate::actions::{Extra, RebaseStep, StepAction};
 use crate::error::Result;
 use crate::git::Git;
+use crate::said::said;
 
 /// Rewrite the commits after `onto` on the checked-out branch: reorder, reword,
 /// squash, fix up or drop them. `steps` lists every one of those commits, oldest first.
@@ -47,10 +48,10 @@ pub(in crate::actions) fn fixup_into(
         .run(&["merge-base", "--is-ancestor", &target, "HEAD"])
         .is_err()
     {
-        return Err(format!("{short_id} isn't part of {branch}'s history.").into());
+        return Err(said!("failed.idIsntPartOfBranchsHistory", id = short_id, branch).into());
     }
     if is_merge(repo, id) {
-        return Err("A merge commit can't be fixed up.".into());
+        return Err(said!("failed.aMergeCommitCantBeFixedUp").into());
     }
     let range = format!("{target}..HEAD");
     if !git
@@ -58,13 +59,10 @@ pub(in crate::actions) fn fixup_into(
         .trim()
         .is_empty()
     {
-        return Err(format!(
-            "The commits after {short_id} include merges, which can't be rewritten this way."
-        )
-        .into());
+        return Err(said!("failed.theCommitsAfterIdIncludeMergesWhich", id = short_id).into());
     }
     if git.run(&["diff", "--cached", "--quiet"]).is_ok() {
-        return Err("Stage the changes to fix it up with first.".into());
+        return Err(said!("failed.stageTheChangesToFixItUp").into());
     }
     let parent = repo
         .find_commit(id)
@@ -106,7 +104,7 @@ pub(in crate::actions) fn edit_message(
 ) -> Result<String> {
     let message = message.trim();
     if message.is_empty() {
-        return Err("Write the new message first.".into());
+        return Err(said!("failed.writeTheNewMessageFirst").into());
     }
     let summary = message.lines().next().unwrap_or_default();
     let branch = current_branch(repo)?;
@@ -137,12 +135,10 @@ pub(in crate::actions) fn edit_message(
         .run(&["merge-base", "--is-ancestor", &target, "HEAD"])
         .is_err()
     {
-        return Err(format!("{short_id} isn't part of {branch}'s history.").into());
+        return Err(said!("failed.idIsntPartOfBranchsHistory", id = short_id, branch).into());
     }
     if is_merge(repo, id) {
-        return Err(
-            "A merge commit's message can only be edited while it's the newest commit.".into(),
-        );
+        return Err(said!("failed.aMergeCommitsMessageCanOnlyBe").into());
     }
     let later: Vec<String> = git
         .run(&["rev-list", "--reverse", &format!("{target}..HEAD")])?
@@ -196,17 +192,17 @@ pub(in crate::actions) fn squash_commits(
 ) -> Result<String> {
     let message = message.trim();
     if message.is_empty() {
-        return Err("Write the squashed commit's message first.".into());
+        return Err(said!("failed.writeTheSquashedCommitsMessageFirst").into());
     }
     if ids.len() < 2 {
-        return Err("Choose two or more commits to squash.".into());
+        return Err(said!("failed.chooseTwoOrMoreCommitsToSquash").into());
     }
     let branch = current_branch(repo)?;
     let ids = commit_ids(repo, &ids)?;
     if let Some(merge) = ids.iter().find(|id| is_merge(repo, **id)) {
-        return Err(format!(
-            "{} is a merge commit, and merge commits can't be squashed.",
-            merge.to_hex_with_len(7)
+        return Err(said!(
+            "failed.idIsAMergeCommitAndMergeCommits",
+            id = merge.to_hex_with_len(7).to_string()
         )
         .into());
     }
@@ -216,7 +212,12 @@ pub(in crate::actions) fn squash_commits(
         .run(&["merge-base", "--is-ancestor", newest, "HEAD"])
         .is_err()
     {
-        return Err(format!("{} isn't part of {branch}'s history.", &newest[..7]).into());
+        return Err(said!(
+            "failed.idIsntPartOfBranchsHistory",
+            id = &newest[..7],
+            branch
+        )
+        .into());
     }
     let parent = commit_id(repo, oldest)
         .ok()
@@ -232,10 +233,7 @@ pub(in crate::actions) fn squash_commits(
         .map(str::to_owned)
         .collect();
     if between != ids {
-        return Err(
-            "The commits to squash have to follow one another, with no other commits between them."
-                .into(),
-        );
+        return Err(said!("failed.theCommitsToSquashHaveToFollow").into());
     }
     let later: Vec<String> = git
         .run(&["rev-list", "--reverse", &format!("{newest}..HEAD")])?

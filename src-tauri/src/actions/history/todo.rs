@@ -6,6 +6,7 @@ use crate::actions::validate::{commit_id, current_branch};
 use crate::actions::{RebaseStep, StepAction};
 use crate::error::{Error, Result};
 use crate::git::Git;
+use crate::said::said;
 
 /// Rewrite the commits after `onto` (every commit, from the first, without it): git's own
 /// interactive rebase, with the to-do list written for it instead of edited by hand. With
@@ -28,7 +29,7 @@ pub(super) fn rewrite(
             .run(&["merge-base", "--is-ancestor", onto, "HEAD"])
             .is_err()
     {
-        return Err(format!("{} isn't part of {branch}'s history.", &onto[..7]).into());
+        return Err(said!("failed.idIsntPartOfBranchsHistory", id = &onto[..7], branch).into());
     }
     let range = onto
         .as_ref()
@@ -38,10 +39,7 @@ pub(super) fn rewrite(
         .trim()
         .is_empty()
     {
-        return Err(
-            "Those commits include merges, which can't be rewritten this way. Use git in a terminal for this one."
-                .into(),
-        );
+        return Err(said!("failed.thoseCommitsIncludeMergesWhichCantBe").into());
     }
     let mut expected: Vec<String> = git
         .run(&["rev-list", &range])?
@@ -49,26 +47,20 @@ pub(super) fn rewrite(
         .map(str::to_owned)
         .collect();
     if expected.is_empty() {
-        return Err("There are no commits after that one to rewrite.".into());
+        return Err(said!("failed.thereAreNoCommitsAfterThatOne").into());
     }
     let mut given: Vec<String> = steps.iter().map(|step| step.id.clone()).collect();
     expected.sort();
     given.sort();
     if given != expected {
-        return Err("The branch changed. Refresh and try again.".into());
+        return Err(said!("failed.theBranchChangedRefreshAndTryAgain").into());
     }
     match steps.iter().find(|step| step.action != StepAction::Drop) {
         None => {
-            return Err(
-                "Every commit would be dropped. To do that, hard reset to the commit instead."
-                    .into(),
-            );
+            return Err(said!("failed.everyCommitWouldBeDroppedToDo").into());
         }
         Some(first) if matches!(first.action, StepAction::Squash | StepAction::Fixup) => {
-            return Err(
-                "The oldest commit kept can't be squashed or fixed up: there's no commit before it to combine with."
-                    .into(),
-            );
+            return Err(said!("failed.theOldestCommitKeptCantBeSquashed").into());
         }
         _ => {}
     }
@@ -105,7 +97,7 @@ pub(super) fn rewrite(
                     .as_deref()
                     .map(str::trim)
                     .filter(|m| !m.is_empty())
-                    .ok_or("Write the new message for each commit you reword.")?;
+                    .ok_or_else(|| said!("failed.writeTheNewMessageForEachCommit"))?;
                 let file = folder.join(format!("message-{index}.txt"));
                 std::fs::write(&file, message)
                     .map_err(|e| format!("Could not prepare the rebase: {e}"))?;

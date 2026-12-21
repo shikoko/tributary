@@ -10,6 +10,8 @@ mod kind;
 use serde::{Serialize, Serializer};
 use ts_rs::TS;
 
+use crate::said::Said;
+
 pub use kind::{ErrorKind, Stopped, classify};
 
 /// What went wrong.
@@ -36,6 +38,9 @@ pub enum Error {
     /// A failure the app knows the kind of, made where it happened, with its message.
     #[error("{message}")]
     Known { kind: ErrorKind, message: String },
+    /// Like [`Error::Message`], said as a phrase the interface shows in the language in use.
+    #[error("{0}")]
+    Said(Said),
 }
 
 impl Error {
@@ -67,7 +72,7 @@ impl Error {
             Error::NotARepository { path, .. } => std::path::Path::new(path)
                 .is_dir()
                 .then(|| ErrorKind::NotARepository { path: path.clone() }),
-            Error::GitNotFound => None,
+            Error::GitNotFound | Error::Said(_) => None,
         }
     }
 }
@@ -84,11 +89,21 @@ impl From<&str> for Error {
     }
 }
 
-/// How an error reaches the frontend: its message, and its kind when that's known.
+impl From<Said> for Error {
+    fn from(said: Said) -> Self {
+        Error::Said(said)
+    }
+}
+
+/// How an error reaches the frontend: its message, its kind when that's known, and the
+/// phrase its message is (in English) when it was said as one.
 #[derive(Debug, Clone, Serialize, TS)]
 pub struct Failure {
     pub message: String,
     pub kind: Option<ErrorKind>,
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub said: Option<Said>,
 }
 
 impl From<&Error> for Failure {
@@ -96,6 +111,10 @@ impl From<&Error> for Failure {
         Failure {
             message: error.to_string(),
             kind: error.kind(),
+            said: match error {
+                Error::Said(said) => Some(said.clone()),
+                _ => None,
+            },
         }
     }
 }
@@ -112,6 +131,7 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::said::said;
 
     #[test]
     fn reads_as_its_message() {
@@ -150,6 +170,21 @@ mod tests {
         assert_eq!(
             serde_json::to_value(Error::from("Nope.")).unwrap(),
             serde_json::json!({ "message": "Nope.", "kind": null })
+        );
+    }
+
+    #[test]
+    fn reaches_the_frontend_as_a_phrase_with_its_english() {
+        let name = "v1.2";
+        let error = Error::from(said!("failed.theresNoTagCalledName", name));
+        assert_eq!(error.to_string(), "There's no tag called v1.2.");
+        assert_eq!(
+            serde_json::to_value(&error).unwrap(),
+            serde_json::json!({
+                "message": "There's no tag called v1.2.",
+                "kind": null,
+                "said": { "key": "failed.theresNoTagCalledName", "values": { "name": "v1.2" } },
+            })
         );
     }
 

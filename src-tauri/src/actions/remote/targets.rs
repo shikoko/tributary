@@ -104,11 +104,11 @@ pub(in crate::actions) fn default_remote(repo: &gix::Repository) -> Result<Strin
         .or_else(|| (names.len() == 1).then(|| names[0].clone()))
         .ok_or_else(|| {
             if names.is_empty() {
-                "This repository has no remote to push to.".to_owned()
+                said!("failed.thisRepositoryHasNoRemoteToPush")
             } else {
-                format!(
-                    "This branch has no upstream and there are several remotes ({}). Push it once with git to choose one.",
-                    names.join(", ")
+                said!(
+                    "failed.thisBranchHasNoUpstreamAndThereAre",
+                    remotes = names.join(", ")
                 )
             }
         })?;

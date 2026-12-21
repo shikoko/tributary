@@ -187,7 +187,7 @@ pub(super) fn push_tags(
     on_progress: &dyn Fn(Progress),
 ) -> Result<String> {
     if names.is_empty() {
-        return Err("Choose a tag to push.".into());
+        return Err(said!("failed.chooseATagToPush").into());
     }
     for name in &names {
         require_tag(repo, name)?;
@@ -277,7 +277,7 @@ pub(super) fn delete_remote_tag(
             .run(&["check-ref-format", &format!("refs/tags/{name}")])
             .is_err()
     {
-        return Err(format!("There's no tag called {name}.").into());
+        return Err(said!("failed.theresNoTagCalledName", name).into());
     }
     git.run(&[
         "push",

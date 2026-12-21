@@ -4,6 +4,7 @@
 use crate::actions::stash::stash_top;
 use crate::error::Result;
 use crate::git::Git;
+use crate::said::said;
 
 /// While a commit is being edited: the stashes holding the uncommitted changes put aside for
 /// it (from before it was edited, then any left out of it when it's saved), one id a line,
@@ -102,7 +103,7 @@ pub(super) fn pop_by_id(git: &Git, id: &str) -> Result<()> {
     let index = list
         .lines()
         .position(|line| line.trim() == id)
-        .ok_or("The changes put aside aren't in the stash list.")?;
+        .ok_or_else(|| said!("failed.theChangesPutAsideArentInThe"))?;
     let stash = format!("stash@{{{index}}}");
     match git.run(&["stash", "pop", "--quiet", "--index", &stash]) {
         Err(error) if error.to_string().contains("--index") => {

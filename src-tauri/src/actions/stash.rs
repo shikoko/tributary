@@ -35,7 +35,7 @@ pub(super) fn stash_push(
     }
     git.run_with_env(&args, &LITERAL)?;
     if stash_top(git) == before {
-        return Err("There are no changes to stash.".into());
+        return Err(said!("failed.thereAreNoChangesToStash").into());
     }
     Ok(if paths.is_empty() {
         "Stashed your changes as stash@{0}".into()
@@ -88,7 +88,7 @@ pub(super) fn stash_name(git: &Git, index: usize, id: &str) -> Result<String, Er
         .run(&["rev-parse", "--quiet", "--verify", &name])
         .unwrap_or_default();
     if actual.trim() != id {
-        return Err("The stash list changed. Refresh and try again.".into());
+        return Err(said!("failed.theStashListChangedRefreshAndTry").into());
     }
     Ok(name)
 }
