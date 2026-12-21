@@ -76,12 +76,7 @@ impl Git {
             _ => None,
         };
         if let Some(inside) = inside {
-            return Ok(Git {
-                executable: PathBuf::from("git"),
-                workdir,
-                background: false,
-                wsl: Some(inside),
-            });
+            return Ok(Self::inside(inside, workdir));
         }
         let executable = install::executable()
             .ok_or("This needs git, which wasn't found. Install it from https://git-scm.com and try again.")?;
@@ -91,6 +86,21 @@ impl Git {
             background: false,
             wsl: None,
         })
+    }
+
+    /// The git of the WSL distribution `workdir` is in, when it's in one that has git.
+    pub(crate) fn inside_wsl(workdir: &Path) -> Option<Self> {
+        let inside = wsl::inside(workdir)?.ok()?;
+        Some(Self::inside(inside, workdir.to_owned()))
+    }
+
+    fn inside(inside: wsl::Inside, workdir: PathBuf) -> Self {
+        Git {
+            executable: PathBuf::from("git"),
+            workdir,
+            background: false,
+            wsl: Some(inside),
+        }
     }
 
     /// git with `args`, in the working tree, with `env` set.
