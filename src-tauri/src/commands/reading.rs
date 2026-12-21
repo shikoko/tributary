@@ -40,6 +40,13 @@ pub async fn open_repository(
     blocking(move || repo::load_with(&PathBuf::from(path), options)).await
 }
 
+/// Only the open repository's uncommitted changes, after something that changed nothing else
+/// (staging a file, say): its history needn't be read again.
+#[tauri::command]
+pub async fn uncommitted_changes(path: String) -> Result<Option<repo::WorktreeStatus>> {
+    blocking(move || repo::uncommitted_changes(&PathBuf::from(path))).await
+}
+
 /// The full message and changed files of one commit.
 #[tauri::command]
 pub async fn commit_details(path: String, id: String) -> Result<repo::CommitDetails> {

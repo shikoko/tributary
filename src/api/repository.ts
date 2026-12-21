@@ -56,6 +56,11 @@ export function openRepository(
   });
 }
 
+/** Only the uncommitted changes, after something that changed nothing else: null without any. */
+export function uncommittedChanges(path: string): Promise<WorktreeStatus | null> {
+  return invoke("uncommitted_changes", { path });
+}
+
 export function commitDetails(path: string, id: string): Promise<CommitDetails> {
   return invoke("commit_details", { path, id });
 }

@@ -5,8 +5,10 @@
 
 mod common;
 
-use common::{TempRepo, outcome};
-use tributary_lib::actions::{self, Action, DiffSource, FileDiff, LineKind, MediaKind, file_diff};
+use common::{TempRepo, outcome, run, with_identity};
+use tributary_lib::actions::{
+    self, Action, DiffSource, FileDiff, LineKind, MediaKind, MergeMode, file_diff,
+};
 
 fn diff(repo: &TempRepo, source: DiffSource, file: &str) -> FileDiff {
     file_diff(repo.path(), source, file, None, false).unwrap()
@@ -423,4 +425,53 @@ fn lists_the_commits_a_branch_is_missing_and_those_already_picked() {
         "the copy picked as it was has the same changes"
     );
     assert!(missing(repo.path(), "nope", None, &main, None).is_err());
+}
+
+/// Whether a file is new or has conflicts is read from the index: one with whole folders in
+/// place of their files (a sparse index) too.
+#[test]
+fn tells_new_files_and_conflicts_from_the_index() {
+    let mut repo = TempRepo::new("diff-index");
+    std::fs::create_dir_all(repo.path().join("docs")).unwrap();
+    repo.commit("docs/guide.txt", "one\n");
+    repo.commit("notes.txt", "one\n");
+    repo.git(&["switch", "--quiet", "--create", "theirs"]);
+    repo.commit("notes.txt", "theirs\n");
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.commit("notes.txt", "ours\n");
+
+    // New, in a folder named as a file that's there, and with a name git could take as a pattern.
+    for name in ["docs/new [1].txt", "notes.txt.bak"] {
+        std::fs::write(repo.path().join(name), "new\n").unwrap();
+        assert_eq!(lines(&diff(&repo, DiffSource::Unstaged, name)), ["+new"]);
+    }
+    // Told to git (`git add -N`), but not staged: still all of it.
+    repo.git(&["add", "--intent-to-add", "notes.txt.bak"]);
+    let told = diff(&repo, DiffSource::Unstaged, "notes.txt.bak");
+    assert_eq!(lines(&told), ["+new"]);
+    std::fs::remove_file(repo.path().join("notes.txt.bak")).unwrap();
+    repo.git(&["rm", "--quiet", "--cached", "notes.txt.bak"]);
+
+    // Conflicts: what the merge left, compared with our side.
+    with_identity(&repo);
+    let merge = Action::Merge {
+        target: "theirs".into(),
+        mode: MergeMode::Default,
+    };
+    assert!(run(&repo, merge).is_err());
+    let conflicted = diff(&repo, DiffSource::Unstaged, "notes.txt");
+    assert!(lines(&conflicted).contains(&"+theirs".to_owned()));
+    assert!(lines(&conflicted).contains(&" ours".to_owned()));
+    repo.git(&["merge", "--abort"]);
+
+    // With only one folder's files checked out, and a sparse index.
+    std::fs::create_dir_all(repo.path().join("art")).unwrap();
+    repo.commit("art/hero.txt", "one\n");
+    repo.git(&["sparse-checkout", "set", "--cone", "--sparse-index", "docs"]);
+    std::fs::write(repo.path().join("docs/guide.txt"), "two\n").unwrap();
+    std::fs::write(repo.path().join("docs/more.txt"), "new\n").unwrap();
+    let changed = diff(&repo, DiffSource::Unstaged, "docs/guide.txt");
+    assert_eq!(lines(&changed), ["-one", "+two"]);
+    let new = diff(&repo, DiffSource::Unstaged, "docs/more.txt");
+    assert_eq!(lines(&new), ["+new"]);
 }

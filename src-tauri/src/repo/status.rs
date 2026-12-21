@@ -6,6 +6,11 @@ use gix::bstr::ByteSlice;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::error::{Error, Result};
+use crate::git::Git;
+
+mod from_git;
+
 #[derive(Debug, Default, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct WorktreeStatus {
@@ -44,13 +49,35 @@ pub enum FileStatus {
 /// smaller one lists each file, to see, stage or discard on its own.
 pub const NEW_FOLDER_FILES_LISTED: usize = 1000;
 
+/// The changes git lists, before the ones that take a closer look ([`worktree_status`]).
+#[derive(Default)]
+struct Listed {
+    status: WorktreeStatus,
+    /// Repositories inside this one, listed whole ("vendor/tool/") as git does.
+    repositories: std::collections::HashSet<String>,
+}
+
+/// The uncommitted changes in the repository at `path`, on their own: after staging, nothing
+/// else about it is different. `None` as for [`worktree_status`].
+pub fn uncommitted_changes(path: &Path) -> Result<Option<WorktreeStatus>, Error> {
+    let repo = super::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    Ok(worktree_status(&repo))
+}
+
 /// Staged and unstaged changes, like `git status`. `None` for a clean working
 /// tree, a bare repository, or when the status can't be read.
 pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> {
+    let listed = Git::inside_wsl(repo.workdir()?)
+        .and_then(|git| from_git::changes(repo, &git.in_background()))
+        .or_else(|| changes(repo))?;
+    completed(repo, listed)
+}
+
+/// The changes in `repo`'s working tree, listed by gix. None if it couldn't.
+fn changes(repo: &gix::Repository) -> Option<Listed> {
     use gix::diff::index::ChangeRef;
     use gix::status::index_worktree::iter::Summary;
 
-    repo.workdir()?;
     let mut iter = repo
         .status(gix::progress::Discard)
         .ok()?
@@ -62,9 +89,10 @@ pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> 
         .into_iter(Vec::<gix::bstr::BString>::new())
         .ok()?;
 
-    let mut status = WorktreeStatus::default();
-    // Repositories inside this one, listed whole ("vendor/tool/") as git does.
-    let mut repositories = std::collections::HashSet::new();
+    let Listed {
+        mut status,
+        mut repositories,
+    } = Listed::default();
     let lossy = |path: &gix::bstr::BStr| path.to_str_lossy().into_owned();
     for item in iter.by_ref().flatten() {
         match item {
@@ -144,8 +172,6 @@ pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> 
         }
     }
 
-    list_new_folders(repo, &mut status.unstaged, &repositories);
-
     // Files that are unchanged but have new timestamps had to be read to tell.
     if iter
         .into_outcome()
@@ -153,6 +179,20 @@ pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> 
     {
         refresh_index(repo);
     }
+    Some(Listed {
+        status,
+        repositories,
+    })
+}
+
+/// `listed` with the files in new folders, the submodules at another commit and the files
+/// with conflicts, in order. None without any changes.
+fn completed(repo: &gix::Repository, listed: Listed) -> Option<WorktreeStatus> {
+    let Listed {
+        mut status,
+        repositories,
+    } = listed;
+    list_new_folders(repo, &mut status.unstaged, &repositories);
 
     // Conflicts where one side deleted the file don't show up as conflicts above (the
     // file can even look untracked), so take every unmerged path from the index itself.
@@ -170,7 +210,7 @@ pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> 
             .entries()
             .iter()
             .filter(|entry| entry.stage_raw() != 0)
-            .map(|entry| lossy(entry.path(&index)))
+            .map(|entry| entry.path(&index).to_str_lossy().into_owned())
             .collect();
         conflicted.dedup();
         if !conflicted.is_empty() {

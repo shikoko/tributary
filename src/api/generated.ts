@@ -225,6 +225,11 @@ export type ActionInfo = {
    * It rewrites the checked-out branch's history.
    */
   rewrites: Rewrite | null;
+  /**
+   * It changes nothing but the uncommitted changes (it stages or unstages some of them,
+   * or changes files), so only they are read again after it.
+   */
+  changesOnly: boolean;
 };
 
 /**
@@ -766,6 +771,7 @@ export type Commands = {
     };
     returns: RepoSnapshot;
   };
+  uncommitted_changes: { args: { path: string }; returns: WorktreeStatus | null };
   commit_details: { args: { path: string; id: string }; returns: CommitDetails };
   compare_commits: {
     args: { path: string; from: string; to: string; split: boolean };

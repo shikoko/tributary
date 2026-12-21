@@ -247,6 +247,7 @@ export default function App() {
     snapshot,
     record: history.record,
     load: repo.load,
+    loadChanges: repo.loadChanges,
     protectedHead: settings.protectedHead,
     openDialog: setDialog,
     setError: repo.setError,

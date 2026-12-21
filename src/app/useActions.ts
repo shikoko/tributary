@@ -20,6 +20,8 @@ export interface ActOptions {
 interface Options {
   snapshot: RepoSnapshot | null;
   load: (path: string, mode: LoadMode, limit?: number) => Promise<void>;
+  /** Read only the uncommitted changes again. */
+  loadChanges: (path: string, limit?: number) => Promise<void>;
   /** The checked-out branch, if it's protected: rewriting it needs its name typed first. */
   protectedHead: string | null;
   openDialog: (dialog: OpenDialog) => void;
@@ -54,7 +56,7 @@ export interface ProgressState {
 }
 
 /** What an action is like when that can't be asked: quick, and nothing more. */
-const QUICK: ActionInfo = { running: null, label: null, cancellable: false, remote: false, retryable: false, rewrites: null };
+const QUICK: ActionInfo = { running: null, label: null, cancellable: false, remote: false, retryable: false, rewrites: null, changesOnly: false };
 
 /** For the tabs: what's running in each repository whose progress shows, and how far it is. */
 export function busyTabs(runs: ReadonlyMap<string, Run>): Record<string, { label: string; percent: number | null }> {
@@ -75,7 +77,7 @@ export interface Run {
  * running, its progress, and after it ran, a reload and a message (with Undo, Stash changes
  * and retry, or Create pull request).
  */
-export function useActions({ snapshot, load, protectedHead, openDialog, setError, notify, blockFocusRefresh, after, showChanges, record }: Options) {
+export function useActions({ snapshot, load, loadChanges, protectedHead, openDialog, setError, notify, blockFocusRefresh, after, showChanges, record }: Options) {
   // What's running, by repository.
   const [runs, setRuns] = useState<ReadonlyMap<string, Run>>(new Map());
   const change = useCallback((path: string, update: (run: Run | undefined) => Run | undefined) => {
@@ -176,8 +178,10 @@ export function useActions({ snapshot, load, protectedHead, openDialog, setError
         return failure === null;
       }
       // Reload even after a failure (a pull with conflicts still changes things), then show
-      // the result.
-      await load(before.path, "refresh", Math.max(PAGE_SIZE, before.commits.length));
+      // the result. Staging changes nothing in the history, so only the changes are read again.
+      const loaded = Math.max(PAGE_SIZE, before.commits.length);
+      if (info.changesOnly && !failure) await loadChanges(before.path, loaded);
+      else await load(before.path, "refresh", loaded);
       after(action, info.remote, outcome);
 
       if (cancelled) {
@@ -235,7 +239,7 @@ export function useActions({ snapshot, load, protectedHead, openDialog, setError
       }
       return true;
     },
-    [snapshot, load, protectedHead, blockFocusRefresh, change],
+    [snapshot, load, loadChanges, protectedHead, blockFocusRefresh, change],
   );
 
   /** A dialog did its own action: show its message, with an undo, and reload. */

@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use gix::bstr::ByteSlice;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -125,14 +126,10 @@ pub fn file_diff(
     let paths = check_file_paths(&paths)?;
     let before_path = old_path.unwrap_or(file);
 
-    let untracked = matches!(source, DiffSource::Unstaged)
-        && git
-            .run_with_env(&["ls-files", "--error-unmatch", "--", file], &LITERAL)
-            .is_err();
-    let conflicted = matches!(source, DiffSource::Unstaged)
-        && git
-            .run_with_env(&["ls-files", "--unmerged", "--", file], &LITERAL)
-            .is_ok_and(|listing| !listing.trim().is_empty());
+    let (untracked, conflicted) = match source {
+        DiffSource::Unstaged => in_index(&repo, &git, file),
+        _ => (false, false),
+    };
 
     let plan = plan(&repo, &source, file, before_path, conflicted, untracked)?;
     let mut args = vec!["diff", "--no-color", "--no-ext-diff", "-M"];
@@ -253,6 +250,32 @@ pub fn file_diff(
         diff.size_after = after.size;
     }
     Ok(diff)
+}
+
+/// Whether `file` isn't in the index, and whether it's there with conflicts. Read from the
+/// index itself, rather than asked of git: starting git takes long inside WSL.
+fn in_index(repo: &gix::Repository, git: &Git, file: &str) -> (bool, bool) {
+    let index = repo
+        .index_or_empty()
+        .ok()
+        // One with whole folders in place of their files (a sparse index) has to be asked.
+        .filter(|index| !index.is_sparse());
+    let Some(index) = index else {
+        let listed = |option| git.run_with_env(&["ls-files", option, "--", file], &LITERAL);
+        return (
+            listed("--error-unmatch").is_err(),
+            listed("--unmerged").is_ok_and(|listing| !listing.trim().is_empty()),
+        );
+    };
+    match index.entry_range(file.as_bytes().as_bstr()) {
+        Some(entries) => (
+            false,
+            index.entries()[entries]
+                .iter()
+                .any(|entry| entry.stage_raw() != 0),
+        ),
+        None => (true, false),
+    }
 }
 
 /// What to compare: the revisions for `git diff`, and where each side's content is.
