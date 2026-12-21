@@ -765,6 +765,8 @@
   "labelMenus.mergeIntoValue": "合并到 {value}",
   "labelMenus.showAndHide": "显示与隐藏",
   "labelMenus.renameProtectOrDelete": "重命名、保护或删除",
+  "labelMenus.nameIsProtected": "{name} 受保护",
+  "labelMenus.cantBeDeletedRebaseHardReset": "无法删除。变基、硬重置和强制推送前需确认。",
   "labelMenus.deleteAnyway": "仍然删除",
   "useWorkspaces.itsUncommittedChangesWereInThe": "未提交的更改妨碍了操作",
   "useWorkspaces.thereIsntEnoughSpaceOnThe": "磁盘空间不足",

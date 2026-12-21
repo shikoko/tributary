@@ -927,6 +927,8 @@
   "labelMenus.mergeIntoValue": "Влить в {value}",
   "labelMenus.showAndHide": "Показать или скрыть",
   "labelMenus.renameProtectOrDelete": "Переименовать, защитить или удалить",
+  "labelMenus.nameIsProtected": "Ветка {name} защищена",
+  "labelMenus.cantBeDeletedRebaseHardReset": "Удалить нельзя. Перебазирование, жёсткий сброс и принудительная отправка — с подтверждением.",
   "labelMenus.deleteAnyway": "Всё равно удалить",
   "useWorkspaces.itsUncommittedChangesWereInThe": "помешали незакоммиченные изменения",
   "useWorkspaces.thereIsntEnoughSpaceOnThe": "не хватает места на диске",

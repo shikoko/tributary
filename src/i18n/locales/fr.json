@@ -873,6 +873,8 @@
   "labelMenus.mergeIntoValue": "Fusionner dans {value}",
   "labelMenus.showAndHide": "Afficher ou masquer",
   "labelMenus.renameProtectOrDelete": "Renommer, protéger ou supprimer",
+  "labelMenus.nameIsProtected": "La branche {name} est protégée",
+  "labelMenus.cantBeDeletedRebaseHardReset": "Suppression interdite. Rebasage, reset --hard et poussée forcée à confirmer.",
   "labelMenus.deleteAnyway": "Supprimer quand même",
   "useWorkspaces.itsUncommittedChangesWereInThe": "des modifications non commitées bloquaient l’opération",
   "useWorkspaces.thereIsntEnoughSpaceOnThe": "espace disque insuffisant",
