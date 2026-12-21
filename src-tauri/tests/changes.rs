@@ -7,6 +7,8 @@ use tributary_lib::actions::{self, Action};
 
 #[path = "changes/discarding.rs"]
 mod discarding;
+#[path = "changes/staging.rs"]
+mod staging;
 #[path = "changes/stashing.rs"]
 mod stashing;
 

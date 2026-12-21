@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { errorKind, initRepository, openRepository, PAGE_SIZE, startupFolders, type Action, type ErrorKind, type RepoSnapshot } from "../api";
+import { errorKind, initRepository, openRepository, PAGE_SIZE, startupFolders, uncommittedChanges, type Action, type ErrorKind, type RepoSnapshot } from "../api";
 import { loadPlace, type Place } from "../lib/place";
 import { loadRecent, noteBranch, rememberRepo } from "../lib/recent";
 import { readVisibility } from "../lib/repoPrefs";
@@ -69,6 +69,11 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
   const [recent, setRecent] = useState(loadRecent);
   /** Increases with every load, so answers to older loads can be ignored. */
   const loadCount = useRef(0);
+  /** While a whole load is under way: reading only the changes then would leave out the rest of it. */
+  const loadingAll = useRef(false);
+  /** The repository on screen, for work that finishes later. */
+  const shown = useRef<RepoSnapshot | null>(null);
+  shown.current = snapshot;
   /** When the last load finished, in milliseconds. */
   const lastLoad = useRef(0);
   /** True while something loads or a file picker is open: refreshing on focus waits. */
@@ -83,6 +88,7 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
     const paths = mode === "open" ? [] : onlyPaths.current;
     const only = mode === "open" ? [] : onlyIds.current;
     const request = ++loadCount.current;
+    loadingAll.current = true;
     blockFocusRefresh.current = true;
     setBusy(mode === "open" ? { kind: "open", path } : { kind: mode });
     // A refresh (after a fetch, or when files change) mustn't take away what an action
@@ -123,11 +129,39 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
     } finally {
       if (current()) {
         setBusy(null);
+        loadingAll.current = false;
         blockFocusRefresh.current = false;
         lastLoad.current = Date.now();
       }
     }
   }, []);
+
+  /**
+   * After something that changed only the uncommitted changes (staging a file, say): read them
+   * again, and nothing else, which is much quicker in a big repository. Everything is loaded
+   * when that isn't enough: the first change or the last one also adds or takes away their row
+   * in the history, and a file's history on its own has that row only when it's the file's.
+   */
+  const loadChanges = useCallback(
+    async (path: string, limit = PAGE_SIZE) => {
+      const before = shown.current;
+      const everything = () => load(path, "refresh", limit);
+      if (loadingAll.current || before?.path !== path || !before.worktree || before.paths.length > 0) return everything();
+      const request = ++loadCount.current;
+      blockFocusRefresh.current = true;
+      setBusy({ kind: "refresh" });
+      const worktree = await uncommittedChanges(path).catch(() => null);
+      // Something else was loaded meanwhile, with the changes as they are now.
+      if (request !== loadCount.current) return;
+      if (!worktree) return everything();
+      const next = { ...before, worktree };
+      setSnapshot(next);
+      latest.current.events.shown(next, "refresh");
+      setBusy(null);
+      blockFocusRefresh.current = false;
+    },
+    [load],
+  );
 
   /** Reload the open repository, keeping as many commits as are loaded now. */
   const refresh = useCallback(() => {
@@ -182,6 +216,7 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
   /** Close the repository, for the start screen. */
   const close = useCallback(() => {
     loadCount.current++;
+    loadingAll.current = false;
     setSnapshot(null);
     setError(null);
     setBusy(null);
@@ -210,7 +245,7 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
     );
   }, [load]);
 
-  return { snapshot, busy, error, setError, recent, setRecent, load, refresh, pick, create, createIn, close, whilePicking, blockFocusRefresh, lastLoad };
+  return { snapshot, busy, error, setError, recent, setRecent, load, loadChanges, refresh, pick, create, createIn, close, whilePicking, blockFocusRefresh, lastLoad };
 }
 
 export type Repository = ReturnType<typeof useRepository>;

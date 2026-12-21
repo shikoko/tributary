@@ -144,6 +144,7 @@ commands! {
     // Run on a blocking thread, and can fail.
     async {
         open_repository(path: String, limit: Option<usize>, include_status: Option<bool>, first_parent: Option<bool>, hidden: Option<Vec<String>>, solo: Option<Vec<String>>, paths: Option<Vec<String>>, only: Option<Vec<String>>) -> repo::RepoSnapshot;
+        uncommitted_changes(path: String) -> Option<repo::WorktreeStatus>;
         commit_details(path: String, id: String) -> repo::CommitDetails;
         compare_commits(path: String, from: String, to: String, split: bool) -> repo::Comparison;
         missing_commits(path: String, from: String, from_branch: Option<String>, to: String, to_branch: Option<String>) -> repo::MissingCommits;

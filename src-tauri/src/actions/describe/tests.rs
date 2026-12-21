@@ -276,3 +276,39 @@ fn undoes_stash_and_retry_the_same_way_but_not_a_commit() {
         None
     );
 }
+
+#[test]
+fn says_which_actions_change_only_what_is_uncommitted() {
+    let paths = || vec!["notes.txt".to_owned()];
+    let only = [
+        Action::Stage { paths: paths() },
+        Action::StageIgnored { paths: paths() },
+        Action::StageAll,
+        Action::Unstage { paths: paths() },
+        Action::ApplyLines {
+            file: "notes.txt".into(),
+            mode: crate::actions::LineMode::Discard,
+            added: vec![1],
+            removed: vec![],
+        },
+    ];
+    for action in only {
+        assert!(action.info().changes_only, "{action:?}");
+    }
+    // Unstaging everything during a merge gives the merge up; discarding keeps a stash; a
+    // commit is a new row.
+    let more = [
+        Action::UnstageAll,
+        Action::DiscardFiles { paths: paths() },
+        Action::DiscardAll,
+        Action::Commit {
+            message: "Fix the door".into(),
+            amend: false,
+            no_verify: false,
+        },
+        Action::Pull,
+    ];
+    for action in more {
+        assert!(!action.info().changes_only, "{action:?}");
+    }
+}

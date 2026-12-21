@@ -54,6 +54,7 @@ pub struct Rewrite {
 
 /// What an action is like.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct ActionInfo {
     /// What it shows while it runs, for one that can take a while: none for a quick one.
     pub running: Option<Running>,
@@ -68,6 +69,9 @@ pub struct ActionInfo {
     pub retryable: bool,
     /// It rewrites the checked-out branch's history.
     pub rewrites: Option<Rewrite>,
+    /// It changes nothing but the uncommitted changes (it stages or unstages some of them,
+    /// or changes files), so only they are read again after it.
+    pub changes_only: bool,
 }
 
 impl Action {
@@ -114,6 +118,15 @@ impl Action {
                     | Action::BisectMark { .. }
             ),
             rewrites: self.rewrites(),
+            // Not unstaging or discarding everything, which gives up a merge under way too.
+            changes_only: matches!(
+                self,
+                Action::Stage { .. }
+                    | Action::StageIgnored { .. }
+                    | Action::StageAll
+                    | Action::Unstage { .. }
+                    | Action::ApplyLines { .. }
+            ),
         }
     }
 

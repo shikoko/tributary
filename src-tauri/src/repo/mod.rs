@@ -33,6 +33,7 @@ pub use snapshot::{
 };
 pub use status::{
     FileChange, FileStatus, NEW_FOLDER_FILES_LISTED, WorktreeStatus, submodules_as_before_editing,
+    uncommitted_changes,
 };
 pub use summary::{RepoSummary, summary};
 pub use worktrees::{Worktree, worktrees};

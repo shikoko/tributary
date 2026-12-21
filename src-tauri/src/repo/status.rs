@@ -6,6 +6,8 @@ use gix::bstr::ByteSlice;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::error::{Error, Result};
+
 #[derive(Debug, Default, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct WorktreeStatus {
@@ -43,6 +45,13 @@ pub enum FileStatus {
 /// should have been ignored, say, would otherwise bury the list, and take long to list. A
 /// smaller one lists each file, to see, stage or discard on its own.
 pub const NEW_FOLDER_FILES_LISTED: usize = 1000;
+
+/// The uncommitted changes in the repository at `path`, on their own: after staging, nothing
+/// else about it is different. `None` as for [`worktree_status`].
+pub fn uncommitted_changes(path: &Path) -> Result<Option<WorktreeStatus>, Error> {
+    let repo = super::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    Ok(worktree_status(&repo))
+}
 
 /// Staged and unstaged changes, like `git status`. `None` for a clean working
 /// tree, a bare repository, or when the status can't be read.
