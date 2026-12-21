@@ -38,4 +38,6 @@ export default tseslint.config(
     languageOptions: { ecmaVersion: "latest", sourceType: "script", globals: globals.browser },
     rules: { "no-unused-vars": ["error", { args: "none", caughtErrors: "none", ignoreRestSiblings: true, varsIgnorePattern: "^_" }] },
   },
+  // The website's script is ES modules: site.js and a module for each part of the page in js/.
+  { files: ["site/**/*.js"], languageOptions: { sourceType: "module" } },
 );
