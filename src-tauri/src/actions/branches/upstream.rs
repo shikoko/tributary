@@ -10,6 +10,7 @@ use crate::actions::support::ref_id;
 use crate::actions::validate::{check_new_branch_name, require_ref};
 use crate::error::{Error, Result};
 use crate::git::Git;
+use crate::said::said;
 
 /// Make `branch` pull from and push to `upstream` (a remote branch: "origin/main"), or to
 /// none; with `rename_to`, rename it too (its remote branch goes with it).
@@ -95,9 +96,9 @@ pub fn upstream_choices(path: &Path, branch: &str) -> Result<UpstreamChoices> {
             .filter(|value| !value.is_empty())
     };
     let remote = config(format!("branch.{branch}.remote"))
-        .ok_or_else(|| format!("{branch} doesn't go with a remote branch."))?;
+        .ok_or_else(|| said!("failed.branchDoesntGoWithARemoteBranch", branch))?;
     let merge = config(format!("branch.{branch}.merge"))
-        .ok_or_else(|| format!("{branch} doesn't go with a remote branch."))?;
+        .ok_or_else(|| said!("failed.branchDoesntGoWithARemoteBranch", branch))?;
     let gone = format!(
         "{remote}/{}",
         merge.strip_prefix("refs/heads/").unwrap_or(&merge)

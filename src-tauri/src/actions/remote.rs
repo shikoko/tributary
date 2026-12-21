@@ -34,7 +34,7 @@ pub(super) fn fetch(
         .map(|name| name.to_string())
         .collect();
     if remotes.is_empty() {
-        return Err("This repository has no remotes to fetch from.".into());
+        return Err(said!("failed.thisRepositoryHasNoRemotesToFetch").into());
     }
     let before = update_others.then(|| super::update::remote_tips(git));
     // Not --prune: a remote branch the remote no longer has is forgotten afterwards, unless

@@ -76,7 +76,7 @@ pub(super) fn checkout_remote_branch(
     // There's a local branch already: check it out, and when it only lags behind the
     // remote one (and tracks it, or nothing), bring it up to date: a fast-forward.
     let remote_id = ref_id(repo, &format!("refs/remotes/{name}"))
-        .ok_or_else(|| format!("There's no {name}."))?;
+        .ok_or_else(|| said!("failed.theresNoName", name))?;
     let upstream = git
         .run(&[
             "rev-parse",

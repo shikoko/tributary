@@ -87,7 +87,7 @@ pub(super) fn commit(
 ) -> Result<Said> {
     let message = message.trim();
     if message.is_empty() {
-        return Err("Write a commit message first.".into());
+        return Err(said!("failed.writeACommitMessageFirst").into());
     }
     let mut args = vec!["commit", "--quiet", "--cleanup=strip", "--message", message];
     if amend {
@@ -192,7 +192,7 @@ fn stash_away(repo: &gix::Repository, git: &Git, paths: &[&str], extra: &mut Ext
         git.run_with_env(&args, &LITERAL)?;
     }
     let Some(stash) = stash_top(git).filter(|top| Some(top) != before.as_ref()) else {
-        return Err("There were no changes to discard.".into());
+        return Err(said!("failed.thereWereNoChangesToDiscard").into());
     };
     // Keep it out of the stash list, where it would only be in the way.
     let reference = format!("{DISCARDED}{}", now_millis());
@@ -210,7 +210,7 @@ pub(super) fn restore_discarded(
     reference: String,
 ) -> Result<Said> {
     if !reference.starts_with(DISCARDED) || ref_id(repo, &reference).is_none() {
-        return Err("Those changes aren't kept any more.".into());
+        return Err(said!("failed.thoseChangesArentKeptAnyMore").into());
     }
     match git.run(&["stash", "apply", "--quiet", "--index", &reference]) {
         Err(error)

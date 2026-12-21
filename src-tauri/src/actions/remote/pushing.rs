@@ -59,10 +59,7 @@ pub(in crate::actions) fn push(
                 Some(remote) => remote,
                 // Several remotes and none called origin: which one is chosen in the menu.
                 None if repo.remote_names().len() > 1 => default_remote(repo).map_err(|_| {
-                    Error::from(format!(
-                        "{branch} has never been pushed, and there are several remotes. Choose \
-                         one with Push to, in the menu next to Push."
-                    ))
+                    Error::from(said!("failed.branchHasNeverBeenPushedAndThere", branch))
                 })?,
                 None => default_remote(repo)?,
             };

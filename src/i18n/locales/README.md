@@ -17,7 +17,7 @@ The language pickers (Settings → General, and the globe under the start screen
 
 Keys are an area and a name, like `welcome.openRepositoryKey`: the area is the part of the app the phrase is in. They're names, not the words: a key stays the same when its English changes.
 
-Phrases in the `done.` area say what an action has just done ("Pushed main to origin"), in the message shown after it.
+Phrases in the `done.` area say what an action has just done ("Pushed main to origin"), in the message shown after it. Phrases in the `failed.` area say why one couldn't be done ("Write a commit message first."), in the message shown instead.
 
 ## Placeholders
 

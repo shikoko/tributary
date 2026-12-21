@@ -20,7 +20,7 @@ pub(in crate::actions) fn delete_branch(
 ) -> Result<Said> {
     require_ref(repo, &format!("refs/heads/{name}"), &name)?;
     if current_branch(repo).ok().as_deref() == Some(name.as_str()) {
-        return Err(format!("{name} is checked out. Check out another branch first.").into());
+        return Err(said!("failed.nameIsCheckedOutCheckOutAnother", name).into());
     }
     let full_name = format!("refs/heads/{name}");
     let before = ref_id(repo, &full_name);
@@ -145,13 +145,13 @@ pub(in crate::actions) fn delete_remote_branch(
     require_ref(repo, &format!("refs/remotes/{name}"), &name)?;
     let (remote, branch) = name
         .split_once('/')
-        .ok_or_else(|| format!("{name} isn't a remote branch."))?;
+        .ok_or_else(|| said!("failed.nameIsntARemoteBranch", name))?;
     let is_remote = repo
         .remote_names()
         .iter()
         .any(|known| known.to_str_lossy() == remote);
     if !is_remote || branch.starts_with('-') {
-        return Err(format!("{name} isn't a remote branch.").into());
+        return Err(said!("failed.nameIsntARemoteBranch", name).into());
     }
     let full_name = format!("refs/remotes/{name}");
     let before = ref_id(repo, &full_name);
@@ -173,7 +173,7 @@ pub(in crate::actions) fn restore_remote_branch(
     let (remote, branch) = split_remote_branch(repo, &name)?;
     let id = commit_id(repo, &id)?;
     if ref_id(repo, &format!("refs/remotes/{name}")).is_some() {
-        return Err(format!("{name} exists again, so it wasn't pushed back.").into());
+        return Err(said!("failed.nameExistsAgainSoItWasntPushed", name).into());
     }
     let refspec = format!("{id}:refs/heads/{branch}");
     git.run_progress(&["push", "--progress", &remote, &refspec], on_progress)?;

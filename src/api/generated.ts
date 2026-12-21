@@ -1383,9 +1383,10 @@ export type ErrorKind =
   | { kind: "aiSetup" };
 
 /**
- * How an error reaches the frontend: its message, and its kind when that's known.
+ * How an error reaches the frontend: its message, its kind when that's known, and the
+ * phrase its message is (in English) when it was said as one.
  */
-export type Failure = { message: string; kind: ErrorKind | null };
+export type Failure = { message: string; kind: ErrorKind | null; said?: Said };
 
 export type FileChange = {
   path: string;

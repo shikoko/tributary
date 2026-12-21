@@ -16,6 +16,7 @@ use crate::actions::{Extra, RebaseStep, StepAction};
 use crate::error::Result;
 use crate::git::Git;
 use crate::repo::EDITING_MARKER;
+use crate::said::said;
 
 /// Stop on commit `id` of the checked-out branch with its changes staged, to change what it
 /// holds: an interactive rebase picks it and stops, and a soft reset takes it off again.
@@ -33,10 +34,10 @@ pub(in crate::actions) fn edit_contents(
         .run(&["merge-base", "--is-ancestor", &target, "HEAD"])
         .is_err()
     {
-        return Err(format!("{short_id} isn't part of {branch}'s history.").into());
+        return Err(said!("failed.idIsntPartOfBranchsHistory", id = short_id, branch).into());
     }
     if is_merge(repo, id) {
-        return Err("A merge commit's contents can't be edited this way.".into());
+        return Err(said!("failed.aMergeCommitsContentsCantBeEdited").into());
     }
     let commit = repo
         .find_commit(id)
@@ -50,7 +51,7 @@ pub(in crate::actions) fn edit_contents(
         .next()
         .map(|parent| parent.detach().to_string())
     else {
-        return Err("The first commit's contents can't be edited this way.".into());
+        return Err(said!("failed.theFirstCommitsContentsCantBeEdited").into());
     };
     let later: Vec<String> = git
         .run(&["rev-list", "--reverse", &format!("{target}..HEAD")])?
@@ -106,19 +107,19 @@ pub(in crate::actions) fn save_edited_commit(
 ) -> Result<String> {
     let message = message.trim();
     if message.is_empty() {
-        return Err("Write a commit message first.".into());
+        return Err(said!("failed.writeACommitMessageFirst").into());
     }
     let summary = message.lines().next().unwrap_or_default();
     let editing = crate::repo::editing(repo)
         .filter(|editing| editing.tip == tip)
-        .ok_or("No commit is being edited any more. Refresh and try again.")?;
+        .ok_or_else(|| said!("failed.noCommitIsBeingEditedAnyMore"))?;
     let head_name =
         std::fs::read_to_string(repo.git_dir().join("rebase-merge/head-name")).unwrap_or_default();
     if head_name.trim() != format!("refs/heads/{branch}") {
-        return Err("No commit is being edited any more. Refresh and try again.".into());
+        return Err(said!("failed.noCommitIsBeingEditedAnyMore").into());
     }
     if git.run(&["diff", "--cached", "--quiet"]).is_ok() {
-        return Err("Nothing is staged: stage what the commit should hold.".into());
+        return Err(said!("failed.nothingIsStagedStageWhatTheCommit").into());
     }
     let short_id = &editing.id[..7];
     // Its author and when it was written stay as they were.

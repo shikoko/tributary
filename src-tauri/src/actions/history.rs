@@ -124,31 +124,30 @@ pub(super) fn cherry_pick_onto(
     let id = commit_id(repo, &id)?;
     let short_id = id.to_hex_with_len(7).to_string();
     let full = format!("refs/heads/{branch}");
-    let tip = ref_id(repo, &full).ok_or_else(|| format!("There's no branch called {branch}."))?;
+    let tip =
+        ref_id(repo, &full).ok_or_else(|| said!("failed.theresNoBranchCalledBranch", branch))?;
     let (id_hex, tip_hex) = (id.to_string(), tip.to_string());
     if git
         .run(&["merge-base", "--is-ancestor", &id_hex, &tip_hex])
         .is_ok()
     {
-        return Err(format!("{branch} already has {short_id}.").into());
+        return Err(said!("failed.branchAlreadyHasId", branch, id = short_id).into());
     }
     let new = match pick_onto(git, &tip_hex, &id_hex)? {
         Picked::New(new) => new,
         Picked::Conflicts => {
-            return Err(format!(
-                "{short_id} conflicts with {branch}: check out {branch} to cherry-pick it there, \
-                 and resolve the conflicts."
+            return Err(said!(
+                "failed.idConflictsWithBranchCheckOutBranch",
+                id = short_id,
+                branch
             )
             .into());
         }
         Picked::Nothing => {
-            return Err(format!("{branch} already has {short_id}'s changes.").into());
+            return Err(said!("failed.branchAlreadyHasIdsChanges", branch, id = short_id).into());
         }
         Picked::OldGit => {
-            return Err(format!(
-                "This needs git 2.40 or later: check out {branch} to cherry-pick {short_id} there."
-            )
-            .into());
+            return Err(said!("failed.thisNeedsGit240OrLater", branch, id = short_id).into());
         }
     };
     // Only if it's still where it was.
@@ -179,7 +178,7 @@ pub(super) enum Picked {
 pub(super) fn pick_onto(git: &Git, tip: &str, id: &str) -> Result<Picked> {
     let parent = git
         .run(&["rev-parse", "--verify", "--quiet", &format!("{id}^1")])
-        .map_err(|_| "A repository's first commit can't be cherry-picked onto a branch.")?
+        .map_err(|_| said!("failed.aRepositorysFirstCommitCantBeCherry"))?
         .trim()
         .to_owned();
     let base = format!("--merge-base={parent}");
@@ -232,12 +231,12 @@ pub(super) fn drop_tip(
     id: String,
 ) -> Result<Said> {
     if current_branch(repo).ok().as_deref() == Some(branch.as_str()) {
-        return Err(format!("{branch} is checked out now, so it's left as it is.").into());
+        return Err(said!("failed.branchIsCheckedOutNowSoIts", branch).into());
     }
     let id = commit_id(repo, &id)?;
     let full = format!("refs/heads/{branch}");
     if ref_id(repo, &full) != Some(id) {
-        return Err(format!("{branch} has moved on since, so it's left as it is.").into());
+        return Err(said!("failed.branchHasMovedOnSinceSoIts", branch).into());
     }
     let id_hex = id.to_string();
     let parent = git
@@ -282,7 +281,7 @@ pub(super) fn cherry_pick_many(
 ) -> Result<Said> {
     let ids = commit_ids(repo, &ids)?;
     if ids.iter().any(|&id| is_merge(repo, id)) {
-        return Err("Merge commits can only be cherry-picked one at a time.".into());
+        return Err(said!("failed.mergeCommitsCanOnlyBeCherryPicked").into());
     }
     let branch = current_branch(repo).unwrap_or_else(|_| "HEAD".into());
     let mut args = vec!["cherry-pick".to_owned()];
@@ -299,7 +298,7 @@ pub(super) fn cherry_pick_many(
 pub(super) fn revert_many(repo: &gix::Repository, git: &Git, ids: Vec<String>) -> Result<Said> {
     let ids = commit_ids(repo, &ids)?;
     if ids.iter().any(|&id| is_merge(repo, id)) {
-        return Err("Merge commits can only be reverted one at a time.".into());
+        return Err(said!("failed.mergeCommitsCanOnlyBeRevertedOne").into());
     }
     let mut args = vec!["revert".to_owned(), "--no-edit".to_owned()];
     args.extend(ids.iter().map(ToString::to_string));
