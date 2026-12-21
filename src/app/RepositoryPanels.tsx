@@ -1,6 +1,6 @@
 // The contents of an open repository's side panels and search results, and the contexts its
 // views read: built from what useRepositoryView gives, for RepositoryView.tsx to lay out.
-import { type ComponentProps, type ReactNode } from "react";
+import { useMemo, type ComponentProps, type ReactNode } from "react";
 import { isShown } from "../lib/diffTargets";
 import { withCoAuthor } from "../lib/commitMessage";
 import { pillForEntry, pillRefNames } from "../menus";
@@ -16,6 +16,7 @@ import { OpenRepositoryContext, type OpenRepository } from "./OpenRepository";
 import { detailsActionsFor, submoduleMenuItems, worktreeMenuItems } from "./listMenus";
 import { IssueTrackerContext } from "../lib/issues";
 import { CheckWhyContext, type WhyCheck } from "../components/CheckWhy";
+import { ProtectedBranchesContext, protectedName, type ProtectedAs } from "../lib/protectedBranches";
 import { GraphColoursContext } from "./useGraphColours";
 import type { GraphColours } from "../lib/branchColours";
 import { t } from "../i18n";
@@ -175,7 +176,7 @@ export function detailsFor(here: RepositoryHere) {
   ) : null;
 }
 
-/** What the views inside a repository's ask for: the repository itself, its issue tracker, and showing why a check failed. */
+/** What the views inside a repository's ask for: the repository itself, its protected branches, its issue tracker, and showing why a check failed. */
 export function Contexts({
   repository,
   issueTracker,
@@ -190,13 +191,22 @@ export function Contexts({
   graphColours: GraphColours;
   children: ReactNode;
 }) {
+  const { protectedBranches, snapshot } = repository;
+  // The same until one of them changes, so the labels aren't all drawn again after every action.
+  const remotes = snapshot.remotes.join("\n");
+  const protectedAs = useMemo<ProtectedAs>(
+    () => (label) => protectedName(label, protectedBranches, remotes.split("\n")),
+    [protectedBranches, remotes],
+  );
   return (
     <OpenRepositoryContext.Provider value={repository}>
-      <IssueTrackerContext.Provider value={issueTracker}>
-        <CheckWhyContext.Provider value={checkWhy}>
-          <GraphColoursContext.Provider value={graphColours}>{children}</GraphColoursContext.Provider>
-        </CheckWhyContext.Provider>
-      </IssueTrackerContext.Provider>
+      <ProtectedBranchesContext.Provider value={protectedAs}>
+        <IssueTrackerContext.Provider value={issueTracker}>
+          <CheckWhyContext.Provider value={checkWhy}>
+            <GraphColoursContext.Provider value={graphColours}>{children}</GraphColoursContext.Provider>
+          </CheckWhyContext.Provider>
+        </IssueTrackerContext.Provider>
+      </ProtectedBranchesContext.Provider>
     </OpenRepositoryContext.Provider>
   );
 }

@@ -819,6 +819,8 @@
   "labelMenus.mergeIntoValue": "Merge into {value}",
   "labelMenus.showAndHide": "Show and hide",
   "labelMenus.renameProtectOrDelete": "Rename, protect or delete",
+  "labelMenus.nameIsProtected": "{name} is protected",
+  "labelMenus.cantBeDeletedRebaseHardReset": "Can't be deleted. Rebase, hard reset and force push ask first.",
   "labelMenus.deleteAnyway": "Delete anyway",
   "useWorkspaces.itsUncommittedChangesWereInThe": "its uncommitted changes were in the way",
   "useWorkspaces.thereIsntEnoughSpaceOnThe": "there isn't enough space on the disk",

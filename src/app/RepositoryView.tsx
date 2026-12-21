@@ -12,7 +12,8 @@ import { ElsewherePanel } from "../components/ElsewherePanel";
 import { RepoSettingsDialog } from "../components/RepoSettingsDialog";
 import { EMPTY_DRAFT } from "../components/worktree/CommitBox";
 import { ListOverlays } from "./ListOverlays";
-import { BranchIcon, StashIcon, TagIcon } from "../components/Icons";
+import { BranchIcon, ShieldIcon, StashIcon, TagIcon } from "../components/Icons";
+import { protectedName } from "../lib/protectedBranches";
 import { ResizeHandle } from "../components/ResizeHandle";
 import { SidebarStrip } from "../components/sidebar/SidebarStrip";
 import { StatusBar } from "../components/StatusBar";
@@ -302,7 +303,7 @@ export function RepositoryView(props: RepositoryViewProps) {
                   y,
                   pills.map((pill) => ({
                     label: pill.name,
-                    icon: pill.kind === "tag" ? <TagIcon /> : pill.kind === "stash" ? <StashIcon /> : <BranchIcon />,
+                    icon: pill.kind === "tag" ? <TagIcon /> : pill.kind === "stash" ? <StashIcon /> : protectedName(pill, settings.protectedBranches, snapshot.remotes) ? <ShieldIcon /> : <BranchIcon />,
                     onSelect: () => menu.show(x, y, pillMenu(ctx, pill, commit)),
                   })),
                 )

@@ -6,8 +6,9 @@ import { relativeTime } from "../lib/format";
 import { baseName, folderOf } from "../lib/paths";
 import type { OpenDialog } from "../menus";
 import { Avatar } from "./Avatar";
+import { BranchMark } from "./BranchMark";
 import { FileKindIcon } from "./FileKindIcon";
-import { BranchIcon, CheckIcon, FetchIcon, HistoryIcon, LockIcon, PullIcon, PushIcon, ShelfIcon, ViewIcon, WarningIcon } from "./Icons";
+import { CheckIcon, FetchIcon, HistoryIcon, LockIcon, PullIcon, PushIcon, ShelfIcon, ViewIcon, WarningIcon } from "./Icons";
 import type { CommitDraft } from "./worktree/CommitBox";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
@@ -107,7 +108,7 @@ export function SimpleView({ snapshot, ahead, behind, running, act, locks, check
     <div className="simple-view">
       <header className="simple-header" data-tour="simple-header">
         <label className="simple-branch" title={t("simpleView.theBranchYoureWorkingOn")}>
-          <BranchIcon size={15} />
+          <BranchMark branch={snapshot.headBranch} size={15} />
           <select
             value={snapshot.headBranch ?? ""}
             disabled={busy || !canChange || localBranches.length < 2}

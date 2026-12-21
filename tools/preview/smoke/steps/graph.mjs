@@ -126,6 +126,59 @@ export default async function ({ demos, page, preview, step, accessible, expect,
     await page.locator(".commit-row.selected").waitFor({ state: "detached", timeout: 5000 });
   });
 
+  await step("marks a protected branch with a shield wherever it's shown, until it isn't protected", async () => {
+    const says = (name) => `${name} is protected: it can't be deleted, and rewriting it needs its name typed`;
+    const menu = page.locator(".context-menu").first();
+    const row = (name) => page.locator(".sidebar .sidebar-item", { has: page.locator(".sidebar-name", { hasText: new RegExp(`^${name}$`) }) }).first();
+    const shieldIn = (name) => row(name).locator(".sidebar-icon[title*='is protected']");
+    const label = page.locator(".commit-row .ref-pill.branch", { hasText: "feature/themes" }).first();
+    const hint = () => label.evaluate((element) => element.getAttribute("title") ?? element.getAttribute("data-hint") ?? "");
+    /** Picks one of the items about protecting a branch, from its row in the sidebar. */
+    const pick = async (name, item) => {
+      await row(name).click({ button: "right" });
+      await menu.locator(".menu-item", { hasText: /^Rename, protect or delete/ }).click();
+      await page.getByRole("menuitem", { name: item, exact: true }).click();
+      await menu.waitFor({ state: "detached", timeout: 5000 });
+    };
+
+    // main is protected from the start: in the sidebar, the toolbar and the status bar.
+    expect((await shieldIn("main").getAttribute("title")) === says("main"), "main has no shield in the sidebar");
+    for (const where of [".head-chip", ".status-item.strong"]) {
+      const title = (await page.locator(where).first().getAttribute("title")) ?? "";
+      expect(title.endsWith(says("main")), `${where} says "${title}"`);
+    }
+    // feature/themes isn't, until it's protected: then its row and its label say so.
+    expect((await shieldIn("themes").count()) === 0, "feature/themes has a shield before it's protected");
+    expect(!(await hint()).includes("protected"), `feature/themes's label says "${await hint()}"`);
+    await pick("themes", "Protect feature/themes");
+    await shieldIn("themes").waitFor({ timeout: 5000 });
+    expect((await hint()).includes(says("feature/themes")), `feature/themes's label says "${await hint()}"`);
+
+    // Its menu says it first, and the keyboard goes past that to what can be picked.
+    await row("themes").click({ button: "right" });
+    const note = menu.locator(".menu-note");
+    await note.waitFor({ timeout: 5000 });
+    const words = await note.locator(".menu-text > span").allTextContents();
+    expect(words[0] === "feature/themes is protected" && words[1].startsWith("Can't be deleted."), `the menu starts with "${words.join(" / ")}"`);
+    const [above, first] = [await note.boundingBox(), await menu.locator(".menu-item").first().boundingBox()];
+    expect(above.y + above.height <= first.y, "the note isn't above the menu's items");
+    await accessible("a protected branch's menu", page, { within: ".context-menu" });
+    await page.keyboard.press("ArrowDown");
+    const at = await page.evaluate(() => document.activeElement?.querySelector(".menu-label")?.textContent ?? "");
+    expect(at === "Check out feature/themes", `↓ went to "${at}"`);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached", timeout: 5000 });
+
+    // And back.
+    await pick("themes", "Unprotect feature/themes");
+    await shieldIn("themes").waitFor({ state: "detached", timeout: 5000 });
+    expect(!(await hint()).includes("protected"), `unprotected, feature/themes's label says "${await hint()}"`);
+    await page.mouse.move(10, 10);
+    const close = page.getByRole("button", { name: "Close details" });
+    if (await close.count()) await close.click();
+    await page.locator(".commit-row.selected").waitFor({ state: "detached", timeout: 5000 });
+  });
+
   await step("hides a branch, then shows everything again", async () => {
     const themes = page.locator(".sidebar-item", { hasText: /^themes/ }).first();
     // Its eye shows on hover or keyboard focus. Focus keeps it shown while the click scrolls

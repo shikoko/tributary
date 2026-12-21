@@ -1,8 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { stepFocus, usingKeyboard } from "../lib/inputMode";
 import { CheckIcon, ChevronRightIcon } from "./Icons";
 import { cornerOf, Joint, jointCorners, useJoinedButton } from "./Joint";
 import { hang, hangsFrom, JOINT_GAP, snap, type Box } from "../lib/joint";
+
+/** Something to know about what a menu is for (that a branch is protected): it can't be picked. */
+export interface MenuNote {
+  label: string;
+  detail: string;
+  icon: ReactNode;
+}
 
 export interface MenuItem {
   label: string;
@@ -12,6 +19,8 @@ export interface MenuItem {
   danger?: boolean;
   /** Draw a divider above this item. */
   separated?: boolean;
+  /** Said above this item, with a divider between them: for a menu's first one (noted). */
+  note?: MenuNote;
   /** For on/off settings: show a check mark when true. */
   checked?: boolean;
   /** An on/off setting that picking turns on or off, leaving the menu open (its `checked` flips). */
@@ -114,6 +123,7 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
   useJoinedButton(anchor?.element, "raised", joined);
   const [open, setOpen] = useState<{ index: number; x: number; y: number; flipX: number; keyboard: boolean } | null>(null);
   const hover = useRef(0);
+  const noteId = useId();
   // The on/off items that stay open (`stays`) turned on or off here, by index: for these items
   // only, so another menu shown in its place starts afresh.
   const [flips, setFlips] = useState<{ items: MenuItem[]; at: ReadonlySet<number> }>({ items, at: new Set() });
@@ -178,6 +188,7 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
         className={`context-menu${joined ? " joined" : ""}`}
         style={{ left: position.left, top: position.top, ...jointCorners(position.button ?? null, panel) }}
         role="menu"
+        aria-describedby={items[0]?.note ? noteId : undefined}
         tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
@@ -230,7 +241,16 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
         <div ref={list} className={position.listHeight === undefined ? undefined : "menu-scroll"} style={position.listHeight === undefined ? undefined : { maxHeight: position.listHeight }}>
           {items.map((item, index) => (
             <div key={item.label}>
-              {item.separated && <div className="menu-separator" role="separator" />}
+              {item.note && (
+                <div className="menu-note" id={noteId}>
+                  <span className="menu-icon">{item.note.icon}</span>
+                  <span className="menu-text">
+                    <span className="menu-label">{item.note.label}</span>
+                    <span className="menu-detail">{item.note.detail}</span>
+                  </span>
+                </div>
+              )}
+              {(item.separated || item.note) && <div className="menu-separator" role="separator" />}
               <button
                 className={`menu-item${item.danger ? " danger" : ""}${open?.index === index ? " open" : ""}`}
                 // An on/off setting says whether it's on.

@@ -6,7 +6,7 @@ import { describeMeta, type MetaWarning } from "../../lib/unityMeta";
 import { baseName } from "../../lib/paths";
 import { modKey } from "../../lib/platform";
 import { ContextMenu } from "../ContextMenu";
-import { BranchIcon, ChevronDownIcon, WarningIcon } from "../Icons";
+import { BranchIcon, ChevronDownIcon, ShieldIcon } from "../Icons";
 import { Button } from "../ui/Button";
 import { useAiMessage } from "./AiMessage";
 import { t } from "../../i18n";
@@ -345,7 +345,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
       )}
       {protectedHead && protectedHead === branch && newBranch === null && canBranch && (
         <div className="commit-protected">
-          <WarningIcon size={12} />
+          <ShieldIcon size={13} />
           <span>{t("commitBox.branchIsProtected", { branch })}</span>
           <Button kind="link" onClick={toNewBranch}>
             {t("commitBox.commitToANewBranch")}

@@ -118,11 +118,26 @@ export const MoveBranchIcon = (p: IconProps) => (
   </Icon>
 );
 
-/** A padlock: a protected branch. */
+/** A padlock: a locked file. */
 export const LockIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
     <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+  </Icon>
+);
+
+/** A shield: a protected branch, in place of BranchIcon. */
+export const ShieldIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 1.8 13 3.6v4c0 3.1-2 5.3-5 6.6-3-1.3-5-3.5-5-6.6v-4z" />
+  </Icon>
+);
+
+/** A shield with a tick: the checked-out branch, protected. In place of CheckIcon. */
+export const ShieldCheckIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 1.8 13 3.6v4c0 3.1-2 5.3-5 6.6-3-1.3-5-3.5-5-6.6v-4z" />
+    <path d="M5.9 8 7.4 9.5l2.8-3" />
   </Icon>
 );
 

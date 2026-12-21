@@ -3,6 +3,8 @@ import type { RepoSnapshot } from "../api";
 import { relativeTime } from "../lib/format";
 import { isMac } from "../lib/platform";
 import { useLinkUrl } from "../lib/linkPreview";
+import { describeProtected, useProtected } from "../lib/protectedBranches";
+import { BranchMark } from "./BranchMark";
 import { ActivityIcon, BranchIcon, BroomIcon, CloseIcon, CloudIcon, CommitIcon, ExternalLinkIcon, EyeOffIcon, FolderIcon, PencilIcon, TeamIcon, TerminalIcon } from "./Icons";
 import { locale, t } from "../i18n";
 
@@ -48,6 +50,7 @@ export function StatusBar(props: Props) {
     return () => clearInterval(timer);
   }, []);
 
+  const headProtected = useProtected(snapshot.headBranch);
   // While a link is pointed at, the page it opens, in place of the rest, as browsers show it.
   const link = useLinkUrl();
   const commits = snapshot.commits.filter((commit) => commit.kind === "commit").length;
@@ -68,8 +71,8 @@ export function StatusBar(props: Props) {
           <span className="button-label">{t("statusBar.editingACommitOfBranch", { branch: snapshot.operation?.branch })}</span>
         </span>
       ) : (
-        <span className="status-item strong" title={snapshot.headBranch ? t("statusBar.onHeadbranch", { headBranch: snapshot.headBranch }) : t("statusBar.detachedHead")}>
-          {snapshot.headBranch ? <BranchIcon size={12} /> : <CommitIcon size={12} />}
+        <span className="status-item strong" title={snapshot.headBranch ? t("statusBar.onHeadbranch", { headBranch: snapshot.headBranch }) + (headProtected ? `\n${describeProtected(snapshot.headBranch)}` : "") : t("statusBar.detachedHead")}>
+          {snapshot.headBranch ? <BranchMark branch={snapshot.headBranch} size={12} /> : <CommitIcon size={12} />}
           <span className="button-label">{snapshot.headBranch ?? (snapshot.headCommit ? t("statusBar.headAtValue", { value: snapshot.headCommit.slice(0, 7) }) : t("statusBar.headAtNothing"))}</span>
         </span>
       )}

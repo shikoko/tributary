@@ -34,7 +34,7 @@ Everything Tributary does, in detail. For a quick look, see the [README](../READ
 - **Go to a commit:** ⌘G / Ctrl+G (or **View → Go to Commit…**) goes to a commit by its id or the start of it, a branch, a tag, or a day (`2026-10-01`: the last commit made by its end, in any branch). The list scrolls to it and outlines it, loading older history first when it's further back than what's loaded. Picking a commit when comparing branches, or in **Also changed elsewhere**, loads older history the same way.
 - **Branch sidebar:** every branch, tag and stash, with a filter.
   - In a window narrower than 1100 pixels, the sidebar is a strip of icons, one for each of its sections (with how many stashes are kept, and files locked), so the commit list keeps its room beside the details. Click one to open the whole sidebar over the list at that section; click it again, press Esc or click outside it to close it.
-  - Each branch is listed once: a branch and its copy on the remote are one row. The checked-out branch and the protected ones (like `main`) are at the top.
+  - Each branch is listed once: a branch and its copy on the remote are one row. The checked-out branch and the protected ones (like `main`, with a shield) are at the top.
   - Names that share a prefix, like `feature/…`, are grouped into folders, and you can pin the ones you use most to the top.
   - Each branch shows how many commits it's ahead (↑) and behind (↓) its upstream, counted by git over the whole history; so does its label in the graph (hover it for the details). One that's only on your computer, never pushed, is marked with a laptop.
   - Branches on the remote that aren't on your computer (a teammate's, say) are folded away under **Only on origin**.
@@ -274,7 +274,7 @@ The branch can be switched from the top, next to **Shelves** and **Local history
   ![Your actions: a commit that can't be undone any more because the branch was switched since, and the checkout after it that can](images/your-actions.png)
 
 - **Branch safety:**
-  - **Protected branches:** main, master and develop by default, plus any you protect from a branch's right-click menu (shown with a padlock). They can't be deleted, and rebasing, resetting or force pushing one needs its name typed first.
+  - **Protected branches:** main, master and develop by default, plus any you protect from a branch's right-click menu (shown with a shield in place of the branch's icon, in the sidebar, on its labels in the history, in the toolbar and in the status bar). Right-clicking one says it's protected. They can't be deleted, and rebasing, resetting or force pushing one needs its name typed first.
   - **What would be lost:** deleting a branch (here or on the remote) first lists the commits that are on no other branch, remote branch or tag, or says that nothing is lost.
   - **Recover Commits…** (Repository → History): git's reflog, everything that moved HEAD here (commits, checkouts, resets, rebases), newest first. Commits that are on no branch any more, say after a reset in the terminal, can get a branch again.
   - **Work a remote no longer has:** a fetch doesn't simply forget a branch the remote deleted. When its commits aren't on any branch here, it's kept aside and you're asked whether to keep it as a branch or let it go (Restore keeps a copy for 30 days). After a remote is pointed at a new address outside Tributary, every branch the new one lacks is kept aside like that, even with no commits of its own.

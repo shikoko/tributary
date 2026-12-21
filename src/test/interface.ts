@@ -32,3 +32,12 @@ export function later<T>() {
 export function commitRow(summary: string, id = "e261439aa1b2c3d4e5f60718293a4b5c6d7e8f90"): CommitRow {
   return { id, kind: "commit", summary, authorName: "Maya Chen", authorEmail: "maya@example.com", time: 0, commitTime: 0, parents: [], refs: [] } as unknown as CommitRow;
 }
+
+/** The outlines an icon draws, to tell one from another. */
+const outlines = (within: Element) => [...within.querySelectorAll("path")].map((path) => path.getAttribute("d")).join("|");
+
+/** Whether `icon` (drawn on its own, as `render(<ShieldIcon />).container`) is what `within` starts with. */
+export function startsWithIcon(within: Element, icon: Element): boolean {
+  const first = within.querySelector("svg");
+  return first !== null && outlines(icon) !== "" && outlines(first) === outlines(icon);
+}
