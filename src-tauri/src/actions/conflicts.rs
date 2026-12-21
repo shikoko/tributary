@@ -24,6 +24,9 @@ pub struct ConflictText {
     /// None when it can't be resolved here, and why.
     pub text: Option<String>,
     pub reason: Option<String>,
+    /// Whether theirs comes before mine in each conflict: while rebasing, git writes the
+    /// branch being rebased onto first, and your own commit after it.
+    pub theirs_first: bool,
 }
 
 /// The conflicted `file` in the repository at `path`, as text.
@@ -35,9 +38,11 @@ pub fn conflict_text(path: &Path, file: &str) -> Result<ConflictText> {
         .to_owned();
     let checked = check_file_paths(std::slice::from_ref(&file.to_owned()))?.join("");
     let full = workdir.join(&checked);
+    let theirs_first = sides_swapped(&repo);
     let unreadable = |reason: &str| ConflictText {
         text: None,
         reason: Some(reason.to_owned()),
+        theirs_first,
     };
     let Ok(metadata) = std::fs::metadata(&full) else {
         return Ok(unreadable(
@@ -57,6 +62,7 @@ pub fn conflict_text(path: &Path, file: &str) -> Result<ConflictText> {
         Ok(text) => Ok(ConflictText {
             text: Some(text),
             reason: None,
+            theirs_first,
         }),
         Err(_) => Ok(unreadable(
             "This file isn't UTF-8 text: resolve it in a merge tool.",
@@ -223,21 +229,24 @@ pub(super) fn conflict_stages(
     Ok(stages)
 }
 
+/// Whether git's "ours" is the other side: while rebasing, it's the branch being rebased
+/// onto, and "theirs" is your own commit being made again on top of it.
+fn sides_swapped(repo: &gix::Repository) -> bool {
+    use gix::state::InProgress;
+    matches!(
+        repo.state(),
+        Some(InProgress::Rebase | InProgress::RebaseInteractive | InProgress::ApplyMailboxRebase)
+    )
+}
+
 fn take_side(
     repo: &gix::Repository,
     git: &Git,
     paths: &[String],
     keep: Side,
 ) -> Result<String, Error> {
-    use gix::state::InProgress;
     let paths = check_file_paths(paths)?;
-    let rebasing = matches!(
-        repo.state(),
-        Some(InProgress::Rebase | InProgress::RebaseInteractive | InProgress::ApplyMailboxRebase)
-    );
-    // While rebasing, git's "ours" is the branch being rebased onto, and "theirs" is your
-    // own commit being replayed on top of it.
-    let ours = (keep == Side::Mine) != rebasing;
+    let ours = (keep == Side::Mine) != sides_swapped(repo);
     let (flag, stage) = if ours {
         ("--ours", '2')
     } else {

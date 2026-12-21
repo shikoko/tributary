@@ -1253,6 +1253,11 @@ export type ConflictText = {
    */
   text: string | null;
   reason: string | null;
+  /**
+   * Whether theirs comes before mine in each conflict: while rebasing, git writes the
+   * branch being rebased onto first, and your own commit after it.
+   */
+  theirsFirst: boolean;
 };
 
 /**
