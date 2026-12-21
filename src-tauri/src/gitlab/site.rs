@@ -6,9 +6,12 @@ use std::path::Path;
 use crate::error::Result;
 use crate::github::{Forge, PullRequest};
 use crate::gitlab::Project;
+use crate::issues::Issue;
 use crate::requests::{NewRequest, RecentRequest, RequestChange, RequestDetails};
 use crate::reviews::{Conversation, MergeRequestOptions, ReviewVerdict};
-use crate::site::RepoSite;
+use crate::site::{IssueSite, RepoSite};
+
+mod checks;
 
 /// What's said when something needs a token git doesn't keep for the server yet.
 const NO_TOKEN: &str =
@@ -29,6 +32,10 @@ impl GitLabSite {
 }
 
 impl RepoSite for GitLabSite {
+    fn name(&self) -> String {
+        "GitLab".to_owned()
+    }
+
     fn forge(&self) -> Forge {
         Forge::GitLab
     }
@@ -82,5 +89,15 @@ impl RepoSite for GitLabSite {
     async fn merge(&self, number: u64, options: &MergeRequestOptions) -> Result<String> {
         let token = self.token(SIGN_IN)?;
         crate::gitlab::reviews::merge(&self.project, token, number, options).await
+    }
+}
+
+impl IssueSite for GitLabSite {
+    async fn issues(&self, numbers: &[u64]) -> Result<Vec<Issue>> {
+        crate::gitlab::issues::issues(&self.project, self.token.as_deref(), numbers).await
+    }
+
+    async fn assigned(&self) -> Result<Vec<Issue>> {
+        crate::gitlab::issues::assigned(&self.project, self.token(NO_TOKEN)?).await
     }
 }

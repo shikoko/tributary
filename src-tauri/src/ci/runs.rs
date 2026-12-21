@@ -4,95 +4,20 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::Instant;
 
-use crate::bitbucket::site::BitbucketSite;
 use crate::error::Result;
-use crate::forgejo::site::ForgejoSite;
-use crate::github::site::GitHubSite;
-use crate::github::{CheckState, Forge};
-use crate::gitlab::site::GitLabSite;
+use crate::github::CheckState;
 use crate::requests::Check;
-use crate::site::{Site, site_of};
+use crate::site::{CheckSite, RepoSite, on_site, site_of};
 
-use super::{CommitRuns, Job, JobGroup, KNOWN, Run, checks_page, summary};
+use super::{CommitRuns, Job, JobGroup, KNOWN, Run, summary};
 
 /// Commit `id`'s CI run by run (its GitHub Actions workflow runs, or its latest GitLab
 /// pipeline), with its jobs in groups and which group waits for which.
 pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
     let site = site_of(path).await?;
-    let (runs, others, signed_in, name, forge, url) = match &site {
-        Site::GitHub(GitHubSite {
-            full_name, token, ..
-        }) => {
-            let client = crate::github::client()?;
-            let token = token.as_deref();
-            let (runs, suites) =
-                crate::github::runs::commit_runs(&client, full_name, token, &id).await;
-            // The commit's other checks: other apps', and commit statuses.
-            let others = crate::github::pulls::commit_checks(&client, full_name, token, &id)
-                .await
-                .into_iter()
-                .filter(|check| check.suite.is_none_or(|suite| !suites.contains(&suite)))
-                .collect();
-            (
-                runs,
-                others,
-                token.is_some(),
-                "GitHub".to_owned(),
-                Forge::GitHub,
-                checks_page(&site, &id),
-            )
-        }
-        Site::GitLab(GitLabSite { project, token }) => {
-            let (url, jobs) = crate::gitlab::ci::pipeline_jobs(project, token.as_deref(), &id)
-                .await
-                .unwrap_or_default();
-            let runs = if jobs.is_empty() {
-                Vec::new()
-            } else {
-                vec![pipeline(url.clone(), jobs)]
-            };
-            let name = "GitLab".to_owned();
-            (runs, Vec::new(), token.is_some(), name, Forge::GitLab, url)
-        }
-        // Its checks as a list: Forgejo's runs, with their jobs' order, come later.
-        Site::Forgejo(ForgejoSite { repo, sign_in }) => {
-            let client = crate::github::client()?;
-            let others =
-                crate::forgejo::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
-            (
-                Vec::new(),
-                others,
-                false,
-                repo.site(),
-                Forge::Forgejo,
-                checks_page(&site, &id),
-            )
-        }
-        // Its pipelines with their steps, and other servers' builds as a list.
-        Site::Bitbucket(BitbucketSite { repo, sign_in }) => {
-            let client = crate::bitbucket::client()?;
-            let runs =
-                crate::bitbucket::pipelines::commit_runs(&client, repo, sign_in.as_ref(), &id)
-                    .await;
-            let checks =
-                crate::bitbucket::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
-            // A pipeline's own status says what its run does, once its run is read.
-            let others = checks
-                .into_iter()
-                .filter(|check| {
-                    runs.is_empty() || !crate::bitbucket::pipelines::from_pipelines(check)
-                })
-                .collect();
-            (
-                runs,
-                others,
-                sign_in.is_some(),
-                crate::bitbucket::SITE.to_owned(),
-                Forge::Bitbucket,
-                checks_page(&site, &id),
-            )
-        }
-    };
+    let (runs, others, url) = on_site!(&site, site => site.commit_runs(&id).await)?;
+    let (signed_in, name, forge) =
+        on_site!(&site, site => (site.runs_again(), site.name(), site.forge()));
     let states: Vec<Check> = runs
         .iter()
         .flat_map(|run| run.groups.iter().flat_map(|group| &group.jobs))

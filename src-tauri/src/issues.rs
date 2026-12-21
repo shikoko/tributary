@@ -11,12 +11,9 @@ use serde_json::{Value, json};
 use ts_rs::TS;
 
 use crate::error::{Error, Result};
-use crate::forgejo::site::ForgejoSite;
 use crate::git::{Credential, Git};
 use crate::github::client;
-use crate::github::site::GitHubSite;
-use crate::gitlab::site::GitLabSite;
-use crate::site::{Site, site_of};
+use crate::site::{IssueSite, on_site, site_of};
 
 /// Which tracker a repository's issues are in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -197,19 +194,8 @@ pub async fn issues(path: &Path, tracker: &Tracker, keys: &[String]) -> Result<V
                 .iter()
                 .filter_map(|key| key.trim_start_matches('#').parse().ok())
                 .collect();
-            match site_of(path).await? {
-                Site::GitHub(GitHubSite {
-                    full_name, token, ..
-                }) => crate::github::issues::issues(&full_name, token.as_deref(), &numbers).await,
-                Site::GitLab(GitLabSite { project, token }) => {
-                    crate::gitlab::issues::issues(&project, token.as_deref(), &numbers).await
-                }
-                Site::Forgejo(ForgejoSite { repo, sign_in }) => {
-                    crate::forgejo::issues::issues(&repo, sign_in.as_ref(), &numbers).await
-                }
-                // Bitbucket's own issues are mostly turned off for Jira: they aren't read.
-                Site::Bitbucket(_) => Ok(Vec::new()),
-            }
+            let site = site_of(path).await?;
+            on_site!(&site, site => site.issues(&numbers).await)
         }
         TrackerKind::Jira => {
             let base = jira_base(&tracker.site)?;
@@ -264,31 +250,8 @@ pub async fn issues(path: &Path, tracker: &Tracker, keys: &[String]) -> Result<V
 pub async fn my_issues(path: &Path, tracker: &Tracker) -> Result<Vec<Issue>> {
     match tracker.kind {
         TrackerKind::Github | TrackerKind::Gitlab | TrackerKind::Forgejo => {
-            match site_of(path).await? {
-                Site::GitHub(GitHubSite {
-                    full_name, token, ..
-                }) => {
-                    let token = token.ok_or(
-                        "Sign in to GitHub (Settings, Accounts) to see the issues assigned to you.",
-                    )?;
-                    crate::github::issues::assigned(&full_name, &token).await
-                }
-                Site::GitLab(GitLabSite { project, token }) => {
-                    let token = token.ok_or("Git has no token for this GitLab server yet: push or fetch once to sign in.")?;
-                    crate::gitlab::issues::assigned(&project, &token).await
-                }
-                Site::Forgejo(ForgejoSite { repo, sign_in }) => {
-                    let sign_in = sign_in.ok_or_else(|| {
-                        let site = repo.site();
-                        format!("Sign in to {site} (Settings, Accounts) to see the issues assigned to you.")
-                    })?;
-                    crate::forgejo::issues::assigned(&repo, &sign_in).await
-                }
-                Site::Bitbucket(_) => Err(
-                    "Tributary doesn't read Bitbucket's issues: pick Jira in the repository's settings."
-                        .into(),
-                ),
-            }
+            let site = site_of(path).await?;
+            on_site!(&site, site => site.assigned().await)
         }
         TrackerKind::Jira => {
             let base = jira_base(&tracker.site)?;

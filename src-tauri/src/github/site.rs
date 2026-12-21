@@ -5,9 +5,12 @@ use std::path::Path;
 
 use crate::error::Result;
 use crate::github::{Forge, PullRequest};
+use crate::issues::Issue;
 use crate::requests::{NewRequest, RecentRequest, RequestChange, RequestDetails, error_message};
 use crate::reviews::{Conversation, MergeRequestOptions, ReviewVerdict};
-use crate::site::RepoSite;
+use crate::site::{IssueSite, RepoSite};
+
+mod checks;
 
 /// What's said when something needs a sign-in GitHub doesn't have yet.
 const SIGN_IN: &str = "Sign in to GitHub first (Settings, Accounts), or open it on GitHub.";
@@ -39,6 +42,10 @@ struct RawLogin {
 }
 
 impl RepoSite for GitHubSite {
+    fn name(&self) -> String {
+        "GitHub".to_owned()
+    }
+
     fn forge(&self) -> Forge {
         Forge::GitHub
     }
@@ -154,5 +161,19 @@ impl RepoSite for GitHubSite {
     async fn merge(&self, number: u64, options: &MergeRequestOptions) -> Result<String> {
         let token = self.token.as_deref().ok_or(SIGN_IN)?;
         crate::github::reviews::merge(&self.full_name, token, number, options).await
+    }
+}
+
+impl IssueSite for GitHubSite {
+    async fn issues(&self, numbers: &[u64]) -> Result<Vec<Issue>> {
+        crate::github::issues::issues(&self.full_name, self.token.as_deref(), numbers).await
+    }
+
+    async fn assigned(&self) -> Result<Vec<Issue>> {
+        let token = self
+            .token
+            .as_deref()
+            .ok_or("Sign in to GitHub (Settings, Accounts) to see the issues assigned to you.")?;
+        crate::github::issues::assigned(&self.full_name, token).await
     }
 }

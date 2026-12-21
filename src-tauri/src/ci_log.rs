@@ -7,13 +7,9 @@ use std::path::Path;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::bitbucket::site::BitbucketSite;
 use crate::error::Result;
-use crate::forgejo::site::ForgejoSite;
 use crate::github::CheckState;
-use crate::github::site::GitHubSite;
-use crate::gitlab::site::GitLabSite;
-use crate::site::{Site, site_of};
+use crate::site::{CheckSite, on_site, site_of};
 
 mod reading;
 
@@ -73,125 +69,16 @@ pub enum LogLineKind {
 
 /// Check `url`'s job: its steps, and the end of the log of the step it stopped at.
 pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
-    match site_of(path).await? {
-        Site::GitHub(GitHubSite {
-            full_name, token, ..
-        }) => {
-            let Some(job) = github_job(&url, &full_name) else {
-                return Ok(elsewhere("GitHub Actions"));
-            };
-            let (steps, log) =
-                crate::github::ci::job_log(&full_name, token.as_deref(), job).await?;
-            let failed = stopped_at(&steps);
-            let window = failed.and_then(|step| {
-                Some((
-                    seconds(step.started_at.as_deref()?)?,
-                    seconds(step.finished_at.as_deref()?)?,
-                ))
-            });
-            let step = failed.map(|step| step.name.clone());
-            let (lines, cut) = log
-                .as_deref()
-                .map(|log| github_lines(log, window))
-                .unwrap_or_default();
-            let missing = match (&log, token.is_some()) {
-                // No machine took it (GitHub had none free): it has no steps, nor a log.
-                (None, _) if steps.is_empty() => {
-                    Some("It never started, so it has no log.".to_owned())
-                }
-                (None, false) => {
-                    Some("Sign in to GitHub to see its log: Settings, Accounts.".to_owned())
-                }
-                (None, true) => {
-                    Some("GitHub didn't give its log: it may be too old to keep.".to_owned())
-                }
-                (Some(_), _) if lines.is_empty() => Some("Its log is empty.".to_owned()),
-                _ => None,
-            };
-            Ok(CheckLog {
-                steps,
-                step,
-                lines,
-                cut,
-                missing,
-                can_rerun: token.is_some(),
-            })
-        }
-        Site::GitLab(GitLabSite { project, token }) => {
-            let Some(job) = gitlab_job(&url, &project.host) else {
-                return Ok(elsewhere("GitLab CI"));
-            };
-            let trace = crate::gitlab::ci::job_trace(&project, token.as_deref(), job).await?;
-            let Some(trace) = trace else {
-                return Ok(CheckLog {
-                    missing: Some(if token.is_some() {
-                        "GitLab didn't give its log.".to_owned()
-                    } else {
-                        "Push or fetch once to sign in to GitLab, to see its log.".to_owned()
-                    }),
-                    ..CheckLog::default()
-                });
-            };
-            let (steps, step, lines, cut) = gitlab_log(&trace);
-            Ok(CheckLog {
-                missing: lines.is_empty().then(|| "Its log is empty.".to_owned()),
-                steps,
-                step,
-                lines,
-                cut,
-                can_rerun: token.is_some(),
-            })
-        }
-        // Forgejo's job logs come later: its page has them.
-        Site::Forgejo(ForgejoSite { repo, .. }) => Ok(CheckLog {
-            missing: Some(format!("Its log is on {}: open it there.", repo.site())),
-            ..CheckLog::default()
-        }),
-        Site::Bitbucket(BitbucketSite { repo, sign_in }) => {
-            crate::bitbucket::pipelines::step_log(&repo, sign_in.as_ref(), &url).await
-        }
-    }
+    let site = site_of(path).await?;
+    on_site!(&site, site => site.check_log(&url).await)
 }
 
 /// Run check `url`'s job again.
 pub async fn rerun_job(path: &Path, url: String) -> Result<String> {
-    match site_of(path).await? {
-        Site::GitHub(GitHubSite {
-            full_name, token, ..
-        }) => {
-            let job = github_job(&url, &full_name).ok_or("That isn't a GitHub Actions job.")?;
-            let token = token.ok_or("Sign in to GitHub first (Settings, Accounts).")?;
-            crate::github::ci::rerun_job(&full_name, &token, job).await?;
-        }
-        Site::GitLab(GitLabSite { project, token }) => {
-            let job = gitlab_job(&url, &project.host).ok_or("That isn't a GitLab job.")?;
-            let token = token.ok_or(
-                "Git has no token for this GitLab server yet: push or fetch once to sign in.",
-            )?;
-            crate::gitlab::ci::retry_job(&project, &token, job).await?;
-        }
-        Site::Forgejo(ForgejoSite { repo, .. }) => {
-            return Err(format!(
-                "Tributary can't run {}'s jobs again yet: run it there.",
-                repo.site()
-            )
-            .into());
-        }
-        // Bitbucket runs a whole pipeline again, not one step.
-        Site::Bitbucket(BitbucketSite { repo, sign_in }) => {
-            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
-            let build =
-                crate::bitbucket::pipelines::rerun_pipeline_of(&repo, &sign_in, &url).await?;
-            crate::ci::forget_states(path);
-            return Ok(if build > 0 {
-                format!("Running the pipeline again, as #{build}")
-            } else {
-                "Running the pipeline again".to_owned()
-            });
-        }
-    }
+    let site = site_of(path).await?;
+    let said = on_site!(&site, site => site.rerun_job(&url).await)?;
     crate::ci::forget_states(path);
-    Ok("Running the job again".to_owned())
+    Ok(said)
 }
 
 /// The step a job stopped at: the one that failed, or else the one it was on when it was
@@ -202,7 +89,7 @@ pub(crate) fn stopped_at(steps: &[LogStep]) -> Option<&LogStep> {
 }
 
 /// A check run by another app: its log is on its own page.
-fn elsewhere(what: &str) -> CheckLog {
+pub(crate) fn elsewhere(what: &str) -> CheckLog {
     CheckLog {
         missing: Some(format!(
             "This check wasn't run by {what}, so its log is on its own page."

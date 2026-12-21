@@ -11,14 +11,10 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::bitbucket::site::BitbucketSite;
 use crate::error::Result;
-use crate::forgejo::site::ForgejoSite;
-use crate::github::site::GitHubSite;
 use crate::github::{CheckState, Forge};
-use crate::gitlab::site::GitLabSite;
 use crate::requests::Check;
-use crate::site::{Site, site_of};
+use crate::site::{CheckSite, RepoSite, on_site, site_of};
 
 mod rerun;
 mod runs;
@@ -26,11 +22,12 @@ mod runs;
 pub use rerun::rerun_failed;
 pub(crate) use rerun::{Rerun, failed_and_cancelled};
 pub use runs::commit_runs;
+pub(crate) use runs::pipeline;
 
 /// At most this many commits are asked about at once.
 const MOST_COMMITS: usize = 60;
 /// Without a GitHub token, only this many (each is a request of its own).
-const MOST_WITHOUT_TOKEN: usize = 8;
+pub(crate) const MOST_WITHOUT_TOKEN: usize = 8;
 
 /// A commit's state as last asked (none: it has no CI), and when.
 type Answer = (Instant, Option<CheckState>);
@@ -168,53 +165,9 @@ pub async fn commit_states(path: &Path, ids: Vec<String>) -> Result<HashMap<Stri
     if wanted.is_empty() {
         return Ok(states);
     }
-    let found: HashMap<String, CheckState> = match site_of(path).await? {
-        Site::GitHub(GitHubSite {
-            full_name,
-            token: Some(token),
-            ..
-        }) => crate::github::ci::commit_states(&full_name, &token, &wanted).await,
-        Site::GitHub(GitHubSite {
-            full_name,
-            token: None,
-            ..
-        }) => {
-            wanted.truncate(MOST_WITHOUT_TOKEN);
-            let client = crate::github::client()?;
-            let mut found = HashMap::new();
-            for id in &wanted {
-                let checks =
-                    crate::github::pulls::commit_checks(&client, &full_name, None, id).await;
-                if let Some(state) = summary(&checks) {
-                    found.insert(id.clone(), state);
-                }
-            }
-            found
-        }
-        Site::GitLab(GitLabSite { project, token }) => {
-            crate::gitlab::ci::commit_states(&project, token.as_deref(), &wanted)
-                .await
-                .into_iter()
-                .collect()
-        }
-        Site::Forgejo(ForgejoSite { repo, sign_in }) => {
-            if sign_in.is_none() {
-                wanted.truncate(MOST_WITHOUT_TOKEN);
-            }
-            crate::forgejo::ci::commit_states(&repo, sign_in.as_ref(), &wanted)
-                .await
-                .into_iter()
-                .collect()
-        }
-        // Bitbucket allows few requests: the newest commits only.
-        Site::Bitbucket(BitbucketSite { repo, sign_in }) => {
-            wanted.truncate(crate::bitbucket::ci::most_commits(sign_in.is_some()));
-            crate::bitbucket::ci::commit_states(&repo, sign_in.as_ref(), &wanted)
-                .await
-                .into_iter()
-                .collect()
-        }
-    };
+    let site = site_of(path).await?;
+    wanted.truncate(on_site!(&site, site => site.most_commits()));
+    let found = on_site!(&site, site => site.commit_states(&wanted).await)?;
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     let known = known.get_or_insert_with(HashMap::new);
     for id in wanted {
@@ -243,78 +196,11 @@ pub(crate) fn summary(checks: &[Check]) -> Option<CheckState> {
     }
 }
 
-/// Where commit `id`'s checks are on the site: GitHub's Checks page for it, or the commit's
-/// page on Forgejo and Bitbucket, which lists them. None on GitLab, where it's the page of
-/// the commit's latest pipeline, which only asking for the pipeline finds.
-pub(crate) fn checks_page(site: &Site, id: &str) -> Option<String> {
-    match site {
-        Site::GitHub(GitHubSite { full_name, .. }) => Some(format!(
-            "https://{}/{full_name}/commit/{id}/checks",
-            crate::github::HOST
-        )),
-        Site::GitLab(_) => None,
-        Site::Forgejo(ForgejoSite { repo, .. }) => {
-            Some(format!("{}/{}/commit/{id}", repo.base, repo.full_name))
-        }
-        Site::Bitbucket(BitbucketSite { repo, .. }) => {
-            Some(format!("{}/commits/{id}", repo.page()))
-        }
-    }
-}
-
 /// Commit `id`'s checks (GitHub) or latest pipeline's jobs (GitLab).
 pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
     let site = site_of(path).await?;
-    let mut url = checks_page(&site, &id);
-    let (checks, signed_in, name, forge) = match &site {
-        Site::GitHub(GitHubSite {
-            full_name, token, ..
-        }) => {
-            let client = crate::github::client()?;
-            (
-                crate::github::pulls::commit_checks(&client, full_name, token.as_deref(), &id)
-                    .await,
-                token.is_some(),
-                "GitHub".to_owned(),
-                Forge::GitHub,
-            )
-        }
-        Site::GitLab(GitLabSite { project, token }) => {
-            let (pipeline, jobs) =
-                crate::gitlab::ci::commit_checks(project, token.as_deref(), &id).await;
-            url = pipeline;
-            (jobs, token.is_some(), "GitLab".to_owned(), Forge::GitLab)
-        }
-        Site::Forgejo(ForgejoSite { repo, sign_in }) => {
-            let client = crate::github::client()?;
-            (
-                crate::forgejo::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await,
-                // Running Forgejo's jobs again isn't in Tributary yet.
-                false,
-                repo.site(),
-                Forge::Forgejo,
-            )
-        }
-        Site::Bitbucket(BitbucketSite { repo, sign_in }) => {
-            let client = crate::bitbucket::client()?;
-            let checks =
-                crate::bitbucket::ci::commit_checks(&client, repo, sign_in.as_ref(), &id).await;
-            // Only Pipelines' builds can be run again from here, not other servers'.
-            let pipelines_stopped = checks.iter().any(|check| {
-                crate::bitbucket::pipelines::from_pipelines(check)
-                    && matches!(
-                        check.state,
-                        Some(CheckState::Failure | CheckState::Cancelled)
-                    )
-            });
-            (
-                checks,
-                sign_in.is_some() && pipelines_stopped,
-                crate::bitbucket::SITE.to_owned(),
-                Forge::Bitbucket,
-            )
-        }
-    };
+    let (checks, url) = on_site!(&site, site => site.commit_checks(&id).await)?;
+    let (name, forge) = on_site!(&site, site => (site.name(), site.forge()));
     // What's seen here is the latest: the dot follows it.
     if let Some(state) = summary(&checks) {
         let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
@@ -323,13 +209,14 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
             (Instant::now(), Some(state)),
         );
     }
-    let can_rerun = signed_in
-        && checks.iter().any(|check| {
-            matches!(
+    let can_rerun = on_site!(&site, site => site.runs_again()
+    && checks.iter().any(|check| {
+        site.runs_again_check(check)
+            && matches!(
                 check.state,
                 Some(CheckState::Failure | CheckState::Cancelled)
             )
-        });
+    }));
     Ok(CommitChecks {
         checks,
         can_rerun,

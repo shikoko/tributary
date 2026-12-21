@@ -7,9 +7,12 @@ use crate::error::Result;
 use crate::forgejo::{Repo, needs_sign_in, pulls};
 use crate::git::Credential;
 use crate::github::{Forge, PullRequest};
+use crate::issues::Issue;
 use crate::requests::{NewRequest, RecentRequest, RequestChange, RequestDetails};
 use crate::reviews::{Conversation, MergeRequestOptions, ReviewVerdict};
-use crate::site::RepoSite;
+use crate::site::{IssueSite, RepoSite};
+
+mod checks;
 
 /// A repository on a Forgejo server.
 pub(crate) struct ForgejoSite {
@@ -25,6 +28,10 @@ impl ForgejoSite {
 }
 
 impl RepoSite for ForgejoSite {
+    fn name(&self) -> String {
+        self.repo.site()
+    }
+
     fn forge(&self) -> Forge {
         Forge::Forgejo
     }
@@ -80,5 +87,19 @@ impl RepoSite for ForgejoSite {
 
     async fn merge(&self, number: u64, options: &MergeRequestOptions) -> Result<String> {
         pulls::merge(&self.repo, &self.needs_sign_in()?, number, options).await
+    }
+}
+
+impl IssueSite for ForgejoSite {
+    async fn issues(&self, numbers: &[u64]) -> Result<Vec<Issue>> {
+        crate::forgejo::issues::issues(&self.repo, self.sign_in.as_ref(), numbers).await
+    }
+
+    async fn assigned(&self) -> Result<Vec<Issue>> {
+        let sign_in = self.sign_in.as_ref().ok_or_else(|| {
+            let site = self.repo.site();
+            format!("Sign in to {site} (Settings, Accounts) to see the issues assigned to you.")
+        })?;
+        crate::forgejo::issues::assigned(&self.repo, sign_in).await
     }
 }
