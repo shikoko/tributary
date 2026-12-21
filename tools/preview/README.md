@@ -113,7 +113,10 @@ on GitHub each failed or flaky step is also an annotation on the run: `node
 tools/preview/smoke/flakes.mjs --runs 50 --branch develop` counts them over recent runs of Checks,
 worst first (it needs `gh`, signed in). `-- --only history,tabs` runs just those files. The helpers every step uses
 (`step`, `accessible`, `row`, `toast`, …) come from `smoke/session.mjs`, and a file's steps start
-on the notebook demo, opened from the start screen.
+on the notebook demo, opened from the start screen. A file that would run past 500 lines keeps its
+later steps in a folder of its own name (`smoke/steps/history/`): it calls each of those files in
+turn, with the same helpers, so they run on its window and demos as if they were still in it. What
+several of them share goes in that folder's `kit.mjs` (`smoke/steps/custom/kit.mjs`).
 
 ## Scripting the fakes
 
