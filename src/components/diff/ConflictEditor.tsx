@@ -89,7 +89,7 @@ export function ConflictEditor({ repoPath, path, mine, theirs, version, run }: P
 
   const file = loaded?.path === path && "file" in loaded ? loaded.file : null;
   const language = languageFor(path);
-  const segments = useMemo(() => (file?.text != null ? parseConflicts(file.text) : null), [file]);
+  const segments = useMemo(() => (file?.text != null ? parseConflicts(file.text, file.theirsFirst) : null), [file]);
   const conflicts = useMemo(() => (segments ? conflictsIn(segments) : []), [segments]);
   const done = conflicts.filter((_, index) => choices[index] !== undefined).length;
   const result = segments && done === conflicts.length ? resolvedText(segments, choices) : null;

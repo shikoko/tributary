@@ -208,6 +208,11 @@ fn keeping_your_version_during_a_rebase_keeps_the_rebased_branch() {
         .unwrap();
     assert_eq!(operation.mine.as_deref(), Some("feature"));
     assert_eq!(operation.theirs.as_deref(), Some("main"));
+    // In the file, main's lines come first: they're theirs.
+    let conflict = actions::conflict_text(repo.path(), "a.txt").unwrap();
+    assert!(conflict.theirs_first);
+    let text = conflict.text.unwrap();
+    assert!(text.find("main\n") < text.find("feature\n"), "{text}");
 
     // git calls the feature's side "theirs" while rebasing; "yours" is still the feature.
     run(
@@ -245,6 +250,7 @@ fn resolves_a_conflict_with_text_worked_out_in_the_app() {
     );
 
     let conflict = actions::conflict_text(repo.path(), "a.txt").unwrap();
+    assert!(!conflict.theirs_first);
     let text = conflict.text.expect("a text file");
     assert!(
         text.contains("<<<<<<< HEAD") && text.contains(">>>>>>> feature"),

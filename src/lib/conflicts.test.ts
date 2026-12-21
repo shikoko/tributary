@@ -34,6 +34,14 @@ describe("conflicts", () => {
     expect(resolvedText(segments, [{ text: "both\n" }, "theirs-then-ours"])).toBe("top\nboth\nmiddle\nb\na\nbottom\n");
   });
 
+  it("knows which side is yours while rebasing, when git writes theirs first", () => {
+    const text = "<<<<<<< 1a2b3c4 (Version 3)\non main\n=======\non your branch\n>>>>>>> 5d6e7f8 (Version 4)\n";
+    const segments = parseConflicts(text, true)!;
+    expect(conflictsIn(segments)[0]).toMatchObject({ ours: "on your branch\n", theirs: "on main\n", oursLabel: "5d6e7f8 (Version 4)", theirsLabel: "1a2b3c4 (Version 3)" });
+    expect(resolvedText(segments, ["ours"])).toBe("on your branch\n");
+    expect(resolvedText(segments, ["ours-then-theirs"])).toBe("on your branch\non main\n");
+  });
+
   it("keeps Windows line endings", () => {
     const segments = parseConflicts("x\r\n<<<<<<< HEAD\r\nmine\r\n=======\r\ntheirs\r\n>>>>>>> other\r\ny\r\n")!;
     expect(resolvedText(segments, ["ours-then-theirs"])).toBe("x\r\nmine\r\ntheirs\r\ny\r\n");

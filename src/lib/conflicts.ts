@@ -40,10 +40,22 @@ function isMarker(line: string, char: string): boolean {
   return rest === "" || rest.startsWith(" ") || rest.startsWith("\n") || rest.startsWith("\r");
 }
 
+const swapSides = (conflict: Conflict): Conflict => ({
+  ...conflict,
+  ours: conflict.theirs,
+  theirs: conflict.ours,
+  oursLabel: conflict.theirsLabel,
+  theirsLabel: conflict.oursLabel,
+});
+
 const label = (line: string) => line.slice(8).trim();
 
-/** Split `text` into clean stretches and conflicts; null when its markers don't add up. */
-export function parseConflicts(text: string): Segment[] | null {
+/**
+ * Split `text` into clean stretches and conflicts; null when its markers don't add up.
+ * With `theirsFirst`, their lines are the ones on top in each conflict, as git writes them
+ * while rebasing.
+ */
+export function parseConflicts(text: string, theirsFirst = false): Segment[] | null {
   const segments: Segment[] = [];
   let clean = "";
   let current: { part: "ours" | "base" | "theirs"; conflict: Conflict } | null = null;
@@ -68,7 +80,7 @@ export function parseConflicts(text: string): Segment[] | null {
       current.part = "theirs";
     } else if (isMarker(line, ">") && current.part === "theirs") {
       conflict.theirsLabel = label(line);
-      segments.push(conflict);
+      segments.push(theirsFirst ? swapSides(conflict) : conflict);
       current = null;
     } else if (isMarker(line, "<")) {
       // Conflicts inside conflicts: leave them to a merge tool.
