@@ -393,7 +393,7 @@ export default async function ({ browserName, page, demos, step, accessible, exp
           // React draws what a click changed just after it, and runs its effects then.
           await new Promise((done) => setTimeout(done));
         }
-        // Not counting the hundredth of a millisecond every change takes with reduced motion (notices.css).
+        // Not counting the hundredth of a millisecond every change takes with reduced motion (notices-more.css).
         const moving = (each) => each.getAnimations().filter((animation) => animation.effect.getComputedTiming().duration > 1);
         const slides = moving(highlight);
         const fades = moving(list);

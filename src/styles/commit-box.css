@@ -1,0 +1,293 @@
+/* Commit box */
+
+.details-scroll.worktree {
+  padding-top: var(--space-4);
+}
+
+.commit-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-16) var(--space-14);
+  border-top: 1px solid var(--border);
+  flex: none;
+}
+
+.commit-box .text-input {
+  font-family: var(--font);
+}
+
+.commit-box textarea.text-input {
+  height: auto;
+  padding: var(--space-8) var(--space-10);
+  resize: vertical;
+  min-height: 56px;
+}
+
+/* The Commit button on a row of its own, as wide as the panel: it says which branch the
+   commit goes to, and the long names of some branches need the room. While amending, a note
+   above it says so. */
+.commit-row-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-8);
+}
+
+/* Amending: what it does, and Cancel; amber when the commit is already pushed. */
+.commit-amend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid rgb(var(--accent-rgb) / 0.35);
+  border-radius: var(--radius-md);
+  background: rgb(var(--accent-rgb) / 0.06);
+}
+
+.commit-amend.pushed {
+  border-color: rgb(var(--warning-rgb) / 0.45);
+  background: rgb(var(--warning-rgb) / 0.08);
+}
+
+.commit-amend-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  font-weight: 600;
+}
+
+.commit-amend.pushed .commit-amend-title {
+  color: var(--warning-soft-text);
+}
+
+.commit-amend-title svg {
+  flex: none;
+}
+
+.commit-amend-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.commit-amend-hint {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  line-height: 1.45;
+}
+
+.commit-amend.pushed .commit-amend-hint {
+  color: var(--text-secondary);
+}
+
+/* Commit, and beside it the menu of where to commit, a pixel apart. */
+.commit-split {
+  display: flex;
+  gap: 1px;
+}
+
+.commit-split > .primary-small-button:first-child {
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* Saving an edited commit: one button, as wide as the panel. */
+.commit-row-controls > .save-edited {
+  justify-content: center;
+}
+
+.commit-split > .commit-more {
+  flex: none;
+  padding: 0 var(--space-8);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.commit-branch {
+  font-family: var(--mono);
+}
+
+/* The folders a shortened name leaves out ("…/welcome-tour"). */
+.commit-branch-folder {
+  opacity: 0.6;
+}
+
+/* Committing to a new branch: its name, from the summary. */
+.commit-new-branch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid rgb(var(--accent-rgb) / 0.35);
+  border-radius: var(--radius-md);
+  background: rgb(var(--accent-rgb) / 0.06);
+}
+
+.commit-new-branch-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  font-weight: 600;
+}
+
+.commit-new-branch-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.commit-new-branch-row .text-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+}
+
+.commit-new-branch-hint {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  line-height: 1.45;
+}
+
+/* On a protected branch: a new one is a click away. */
+.commit-protected {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--warning-soft-text);
+  font-size: var(--type-sm);
+}
+
+.commit-protected svg {
+  flex: none;
+}
+
+/* Writing the message with AI: a sparkle at the end of the summary field, with the menu of
+   how it writes beside it, and under the message, who wrote it (Try again, Undo). */
+.summary-field.with-ai .text-input {
+  padding-right: 92px; /* room for the count and the sparkle's two buttons */
+}
+
+.summary-field.with-ai .summary-count {
+  right: 60px;
+}
+
+.ai-write {
+  position: absolute;
+  top: 50%;
+  right: var(--space-6);
+  display: inline-flex;
+  align-items: stretch;
+  height: 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  transform: translateY(-50%);
+}
+
+.ai-write > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-6);
+  border: none;
+  background: transparent;
+}
+
+.ai-write-go {
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  color: var(--accent-text);
+}
+
+.ai-write-more {
+  border-left: 1px solid var(--border) !important;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  color: var(--text-muted);
+}
+
+.ai-write > button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.ai-write > button:disabled {
+  opacity: 0.4;
+}
+
+/* Busy, not off: the spinner shows in full. */
+.ai-write-go[aria-busy="true"] {
+  opacity: 1 !important;
+}
+
+.ai-write .spinning {
+  animation: spin 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-write .spinning {
+    animation: none;
+  }
+}
+
+.ai-mark {
+  flex: none;
+  color: var(--accent-text);
+}
+
+.ai-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  margin-top: calc(var(--space-2) * -1);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.ai-note .link-button {
+  font-size: var(--type-xs);
+}
+
+.ai-note.failed {
+  color: var(--danger-text);
+}
+
+.ai-note-text {
+  min-width: 0;
+}
+
+.ai-note-dot {
+  color: var(--text-faint);
+}
+
+/* The first time something's staged: an offer to set it up. */
+.ai-offer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-12);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+
+.ai-offer-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text);
+  font-size: var(--type-sm);
+  font-weight: 600;
+}
+
+.ai-offer-text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  line-height: 1.45;
+}

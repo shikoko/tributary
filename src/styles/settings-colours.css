@@ -1,0 +1,283 @@
+/* Settings, continued: your own colours (dragged into order), the checks' colours, and the third-party licences. */
+
+/* The colour being dragged: picked up, the others making room as it passes. */
+.lane-editor.dragging,
+.lane-editor.dragging .lane-editor-swatch input {
+  cursor: grabbing;
+}
+
+.lane-editor-swatch.lifted label {
+  transform: scale(1.18);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--overlay-rgb) / 0.25),
+    0 6px 16px var(--shadow);
+}
+
+.lane-editor.dragging .lane-editor-swatch .lane-editor-remove {
+  display: none;
+}
+
+.lane-editor-swatch label,
+.lane-editor-add {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 1px rgb(var(--overlay-rgb) / 0.15);
+  cursor: pointer;
+}
+
+.lane-editor-swatch input,
+.lane-editor-add input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.lane-editor-add {
+  border: 1px dashed var(--border-hover);
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--type-md);
+}
+
+.lane-editor-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+  line-height: 13px;
+}
+
+.lane-editor-swatch:hover .lane-editor-remove,
+.lane-editor-remove:focus-visible {
+  display: block;
+}
+
+/* The checks' colours: a swatch for each state with its name beside it, then the theme's. */
+.check-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-12);
+}
+
+.check-color {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  cursor: pointer;
+}
+
+.check-color-swatch {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px rgb(var(--overlay-rgb) / 0.15);
+}
+
+.check-color-swatch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.check-color:focus-within .check-color-swatch {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.lane-sample > span {
+  width: 6px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+}
+
+.switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--bg-raised);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.switch.on {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+}
+
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--knob);
+  transition: transform 0.15s;
+}
+
+.switch.on .switch-knob {
+  background: #fff; /* white on any accent colour */
+  transform: translateX(14px);
+}
+
+.switch:disabled {
+  opacity: 0.5;
+}
+
+.name-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-6);
+}
+
+.name-chip {
+  background: var(--bg-raised);
+}
+
+.name-chip button {
+  display: inline-flex;
+  padding: var(--space-4);
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.name-chip button:hover {
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+.name-input {
+  width: 110px;
+  height: 24px;
+  padding: 0 var(--space-8);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-2xl);
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-sm);
+}
+
+.name-input:focus {
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.settings-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.template-input {
+  width: 100%;
+  min-height: 96px;
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  resize: vertical;
+}
+
+/* Third-party licences: laid out like Settings, with a search above the packages. */
+.licences-window {
+  width: min(940px, 100%);
+}
+
+.licences-nav {
+  width: 290px;
+}
+
+.licences-search {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: calc(var(--space-10) * -1) calc(var(--space-10) * -1) var(--space-6);
+  padding: var(--space-10) var(--space-12);
+  border-bottom: 1px solid var(--border);
+  background: var(--sunken);
+  color: var(--text-muted);
+}
+
+.licences-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-base);
+}
+
+.licences-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.licences-empty {
+  margin: var(--space-8) var(--space-10);
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+.licences-home {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: var(--space-2) 0 var(--space-12);
+  font-size: var(--type-sm);
+}
+
+.licences-note {
+  margin: 0 0 var(--space-12);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.licences-text {
+  margin: 0 0 var(--space-12);
+  padding: var(--space-12) var(--space-14);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--sunken);
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
