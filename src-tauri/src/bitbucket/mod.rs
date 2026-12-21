@@ -20,6 +20,7 @@ use crate::error::{Error, Result};
 use crate::git::{Credential, Git};
 use crate::github::CheckState;
 use crate::links::Host;
+use crate::said::said;
 
 pub mod account;
 pub(crate) mod ci;
@@ -209,13 +210,7 @@ fn waiting() -> Option<Error> {
     let until = (*QUIET_UNTIL.lock().unwrap_or_else(|e| e.into_inner()))?;
     let left = until.checked_duration_since(Instant::now())?;
     let minutes = left.as_secs().div_ceil(60).max(1);
-    Some(
-        format!(
-            "Bitbucket asked Tributary to slow down (it allows 1,000 requests an hour): it asks again in {minutes} minute{}.",
-            if minutes == 1 { "" } else { "s" }
-        )
-        .into(),
-    )
+    Some(said!("failed.bitbucketAskedToSlowDownFor", count = minutes).into())
 }
 
 /// Bitbucket said there were too many requests: leave it alone for as long as it says, or
@@ -230,7 +225,7 @@ fn slow_down(response: &reqwest::Response) -> Error {
         .unwrap_or(SLOW_DOWN)
         .clamp(Duration::from_secs(30), Duration::from_secs(3600));
     *QUIET_UNTIL.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now() + wait);
-    waiting().unwrap_or_else(|| "Bitbucket asked Tributary to slow down.".into())
+    waiting().unwrap_or_else(|| said!("failed.bitbucketAskedToSlowDown").into())
 }
 
 /// Couldn't reach Bitbucket at all.
@@ -390,9 +385,7 @@ pub(crate) async fn send(
 
 /// The sign-in, or what to do without one: writing anything needs it.
 pub(crate) fn needs_sign_in(sign_in: Option<Credential>) -> Result<Credential> {
-    sign_in.ok_or_else(|| {
-        "Sign in to Bitbucket first (Settings, Accounts), or open it on Bitbucket.".into()
-    })
+    sign_in.ok_or_else(|| said!("failed.signInToSiteOrOpenItThere", site = "Bitbucket").into())
 }
 
 /// How a build went, by its state: "SUCCESSFUL", "FAILED", "INPROGRESS" or "STOPPED".

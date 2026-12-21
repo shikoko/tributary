@@ -14,6 +14,7 @@ use crate::git::Credential;
 use crate::github::{CheckState, Forge, PullRequest};
 use crate::links::Host;
 use crate::requests::error_message;
+use crate::said::said;
 
 pub mod account;
 pub(crate) mod ci;
@@ -218,10 +219,7 @@ pub(crate) async fn send(
 
 /// The sign-in, or what to do without one: writing anything needs it.
 pub(crate) fn needs_sign_in(repo: &Repo, sign_in: Option<Credential>) -> Result<Credential> {
-    sign_in.ok_or_else(|| {
-        let site = repo.site();
-        format!("Sign in to {site} first (Settings, Accounts), or open it on {site}.").into()
-    })
+    sign_in.ok_or_else(|| said!("failed.signInToSiteOrOpenItThere", site = repo.site()).into())
 }
 
 /// The sign-in git uses for the server in the repository at `path`, if any (see

@@ -10,6 +10,7 @@ use ts_rs::TS;
 
 use crate::error::Result;
 use crate::requests::ReviewState;
+use crate::said::said;
 use crate::site::{RepoSite, Site, on_site, site_of};
 
 /// One comment in a request's conversation.
@@ -167,7 +168,7 @@ pub async fn set_task(path: &Path, number: u64, task: u64, done: bool) -> Result
             let sign_in = site.needs_sign_in()?;
             crate::bitbucket::pulls::set_task(&site.repo, &sign_in, number, task, done).await
         }
-        _ => Err("Only Bitbucket's pull requests have tasks.".into()),
+        _ => Err(said!("failed.onlyBitbucketsPullRequestsHaveTasks").into()),
     }
 }
 
@@ -179,7 +180,7 @@ pub async fn comment(
     thread: Option<String>,
 ) -> Result<String> {
     if body.trim().is_empty() {
-        return Err("Write something first.".into());
+        return Err(said!("failed.writeSomethingFirst").into());
     }
     let site = site_of(path).await?;
     on_site!(&site, site => site.comment(number, body.trim(), thread.as_deref()).await)
@@ -194,8 +195,8 @@ pub async fn review(
 ) -> Result<String> {
     if verdict != ReviewVerdict::Approve && body.trim().is_empty() {
         return Err(match verdict {
-            ReviewVerdict::RequestChanges => "Say what should change.",
-            _ => "Write something first.",
+            ReviewVerdict::RequestChanges => said!("failed.sayWhatShouldChange"),
+            _ => said!("failed.writeSomethingFirst"),
         }
         .into());
     }
@@ -219,7 +220,7 @@ pub struct MergeRequestOptions {
 pub async fn merge(path: &Path, number: u64, options: MergeRequestOptions) -> Result<String> {
     let site = site_of(path).await?;
     if options.method.bitbucket_only() && !matches!(site, Site::Bitbucket(_)) {
-        return Err("Only Bitbucket merges that way: pick another.".into());
+        return Err(said!("failed.onlyBitbucketMergesThatWayPickAnother").into());
     }
     on_site!(&site, site => site.merge(number, &options).await)
 }

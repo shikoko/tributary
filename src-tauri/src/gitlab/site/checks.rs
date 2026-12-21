@@ -3,12 +3,13 @@
 
 use std::collections::HashMap;
 
-use super::{GitLabSite, NO_TOKEN};
+use super::{GitLabSite, no_token};
 use crate::ci::{Run, pipeline};
 use crate::ci_log::{CheckLog, elsewhere, gitlab_job, gitlab_log};
 use crate::error::Result;
 use crate::github::CheckState;
 use crate::requests::Check;
+use crate::said::said;
 use crate::site::CheckSite;
 
 impl CheckSite for GitLabSite {
@@ -52,7 +53,7 @@ impl CheckSite for GitLabSite {
     }
 
     async fn rerun_failed(&self, id: &str) -> Result<String> {
-        let token = self.token(NO_TOKEN)?;
+        let token = self.token(no_token)?;
         let rerun = crate::gitlab::ci::retry_pipeline(&self.project, token, id).await?;
         Ok(rerun.said(false))
     }
@@ -84,8 +85,9 @@ impl CheckSite for GitLabSite {
     }
 
     async fn rerun_job(&self, url: &str) -> Result<String> {
-        let job = gitlab_job(url, &self.project.host).ok_or("That isn't a GitLab job.")?;
-        let token = self.token(NO_TOKEN)?;
+        let job = gitlab_job(url, &self.project.host)
+            .ok_or_else(|| said!("failed.thatIsntAGitLabJob"))?;
+        let token = self.token(no_token)?;
         crate::gitlab::ci::retry_job(&self.project, token, job).await?;
         Ok("Running the job again".to_owned())
     }

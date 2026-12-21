@@ -9,15 +9,16 @@ use ts_rs::TS;
 use super::NewRequest;
 use crate::error::Result;
 use crate::github::PullRequest;
+use crate::said::said;
 use crate::site::{RepoSite, on_site, site_of};
 
 /// Open a pull (or merge) request.
 pub async fn create_request(path: &Path, request: NewRequest) -> Result<PullRequest> {
     if request.title.trim().is_empty() {
-        return Err("Give it a title.".into());
+        return Err(said!("failed.giveItATitle").into());
     }
     if request.branch == request.base {
-        return Err("Choose another branch to merge it into.".into());
+        return Err(said!("failed.chooseAnotherBranchToMergeItInto").into());
     }
     let site = site_of(path).await?;
     on_site!(&site, site => site.create(&request).await)

@@ -6,6 +6,7 @@ use crate::ci_log::{CheckLog, bitbucket_log};
 use crate::error::Result;
 use crate::git::Credential;
 use crate::github::CheckState;
+use crate::said::said;
 
 /// The failed step of the pipeline (or the one) `url` points to: its commands as steps, and
 /// the end of its log from the command that failed.
@@ -39,7 +40,7 @@ pub(crate) async fn step_log(
             }),
     }
     .or_else(|| steps.last())
-    .ok_or("That pipeline has no steps.")?;
+    .ok_or_else(|| said!("failed.thatPipelineHasNoSteps"))?;
     let log_url = format!(
         "{}/pipelines/{}/steps/{}/log",
         repo.api(),

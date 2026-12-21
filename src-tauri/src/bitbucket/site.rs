@@ -10,6 +10,7 @@ use crate::github::{Forge, PullRequest};
 use crate::issues::Issue;
 use crate::requests::{NewRequest, RecentRequest, RequestChange, RequestDetails};
 use crate::reviews::{Conversation, MergeRequestOptions, ReviewVerdict};
+use crate::said::said;
 use crate::site::{IssueSite, RepoSite};
 
 mod checks;
@@ -61,7 +62,7 @@ impl RepoSite for BitbucketSite {
     }
 
     async fn publish_release(&self, _: &str, _: &str, _: &str) -> Result<String> {
-        Err("Bitbucket has no releases: the tag is all there is to it.".into())
+        Err(said!("failed.bitbucketHasNoReleases").into())
     }
 
     async fn conversation(&self, number: u64) -> Result<Conversation> {
@@ -88,9 +89,6 @@ impl IssueSite for BitbucketSite {
     }
 
     async fn assigned(&self) -> Result<Vec<Issue>> {
-        Err(
-            "Tributary doesn't read Bitbucket's issues: pick Jira in the repository's settings."
-                .into(),
-        )
+        Err(said!("failed.tributaryDoesntReadBitbucketsIssues").into())
     }
 }

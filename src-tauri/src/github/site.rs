@@ -8,12 +8,15 @@ use crate::github::{Forge, PullRequest};
 use crate::issues::Issue;
 use crate::requests::{NewRequest, RecentRequest, RequestChange, RequestDetails, error_message};
 use crate::reviews::{Conversation, MergeRequestOptions, ReviewVerdict};
+use crate::said::{Said, said};
 use crate::site::{IssueSite, RepoSite};
 
 mod checks;
 
 /// What's said when something needs a sign-in GitHub doesn't have yet.
-const SIGN_IN: &str = "Sign in to GitHub first (Settings, Accounts), or open it on GitHub.";
+fn sign_in() -> Said {
+    said!("failed.signInToSiteOrOpenItThere", site = "GitHub")
+}
 
 /// A repository on GitHub.
 pub(crate) struct GitHubSite {
@@ -66,7 +69,7 @@ impl RepoSite for GitHubSite {
         let token = self
             .token
             .as_deref()
-            .ok_or("Sign in to GitHub first (Settings, GitHub), or open it in the browser.")?;
+            .ok_or_else(|| said!("failed.signInToGitHubOrUseTheBrowser"))?;
         crate::github::pulls::create(&self.remote, &self.full_name, token, request).await
     }
 
@@ -74,7 +77,7 @@ impl RepoSite for GitHubSite {
         let token = self
             .token
             .as_deref()
-            .ok_or("Sign in to GitHub first (Settings, Accounts).")?;
+            .ok_or_else(|| said!("failed.signInToSiteFirst", site = "GitHub"))?;
         crate::github::controls::change(&self.full_name, token, number, change).await
     }
 
@@ -113,7 +116,7 @@ impl RepoSite for GitHubSite {
         let token = self
             .token
             .as_deref()
-            .ok_or("Sign in to GitHub first (Settings, GitHub).")?;
+            .ok_or_else(|| said!("failed.signInToSiteFirst", site = "GitHub"))?;
         let response = crate::github::client()?
             .post(crate::github::url(&format!(
                 "/repos/{}/releases",
@@ -132,12 +135,10 @@ impl RepoSite for GitHubSite {
             let message = error_message(&answer).unwrap_or_else(|| status.to_string());
             return Err(match status.as_u16() {
                 422 if message.contains("already_exists") || message.contains("already exists") => {
-                    format!("{tag} already has a release on GitHub.").into()
+                    said!("failed.tagAlreadyHasAReleaseOnGitHub", tag).into()
                 }
                 422 => format!("GitHub didn't publish it ({message}). Is {tag} pushed?").into(),
-                401 => {
-                    "GitHub didn't accept the token git keeps: sign in again in Settings.".into()
-                }
+                401 => said!("failed.siteRefusedTheToken", site = "GitHub").into(),
                 _ => format!("GitHub didn't publish it: {message}").into(),
             });
         }
@@ -149,17 +150,17 @@ impl RepoSite for GitHubSite {
     }
 
     async fn comment(&self, number: u64, body: &str, thread: Option<&str>) -> Result<String> {
-        let token = self.token.as_deref().ok_or(SIGN_IN)?;
+        let token = self.token.as_deref().ok_or_else(sign_in)?;
         crate::github::reviews::comment(&self.full_name, token, number, body, thread).await
     }
 
     async fn review(&self, number: u64, verdict: ReviewVerdict, body: &str) -> Result<String> {
-        let token = self.token.as_deref().ok_or(SIGN_IN)?;
+        let token = self.token.as_deref().ok_or_else(sign_in)?;
         crate::github::reviews::review(&self.full_name, token, number, verdict, body).await
     }
 
     async fn merge(&self, number: u64, options: &MergeRequestOptions) -> Result<String> {
-        let token = self.token.as_deref().ok_or(SIGN_IN)?;
+        let token = self.token.as_deref().ok_or_else(sign_in)?;
         crate::github::reviews::merge(&self.full_name, token, number, options).await
     }
 }
@@ -173,7 +174,7 @@ impl IssueSite for GitHubSite {
         let token = self
             .token
             .as_deref()
-            .ok_or("Sign in to GitHub (Settings, Accounts) to see the issues assigned to you.")?;
+            .ok_or_else(|| said!("failed.signInToSiteForYourIssues", site = "GitHub"))?;
         crate::github::issues::assigned(&self.full_name, token).await
     }
 }

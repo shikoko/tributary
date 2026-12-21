@@ -9,6 +9,7 @@ use crate::requests::{ReviewState, error_message};
 use crate::reviews::{
     Comment, Conversation, LineSide, MergeMethod, MergeRequestOptions, ReviewVerdict, in_threads,
 };
+use crate::said::said;
 
 #[derive(Deserialize)]
 struct Login {
@@ -232,7 +233,7 @@ async fn send(
     }
     let message = error_message(&answer).unwrap_or_else(|| status.to_string());
     Err(match status.as_u16() {
-        401 => "GitHub didn't accept the token git keeps: sign in again in Settings.".into(),
+        401 => said!("failed.siteRefusedTheToken", site = "GitHub").into(),
         403 | 404 => format!(
             "GitHub didn't let you {doing} ({message}). The token may not be allowed to write pull requests here."
         )

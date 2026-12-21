@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::error::Result;
 use crate::github::CheckState;
+use crate::said::said;
 use crate::site::{CheckSite, on_site, site_of};
 
 use super::forget;
@@ -64,7 +65,7 @@ pub(crate) fn failed_and_cancelled(
 /// Run commit `id`'s failed and cancelled checks again.
 pub async fn rerun_failed(path: &Path, id: String) -> Result<String> {
     if id.len() != 40 || !id.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err("That isn't a commit.".into());
+        return Err(said!("failed.thatIsntACommit").into());
     }
     let site = site_of(path).await?;
     let said = on_site!(&site, site => site.rerun_failed(&id).await)?;

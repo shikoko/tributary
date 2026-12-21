@@ -12,9 +12,12 @@ use crate::error::Result;
 use crate::git::Credential;
 use crate::requests::RequestChange;
 use crate::reviews::ReviewVerdict;
+use crate::said::{Said, said};
 
-const NO_AUTO_MERGE: &str =
-    "Bitbucket can't merge a pull request by itself once its builds pass: merge it when they have.";
+/// What's said when asked to merge a pull request once its builds pass.
+fn no_auto_merge() -> Said {
+    said!("failed.bitbucketCantMergeByItself")
+}
 
 /// What a pull request is changed from: Bitbucket's PUT needs its title.
 #[derive(Deserialize)]
@@ -35,7 +38,7 @@ pub(crate) async fn change(
     change: RequestChange,
 ) -> Result<String> {
     if let RequestChange::AutoMerge { .. } = change {
-        return Err(NO_AUTO_MERGE.into());
+        return Err(no_auto_merge().into());
     }
     let client = client()?;
     let url = format!("{}/pullrequests/{number}", repo.api());
@@ -82,9 +85,7 @@ pub(crate) async fn change(
                 .filter(|uuid| Some(uuid) != author.as_ref())
                 .collect();
             if asked.is_empty() {
-                return Err(
-                    "Name someone to ask (not the pull request's author), like maya.".into(),
-                );
+                return Err(said!("failed.nameSomeoneToAsk").into());
             }
             // Those already asked stay: Bitbucket takes the whole list.
             let mut uuids: Vec<String> = current
@@ -120,7 +121,7 @@ pub(crate) async fn change(
                 crate::bitbucket::listed(&names)
             ))
         }
-        RequestChange::AutoMerge { .. } => Err(NO_AUTO_MERGE.into()),
+        RequestChange::AutoMerge { .. } => Err(no_auto_merge().into()),
     }
 }
 

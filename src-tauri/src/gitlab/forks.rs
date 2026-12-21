@@ -12,6 +12,7 @@ use crate::forks::{
     summary,
 };
 use crate::github::client;
+use crate::said::said;
 
 #[derive(Deserialize)]
 struct RawProject {
@@ -137,7 +138,7 @@ async fn sign_in(client: &reqwest::Client, host: &str) -> Result<Option<(String,
     };
     let (_, bearer) = gitlab_user(client, host, &token)
         .await?
-        .ok_or("GitLab didn't accept the token git keeps: sign in again in Settings.")?;
+        .ok_or_else(|| said!("failed.siteRefusedTheToken", site = "GitLab"))?;
     Ok(Some((token, bearer)))
 }
 

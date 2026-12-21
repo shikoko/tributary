@@ -9,6 +9,7 @@ use crate::bitbucket::{Repo, send};
 use crate::ci::{Rerun, failed_and_cancelled};
 use crate::error::Result;
 use crate::git::Credential;
+use crate::said::said;
 
 /// A pipeline's target, as Bitbucket takes it to run the pipeline again: as Bitbucket gave
 /// it, without its links.
@@ -61,7 +62,8 @@ pub(crate) async fn rerun_failed(repo: &Repo, sign_in: &Credential, id: &str) ->
 
 /// Run the pipeline `url` (a step's page, or a pipeline's) is part of again; its new number.
 pub(crate) async fn rerun_pipeline_of(repo: &Repo, sign_in: &Credential, url: &str) -> Result<u64> {
-    let (build, _) = pipeline_in(url, repo).ok_or("That isn't a step of a Bitbucket pipeline.")?;
+    let (build, _) =
+        pipeline_in(url, repo).ok_or_else(|| said!("failed.thatIsntAStepOfABitbucketPipeline"))?;
     let client = crate::bitbucket::client()?;
     let pipeline = pipeline(&client, repo, Some(sign_in), build).await?;
     run_again(repo, sign_in, &pipeline).await

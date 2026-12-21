@@ -9,6 +9,7 @@ use crate::requests::{
     Check, Mergeable, NewRequest, RequestDetails, RequestState, Review, ReviewState, error_message,
     sort_checks,
 };
+use crate::said::said;
 
 /// GitLab's ids for the people (`@user`) among `wanted`, to ask them for a review. Groups
 /// can't review on GitLab, and names it doesn't know are left out.
@@ -53,9 +54,9 @@ pub(crate) async fn create(
     request: &NewRequest,
 ) -> Result<PullRequest> {
     let client = client()?;
-    let bearer = auth_mode(&client, project, token).await?.ok_or(
-        "GitLab didn't accept the token git keeps for it. Push or fetch to sign in again, or open it in the browser.",
-    )?;
+    let bearer = auth_mode(&client, project, token)
+        .await?
+        .ok_or_else(|| said!("failed.gitLabRefusedTheTokenOrUseTheBrowser"))?;
     let title = request.title.trim();
     // GitLab marks drafts by their title.
     let title = if request.draft && !title.to_lowercase().starts_with("draft:") {
@@ -102,7 +103,7 @@ pub(crate) async fn create(
     let (pull, _) = from_project(vec![raw], &project.remote)
         .into_iter()
         .next()
-        .ok_or("GitLab opened it, but from another project.")?;
+        .ok_or_else(|| said!("failed.gitLabOpenedItFromAnotherProject"))?;
     Ok(pull)
 }
 
@@ -359,9 +360,9 @@ pub(crate) async fn publish_release(
     notes: &str,
 ) -> Result<String> {
     let client = client()?;
-    let bearer = auth_mode(&client, project, token).await?.ok_or(
-        "GitLab didn't accept the token git keeps for it. Push or fetch to sign in again.",
-    )?;
+    let bearer = auth_mode(&client, project, token)
+        .await?
+        .ok_or_else(|| said!("failed.gitLabRefusedTheToken"))?;
     let post = client
         .post(format!("{}/releases", project.api))
         .json(&serde_json::json!({ "tag_name": tag, "name": title, "description": notes }));

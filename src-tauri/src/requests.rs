@@ -10,6 +10,7 @@ use ts_rs::TS;
 
 use crate::error::Result;
 use crate::github::{CheckState, Forge};
+use crate::said::said;
 use crate::site::{RepoSite, on_site, site_of};
 
 mod bases;
@@ -262,7 +263,7 @@ pub async fn publish_release(
     notes: String,
 ) -> Result<String> {
     if tag.trim().is_empty() || tag.starts_with('-') {
-        return Err("Choose the tag to publish.".into());
+        return Err(said!("failed.chooseTheTagToPublish").into());
     }
     let title = if title.trim().is_empty() {
         tag.clone()
