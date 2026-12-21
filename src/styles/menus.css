@@ -137,6 +137,17 @@
   align-content: unsafe end;
 }
 
+/* A note's caption takes a second line rather than make the menu much wider than its items: in
+   Russian it's half as long again as in English. Each line after the first adds a whole number
+   of pixels to the caption's height. */
+.menu-note .menu-detail {
+  max-width: 380px;
+  height: auto;
+  min-height: var(--cap-pixels);
+  line-height: calc(15px + var(--cap-pixels) - 1cap);
+  white-space: normal;
+}
+
 /* The icon beside the two lines, in their middle. Where the room around it is an odd number
    of screen pixels it can't be, and was drawn half a pixel above or below it depending on
    where the menu opened: moved down by that half pixel (by position, as a translate would

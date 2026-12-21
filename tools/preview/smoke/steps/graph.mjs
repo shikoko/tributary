@@ -162,6 +162,18 @@ export default async function ({ demos, page, preview, step, accessible, expect,
     expect(words[0] === "feature/themes is protected" && words[1].startsWith("Can't be deleted."), `the menu starts with "${words.join(" / ")}"`);
     const [above, first] = [await note.boundingBox(), await menu.locator(".menu-item").first().boundingBox()];
     expect(above.y + above.height <= first.y, "the note isn't above the menu's items");
+    // A longer caption, as Russian's is, takes a second line rather than widen the menu.
+    const caption = await note.locator(".menu-detail").evaluate((element) => {
+      const said = element.textContent;
+      const sizes = [said, `${said} ${said}`].map((text) => {
+        element.textContent = text;
+        const { width, height } = element.getBoundingClientRect();
+        return { width, height };
+      });
+      element.textContent = said;
+      return sizes;
+    });
+    expect(caption[0].height < 12 && caption[1].height > 20 && caption[1].width <= 380, `the note's caption is ${JSON.stringify(caption)}`);
     await accessible("a protected branch's menu", page, { within: ".context-menu" });
     await page.keyboard.press("ArrowDown");
     const at = await page.evaluate(() => document.activeElement?.querySelector(".menu-label")?.textContent ?? "");
