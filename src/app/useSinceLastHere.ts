@@ -72,6 +72,7 @@ export function useSinceLastHere(snapshot: RepoSnapshot | null, myLocks: string[
     if (!path || !tips || Object.keys(tips).length === 0) return;
     last.current = { path, tips };
     saveSeen(path, { at: Date.now(), tips });
+    // `tipsKey` says when the branches moved; `tips` is a new object with every refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, tipsKey]);
   useEffect(() => {

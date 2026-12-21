@@ -24,7 +24,8 @@ export function useSubscription(listen: () => Promise<() => void>) {
       disposed = true;
       if (stop) quietly(stop);
     };
-    // Subscribes once.
+    // Subscribes once: what `listen` hands its events to is reached through a ref or a
+    // state setter, never a value from the first render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
