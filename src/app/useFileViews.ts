@@ -5,6 +5,7 @@ import type { CommitDetailsCache } from "./useCommitDetails";
 import { useComparison } from "./useComparison";
 import type { Highlight } from "./useHighlight";
 import type { Selection } from "./useSelection";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Options {
   snapshot: RepoSnapshot;
@@ -106,10 +107,9 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
     prefetchLfs(snapshot.path, commitRows[commitAt].id);
     const next = commitRows[commitAt + direction.current];
     if (!next) return;
-    let current = true;
-    details.load(next.id).then(
+    return whileCurrent(
+      details.load(next.id),
       (loaded) => {
-        if (!current) return;
         const targets = commitTargets(next.id, highlightedFirst(loaded.files, highlight.isHistoryFile));
         const target = targets.find((candidate) => candidate.file.path === shownPath) ?? targets[0];
         setNearby(target ? [target] : []);
@@ -117,9 +117,6 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
       },
       () => {},
     );
-    return () => {
-      current = false;
-    };
   }, [commitAt, commitRows, shownPath, snapshot.path, details, highlight.isHistoryFile]);
 
   // Who changed each line of a file: at a commit, or as it is in your working tree.

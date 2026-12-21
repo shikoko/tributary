@@ -14,6 +14,7 @@ import { ExternalLinkIcon, WorkflowIcon } from "./Icons";
 import { RunStateIcon } from "./RunStateIcon";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 export type State = "failure" | "pending" | "success" | "cancelled" | "skipped";
 const stateOf = (check: RequestCheck): State => check.state ?? "skipped";
@@ -53,13 +54,7 @@ export function useCommitChecks(repoPath: string, id: string, notify: ((text: st
   useEffect(() => {
     setChecks(null);
     if (!state || !shown) return;
-    let current = true;
-    commitChecks(repoPath, id)
-      .then((found) => current && setChecks(found))
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
+    return whileCurrent(commitChecks(repoPath, id), (found) => setChecks(found), () => {});
   }, [repoPath, id, state, shown]);
   const now = useNow(1000, Boolean(checks && anyRunning(checks.checks)));
   if (!state || !shown || !checks || checks.checks.length === 0) return null;

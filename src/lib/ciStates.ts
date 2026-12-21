@@ -2,6 +2,7 @@
 import { createContext, useEffect, useState } from "react";
 import { commitStates, type RepoSnapshot } from "../api";
 import { t } from "../i18n";
+import { whileCurrent } from "./whileCurrent";
 
 export type CiState = "success" | "failure" | "pending" | "cancelled";
 
@@ -53,13 +54,7 @@ export function useCiStates(snapshot: RepoSnapshot | null, nudge = ""): Map<stri
       setStates(new Map());
       return;
     }
-    let current = true;
-    commitStates(path, ids)
-      .then((found) => current && setStates(new Map(Object.entries(found))))
-      .catch(() => current && setStates(new Map()));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(commitStates(path, ids), (found) => setStates(new Map(Object.entries(found))), () => setStates(new Map()));
     // The signature stands for the ids; `round` and `nudge` ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, onSite, signature, round, nudge]);

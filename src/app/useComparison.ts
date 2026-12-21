@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { compareCommits, type Comparison } from "../api";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** One side of a comparison: a commit, and what to call it (a branch's name, or a short id). */
 export interface CompareSide {
@@ -25,13 +26,11 @@ export function useComparison(repoPath: string, selectedId: string | null) {
 
   useEffect(() => {
     if (!request || !key) return;
-    let current = true;
-    compareCommits(repoPath, request.from.id, request.to.id, request.split)
-      .then((comparison) => current && setLoaded({ key, comparison, error: null }))
-      .catch((e) => current && setLoaded({ key, comparison: null, error: String(e) }));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(
+      compareCommits(repoPath, request.from.id, request.to.id, request.split),
+      (comparison) => setLoaded({ key, comparison, error: null }),
+      (e) => setLoaded({ key, comparison: null, error: String(e) }),
+    );
     // `key` covers the request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

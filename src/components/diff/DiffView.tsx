@@ -25,6 +25,7 @@ import { Button } from "../ui/Button";
 import { CommitBar } from "./CommitBar";
 import { t } from "../../i18n";
 import { SwitchHighlight } from "../SwitchHighlight";
+import { whileCurrent } from "../../lib/whileCurrent";
 
 /** The key that closes the changes, as keyboards label it in every language. */
 const ESC = "Esc";
@@ -98,21 +99,18 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
   const selectedCount = useRef(0);
 
   useEffect(() => {
-    let current = true;
     // Lines chosen in another file's changes are let go.
     setChosen((was) => (was.key === key ? was : NOTHING_CHOSEN));
-    loadDiff(repoPath, target, ignoreWhitespace)
-      .then((diff) => {
-        if (!current) return;
+    return whileCurrent(
+      loadDiff(repoPath, target, ignoreWhitespace),
+      (diff) => {
         setLoaded({ key, diff, error: null });
         // Read again (coming back to the window, a file saved elsewhere, lines staged), the
         // chosen lines that are still there, just as they were, stay chosen.
         setChosen((was) => readAgain(was, key, diff.hunks));
-      })
-      .catch((e) => current && setLoaded({ key, diff: null, error: String(e) }));
-    return () => {
-      current = false;
-    };
+      },
+      (e) => setLoaded({ key, diff: null, error: String(e) }),
+    );
     // Your own changes are read again whenever the repository reloads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, repoPath, live ? version : null]);

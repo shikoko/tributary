@@ -7,6 +7,7 @@ import { MarkdownField } from "./MarkdownField";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   repoPath: string;
@@ -89,10 +90,9 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
   };
 
   useEffect(() => {
-    let current = true;
-    newRequestInfo(repoPath, branch, local)
-      .then((found) => {
-        if (!current) return;
+    return whileCurrent(
+      newRequestInfo(repoPath, branch, local),
+      (found) => {
         setInfo(found);
         suggest(found, found.forge);
         const start = found.base !== null && found.base !== branch ? found.base : (found.bases.find((name) => name !== branch) ?? "");
@@ -100,11 +100,9 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
         picked.current = start;
         // Its commits were read for the remote's default branch, when it has one.
         if (start && start !== found.base) readChanges(found, start);
-      })
-      .catch((e) => current && setLoadError(String(e)));
-    return () => {
-      current = false;
-    };
+      },
+      (e) => setLoadError(String(e)),
+    );
     // Read once for the branch: picking another branch to merge into reads its commits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoPath, branch, local]);

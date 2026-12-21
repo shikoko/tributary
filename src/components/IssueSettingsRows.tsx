@@ -5,6 +5,7 @@ import { useRepoSetting } from "../lib/repoPrefs";
 import type { SettingRow } from "./SettingsDialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 const NAMES: Record<TrackerKind, string> = { github: t("issueSettingsRows.githubIssues"), gitlab: t("issueSettingsRows.gitlabIssues"), forgejo: t("issueSettingsRows.codebergOrForgejoIssues"), jira: "Jira", linear: "Linear" };
 
@@ -27,13 +28,7 @@ export function useIssueRows(path: string, automatic: Tracker | null): SettingRo
     setStatus(null);
     setError(null);
     if (!own || !own.site.trim()) return;
-    let current = true;
-    trackerStatus(path, own)
-      .then((found) => current && setStatus(found))
-      .catch(() => current && setStatus({ signedIn: false, user: null }));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(trackerStatus(path, own), (found) => setStatus(found), () => setStatus({ signedIn: false, user: null }));
     // `ownKey` stands for the tracker's kind and address.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, ownKey]);

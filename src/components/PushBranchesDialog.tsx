@@ -6,6 +6,7 @@ import { BranchIcon } from "./Icons";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { list, t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   repoPath: string;
@@ -41,17 +42,14 @@ export function PushBranchesDialog({ repoPath, onCancel, onPush }: Props) {
   const [chosen, setChosen] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    let live = true;
-    branchesToPush(repoPath, null)
-      .then((result) => {
-        if (!live) return;
+    return whileCurrent(
+      branchesToPush(repoPath, null),
+      (result) => {
         setFound(result);
         setChosen(new Set(result.branches.filter((branch) => ticked(branch, result)).map(keyOf)));
-      })
-      .catch((e) => live && setError(String(e)));
-    return () => {
-      live = false;
-    };
+      },
+      (e) => setError(String(e)),
+    );
   }, [repoPath]);
 
   const branches = found?.branches ?? [];

@@ -8,6 +8,7 @@ import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /**
  * Split a commit in two: choose the files that move into a new commit right after it, and
@@ -34,17 +35,14 @@ export function SplitCommitDialog({
   const [first, setFirst] = useState("");
   const [second, setSecond] = useState("");
   useEffect(() => {
-    let current = true;
-    loadDetails(commit.id)
-      .then((found) => {
-        if (!current) return;
+    return whileCurrent(
+      loadDetails(commit.id),
+      (found) => {
         setDetails(found);
         setFirst(found.body ? `${found.summary}\n\n${found.body}` : found.summary);
-      })
-      .catch((e) => current && setError(String(e)));
-    return () => {
-      current = false;
-    };
+      },
+      (e) => setError(String(e)),
+    );
   // A new loader each render does the same: only another commit is worth loading again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commit.id]);

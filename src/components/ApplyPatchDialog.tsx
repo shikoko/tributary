@@ -3,6 +3,7 @@ import { errorKind, patchInfo, runAction, type PatchInfo } from "../api";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /**
  * Apply a patch file: what's in it (its commits and files) and whether it applies to your
@@ -28,17 +29,14 @@ export function ApplyPatchDialog({
   const [error, setError] = useState<string | null>(null);
   const name = file.slice(Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")) + 1);
   useEffect(() => {
-    let current = true;
-    patchInfo(repoPath, file)
-      .then((found) => {
-        if (!current) return;
+    return whileCurrent(
+      patchInfo(repoPath, file),
+      (found) => {
         setInfo(found);
         setAsCommits(found.commits.length > 0);
-      })
-      .catch((e) => current && setError(String(e)));
-    return () => {
-      current = false;
-    };
+      },
+      (e) => setError(String(e)),
+    );
   }, [repoPath, file]);
 
   const apply = async () => {

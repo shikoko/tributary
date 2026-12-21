@@ -3,6 +3,7 @@ import type { FileDiff, Media } from "../../api";
 import { useThemeColors } from "../../app/useAppearance";
 import { dataUrlBytes, formatDuration, missingSide } from "../../lib/media";
 import { t } from "../../i18n";
+import { whileCurrent } from "../../lib/whileCurrent";
 
 interface Decoded {
   peaks: Float32Array;
@@ -40,13 +41,10 @@ const SLICES = 600;
 export function DiffAudio({ diff, media }: { diff: FileDiff; media: Media }) {
   const [decoded, setDecoded] = useState<{ before: Decoded | null; after: Decoded | null } | null>(null);
   useEffect(() => {
-    let live = true;
-    Promise.all([media.before ? decode(media.before, SLICES) : null, media.after ? decode(media.after, SLICES) : null]).then(
-      ([before, after]) => live && setDecoded({ before, after }),
+    return whileCurrent(
+      Promise.all([media.before ? decode(media.before, SLICES) : null, media.after ? decode(media.after, SLICES) : null]),
+      ([before, after]) => setDecoded({ before, after }),
     );
-    return () => {
-      live = false;
-    };
   }, [media.before, media.after]);
   // The longer one fills the width, so a shorter take looks shorter.
   const longest = Math.max(decoded?.before?.duration ?? 0, decoded?.after?.duration ?? 0);

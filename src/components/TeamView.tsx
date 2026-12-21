@@ -10,6 +10,7 @@ import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { SwitchHighlight } from "./SwitchHighlight";
 import { useCloseOnEscape } from "../lib/overlays";
+import { whileCurrent } from "../lib/whileCurrent";
 
 const PERIODS = [7, 14, 30];
 
@@ -40,13 +41,11 @@ export function TeamView({ repoPath, version, user, locks, overlaps, onClose, on
   const [loaded, setLoaded] = useState<{ key: string; team: TeamActivity | null; error: string | null } | null>(null);
   const key = JSON.stringify([repoPath, days]);
   useEffect(() => {
-    let current = true;
-    teamActivity(repoPath, days)
-      .then((team) => current && setLoaded({ key, team, error: null }))
-      .catch((e) => current && setLoaded({ key, team: null, error: String(e) }));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(
+      teamActivity(repoPath, days),
+      (team) => setLoaded({ key, team, error: null }),
+      (e) => setLoaded({ key, team: null, error: String(e) }),
+    );
   }, [key, repoPath, days, version]);
 
   useCloseOnEscape(onClose);
@@ -54,23 +53,11 @@ export function TeamView({ repoPath, version, user, locks, overlaps, onClose, on
   // What was changed takes longer to read: it comes after.
   const [work, setWork] = useState<{ key: string; work: TeamWork } | null>(null);
   useEffect(() => {
-    let current = true;
-    teamWork(repoPath, days)
-      .then((found) => current && setWork({ key, work: found }))
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
+    return whileCurrent(teamWork(repoPath, days), (found) => setWork({ key, work: found }), () => {});
   }, [key, repoPath, days, version]);
   const [requests, setRequests] = useState<{ path: string; requests: RecentRequest[] } | null>(null);
   useEffect(() => {
-    let current = true;
-    recentRequests(repoPath)
-      .then((found) => current && setRequests({ path: repoPath, requests: found }))
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
+    return whileCurrent(recentRequests(repoPath), (found) => setRequests({ path: repoPath, requests: found }), () => {});
   }, [repoPath]);
   const team = loaded?.key === key ? loaded.team : null;
   const error = loaded?.key === key ? loaded.error : null;

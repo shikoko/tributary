@@ -7,6 +7,7 @@ import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { useCloseOnEscape } from "../lib/overlays";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   repoPath: string;
@@ -32,18 +33,15 @@ export function RewriteView({ repoPath, branch, base, onClose }: Props) {
   const [open, setOpen] = useState<Set<number>>(new Set());
 
   useEffect(() => {
-    let current = true;
     setVersions(null);
-    branchVersions(repoPath, branch)
-      .then((found) => {
-        if (!current) return;
-        setVersions(found);
-        setOld(rewrittenVersions(found)[0]?.id ?? null);
-      })
-      .catch((e) => current && setError(String(e)));
-    return () => {
-      current = false;
-    };
+        return whileCurrent(
+          branchVersions(repoPath, branch),
+          (found) => {
+            setVersions(found);
+            setOld(rewrittenVersions(found)[0]?.id ?? null);
+          },
+          (e) => setError(String(e)),
+        );
   }, [repoPath, branch]);
 
   const latest = versions?.[0]?.id ?? null;
@@ -51,18 +49,15 @@ export function RewriteView({ repoPath, branch, base, onClose }: Props) {
     setDiff(null);
     setOpen(new Set());
     if (!old || !latest) return;
-    let current = true;
-    rangeDiff(repoPath, old, latest, base, branch)
-      .then((found) => {
-        if (!current) return;
+    return whileCurrent(
+      rangeDiff(repoPath, old, latest, base, branch),
+      (found) => {
         setDiff(found);
         // The changed commits start open.
         setOpen(new Set(found.pairs.flatMap((pair, index) => (pair.status === "changed" ? [index] : []))));
-      })
-      .catch((e) => current && setError(String(e)));
-    return () => {
-      current = false;
-    };
+      },
+      (e) => setError(String(e)),
+    );
   }, [repoPath, old, latest, base, branch]);
 
   useCloseOnEscape(onClose);

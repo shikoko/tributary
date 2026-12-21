@@ -9,6 +9,7 @@ import type { Tab } from "../components/TabBar";
 import type { Busy } from "./constants";
 import { setWindowTitle } from "./window";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 export type LoadMode = "open" | "refresh" | "more";
 
@@ -193,22 +194,20 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
   // On launch, the folders Tributary was started with (Explorer's Open in Tributary), each in
   // its tab; or else your tabs again (or the last repository).
   useEffect(() => {
-    let live = true;
-    startupFolders().then(async (folders) => {
-      if (!live) return;
-      if (folders.length > 0) {
-        for (const folder of folders) await load(folder, "open");
-        return;
-      }
-      if (!readSetting("reopenLast", true)) return;
-      const active = readSetting<string | null>("tabs.active", null);
-      const tabs = readSetting<Tab[]>("tabs.list", []);
-      const path = active ?? tabs[0]?.path ?? loadRecent()[0]?.path;
-      if (path) load(path, "open");
-    });
-    return () => {
-      live = false;
-    };
+    return whileCurrent(
+      startupFolders(),
+      async (folders) => {
+        if (folders.length > 0) {
+          for (const folder of folders) await load(folder, "open");
+          return;
+        }
+        if (!readSetting("reopenLast", true)) return;
+        const active = readSetting<string | null>("tabs.active", null);
+        const tabs = readSetting<Tab[]>("tabs.list", []);
+        const path = active ?? tabs[0]?.path ?? loadRecent()[0]?.path;
+        if (path) load(path, "open");
+      },
+    );
   }, [load]);
 
   return { snapshot, busy, error, setError, recent, setRecent, load, refresh, pick, create, createIn, close, whilePicking, blockFocusRefresh, lastLoad };

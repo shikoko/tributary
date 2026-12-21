@@ -16,6 +16,7 @@ import { ChevronRightIcon, ExternalLinkIcon } from "./Icons";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { locale, t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   repoPath: string;
@@ -192,13 +193,11 @@ function FileChanges(props: {
   const [loaded, setLoaded] = useState<{ key: string; diff: FileDiff | null; error: string | null } | null>(null);
   useEffect(() => {
     if (!near) return;
-    let current = true;
-    loadDiff(repoPath, target, ignoreWhitespace)
-      .then((diff) => current && setLoaded({ key, diff, error: null }))
-      .catch((e) => current && setLoaded({ key, diff: null, error: String(e) }));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(
+      loadDiff(repoPath, target, ignoreWhitespace),
+      (diff) => setLoaded({ key, diff, error: null }),
+      (e) => setLoaded({ key, diff: null, error: String(e) }),
+    );
     // The key says everything about what's read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [near, key, repoPath]);

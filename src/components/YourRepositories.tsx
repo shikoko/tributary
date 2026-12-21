@@ -5,6 +5,7 @@ import { relativeTime } from "../lib/format";
 import { Avatar } from "./Avatar";
 import { ChevronDownIcon, LockIcon, SearchIcon } from "./Icons";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** One of your repositories, and the account it's listed for. */
 export interface ListedRepo extends AccountRepo {
@@ -46,27 +47,25 @@ function useYourRepositories(accounts: Accounts) {
       setRepos([]);
       return;
     }
-    let live = true;
     setRepos(null);
-    Promise.allSettled(asked.map(repositoriesOf)).then((answers) => {
-      if (!live) return;
-      const byUrl = new Map<string, ListedRepo>();
-      answers.forEach((answer, index) => {
-        if (answer.status !== "fulfilled") return;
-        const account = asked[index];
-        const severalOnSite = accountsOn(asked, account.host).filter((other) => other.forge === account.forge).length > 1;
-        for (const repo of answer.value) {
-          const before = byUrl.get(repo.url);
-          const owns = repo.owner.toLowerCase() === account.login.toLowerCase();
-          if (!before || (owns && before.owner.toLowerCase() !== before.account.login.toLowerCase())) byUrl.set(repo.url, { ...repo, account, severalOnSite });
-        }
-      });
-      setRepos([...byUrl.values()].sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)));
-      setErrors(answers.flatMap((answer) => (answer.status === "rejected" ? [String(answer.reason)] : [])));
-    });
-    return () => {
-      live = false;
-    };
+    return whileCurrent(
+      Promise.allSettled(asked.map(repositoriesOf)),
+      (answers) => {
+        const byUrl = new Map<string, ListedRepo>();
+        answers.forEach((answer, index) => {
+          if (answer.status !== "fulfilled") return;
+          const account = asked[index];
+          const severalOnSite = accountsOn(asked, account.host).filter((other) => other.forge === account.forge).length > 1;
+          for (const repo of answer.value) {
+            const before = byUrl.get(repo.url);
+            const owns = repo.owner.toLowerCase() === account.login.toLowerCase();
+            if (!before || (owns && before.owner.toLowerCase() !== before.account.login.toLowerCase())) byUrl.set(repo.url, { ...repo, account, severalOnSite });
+          }
+        });
+        setRepos([...byUrl.values()].sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)));
+        setErrors(answers.flatMap((answer) => (answer.status === "rejected" ? [String(answer.reason)] : [])));
+      },
+    );
   }, [key]);
   return { repos, errors };
 }

@@ -8,6 +8,7 @@ import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** Which lane colours the five kinds of file that take the most get, in order (apart for colour-blind eyes too). */
 const KIND_LANES = [0, 1, 2, 4, 3];
@@ -62,13 +63,7 @@ export function RepoSizeDialog({
   const [everything, setEverything] = useState(false);
   const { lanes } = useThemeColors();
   useEffect(() => {
-    let current = true;
-    repoSize(repoPath)
-      .then((found) => current && setSize(found))
-      .catch((e) => current && setError(String(e)));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(repoSize(repoPath), (found) => setSize(found), (e) => setError(String(e)));
   }, [repoPath]);
 
   // The kinds of big file that aren't in Git LFS: the ones worth moving.

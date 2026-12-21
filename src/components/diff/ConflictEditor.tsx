@@ -7,6 +7,7 @@ import { Loader } from "../Loader";
 import { Button } from "../ui/Button";
 import { t } from "../../i18n";
 import { tx } from "../../i18n/rich";
+import { whileCurrent } from "../../lib/whileCurrent";
 
 interface Props {
   repoPath: string;
@@ -70,10 +71,9 @@ export function ConflictEditor({ repoPath, path, mine, theirs, version, run }: P
   const chosenFor = useRef<{ path: string; text: string | null } | null>(null);
 
   useEffect(() => {
-    let current = true;
-    conflictText(repoPath, path)
-      .then((file) => {
-        if (!current) return;
+    return whileCurrent(
+      conflictText(repoPath, path),
+      (file) => {
         // The same text again (another reload): keep the choices made so far.
         const same = chosenFor.current?.path === path && chosenFor.current.text === file.text;
         chosenFor.current = { path, text: file.text };
@@ -82,11 +82,9 @@ export function ConflictEditor({ repoPath, path, mine, theirs, version, run }: P
           setEditing(null);
           setLoaded({ path, file });
         }
-      })
-      .catch((e) => current && setLoaded({ path, error: String(e) }));
-    return () => {
-      current = false;
-    };
+      },
+      (e) => setLoaded({ path, error: String(e) }),
+    );
   }, [repoPath, path, version]);
 
   const file = loaded?.path === path && "file" in loaded ? loaded.file : null;
