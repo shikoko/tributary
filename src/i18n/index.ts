@@ -9,6 +9,7 @@
 // The language is read once, before the interface is drawn (see main.tsx), so phrases
 // worked out when a module loads are in it too; choosing another one reloads the window.
 
+import type { Said } from "../api/generated";
 import english from "./locales/en.json";
 import { LANGUAGES, type Language } from "./languages";
 
@@ -65,6 +66,27 @@ export function locale(): string | undefined {
 export function t(key: MessageKey, params?: Params): string {
   const text = plurals(phrase(key, params?.count), (name) => numberIn(params?.[name]));
   return fill(text, (name) => (params && name in params ? show(name, params[name]) : null));
+}
+
+/** Whether English has the phrase `key` (for one with plural forms, the part before `_one`). */
+export function isPhrase(key: string): key is MessageKey {
+  return key in ENGLISH_MESSAGES || `${key}_other` in ENGLISH_MESSAGES;
+}
+
+/**
+ * A phrase the backend chose (src-tauri/src/said.rs), in the language in use: a value that's
+ * a phrase of its own ("3 files" in "Staged 3 files") is put in the same language first.
+ * Null when English has no such phrase or one of its parts, to show the backend's English.
+ */
+export function phraseOf(said: Said): string | null {
+  if (!isPhrase(said.key)) return null;
+  const params: Params = {};
+  for (const [name, value] of Object.entries(said.values)) {
+    const shown = typeof value === "object" ? phraseOf(value) : value;
+    if (shown === null) return null;
+    params[name] = shown;
+  }
+  return t(said.key, params);
 }
 
 /** A placeholder's value as a number, for the plural forms written in a phrase. */

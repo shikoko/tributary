@@ -3,6 +3,7 @@ import { invoke } from "./invoke";
 import { listen } from "@tauri-apps/api/event";
 import { UPDATE_OTHERS_KEY, withUpdateOthers } from "../lib/branchUpdate";
 import { readSetting } from "../lib/settings";
+import { phraseOf } from "../i18n";
 import type { Action, ActionInfo, CloneOptions, LineMode, LogEntry, Outcome, Progress, RebaseStep, Rewrite, Running, StepAction } from "./generated";
 export type { Action, ActionInfo, CloneOptions, LineMode, LogEntry, Outcome, Progress, RebaseStep, Rewrite, Running, StepAction };
 
@@ -53,8 +54,15 @@ export async function runAction(path: string, action: Action): Promise<string> {
  * run (a button, the background, a schedule), also brings the other branches up to their
  * remote branches when Settings → Fetching → "Update other branches automatically" is on.
  */
-export function runActionFor(path: string, action: Action): Promise<Outcome> {
-  return invoke("run_action", { path, action: withUpdateOthers(action, readSetting(UPDATE_OTHERS_KEY, false)) });
+export async function runActionFor(path: string, action: Action): Promise<Outcome> {
+  const outcome = await invoke("run_action", { path, action: withUpdateOthers(action, readSetting(UPDATE_OTHERS_KEY, false)) });
+  return inLanguage(outcome);
+}
+
+/** `outcome` with its message in the language in use, when the backend said it as a phrase. */
+export function inLanguage(outcome: Outcome): Outcome {
+  const message = outcome.said ? phraseOf(outcome.said) : null;
+  return message === null ? outcome : { ...outcome, message };
 }
 
 /** Clone `url` into a new folder `name` inside `parent`; resolves to the new folder. */

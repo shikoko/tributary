@@ -2,11 +2,12 @@
 
 use super::backups::back_up_rewrite;
 use super::stacks::{and_moved, branch_tips, moved_along, updates_refs};
-use super::support::{count, is_merge, ref_id, short};
+use super::support::{is_merge, ref_id, short};
 use super::validate::{commit_id, commit_ids, current_branch, revision_name};
 use super::{Extra, MergeMode};
 use crate::error::Result;
 use crate::git::Git;
+use crate::said::{Said, said};
 
 mod editing;
 mod put_aside;
@@ -23,19 +24,21 @@ pub(super) fn merge(
     git: &Git,
     target: String,
     mode: MergeMode,
-) -> Result<String> {
+) -> Result<Said> {
     let branch = current_branch(repo)?;
     let target = revision_name(repo, &target)?;
+    let shown = short(&target).to_owned();
     match mode {
         MergeMode::Default => {
             git.run(&["merge", "--no-edit", &target])?;
-            Ok(format!("Merged {} into {branch}", short(&target)))
+            Ok(said!("done.mergedTargetIntoBranch", target = shown, branch))
         }
         MergeMode::NoFastForward => {
             git.run(&["merge", "--no-edit", "--no-ff", &target])?;
-            Ok(format!(
-                "Merged {} into {branch} with a merge commit",
-                short(&target)
+            Ok(said!(
+                "done.mergedTargetIntoBranchWithAMergeCommit",
+                target = shown,
+                branch
             ))
         }
         MergeMode::Squash => {
@@ -51,9 +54,10 @@ pub(super) fn merge(
             }
             // git commit offers this message (git status and the commit box show it).
             let _ = std::fs::write(repo.git_dir().join("SQUASH_MSG"), message);
-            Ok(format!(
-                "Squashed {} into {branch}'s staged changes: review them and commit",
-                short(&target)
+            Ok(said!(
+                "done.squashedTargetIntoBranchsStagedChanges",
+                target = shown,
+                branch
             ))
         }
     }
@@ -83,7 +87,7 @@ pub(super) fn rebase(repo: &gix::Repository, git: &Git, onto: String) -> Result<
 }
 
 /// Apply the changes of a commit on top of the checked-out branch.
-pub(super) fn cherry_pick(repo: &gix::Repository, git: &Git, id: String) -> Result<String> {
+pub(super) fn cherry_pick(repo: &gix::Repository, git: &Git, id: String) -> Result<Said> {
     let id = commit_id(repo, &id)?;
     let branch = current_branch(repo).unwrap_or_else(|_| "HEAD".into());
     let mut args = vec!["cherry-pick".to_owned()];
@@ -93,9 +97,10 @@ pub(super) fn cherry_pick(repo: &gix::Repository, git: &Git, id: String) -> Resu
     }
     args.push(id.to_string());
     git.run(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
-    Ok(format!(
-        "Cherry-picked {} onto {branch}",
-        id.to_hex_with_len(7)
+    Ok(said!(
+        "done.cherryPickedIdOntoBranch",
+        id = id.to_hex_with_len(7).to_string(),
+        branch
     ))
 }
 
@@ -112,7 +117,7 @@ pub(super) fn cherry_pick_onto(
     id: String,
     branch: String,
     extra: &mut Extra,
-) -> Result<String> {
+) -> Result<Said> {
     if current_branch(repo).ok().as_deref() == Some(branch.as_str()) {
         return cherry_pick(repo, git, id);
     }
@@ -150,7 +155,11 @@ pub(super) fn cherry_pick_onto(
     let reason = format!("cherry-pick {short_id} onto {branch}");
     git.run(&["update-ref", "-m", &reason, &full, &new, &tip_hex])?;
     extra.backup = Some(new);
-    Ok(format!("Cherry-picked {short_id} onto {branch}"))
+    Ok(said!(
+        "done.cherryPickedIdOntoBranch",
+        id = short_id,
+        branch
+    ))
 }
 
 /// What [`pick_onto`] made.
@@ -221,7 +230,7 @@ pub(super) fn drop_tip(
     git: &Git,
     branch: String,
     id: String,
-) -> Result<String> {
+) -> Result<Said> {
     if current_branch(repo).ok().as_deref() == Some(branch.as_str()) {
         return Err(format!("{branch} is checked out now, so it's left as it is.").into());
     }
@@ -243,11 +252,15 @@ pub(super) fn drop_tip(
         &parent,
         &id_hex,
     ])?;
-    Ok(format!("Took {} back off {branch}", id.to_hex_with_len(7)))
+    Ok(said!(
+        "done.tookIdBackOffBranch",
+        id = id.to_hex_with_len(7).to_string(),
+        branch
+    ))
 }
 
 /// Make a new commit that undoes a commit.
-pub(super) fn revert(repo: &gix::Repository, git: &Git, id: String) -> Result<String> {
+pub(super) fn revert(repo: &gix::Repository, git: &Git, id: String) -> Result<Said> {
     let id = commit_id(repo, &id)?;
     let mut args = vec!["revert".to_owned(), "--no-edit".to_owned()];
     if is_merge(repo, id) {
@@ -255,7 +268,10 @@ pub(super) fn revert(repo: &gix::Repository, git: &Git, id: String) -> Result<St
     }
     args.push(id.to_string());
     git.run(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
-    Ok(format!("Reverted {}", id.to_hex_with_len(7)))
+    Ok(said!(
+        "done.revertedId",
+        id = id.to_hex_with_len(7).to_string()
+    ))
 }
 
 /// Cherry-pick several commits, in the order given (oldest first).
@@ -263,7 +279,7 @@ pub(super) fn cherry_pick_many(
     repo: &gix::Repository,
     git: &Git,
     ids: Vec<String>,
-) -> Result<String> {
+) -> Result<Said> {
     let ids = commit_ids(repo, &ids)?;
     if ids.iter().any(|&id| is_merge(repo, id)) {
         return Err("Merge commits can only be cherry-picked one at a time.".into());
@@ -272,14 +288,15 @@ pub(super) fn cherry_pick_many(
     let mut args = vec!["cherry-pick".to_owned()];
     args.extend(ids.iter().map(ToString::to_string));
     git.run(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
-    Ok(format!(
-        "Cherry-picked {} onto {branch}",
-        count(ids.len(), "commit")
+    Ok(said!(
+        "done.cherryPickedCommitsOntoBranch",
+        commits = said!("count.commit", count = ids.len()),
+        branch
     ))
 }
 
 /// Revert several commits, in the order given (newest first).
-pub(super) fn revert_many(repo: &gix::Repository, git: &Git, ids: Vec<String>) -> Result<String> {
+pub(super) fn revert_many(repo: &gix::Repository, git: &Git, ids: Vec<String>) -> Result<Said> {
     let ids = commit_ids(repo, &ids)?;
     if ids.iter().any(|&id| is_merge(repo, id)) {
         return Err("Merge commits can only be reverted one at a time.".into());
@@ -287,5 +304,8 @@ pub(super) fn revert_many(repo: &gix::Repository, git: &Git, ids: Vec<String>) -
     let mut args = vec!["revert".to_owned(), "--no-edit".to_owned()];
     args.extend(ids.iter().map(ToString::to_string));
     git.run(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
-    Ok(format!("Reverted {}", count(ids.len(), "commit")))
+    Ok(said!(
+        "done.revertedCommits",
+        commits = said!("count.commit", count = ids.len())
+    ))
 }

@@ -10,6 +10,7 @@ use crate::git::{Git, Progress};
 mod deleting;
 mod upstream;
 
+use crate::said::{Said, said};
 pub(super) use deleting::{
     delete_branch, delete_branches, delete_remote_branch, restore_branches, restore_remote_branch,
 };
@@ -17,7 +18,7 @@ pub(super) use upstream::set_upstream;
 pub use upstream::{RemoteBranchChoice, UpstreamChoices, upstream_choices};
 
 /// `git reset --hard <id>` on the checked-out branch.
-pub(super) fn reset_hard(repo: &gix::Repository, git: &Git, id: String) -> Result<String> {
+pub(super) fn reset_hard(repo: &gix::Repository, git: &Git, id: String) -> Result<Said> {
     let id = commit_id(repo, &id)?;
     let branch = current_branch(repo).unwrap_or_else(|_| "HEAD".into());
     let full_name = format!("refs/heads/{branch}");
@@ -26,7 +27,11 @@ pub(super) fn reset_hard(repo: &gix::Repository, git: &Git, id: String) -> Resul
     if let Some(before) = before.filter(|before| *before != id) {
         back_up(repo, git, &full_name, BackupEvent::Reset, before);
     }
-    Ok(format!("Reset {branch} to {}", id.to_hex_with_len(7)))
+    Ok(said!(
+        "done.resetBranchToId",
+        branch,
+        id = id.to_hex_with_len(7).to_string()
+    ))
 }
 
 /// Switch to a local branch.
@@ -35,7 +40,7 @@ pub(super) fn checkout_branch(
     git: &Git,
     name: String,
     on_progress: &dyn Fn(Progress),
-) -> Result<String> {
+) -> Result<Said> {
     require_ref(repo, &format!("refs/heads/{name}"), &name)?;
     checkout_counting(
         repo,
@@ -44,7 +49,7 @@ pub(super) fn checkout_branch(
         &format!("refs/heads/{name}"),
         on_progress,
     )?;
-    Ok(format!("Checked out {name}"))
+    Ok(said!("done.checkedOutName", name))
 }
 
 /// Create a local branch tracking a remote branch like `origin/feature`, and switch to it.
@@ -207,7 +212,7 @@ pub(super) fn create_branch(
     id: String,
     checkout: bool,
     on_progress: &dyn Fn(Progress),
-) -> Result<String> {
+) -> Result<Said> {
     let name = name.trim().to_owned();
     check_new_branch_name(repo, git, &name)?;
     let id = commit_id(repo, &id)?.to_string();
@@ -219,10 +224,10 @@ pub(super) fn create_branch(
             &id,
             on_progress,
         )?;
-        Ok(format!("Created and checked out {name}"))
+        Ok(said!("done.createdAndCheckedOutName", name))
     } else {
         git.run(&["branch", &name, &id])?;
-        Ok(format!("Created {name}"))
+        Ok(said!("done.createdName", name))
     }
 }
 
@@ -256,10 +261,10 @@ pub(super) fn rename_branch(
     git: &Git,
     name: String,
     new_name: String,
-) -> Result<String> {
+) -> Result<Said> {
     require_ref(repo, &format!("refs/heads/{name}"), &name)?;
     let new_name = new_name.trim();
     check_new_branch_name(repo, git, new_name)?;
     git.run(&["branch", "--move", &name, new_name])?;
-    Ok(format!("Renamed {name} to {new_name}"))
+    Ok(said!("done.renamedNameToNewName", name, newName = new_name))
 }

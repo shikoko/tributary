@@ -9,6 +9,7 @@ use crate::actions::validate::{current_branch, known_remote, require_ref};
 use crate::error::{Error, Result};
 use crate::git::{Git, Progress};
 use crate::links;
+use crate::said::{Said, said};
 
 /// How a push treats a remote branch it would replace commits of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,7 +32,7 @@ pub(in crate::actions) fn push(
     no_verify: bool,
     on_progress: &dyn Fn(Progress),
     extra: &mut Extra,
-) -> Result<String> {
+) -> Result<Said> {
     let branch = current_branch(repo)?;
     let forced = force != Force::No;
     let mut args = vec!["push".to_owned(), "--progress".to_owned()];
@@ -104,10 +105,11 @@ pub(in crate::actions) fn push(
         back_up(repo, git, &tracking, BackupEvent::ForcePushed, id);
     }
     extra.pull_request = links::pull_request_url(&output.messages);
-    Ok(format!(
-        "{} {branch} to {remote}",
-        if forced { "Force pushed" } else { "Pushed" }
-    ))
+    Ok(if forced {
+        said!("done.forcePushedBranchToRemote", branch, remote)
+    } else {
+        said!("done.pushedBranchToRemote", branch, remote)
+    })
 }
 
 /// Push a local branch, checked out or not, to `remote`. The remote it usually goes to
@@ -121,7 +123,7 @@ pub(in crate::actions) fn push_to(
     no_verify: bool,
     on_progress: &dyn Fn(Progress),
     extra: &mut Extra,
-) -> Result<String> {
+) -> Result<Said> {
     require_ref(repo, &format!("refs/heads/{branch}"), &branch)?;
     let remote = known_remote(repo, &remote)?;
     let mut args = vec!["push".to_owned(), "--progress".to_owned()];
@@ -150,5 +152,5 @@ pub(in crate::actions) fn push_to(
         .map_err(|error| crate::actions::hooks::explain(git, error, true))?;
     extra.pushed_files = pushed_files;
     extra.pull_request = links::pull_request_url(&output.messages);
-    Ok(format!("Pushed {branch} to {remote}"))
+    Ok(said!("done.pushedBranchToRemote", branch, remote))
 }

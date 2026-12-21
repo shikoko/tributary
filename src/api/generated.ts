@@ -2669,6 +2669,10 @@ export type Outcome = {
    * The commit it made in place of the one it was about (with a new message), to show.
    */
   commit?: string;
+  /**
+   * The message as a phrase of the interface's, for it to show in its language.
+   */
+  said?: Said;
 };
 
 /**
@@ -3706,6 +3710,25 @@ export type Running =
   | "submodules"
   | "checkout"
   | "discard";
+
+/**
+ * A phrase from en.json, with its placeholders' values.
+ */
+export type Said = {
+  /**
+   * Its key (for a phrase with plural forms, the part before `_one`).
+   */
+  key: string;
+  /**
+   * Its placeholders' values, by name.
+   */
+  values: { [key in string]: SaidValue };
+};
+
+/**
+ * What fills a placeholder.
+ */
+export type SaidValue = string | number | Said;
 
 /**
  * Every kind of match for a search at once, but code (which takes longer, and is asked for

@@ -74,6 +74,7 @@ use ts_rs::TS;
 
 use crate::error::{Error, Result};
 use crate::git::Progress;
+use crate::said::Said;
 
 pub use action::Action;
 pub use arguments::{BranchTip, LockRef, MergeMode, RebaseStep, Side, StepAction};
@@ -167,6 +168,10 @@ pub struct Outcome {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
+    /// The message as a phrase of the interface's, for it to show in its language.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub said: Option<Said>,
 }
 
 /// What an action reports besides its message.
@@ -176,6 +181,16 @@ struct Extra {
     backup: Option<String>,
     pushed_files: Vec<String>,
     commit: Option<String>,
+    said: Option<Said>,
+}
+
+impl Extra {
+    /// Keep `said` for the interface to show in its language, and give back its English.
+    fn say(&mut self, said: Said) -> String {
+        let english = said.english();
+        self.said = Some(said);
+        english
+    }
 }
 
 /// Run `action` and return a short message saying what happened.
@@ -196,6 +211,9 @@ pub fn run_with_progress(
     let mut extra = Extra::default();
     let message = perform(path, action, on_progress, &mut extra)?;
     let undo = describe::undo(&done, &before, extra.backup.as_deref());
+    // Only the action's own message: a phrase kept by an action it ran on the way (a
+    // sync's pull) doesn't stand for the message it ended with.
+    let said = extra.said.filter(|said| said.english() == message);
     Ok(Outcome {
         message,
         pull_request: extra.pull_request,
@@ -203,6 +221,7 @@ pub fn run_with_progress(
         pushed_files: extra.pushed_files,
         undo,
         commit: extra.commit,
+        said,
     })
 }
 
