@@ -38,19 +38,8 @@
     "the server": "The token link follows a preposition, while the AI settings use the server as a subject."
   },
   "zh-CN": {
-    "a commit": null,
-    "After": null,
-    "Always": null,
-    "Before": null,
-    "Diagnostics": null,
-    "Messages": null,
-    "Next": null,
-    "not signed": null,
-    "People": null,
-    "Rebased": null,
-    "Round": null,
-    "Stored with Git LFS": null,
-    "System": null,
-    "Tributary {version} is available": null
+    "a commit": "The history message refers to an unspecified commit, while the push warning counts exactly one.",
+    "Always": "Each button names the action it will repeat automatically: releasing locks or updating submodules.",
+    "Next": "The release notes advance to another item, while the tour and command setup advance to another step."
   }
 }
