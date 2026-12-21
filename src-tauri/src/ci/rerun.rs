@@ -2,9 +2,13 @@
 
 use std::path::Path;
 
+use crate::bitbucket::site::BitbucketSite;
 use crate::error::Result;
+use crate::forgejo::site::ForgejoSite;
 use crate::github::CheckState;
-use crate::requests::{Site, site_of};
+use crate::github::site::GitHubSite;
+use crate::gitlab::site::GitLabSite;
+use crate::site::{Site, site_of};
 
 use super::forget;
 
@@ -67,16 +71,16 @@ pub async fn rerun_failed(path: &Path, id: String) -> Result<String> {
         return Err("That isn't a commit.".into());
     }
     let (rerun, pipelines) = match site_of(path).await? {
-        Site::GitHub {
+        Site::GitHub(GitHubSite {
             full_name, token, ..
-        } => {
+        }) => {
             let token = token.ok_or("Sign in to GitHub first (Settings, Accounts).")?;
             (
                 crate::github::ci::rerun_failed(&full_name, &token, &id).await?,
                 false,
             )
         }
-        Site::GitLab { project, token } => {
+        Site::GitLab(GitLabSite { project, token }) => {
             let token = token.ok_or(
                 "Git has no token for this GitLab server yet: push or fetch once to sign in.",
             )?;
@@ -85,14 +89,14 @@ pub async fn rerun_failed(path: &Path, id: String) -> Result<String> {
                 false,
             )
         }
-        Site::Forgejo { repo, .. } => {
+        Site::Forgejo(ForgejoSite { repo, .. }) => {
             return Err(format!(
                 "Tributary can't run {}'s jobs again yet: run them there.",
                 repo.site()
             )
             .into());
         }
-        Site::Bitbucket { repo, sign_in } => {
+        Site::Bitbucket(BitbucketSite { repo, sign_in }) => {
             let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
             (
                 crate::bitbucket::pipelines::rerun_failed(&repo, &sign_in, &id).await?,

@@ -21,6 +21,7 @@ pub(crate) mod forks;
 pub(crate) mod issues;
 pub(crate) mod pulls;
 pub(crate) mod servers;
+pub(crate) mod site;
 
 /// Codeberg's server: the best-known Forgejo one.
 pub(crate) const CODEBERG: &str = "codeberg.org";
