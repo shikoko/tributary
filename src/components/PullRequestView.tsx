@@ -5,7 +5,7 @@ import { relativeTime } from "../lib/format";
 import { riverWords } from "../lib/checkSummary";
 import { checkMerge, describeMergeCheck } from "../lib/mergeChecks";
 import { anyRunning, describeMergeable, describeReviews, forgeSite, requestChecksUrl, requestNoun, requestNumber, requestStanding } from "../lib/pullRequests";
-import { isTopView } from "../lib/overlays";
+import { useCloseOnEscape } from "../lib/overlays";
 import { useNow } from "../lib/useNow";
 import { Avatar } from "./Avatar";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
@@ -194,18 +194,8 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
     return everyWhileShown(load, POLL);
   }, [running, load]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector('[role="menu"], [role="dialog"], [aria-modal="true"]')) return;
-      // One of its files' changes over it closes first, back to it.
-      if (!isTopView(view.current)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  // One of its files' changes over it closes first, back to it.
+  useCloseOnEscape(onClose, view);
 
   const merge = details && describeMergeable(details);
   // Its commits are loaded, so the app can compare them.

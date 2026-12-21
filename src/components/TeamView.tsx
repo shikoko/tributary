@@ -9,6 +9,7 @@ import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { SwitchHighlight } from "./SwitchHighlight";
+import { useCloseOnEscape } from "../lib/overlays";
 
 const PERIODS = [7, 14, 30];
 
@@ -48,16 +49,7 @@ export function TeamView({ repoPath, version, user, locks, overlaps, onClose, on
     };
   }, [key, repoPath, days, version]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector('[role="menu"], [role="dialog"], [aria-modal="true"]')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  useCloseOnEscape(onClose);
 
   // What was changed takes longer to read: it comes after.
   const [work, setWork] = useState<{ key: string; work: TeamWork } | null>(null);

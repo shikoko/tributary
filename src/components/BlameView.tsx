@@ -9,6 +9,7 @@ import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, HistoryIcon } from "./Ico
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { useCloseOnEscape } from "../lib/overlays";
 
 const ROW = 20;
 /** Rows drawn above and below the ones on screen. */
@@ -69,16 +70,7 @@ export function BlameView({ repoPath, path: startPath, at: startAt, onClose, onS
     };
   }, [key, repoPath, path, at]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector('[role="menu"], [role="dialog"], [aria-modal="true"]')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  useCloseOnEscape(onClose);
 
   const blame = loaded?.key === key ? loaded.blame : null;
   const error = loaded?.key === key ? loaded.error : null;
