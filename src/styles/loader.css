@@ -47,7 +47,7 @@
 
 /* The merge glows as the light arrives. */
 .loader-glow {
-  fill: #8f6bff; /* where the logo's branch joins (Icons.tsx) */
+  fill: #8f6bff; /* where the logo's branch joins (iconSet/logo.tsx) */
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;

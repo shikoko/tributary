@@ -47,7 +47,7 @@
    pixel (by position, as a translate would blur it), it's always on the same pixel. Every
    icon beside the words moves, in a wrapper of its own or not (a branch pill's tick, laptop
    and cloud), so they stay in line with each other. Icons without their size in
-   --icon-size (see Icons.tsx) stay where they are. */
+   --icon-size (see iconSet/Icon.tsx) stay where they are. */
 :where(
   :is(.button-label, .chip-text, .label, .ref-name, .sidebar-name, .status-path, .file-folder-name, .request-check-name, .menu-label) ~ svg,
   :is(.button-label, .chip-text, .label, .ref-name, .sidebar-name, .status-path, .file-folder-name, .request-check-name, .menu-label) ~ * svg,
