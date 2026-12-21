@@ -9,6 +9,10 @@
 # before a second try could start. So an update that can't reach a mirror fails, each try is
 # cut short, and after a failed try the next ones use mirrors outside ubuntu.com
 # (kernel.org's, which carry the whole archive, security updates too).
+#
+# The libraries all come from Ubuntu's archive, so the runners' other sources (Microsoft's,
+# for example) are set aside first: one of them refusing the update (packages.microsoft.com
+# answered 403 on 2026-12-20) failed every try.
 set -uo pipefail
 
 packages=(libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev)
@@ -28,6 +32,16 @@ use_elsewhere() {
   done
 }
 
+only_ubuntu() {
+  local aside=/etc/apt/sources.list.d.aside
+  sudo mkdir -p "$aside"
+  for list in /etc/apt/sources.list.d/*; do
+    [[ -f $list && $(basename "$list") != ubuntu.sources ]] && sudo mv "$list" "$aside/"
+  done
+  return 0
+}
+
+only_ubuntu
 for attempt in 1 2 3; do
   if timeout 240 "${apt[@]}" update --error-on=any && timeout 480 "${apt[@]}" install -y "${packages[@]}"; then
     exit 0
