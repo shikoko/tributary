@@ -8,6 +8,8 @@ mod credentials;
 pub mod install;
 pub mod lfs_progress;
 mod progress;
+mod running;
+mod turns;
 pub(crate) mod wsl;
 
 use std::io::Read;
@@ -23,7 +25,8 @@ pub use activity::{LogEntry, activity, on_activity};
 pub use busy::working;
 pub(crate) use busy::{Working, refreshing_index};
 pub(crate) use credentials::Credential;
-pub use progress::{ExpectedFiles, FileCount, NamedSize, Progress, cancel, parse_progress};
+pub use progress::{ExpectedFiles, FileCount, NamedSize, Progress, parse_progress};
+pub use running::cancel;
 
 /// The `git` executable, run inside one working tree.
 #[derive(Clone)]
@@ -217,8 +220,14 @@ impl Git {
         args: &[&str],
         env: &[(&str, &str)],
     ) -> Result<String, Error> {
-        self.wait_for_index();
         let _working = Working::start();
+        let _turn = self.take_turn(args, &|| false);
+        turns::again_if_overtaken(args, || self.run_once(args, env))
+    }
+
+    /// [`Git::run_with_env`], once its turn has come.
+    fn run_once(&self, args: &[&str], env: &[(&str, &str)]) -> Result<String, Error> {
+        self.wait_for_index();
         let (started, took) = (SystemTime::now(), Instant::now());
         // What someone asked for may ask them for a password (`env` can say otherwise).
         let prompts = askpass::Prompts::start(self, args);

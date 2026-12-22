@@ -1,8 +1,9 @@
-// The smoke test: Pushing tags and branches, updating a branch you're not on, syncing and force pushing, a remote branch renamed, asking for an SSH key's passphrase, and settings in a repository.
+// The smoke test: Pushing tags and branches, updating a branch you're not on, a fetch during the background one, syncing and force pushing, a remote branch renamed, asking for an SSH key's passphrase, and settings in a repository.
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sync from "./remote/sync.mjs";
+import turns from "./remote/turns.mjs";
 
 export default async function (context) {
   const { page, demos, folder, step, expect, accessible, dismissToast, openNotebook } = context;
@@ -302,5 +303,6 @@ export default async function (context) {
     }
   });
 
+  await turns(context);
   await sync(context);
 }

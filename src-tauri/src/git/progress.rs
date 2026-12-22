@@ -1,17 +1,15 @@
 //! Progress of fetches, pulls, pushes and clones, read from git's output (and Git LFS's
-//! progress log), and cancelling them.
+//! progress log). Cancelling them is in `running`.
 
-use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::process::Stdio;
 use std::time::{Instant, SystemTime};
 
 use serde::Serialize;
 use ts_rs::TS;
 
 use super::activity::record;
-use super::{Git, error_message, lfs_progress, read_lines};
+use super::running::Running;
+use super::{Git, error_message, lfs_progress, read_lines, turns};
 use crate::error::{Error, Result};
 
 /// How far a fetch, pull or push has got.
@@ -60,43 +58,6 @@ pub type ExpectedFiles = Vec<(String, u64)>;
 pub struct FileCount {
     pub done: u32,
     pub total: u32,
-}
-
-/// A fetch, pull or push that is running, so it can be cancelled.
-struct Running {
-    id: u64,
-    /// The folder it runs in (a repository, or one of its submodules).
-    workdir: PathBuf,
-    child: Arc<Mutex<Child>>,
-    cancelled: Arc<AtomicBool>,
-}
-
-static RUNNING: Mutex<Vec<Running>> = Mutex::new(Vec::new());
-static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// Stop the fetches, pulls and pushes running in the repository at `path` (and its
-/// submodules), or every one without a path. Returns false if there are none.
-pub fn cancel(path: Option<&Path>) -> bool {
-    let path = path.map(canonical);
-    let running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
-    let mut stopped = false;
-    for run in running.iter() {
-        if path
-            .as_ref()
-            .is_some_and(|path| !run.workdir.starts_with(path))
-        {
-            continue;
-        }
-        run.cancelled.store(true, Ordering::SeqCst);
-        let _ = run.child.lock().unwrap_or_else(|e| e.into_inner()).kill();
-        stopped = true;
-    }
-    stopped
-}
-
-/// `path` as the file system has it, to compare: the same however it was written.
-fn canonical(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// "Receiving objects:  45% (450/1000), 1.2 MiB | 2.0 MiB/s" → "Receiving objects", 45%,
@@ -196,7 +157,7 @@ pub(crate) struct ProgressOutput {
 }
 
 impl Git {
-    /// Run a fetch, pull or push, reporting progress and allowing [`cancel`].
+    /// Run a fetch, pull or push, reporting progress and allowing [`super::cancel`].
     pub(crate) fn run_progress(
         &self,
         args: &[&str],
@@ -227,22 +188,41 @@ impl Git {
         on_progress: &dyn Fn(Progress),
         expected: &dyn Fn(&std::collections::HashSet<String>) -> Option<ExpectedFiles>,
     ) -> Result<ProgressOutput, Error> {
-        use std::sync::mpsc::{RecvTimeoutError, channel};
-        use std::time::Duration;
-
-        self.wait_for_index();
         let _working = super::Working::start();
-        let (started, took) = (SystemTime::now(), Instant::now());
+        // Said before waiting for another fetch's turn to end, so it shows as running (and
+        // can be cancelled) from the start.
         on_progress(Progress {
             phase: "Connecting".into(),
             ..Progress::default()
         });
-        let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
+        let running = Running::start(&self.workdir);
+        let _turn = self.take_turn(args, &|| running.cancelled());
+        let run = || self.run_progress_once(args, env, on_progress, expected, &running);
+        turns::again_if_overtaken(args, run)
+    }
+
+    /// [`Git::run_progress_counting`], once its turn has come.
+    fn run_progress_once(
+        &self,
+        args: &[&str],
+        env: &[(&str, &str)],
+        on_progress: &dyn Fn(Progress),
+        expected: &dyn Fn(&std::collections::HashSet<String>) -> Option<ExpectedFiles>,
+        running: &Running,
+    ) -> Result<ProgressOutput, Error> {
+        use std::sync::mpsc::{RecvTimeoutError, channel};
+        use std::time::Duration;
+
+        self.wait_for_index();
+        let (started, took) = (SystemTime::now(), Instant::now());
         // Git LFS keeps quiet about its transfers unless it's writing to a terminal. Ask it
         // to log them to a file instead (byte by byte), and to print its own summary lines
         // anyway, for transfers the file doesn't cover.
-        let lfs_log =
-            std::env::temp_dir().join(format!("tributary-lfs-{}-{id}.log", std::process::id()));
+        let lfs_log = std::env::temp_dir().join(format!(
+            "tributary-lfs-{}-{}.log",
+            std::process::id(),
+            running.id()
+        ));
         let _ = std::fs::remove_file(&lfs_log);
         let mut lfs = lfs_progress::ProgressLog::new(lfs_log.clone());
         let lfs_log_arg = self.path_arg(&lfs_log)?;
@@ -260,15 +240,15 @@ impl Git {
             ])
             .chain(env.iter().copied())
             .collect();
-        let mut child = self
-            .command(args, &env)
+        let mut command = self.command(args, &env);
+        command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("Could not run git: {e}"))?;
-        let stderr = child.stderr.take().ok_or("Could not read git's output")?;
-        let stdout = child.stdout.take().ok_or("Could not read git's output")?;
+            .stderr(Stdio::piped());
+        // Cancelled while it waited: git never runs.
+        let Some((stdout, stderr)) = running.spawn(&mut command)? else {
+            return Err(Error::Cancelled);
+        };
 
         // git's helper processes share its output pipes and can outlive it when it's
         // cancelled, so the pipes are read on their own threads and never waited for
@@ -295,18 +275,6 @@ impl Git {
             });
             let _ = output.send(text.trim_end().to_owned());
         });
-
-        let child = Arc::new(Mutex::new(child));
-        let cancelled = Arc::new(AtomicBool::new(false));
-        RUNNING
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push(Running {
-                id,
-                workdir: canonical(&self.workdir),
-                child: child.clone(),
-                cancelled: cancelled.clone(),
-            });
 
         let mut messages = String::new();
         let mut last: Option<Progress> = None;
@@ -340,34 +308,25 @@ impl Git {
                 messages.push('\n');
             }
         };
-        let exited = |child: &Arc<Mutex<Child>>| {
-            child
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .try_wait()
-                .map_err(|e| format!("Could not run git: {e}"))
-        };
         let status = loop {
             match received.recv_timeout(Duration::from_millis(50)) {
                 Ok(text) => handle(text, &mut lfs),
                 Err(RecvTimeoutError::Timeout) => {
                     handle(String::new(), &mut lfs);
-                    if let Some(status) = exited(&child)? {
+                    if let Some(status) = running.exited()? {
                         break status;
                     }
                 }
                 Err(RecvTimeoutError::Disconnected) => {
-                    if let Some(status) = exited(&child)? {
+                    if let Some(status) = running.exited()? {
                         break status;
                     }
                     std::thread::sleep(Duration::from_millis(20));
                 }
             }
         };
-        RUNNING
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|run| run.id != id);
+        // Cancelling from here on is too late: git has ended.
+        let cancelled = running.cancelled();
         // What LFS logged at the end, which a quick transfer may not have given a poll the
         // time to read: read it now, count the files once more (exactly, now that they're
         // all in the log), and report that.
@@ -378,9 +337,7 @@ impl Git {
         handle(String::new(), &mut lfs);
         let _ = std::fs::remove_file(&lfs_log);
         // Stopped, or a password it asked for was cancelled.
-        if cancelled.load(Ordering::SeqCst)
-            || (!status.success() && super::askpass::cancelled(&prompts))
-        {
+        if cancelled || (!status.success() && super::askpass::cancelled(&prompts)) {
             record(self, args, started, took, false, "Cancelled.");
             return Err(Error::Cancelled);
         }

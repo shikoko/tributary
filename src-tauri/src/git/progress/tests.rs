@@ -1,49 +1,6 @@
 use super::*;
 
 #[test]
-fn cancels_only_the_repository_asked_for() {
-    let dir = std::env::temp_dir().join(format!("tributary-cancel-{}", std::process::id()));
-    let (one, two) = (dir.join("one"), dir.join("two"));
-    std::fs::create_dir_all(&one).unwrap();
-    std::fs::create_dir_all(two.join("submodule")).unwrap();
-    // A git waiting for input until it's stopped, in each (in the second's submodule).
-    let start = |workdir: &Path| {
-        let child = crate::host::program("git")
-            .args(["hash-object", "--stdin"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap();
-        let run = Running {
-            id: NEXT_ID.fetch_add(1, Ordering::SeqCst),
-            workdir: canonical(workdir),
-            child: Arc::new(Mutex::new(child)),
-            cancelled: Arc::new(AtomicBool::new(false)),
-        };
-        let started = (run.id, run.child.clone(), run.cancelled.clone());
-        RUNNING.lock().unwrap().push(run);
-        started
-    };
-    let (first, first_child, first_cancelled) = start(&one);
-    let (second, second_child, second_cancelled) = start(&two.join("submodule"));
-
-    assert!(cancel(Some(&two)));
-    assert!(second_cancelled.load(Ordering::SeqCst));
-    assert!(second_child.lock().unwrap().wait().is_ok());
-    assert!(!first_cancelled.load(Ordering::SeqCst));
-    assert!(first_child.lock().unwrap().try_wait().unwrap().is_none());
-
-    // Only this test's: others may be running git at the same time.
-    let _ = first_child.lock().unwrap().kill();
-    let _ = first_child.lock().unwrap().wait();
-    RUNNING
-        .lock()
-        .unwrap()
-        .retain(|run| run.id != first && run.id != second);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
 fn reads_progress_lines() {
     let progress = |phase: &str, percent: u8, detail: Option<&str>| Progress {
         phase: phase.into(),
