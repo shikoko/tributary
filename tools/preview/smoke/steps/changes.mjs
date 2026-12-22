@@ -279,10 +279,9 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     await page.route("**/__preview/invoke", slowly);
     try {
       await dialog.getByRole("button", { name: "Discard changes" }).click();
-      const strip = page.locator(".progress-strip");
+      // Found by its text, not read from it: WebKit leaves out text that's still hidden while the bar slides open.
+      const strip = page.locator(".progress-strip", { hasText: /Discarding \d+ files…/ });
       await strip.waitFor({ timeout: 5000 });
-      const said = (await strip.innerText()).replace(/\s+/g, " ");
-      expect(/Discarding \d+ files…/.test(said), `the progress said "${said}"`);
       expect((await strip.getByRole("button", { name: "Cancel" }).count()) === 0, "a discard can be cancelled halfway");
       await page.locator(".toast", { hasText: "Discarded all uncommitted changes" }).waitFor({ timeout: 10_000 });
     } finally {
