@@ -6,6 +6,7 @@
 @import "./styles/repository.css";
 @import "./styles/commit-list.css";
 @import "./styles/commit-list-labels.css";
+@import "./styles/commit-list-two-lines.css";
 @import "./styles/details.css";
 @import "./styles/details-message.css";
 @import "./styles/details-files.css";

@@ -51,11 +51,12 @@ export function columnMenuItems(
   setDaySeparators: (on: boolean) => void,
 ): MenuItem[] {
   const toggle = (key: "author" | "date" | "sha") => setOptions({ ...options, [key]: !options[key] });
-  const besideMessage = options.labels === "message";
+  const labels = options.labels ?? "column";
   return [
     // Where the branch and tag labels go (also in the View panel).
-    { label: t("listMenus.branchLabelsInAColumn"), checked: !besideMessage, onSelect: () => setOptions({ ...options, labels: "column" }) },
-    { label: t("listMenus.branchLabelsBesideTheMessage"), checked: besideMessage, onSelect: () => setOptions({ ...options, labels: "message" }) },
+    { label: t("listMenus.branchLabelsInAColumn"), checked: labels === "column", onSelect: () => setOptions({ ...options, labels: "column" }) },
+    { label: t("listMenus.branchLabelsBesideTheMessage"), checked: labels === "message", onSelect: () => setOptions({ ...options, labels: "message" }) },
+    { label: t("listMenus.branchLabelsUnderTheMessage"), checked: labels === "under", onSelect: () => setOptions({ ...options, labels: "under" }) },
     { label: t("common.author"), icon: <ColumnsIcon />, checked: options.author, onSelect: () => toggle("author"), separated: true },
     { label: t("common.date"), icon: <ColumnsIcon />, checked: options.date, onSelect: () => toggle("date") },
     { label: "SHA", icon: <ColumnsIcon />, checked: options.sha, onSelect: () => toggle("sha") },

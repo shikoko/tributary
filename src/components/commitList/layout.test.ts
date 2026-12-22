@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ciOffset, DEFAULT_COLUMNS, fitColumns, labelsBesideMessage, rowRange } from "./layout";
+import { ciOffset, DEFAULT_COLUMNS, fitColumns, labelsBesideMessage, labelsInColumn, labelsUnderMessage, rowHeightFor, rowRange } from "./layout";
 
 const fit = (width: number, lanes: number, extra: Partial<Parameters<typeof fitColumns>[0]> = {}) =>
   fitColumns({
@@ -94,6 +94,44 @@ describe("labels beside the message", () => {
     const many = fit(395, 12, { show: beside });
     expect(many).toMatchObject({ refsWidth: 0, dateWidth: 0 });
     expect(many.graphWidth).toBe(395 - 120);
+  });
+});
+
+describe("labels under the message", () => {
+  const under = { ...DEFAULT_COLUMNS, labels: "under" as const };
+
+  it("are one of three places, a column when nothing's chosen", () => {
+    const places = (labels: "column" | "message" | "under" | undefined) => {
+      const show = { ...DEFAULT_COLUMNS, labels };
+      return [labelsInColumn(show), labelsBesideMessage(show), labelsUnderMessage(show)];
+    };
+    expect(places(undefined)).toEqual([true, false, false]);
+    expect(places("column")).toEqual([true, false, false]);
+    expect(places("message")).toEqual([false, true, false]);
+    expect(places("under")).toEqual([false, false, true]);
+  });
+
+  it("leave the message the width of the labels', author and date columns", () => {
+    const column = fit(1200, 3);
+    expect(fit(1200, 3, { show: under })).toEqual({ refsWidth: 0, authorWidth: 0, dateWidth: 0, graphWidth: column.graphWidth, shaWidth: column.shaWidth });
+    // Exact dates are wider, but they're on the second line too.
+    expect(fit(1200, 3, { show: { ...under, dateFormat: "exact" } }).dateWidth).toBe(0);
+    // Widths chosen by dragging: the branch column's goes, the graph's still counts.
+    expect(fit(1200, 2, { show: under, columnWidths: { refs: 300, graph: 200 } })).toMatchObject({ refsWidth: 0, graphWidth: 200 });
+  });
+
+  it("give the graph all but the message's least width in a narrow list", () => {
+    expect(fit(395, 12, { show: under })).toEqual({ refsWidth: 0, authorWidth: 0, dateWidth: 0, shaWidth: 0, graphWidth: 395 - 120 });
+  });
+
+  it("make every row two lines tall, a little less when compact", () => {
+    expect(rowHeightFor(under, false)).toBe(50);
+    expect(rowHeightFor(under, true)).toBe(40);
+    // The other places keep the rows as they were.
+    for (const labels of ["column", "message", undefined] as const) {
+      expect(rowHeightFor({ ...DEFAULT_COLUMNS, labels }, false)).toBe(36);
+      expect(rowHeightFor({ ...DEFAULT_COLUMNS, labels }, true)).toBe(24);
+    }
   });
 });
 

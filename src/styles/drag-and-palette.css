@@ -23,11 +23,11 @@
 /* A local branch's label being dragged: faded where it is, and a dashed copy on the row it
    would move to, over that row's own labels (see lib/drag.ts). The copy is opaque, so it
    reads over a message when the labels are beside it. */
-:is(.refs-cell, .message-labels) .ref-pill.drag-source {
+:is(.refs-cell, .message-labels, .under-labels) .ref-pill.drag-source {
   opacity: 0.35;
 }
 
-.drop-preview-row :is(.refs-cell .ref-pills, .message-labels) {
+.drop-preview-row :is(.refs-cell .ref-pills, .message-labels, .under-labels) {
   visibility: hidden;
 }
 
@@ -44,8 +44,8 @@
 }
 
 /* Branch and tag labels in the graph can be dragged onto commits. */
-:is(.refs-cell, .message-labels) .ref-pill.branch,
-:is(.refs-cell, .message-labels) .ref-pill.tag {
+:is(.refs-cell, .message-labels, .under-labels) .ref-pill.branch,
+:is(.refs-cell, .message-labels, .under-labels) .ref-pill.tag {
   cursor: grab;
 }
 

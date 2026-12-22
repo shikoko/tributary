@@ -1,15 +1,7 @@
 import { memo, useContext, type CSSProperties, type MouseEvent, type RefObject } from "react";
-import { BisectMarksContext, type BisectMark } from "../../lib/bisect";
 import { EditingMarksContext } from "../../lib/editingMarks";
 import { PickedContext } from "../../lib/picked";
 import { CiStatesContext, describeCiState } from "../../lib/ciStates";
-
-const BISECT_TITLES: Record<BisectMark, string> = {
-  good: t("listRow.markedGoodWhileBisectingItWorks"),
-  bad: t("listRow.markedBadWhileBisectingItsBroken"),
-  skipped: t("listRow.skippedWhileBisecting"),
-  found: t("listRow.theFirstBadCommitFoundBy"),
-};
 import type { CommitRow } from "../../api";
 import type { ChangeCounts as Counts } from "../../lib/changes";
 import type { CiDots } from "../../lib/appearance";
@@ -21,12 +13,13 @@ import { compactTime, fullDate, shortId } from "../../lib/format";
 import type { RefPill } from "../../lib/refs";
 import type { SelectHow } from "../../lib/selection";
 import { Avatar } from "../Avatar";
-import { PencilIcon } from "../Icons";
 import { HintsInCardContext, useHint } from "../hints";
 import { ChangeCounts } from "../ChangeCounts";
 import { laneX, type GraphMetrics } from "../graphPainter";
 import { RefPills } from "../RefPills";
-import { ciOffset, labelsBesideMessage, nodeAvatarSize, REFS_PADDING, type ColumnOptions, type VisibleColumns } from "./layout";
+import { CommitMessage, WorktreeMessage } from "./RowMessage";
+import { SecondLine } from "./SecondLine";
+import { ciOffset, labelsBesideMessage, labelsInColumn, labelsUnderMessage, nodeAvatarSize, REFS_PADDING, type ColumnOptions, type VisibleColumns } from "./layout";
 import { t } from "../../i18n";
 
 /** What a row does when it's clicked, hovered, … (the list's latest, read at the time). */
@@ -85,15 +78,10 @@ interface RowProps {
 export const ListRow = memo(function ListRow(props: RowProps) {
   const { commit, top, height, metrics, lanes, visible, options, ciDots, changes, narrow, dense, handlers } = props;
   const { selected, primary, dimmed, authorNode, head, lit, arrival } = props;
-  const bisectMark = useContext(BisectMarksContext).get(commit.id);
-  // A commit's contents being edited: its changes are the uncommitted ones (with its summary),
-  // it's shown as it was, and the commits after it are made again when it's saved.
-  const editingMarks = useContext(EditingMarksContext);
-  const editMark = editingMarks.byId.get(commit.id);
-  const editing = commit.kind === "worktree" ? editingMarks.editing : null;
+  // A commit's contents being edited: it's shown as it was (what's said about it is in RowMessage).
+  const asItWas = useContext(EditingMarksContext).byId.get(commit.id) === "asItWas";
   // Listed among the commits a branch is missing (from Compare), but it has a copy already.
-  const picked = useContext(PickedContext);
-  const pickedOnto = picked?.ids.has(commit.id) ? picked.onto : null;
+  const picked = useContext(PickedContext)?.ids.has(commit.id);
   const ci = useContext(CiStatesContext).get(commit.id);
   const on = () => handlers.current!;
   const onSelect = (id: string, how?: SelectHow) => on().onSelect(id, how);
@@ -107,14 +95,15 @@ export const ListRow = memo(function ListRow(props: RowProps) {
   // With the hover card on, it says what these would (see hints.ts).
   const inCard = useContext(HintsInCardContext);
   const hint = useHint();
-  // In a column of their own, or before the message (View → Branch labels).
+  // In a column of their own, before the message or under it (View → Branch labels).
   const besideMessage = labelsBesideMessage(options);
-  const labels = (
+  const twoLines = labelsUnderMessage(options);
+  const labels = (limit: number) => (
     <RefPills
       refs={commit.refs}
       color={color}
-      limit={1}
-      className={besideMessage ? "message-labels" : undefined}
+      limit={limit}
+      className={besideMessage ? "message-labels" : twoLines ? "under-labels" : undefined}
       onActivate={(pill) => on().onPillActivate(pill, commit)}
       onContextMenu={(pill, x, y) => {
         onSelect(commit.id);
@@ -134,10 +123,12 @@ export const ListRow = memo(function ListRow(props: RowProps) {
     commit.commitTime !== commit.time
       ? t("listRow.authoredTimeCommittedTime2", { time: fullDate(commit.time), time2: fullDate(commit.commitTime) })
       : fullDate(commit.time);
+  const date = options.dateFormat === "exact" ? fullDate(time) : compactTime(time);
+  const authorTitle = inCard ? undefined : `${commit.authorName} <${commit.authorEmail}>`;
   return (
     <div
       id={`commit-${commit.id}`}
-      className={`commit-row${selected ? " selected" : ""}${primary ? " primary" : ""}${dimmed ? " dimmed" : ""}${editMark === "asItWas" ? " as-it-was" : ""}${pickedOnto ? " picked" : ""}`}
+      className={`commit-row${selected ? " selected" : ""}${primary ? " primary" : ""}${dimmed ? " dimmed" : ""}${asItWas ? " as-it-was" : ""}${picked ? " picked" : ""}`}
       data-tour={commit.kind === "worktree" ? "changes" : undefined}
       style={{
         top,
@@ -174,8 +165,8 @@ export const ListRow = memo(function ListRow(props: RowProps) {
     >
       {/* You jumped here: the row's edge lights up in its lane's colour. A new key starts it again. */}
       {arrival > 0 && <span key={arrival} className="arrival" style={{ "--lane": color } as CSSProperties} aria-hidden />}
-      {!besideMessage && <div className="cell refs-cell">{labels}</div>}
-      {commit.refs.length > 0 && (
+      {labelsInColumn(options) && <div className="cell refs-cell">{labels(1)}</div>}
+      {commit.refs.length > 0 && !twoLines && (
         <span
           className="ref-connector"
           style={
@@ -200,7 +191,7 @@ export const ListRow = memo(function ListRow(props: RowProps) {
           <span
             className={`graph-node${head ? " head" : ""}${selected ? " selected" : ""}${lit ? " lit" : ""}`}
             style={{ left: lane, ["--lane" as string]: color }}
-            title={inCard ? undefined : `${commit.authorName} <${commit.authorEmail}>`}
+            title={authorTitle}
           >
             <Avatar name={commit.authorName} email={commit.authorEmail} size={nodeAvatarSize(dense)} />
           </span>
@@ -223,20 +214,21 @@ export const ListRow = memo(function ListRow(props: RowProps) {
       {commit.kind === "worktree" ? (
         <>
           <div className="cell description">
-            {editing ? (
+            {twoLines ? (
               <>
-                <span className="summary wip" title={inCard ? undefined : editing.message.split("\n")[0]}>
-                  {editing.message.split("\n")[0] || t("listRow.noMessage")}
-                </span>
-                <span className="edit-tag editing" {...hint(t("listRow.theCommitBeingEditedItsChanges"))}>
-                  <PencilIcon size={11} />
-                  <span className="chip-text">{t("listRow.editing")}</span>
-                </span>
+                <span className="first-line"><WorktreeMessage /></span>
+                {changes && (
+                  <span className="second-line">
+                    <ChangeCounts counts={changes} />
+                  </span>
+                )}
               </>
             ) : (
-              <span className="summary wip">{t("listRow.uncommittedChanges")}</span>
+              <>
+                <WorktreeMessage />
+                {changes && <ChangeCounts counts={changes} />}
+              </>
             )}
-            {changes && <ChangeCounts counts={changes} />}
           </div>
           {visible.author && <div />}
           {visible.date && <div />}
@@ -245,38 +237,37 @@ export const ListRow = memo(function ListRow(props: RowProps) {
       ) : (
         <>
           <div className="cell description">
-            {besideMessage && labels}
-            {bisectMark && (
-              <span className={`bisect-tag ${bisectMark}`} {...hint(BISECT_TITLES[bisectMark])}>
-                {bisectMark === "found" ? t("listRow.firstBad") : bisectMark}
-              </span>
-            )}
-            <span
-              className={`summary${commit.kind === "stash" ? " stash" : commit.parents.length > 1 ? " merge" : ""}`}
-              title={inCard ? undefined : commit.summary}
-            >
-              {commit.summary || t("listRow.noMessage")}
-            </span>
-            {pickedOnto && (
-              <span className="edit-tag picked" {...hint(t("listRow.branchHasACherryPickedCopy", { branch: pickedOnto }))}>
-                <span className="chip-text">{t("listRow.inBranch", { branch: pickedOnto })}</span>
-              </span>
-            )}
-            {editMark && (
-              <span
-                className="edit-tag"
-                {...hint(
-                  editMark === "asItWas"
-                    ? t("listRow.theCommitBeingEditedAsIt")
-                    : t("listRow.madeAgainOnTopOfThe"),
-                )}
-              >
-                <span className="chip-text">{editMark === "asItWas" ? t("listRow.asItWas") : t("listRow.madeAgain")}</span>
-              </span>
+            {twoLines ? (
+              <>
+                <span className="first-line"><CommitMessage commit={commit} /></span>
+                <SecondLine
+                  refs={commit.refs}
+                  labels={labels}
+                  author={
+                    options.author && (
+                      <span className="second-line-author" title={authorTitle}>
+                        {commit.authorName}
+                      </span>
+                    )
+                  }
+                  date={
+                    options.date && (
+                      <span className="second-line-date" title={inCard ? undefined : dateTitle}>
+                        {date}
+                      </span>
+                    )
+                  }
+                />
+              </>
+            ) : (
+              <>
+                {besideMessage && labels(1)}
+                <CommitMessage commit={commit} />
+              </>
             )}
           </div>
           {visible.author && (
-            <div className="cell author" title={inCard ? undefined : `${commit.authorName} <${commit.authorEmail}>`}>
+            <div className="cell author" title={authorTitle}>
               {/* On the graph already: the name is enough here. */}
               {!authorNode && <Avatar name={commit.authorName} email={commit.authorEmail} size={dense ? 18 : 22} />}
               {!narrow && <span className="author-name">{commit.authorName}</span>}
@@ -284,7 +275,7 @@ export const ListRow = memo(function ListRow(props: RowProps) {
           )}
           {visible.date && (
             <div className="cell date" title={inCard ? undefined : dateTitle}>
-              {options.dateFormat === "exact" ? fullDate(time) : compactTime(time)}
+              {date}
             </div>
           )}
           {visible.sha && <div className="cell sha">{shortId(commit.id)}</div>}

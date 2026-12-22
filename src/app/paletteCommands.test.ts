@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RepoSnapshot } from "../api";
+import { DEFAULT_COLUMNS, type ColumnOptions } from "../components/commitList/layout";
 import type { CustomCommand } from "../lib/customCommands";
 import { paletteCommands, type PaletteContext } from "./paletteCommands";
 import type { Preferences } from "./usePreferences";
@@ -18,8 +19,9 @@ const command = (more: Partial<CustomCommand>): CustomCommand => ({
   ...more,
 });
 
-function palette(list: CustomCommand[] | null) {
+function palette(list: CustomCommand[] | null, columnOptions: ColumnOptions = DEFAULT_COLUMNS) {
   const calls: string[] = [];
+  const saved: ColumnOptions[] = [];
   const ctx = {
     menus: [],
     snapshot: { path: "/work/notebook", commits: [], unlisted: [], hiddenRefs: [], operation: null, worktree: null, user: null, remotes: ["origin"] } as unknown as RepoSnapshot,
@@ -28,7 +30,7 @@ function palette(list: CustomCommand[] | null) {
     localBranches: new Set<string>(),
     branchLabel: "main",
     focused: false,
-    preferences: { activityOpen: false, sidebarOpen: true, dense: false, columnOptions: { labels: "column" } } as unknown as Preferences,
+    preferences: { activityOpen: false, sidebarOpen: true, dense: false, columnOptions, setColumnOptions: (options: ColumnOptions) => saved.push(options) } as unknown as Preferences,
     run: () => {},
     switchTab: () => {},
     setFocus: () => {},
@@ -44,7 +46,7 @@ function palette(list: CustomCommand[] | null) {
         }
       : undefined,
   } satisfies PaletteContext;
-  return { commands: paletteCommands(ctx), calls };
+  return { commands: paletteCommands(ctx), calls, saved };
 }
 
 describe("custom commands in the command palette", () => {
@@ -76,5 +78,24 @@ describe("custom commands in the command palette", () => {
     const { commands } = palette(null);
     expect(commands.some((one) => one.group === "Custom command")).toBe(false);
     expect(commands.some((one) => one.id === "settings")).toBe(true);
+  });
+});
+
+describe("the branch labels' places in the command palette", () => {
+  const places = (columns: ColumnOptions) => palette(null, columns).commands.filter((one) => one.label.startsWith("Branch labels")).map((one) => one.label);
+
+  it("lists the two they aren't in", () => {
+    expect(places(DEFAULT_COLUMNS)).toEqual(["Branch labels beside the message", "Branch labels under the message"]);
+    // Settings saved before the choice: in a column.
+    expect(places({ ...DEFAULT_COLUMNS, labels: undefined })).toEqual(["Branch labels beside the message", "Branch labels under the message"]);
+    expect(places({ ...DEFAULT_COLUMNS, labels: "message" })).toEqual(["Branch labels in a column", "Branch labels under the message"]);
+    expect(places({ ...DEFAULT_COLUMNS, labels: "under" })).toEqual(["Branch labels in a column", "Branch labels beside the message"]);
+  });
+
+  it("moves them, and leaves the other options as they were", () => {
+    const columns: ColumnOptions = { ...DEFAULT_COLUMNS, sha: false, dateFormat: "exact" };
+    const { commands, saved } = palette(null, columns);
+    commands.find((one) => one.label === "Branch labels under the message")!.run();
+    expect(saved).toEqual([{ ...columns, labels: "under" }]);
   });
 });

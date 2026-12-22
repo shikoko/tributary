@@ -23,24 +23,32 @@ describe("the column headings' menu", () => {
     expect(checked(DEFAULT_COLUMNS)).toEqual([
       ["Branch labels in a column", true],
       ["Branch labels beside the message", false],
+      ["Branch labels under the message", false],
     ]);
     // Settings saved before the choice: in a column.
     expect(checked({ ...DEFAULT_COLUMNS, labels: undefined })[0]).toEqual(["Branch labels in a column", true]);
     expect(checked({ ...DEFAULT_COLUMNS, labels: "message" })).toEqual([
       ["Branch labels in a column", false],
       ["Branch labels beside the message", true],
+      ["Branch labels under the message", false],
+    ]);
+    expect(checked({ ...DEFAULT_COLUMNS, labels: "under" })).toEqual([
+      ["Branch labels in a column", false],
+      ["Branch labels beside the message", false],
+      ["Branch labels under the message", true],
     ]);
   });
 
   it("moves them, and leaves the other options as they were", () => {
     const options: ColumnOptions = { ...DEFAULT_COLUMNS, sha: false, dateFormat: "exact" };
     expect(choose(options, "Branch labels beside the message")).toEqual({ ...options, labels: "message" });
-    expect(choose({ ...options, labels: "message" }, "Branch labels in a column")).toEqual({ ...options, labels: "column" });
+    expect(choose({ ...options, labels: "message" }, "Branch labels under the message")).toEqual({ ...options, labels: "under" });
+    expect(choose({ ...options, labels: "under" }, "Branch labels in a column")).toEqual({ ...options, labels: "column" });
   });
 
   it("keeps the columns' own items after them", () => {
     const labels = columnMenuItems(DEFAULT_COLUMNS, () => {}, true, () => {}).map((entry) => ("label" in entry ? entry.label : ""));
-    expect(labels.slice(0, 3)).toEqual(["Branch labels in a column", "Branch labels beside the message", "Author"]);
+    expect(labels.slice(0, 4)).toEqual(["Branch labels in a column", "Branch labels beside the message", "Branch labels under the message", "Author"]);
   });
 });
 

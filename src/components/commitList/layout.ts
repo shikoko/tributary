@@ -4,6 +4,9 @@ import type { Slot } from "../../lib/days";
 
 export const ROW_HEIGHT = 36;
 export const DENSE_ROW_HEIGHT = 24;
+/** Rows of two lines, for the labels under the messages. */
+const TWO_LINE_ROW_HEIGHT = 50;
+const DENSE_TWO_LINE_ROW_HEIGHT = 40;
 const LANE_WIDTH = 20;
 /** Lanes are further apart with authors' pictures on the commits, so the pictures don't touch. */
 export function laneWidthFor(avatars: boolean, dense: boolean): number {
@@ -48,8 +51,11 @@ export interface ColumnWidths {
   graph: number | null;
 }
 
-/** Where the branch and tag labels go: in a column of their own, left of the graph, or beside each commit's message. */
-export type LabelPlace = "column" | "message";
+/**
+ * Where the branch and tag labels go: in a column of their own, left of the graph, beside each
+ * commit's message, or under it, on a second line with the author and the date.
+ */
+export type LabelPlace = "column" | "message" | "under";
 
 /** Which columns to show, and how to show dates. */
 export interface ColumnOptions {
@@ -78,6 +84,18 @@ export const DEFAULT_COLUMNS: ColumnOptions = {
 
 /** The labels are beside each commit's message, and have no column of their own. */
 export const labelsBesideMessage = (show: ColumnOptions) => show.labels === "message";
+
+/** The labels are under each commit's message: every row has two lines, and there are no author and date columns either. */
+export const labelsUnderMessage = (show: ColumnOptions) => show.labels === "under";
+
+/** The labels have a column of their own. */
+export const labelsInColumn = (show: ColumnOptions) => !labelsBesideMessage(show) && !labelsUnderMessage(show);
+
+/** How tall every row of the list is, dividers too. */
+export function rowHeightFor(show: ColumnOptions, dense: boolean): number {
+  if (labelsUnderMessage(show)) return dense ? DENSE_TWO_LINE_ROW_HEIGHT : TWO_LINE_ROW_HEIGHT;
+  return dense ? DENSE_ROW_HEIGHT : ROW_HEIGHT;
+}
 
 /** The optional columns that fit. */
 export interface VisibleColumns {
@@ -132,8 +150,9 @@ const READABLE_REFS_WIDTH = 110;
  * that doesn't fit, the commit message gives way first (down to 120 px), then a little of
  * the branch and tag column (when its width wasn't chosen), then, in a narrow list, the
  * dates (the labels getting their room back), then the rest of the branch and tag column:
- * the lanes are cut off only when even that isn't enough. With the labels beside the
- * messages there's no branch and tag column: its width is the message's.
+ * the lanes are cut off only when even that isn't enough. With the labels beside or under
+ * the messages there's no branch and tag column: its width is the message's. Under them, the
+ * author and the date are too, so theirs are as well.
  */
 export function fitColumns(input: {
   width: number;
@@ -145,10 +164,11 @@ export function fitColumns(input: {
   authorsOnGraph: boolean;
 }): ColumnSizes {
   const { width, narrow, lanes, laneWidth, columnWidths, show, authorsOnGraph } = input;
-  const besideMessage = labelsBesideMessage(show);
-  let refsWidth = besideMessage ? 0 : (columnWidths.refs ?? (narrow ? NARROW_REFS_WIDTH : REFS_WIDTH));
-  const authorWidth = show.author ? (narrow ? (authorsOnGraph ? 0 : 44) : 180) : 0;
-  let dateWidth = show.date ? (show.dateFormat === "exact" ? (narrow ? 132 : 164) : 116) : 0;
+  const inColumn = labelsInColumn(show);
+  const twoLines = labelsUnderMessage(show);
+  let refsWidth = inColumn ? (columnWidths.refs ?? (narrow ? NARROW_REFS_WIDTH : REFS_WIDTH)) : 0;
+  const authorWidth = show.author && !twoLines ? (narrow ? (authorsOnGraph ? 0 : 44) : 180) : 0;
+  let dateWidth = show.date && !twoLines ? (show.dateFormat === "exact" ? (narrow ? 132 : 164) : 116) : 0;
   const shaWidth = show.sha && !narrow ? 80 : 0;
   const sizes = () => ({ refsWidth, authorWidth, dateWidth, shaWidth });
   const needed = GRAPH_PADDING * 2 + lanes * laneWidth;
@@ -162,7 +182,7 @@ export function fitColumns(input: {
   const room = (message: number) => width - refsWidth - authorWidth - dateWidth - shaWidth - message;
   const short = () => wanted - room(SQUEEZED_MESSAGE_WIDTH);
   if (width > 0 && short() > 0) {
-    const autoRefs = columnWidths.refs === null && !besideMessage;
+    const autoRefs = columnWidths.refs === null && inColumn;
     // The labels can give a little and stay readable.
     const given = autoRefs ? Math.min(short(), Math.max(0, refsWidth - READABLE_REFS_WIDTH)) : 0;
     refsWidth -= given;

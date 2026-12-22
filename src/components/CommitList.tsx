@@ -9,7 +9,7 @@ import { ThemeContext } from "../app/useAppearance";
 import { GraphColoursContext } from "../app/useGraphColours";
 import { lanesOf, laneTips, type LaneLabel } from "../lib/lanes";
 import { useGraphCanvas } from "./commitList/canvases";
-import { DENSE_ROW_HEIGHT, FOOTER_HEIGHT, GRAPH_PADDING, laneWidthFor, ROW_HEIGHT, useColumnLayout, type ColumnOptions, type ColumnWidths } from "./commitList/layout";
+import { FOOTER_HEIGHT, GRAPH_PADDING, labelsUnderMessage, laneWidthFor, rowHeightFor, useColumnLayout, type ColumnOptions, type ColumnWidths } from "./commitList/layout";
 import { ListHeader } from "./commitList/ListHeader";
 import { DaySeparator, ListRow, type RowHandlers } from "./commitList/ListRow";
 import { glowRect, MarkGlow, MarkHover } from "./commitList/MarkHover";
@@ -105,7 +105,7 @@ export function CommitList(props: Props) {
     setPreview(null);
   };
 
-  const rowHeight = dense ? DENSE_ROW_HEIGHT : ROW_HEIGHT;
+  const rowHeight = rowHeightFor(show, dense);
   const indexById = useMemo(() => new Map(commits.map((commit, index) => [commit.id, index])), [commits]);
   const slots = useMemo(() => slotsFor(commits, props.daySeparators), [commits, props.daySeparators]);
   /** The list row of each commit. */
@@ -200,7 +200,7 @@ export function CommitList(props: Props) {
   const tipIds = useMemo(() => (laneLabel ? laneTips(commits, laneLabel) : []), [laneLabel, commits]);
   const litLanes = useMemo(() => lanesOf(commits, indexById, tipIds), [commits, indexById, tipIds]);
   const graphColours = useContext(GraphColoursContext);
-  useGraphCanvas(canvas, { commits, slots, first, last, width: graphWidth, rowHeight, headId: headCommit, selectedId, focusIds: brightIds, colors, graphColours, curves, laneWidth, avatars, litLanes });
+  useGraphCanvas(canvas, { commits, slots, first, last, width: graphWidth, rowHeight, dense, headId: headCommit, selectedId, focusIds: brightIds, colors, graphColours, curves, laneWidth, avatars, litLanes });
   const marked = useMemo(() => selectedIds ?? new Set(selectedId ? [selectedId] : []), [selectedIds, selectedId]);
   // The marks beside the scrollbar, and the card for those the pointer is on.
   const { markAt, setMarkAt, near, tipMarks, tipStrip, body } = useMarkStrip(markerCanvas, { commits, slotOf, indexById, rowHeight, contentHeight, viewport, matchIds, headId: headCommit, marked, leftOffId: props.leftOffId, colors, tipIds });
@@ -298,7 +298,7 @@ export function CommitList(props: Props) {
 
   return (
     <section
-      className={`commit-list${dense ? " dense" : ""}${props.prNumbers ? " pr-numbers" : ""}${layout.graphGrowing ? " graph-growing" : ""}${litLanes.length > 0 ? " lane-lit" : ""}`}
+      className={`commit-list${dense ? " dense" : ""}${labelsUnderMessage(show) ? " two-line" : ""}${props.prNumbers ? " pr-numbers" : ""}${layout.graphGrowing ? " graph-growing" : ""}${litLanes.length > 0 ? " lane-lit" : ""}`}
       aria-label={t("common.commits")}
       // The rows' columns: set here, so a new width restyles the rows without re-rendering them.
       style={{ ["--list-columns" as string]: columns, ["--refs-width" as string]: `${refsWidth}px`, ["--graph-width" as string]: `${graphWidth}px` }}

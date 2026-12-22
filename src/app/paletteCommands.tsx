@@ -1,5 +1,6 @@
 import { fullRefName, type Action, type RepoSnapshot } from "../api";
 import type { Command } from "../components/CommandPalette";
+import type { LabelPlace } from "../components/commitList/layout";
 import {
   ActivityIcon,
   BranchIcon,
@@ -133,13 +134,12 @@ export function paletteCommands(ctx: PaletteContext): Command[] {
   add({ id: "mine", label: t("paletteCommands.highlightMyCommits"), icon: <UserIcon />, group: t("common.view"), run: ctx.highlightMine }, Boolean(snapshot.user));
   add({ id: "sidebar", label: sidebarOpen ? t("paletteCommands.hideBranchesSidebar") : t("paletteCommands.showBranchesSidebar"), icon: <SidebarIcon />, group: t("common.view"), run: () => setSidebarOpen(!sidebarOpen) });
   add({ id: "dense", label: dense ? t("paletteCommands.normalRows") : t("paletteCommands.compactRows"), icon: <ViewIcon />, group: t("common.view"), run: () => setDense(!dense) });
-  const besideMessage = columnOptions.labels === "message";
-  add({
-    id: "labels",
-    label: besideMessage ? t("paletteCommands.branchLabelsInAColumn") : t("paletteCommands.branchLabelsBesideTheMessage"),
-    icon: <ViewIcon />,
-    group: t("common.view"),
-    run: () => setColumnOptions({ ...columnOptions, labels: besideMessage ? "column" : "message" }),
-  });
+  // The places the branch labels aren't in now.
+  const labels = columnOptions.labels ?? "column";
+  const placeLabels = (place: LabelPlace, label: string) =>
+    add({ id: `labels-${place}`, label, icon: <ViewIcon />, group: t("common.view"), run: () => setColumnOptions({ ...columnOptions, labels: place }) }, labels !== place);
+  placeLabels("column", t("paletteCommands.branchLabelsInAColumn"));
+  placeLabels("message", t("paletteCommands.branchLabelsBesideTheMessage"));
+  placeLabels("under", t("paletteCommands.branchLabelsUnderTheMessage"));
   return list;
 }
