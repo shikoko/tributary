@@ -289,7 +289,7 @@ pub(crate) fn cancelled(prompts: &Option<Prompts>) -> bool {
 }
 
 /// The git command `args` run: "push" for `-c x=y push origin main`.
-fn command_name(args: &[&str]) -> String {
+pub(super) fn command_name(args: &[&str]) -> String {
     let mut words = args.iter();
     while let Some(word) = words.next() {
         if *word == "-c" || *word == "-C" {
