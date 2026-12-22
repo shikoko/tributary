@@ -29,7 +29,7 @@ describe.skipIf(process.platform === "win32")("the beta channels", { timeout: 30
     expect(point("0.17.1-beta.1", LATEST).output).toContain("beta/latest.json offers 0.17.1-beta.1 now.");
     expect(offered(LATEST)).toBe("0.17.1-beta.1");
     expect(github.json("trees.json").tree).toEqual([{ path: LATEST, mode: "100644", type: "blob", sha: "blob-sha" }]);
-    expect(github.json("commits.json").parents).toEqual([]);
+    expect(github.json("commits.json")).toMatchObject({ message: "Beta channel: 0.17.1-beta.1 (macOS)", parents: [] });
     expect(github.json("refs.json")).toEqual({ ref: "refs/heads/updates", sha: "commits-sha" });
   });
 
@@ -42,7 +42,7 @@ describe.skipIf(process.platform === "win32")("the beta channels", { timeout: 30
   it("points one at a newer version, and leaves it for an older one", () => {
     channels({ [LATEST]: "0.17.1-beta.9" });
     expect(point("0.17.1-beta.10", LATEST).output).toContain("offers 0.17.1-beta.10 now (it offered 0.17.1-beta.9)");
-    expect(github.read("commits")).toBe("Beta channel: 0.17.1-beta.10\n");
+    expect(github.read("commits")).toBe("Beta channel: 0.17.1-beta.10 (macOS)\n");
     expect(point("0.17.1-beta.9", LATEST).output).toContain("offers 0.17.1-beta.10, which isn't older than 0.17.1-beta.9");
     expect(offered(LATEST)).toBe("0.17.1-beta.10");
   });
@@ -51,6 +51,26 @@ describe.skipIf(process.platform === "win32")("the beta channels", { timeout: 30
     channels({ [LATEST]: "0.17.1-beta.7", [WINDOWS_LINUX]: "0.17.1-beta.9" });
     expect(point("0.17.1", WINDOWS_LINUX, LATEST).passed).toBe(true);
     expect([offered(WINDOWS_LINUX), offered(LATEST)]).toEqual(["0.17.1", "0.17.1"]);
+  });
+
+  it("names each commit for the systems it brings the version to", () => {
+    channels({ [LATEST]: "0.17.1-beta.7", [WINDOWS_LINUX]: "0.17.1-beta.7" });
+    point("0.17.1-beta.8", WINDOWS_LINUX);
+    point("0.17.1-beta.8", LATEST);
+    point("0.17.1", WINDOWS_LINUX, LATEST);
+    expect(github.read("commits").trim().split("\n")).toEqual([
+      "Beta channel: 0.17.1-beta.8 (Windows and Linux)",
+      "Beta channel: 0.17.1-beta.8 (macOS)",
+      "Beta channel: 0.17.1 (Windows and Linux)",
+      "Beta channel: 0.17.1 (macOS)",
+    ]);
+  });
+
+  it("only points a channel it knows", () => {
+    const result = point("0.17.1-beta.8", "beta/lastest.json");
+    expect(result.passed).toBe(false);
+    expect(result.output).toContain("::error::beta/lastest.json isn't a beta channel.");
+    expect(offered("beta/lastest.json")).toBeUndefined();
   });
 
   it("points the one that's behind when the other is ahead already", () => {

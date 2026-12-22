@@ -183,6 +183,7 @@ GitHub is often short of Macs, so a beta doesn't wait for one:
 - **A newer merge** replaces the Linux and Windows builds before it, but not a Mac build that's waiting for a Mac or running: its own waits for that one, in place of any that waited before. So Macs may skip betas, but keep getting new ones however often there's a merge.
 - `beta/latest.json` only ever offers a version that's there for every system: a Mac offered one without its app would show an error. The copies on Windows and Linux from before 0.27.0's last betas read it too.
 - What a channel offers is made from the published release (`offer-beta.sh`), with what was merged since the version that channel had before. So a job that's run again finishes what the first try left, and never swaps files people may have.
+- Each change to a channel is a commit on the `updates` branch, named for the version and the systems it brings it to: `Beta channel: 0.27.0-beta.86 (Windows and Linux)`, then `Beta channel: 0.27.0-beta.86 (macOS)`.
 - The newest five betas are kept, and any older one a channel still offers (`remove-old-betas.sh`).
 
 Adding the Mac's files needs releases that can change after they're published: if immutable releases are switched on for the repository, a beta has to wait for every system again, as a release does. `.github/scripts/betas.test.mjs` runs these jobs' steps against a stand-in for GitHub.
