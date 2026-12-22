@@ -81,7 +81,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
   const forge = details?.forge ?? request.forge;
   const noun = requestNoun(forge);
   const site = forgeSite(forge, details?.url ?? request.url);
-  const { controls, mergesByItself: autoMerge } = SITES[forge];
+  const { mergesByItself: autoMerge } = SITES[forge];
 
   const load = useCallback(() => {
     let current = true;
@@ -296,11 +296,9 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
               action={
                 canAct && conversation ? (
                   details.state === "draft" ? (
-                    controls ? (
-                      <Button kind="primary" className="request-primary" disabled={busy} onClick={() => void change({ kind: "draft", draft: false })}>
-                        <span className="button-label">{t("pullRequestView.readyForReview")}</span>
-                      </Button>
-                    ) : null
+                    <Button kind="primary" className="request-primary" disabled={busy} onClick={() => void change({ kind: "draft", draft: false })}>
+                      <span className="button-label">{t("pullRequestView.readyForReview")}</span>
+                    </Button>
                   ) : conversation.mergeMethods.length > 0 && !autoMerge ? (
                     <Button kind="primary" className="request-primary" onClick={() => setMerging(true)}>
                       <MergeIcon size={14} />
@@ -368,7 +366,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                   <span className="button-label">{t("pullRequestView.review")}</span>
                 </Button>
               )}
-              {canAct && controls && (
+              {canAct && (
                 <Button kind="outline" className={asking ? "active" : undefined} disabled={busy} onClick={() => setAsking(!asking)} aria-expanded={asking}>
                   <UserIcon size={14} />
                   <span className="button-label">{t("pullRequestView.askForReview")}</span>
@@ -379,7 +377,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                 title={t("pullRequestView.more")}
                 onClick={(event) =>
                   showMenu(event.currentTarget, [
-                    ...(canAct && controls && details.state === "open"
+                    ...(canAct && details.state === "open"
                       ? [{ label: t("pullRequestView.backToDraft"), icon: <PencilIcon size={14} />, onSelect: () => void change({ kind: "draft", draft: true }) }]
                       : []),
                     {

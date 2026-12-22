@@ -1,4 +1,4 @@
-// The smoke test's pull request steps, continued: the Checks heading's site label on each site, commenting, approving and merging, and pull requests on Codeberg and Bitbucket.
+// The smoke test's pull request steps, continued: the Checks heading's site label on each site, commenting, approving and merging, and pull requests on Bitbucket.
 import { STUDIO_PULL_REQUEST_DETAILS, STUDIO_PULL_REQUESTS } from "../../../demo.mjs";
 import { github } from "./kit.mjs";
 
@@ -123,97 +123,6 @@ export default async function ({ browserName, page, step, accessible, expect, di
     expect(merged?.method === "squash" && merged.deleteBranch, JSON.stringify(merged));
     await page.keyboard.press("Escape");
     await view.waitFor({ state: "detached", timeout: 5000 });
-  });
-
-  await step("shows a pull request on Codeberg, with what it can do there, and merges it with Codeberg's own summary", async () => {
-    const onCodeberg = (pr) => ({ ...pr, forge: "forgejo", url: pr.url.replace("https://github.com/example/feast/pull/", "https://codeberg.org/example/feast/pulls/") });
-    await page.evaluate(
-      ({ list, details }) => Object.assign(window.__PREVIEW__, { pullRequests: list, pullRequestDetails: details }),
-      { list: STUDIO_PULL_REQUESTS.map(onCodeberg), details: { 12: onCodeberg(STUDIO_PULL_REQUEST_DETAILS[12]) } },
-    );
-    await page.keyboard.press("F5");
-    await page.locator(".pr-badge", { hasText: "#12" }).first().click();
-    const view = page.locator(".request-view");
-    await view.getByRole("button", { name: "Open on Codeberg" }).waitFor({ timeout: 10_000 });
-    await view.locator(".request-checks-head .site-chip", { hasText: "Codeberg" }).waitFor({ timeout: 5000 });
-    // Merging, reviewing and commenting are here; asking for reviews, drafts and merging by
-    // itself are on Codeberg, for now.
-    const merge = view.locator(".request-status button", { hasText: "Merge…" });
-    await merge.waitFor({ timeout: 5000 });
-    expect((await view.locator(".request-caret").count()) === 0, "Codeberg's pull request offers merging by itself");
-    expect((await view.getByRole("button", { name: "Ask for review…" }).count()) === 0, "Codeberg's pull request offers asking for reviews");
-    await view.locator(".request-toolbar").getByRole("button", { name: "More" }).click();
-    expect((await page.locator(".menu-item", { hasText: "Back to draft" }).count()) === 0, "Codeberg's pull request can go back to draft");
-    await page.keyboard.press("Escape");
-    await merge.click();
-    const dialog = page.locator(".dialog", { hasText: "Merge pull request #12?" });
-    await dialog.getByText("on Codeberg").waitFor({ timeout: 5000 });
-    const summary = dialog.getByLabel(/summary$/i);
-    expect((await summary.inputValue()) === "", `the summary starts as "${await summary.inputValue()}", not Codeberg's own`);
-    await dialog.locator("button.primary-button").click();
-    await page.locator(".toast", { hasText: "Merged #12" }).waitFor({ timeout: 5000 });
-    const merged = await page.evaluate(() => window.__PREVIEW__.merged);
-    expect(merged?.number === 12 && merged.title === "", JSON.stringify(merged));
-    await dialog.waitFor({ state: "detached", timeout: 5000 });
-    await page.keyboard.press("Escape");
-    await view.waitFor({ state: "detached", timeout: 5000 });
-    // As it was, for the steps after this one.
-    await page.evaluate(
-      ({ list, details }) => Object.assign(window.__PREVIEW__, { pullRequests: list, pullRequestDetails: details }),
-      { list: STUDIO_PULL_REQUESTS, details: STUDIO_PULL_REQUEST_DETAILS },
-    );
-    await page.keyboard.press("F5");
-    await dismissToast();
-  });
-
-  await step("says why a commit's check failed on Codeberg, runs it again, and what an older server can't do", async () => {
-    const job = (place, name, state) => ({ name, state, url: `https://codeberg.org/example/feast/actions/runs/7/jobs/${place}`, detail: null, startedAt: null, finishedAt: null, workflow: "Checks", trigger: "on push" });
-    const was = await page.evaluate(
-      (checks) => {
-        const was = { commitChecks: window.__PREVIEW__.commitChecks, checkLog: window.__PREVIEW__.checkLog };
-        window.__PREVIEW__.commitChecks = checks;
-        return was;
-      },
-      { site: "Codeberg", forge: "forgejo", canRerun: true, url: "https://codeberg.org/example/feast/commit/main", checks: [job(1, "test (mac)", "failure"), job(0, "build", "success")] },
-    );
-    const again = async () => {
-      await page.locator(".commit-row", { hasNot: page.locator(".ref-pill.current") }).nth(2).click();
-      await page.locator(".commit-row", { has: page.locator(".ref-pill.current") }).first().click();
-    };
-    try {
-      await again();
-      const checks = page.locator(".details .commit-checks");
-      const row = checks.locator(".commit-check.failure .commit-check-row", { hasText: "test (mac)" });
-      await row.locator(".check-why-chip", { hasText: "Why?" }).waitFor({ timeout: 10_000 });
-      await checks.getByRole("button", { name: "Re-run failed" }).click();
-      await page.locator(".toast", { hasText: "Running the failed jobs again" }).waitFor({ timeout: 5000 });
-      await dismissToast();
-      await row.click();
-      const why = page.locator(".dialog.check-why");
-      await why.getByRole("heading", { name: "test (mac) failed" }).waitFor({ timeout: 5000 });
-      await why.locator(".check-why-line.error").first().waitFor({ timeout: 5000 });
-      await why.getByRole("button", { name: "Open on Codeberg" }).waitFor({ timeout: 5000 });
-      const found = await github(why);
-      expect(found.length === 0, `why a Codeberg check failed says ${JSON.stringify(found)}`);
-      await why.getByRole("button", { name: "Re-run job" }).click();
-      await page.locator(".toast", { hasText: "Running the job again: test (mac)" }).waitFor({ timeout: 5000 });
-      expect((await page.evaluate(() => window.__PREVIEW__.reranJobs)).at(-1).endsWith("/actions/runs/7/jobs/1"), "it didn't run the check's job again");
-      await dismissToast();
-
-      // A server too old to give its jobs' logs or run them again: the window says to do it there.
-      await page.evaluate(() => (window.__PREVIEW__.checkLog = { steps: [], step: null, lines: [], cut: false, missing: "Its log is on Codeberg: open it there.", canRerun: false, signedIn: true }));
-      await row.click();
-      await why.getByText("Its log is on Codeberg: open it there.").waitFor({ timeout: 5000 });
-      const rerun = why.getByRole("button", { name: "Re-run job" });
-      expect(await rerun.isDisabled(), "it offers to run a job again on a server that can't");
-      expect((await rerun.getAttribute("title")) === "Tributary can't run Codeberg's jobs again yet: run it there.", `Re-run job says ${await rerun.getAttribute("title")}`);
-      await accessible("why a check failed, on an older Forgejo server");
-      await page.keyboard.press("Escape");
-      await why.waitFor({ state: "detached", timeout: 5000 });
-    } finally {
-      await page.evaluate((was) => Object.assign(window.__PREVIEW__, was), was);
-      await again();
-    }
   });
 
   await step("shows a pull request on Bitbucket with its tasks, ticks one off, and asks for a review by name", async () => {

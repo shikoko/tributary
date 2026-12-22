@@ -1,7 +1,9 @@
 use serde_json::Value;
 
 use super::conversation::{RawComment, conversation_comments};
+use super::details::{RawReview, latest_reviews, mergeable};
 use super::*;
+use crate::requests::{Mergeable, RequestState, ReviewState};
 
 fn reviews(json: Value) -> Vec<RawReview> {
     serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"))
@@ -12,6 +14,26 @@ fn marks_drafts_by_their_title() {
     assert_eq!(draft_title("Add tags"), "WIP: Add tags");
     assert_eq!(draft_title("WIP: Add tags"), "WIP: Add tags");
     assert_eq!(draft_title("[WIP] Add tags"), "[WIP] Add tags");
+    assert_eq!(draft_title("wip: Add tags"), "wip: Add tags");
+    // Starting like one isn't being one.
+    assert_eq!(draft_title("Wipe the slate"), "WIP: Wipe the slate");
+}
+
+#[test]
+fn takes_the_draft_mark_off_a_title() {
+    for draft in [
+        "WIP: Add tags",
+        "wip:Add tags",
+        "[WIP] Add tags",
+        " WIP: [wip] Add tags ",
+    ] {
+        assert_eq!(ready_title(draft), "Add tags", "{draft}");
+    }
+    assert_eq!(ready_title("Add WIP: tags"), "Add WIP: tags");
+    assert_eq!(ready_title("Wipe the slate"), "Wipe the slate");
+    // Too short, and not cut inside a letter.
+    assert_eq!(ready_title("WI"), "WI");
+    assert_eq!(ready_title("WIPé"), "WIPé");
 }
 
 #[test]

@@ -5,8 +5,8 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::super::{RawUser, Repo, get, get_json, request, send, unreachable};
+use super::details::{RawReview, reviews_of, verdict};
 use super::merging::{RawMergeSettings, merge_methods};
-use super::{RawReview, reviews_of, verdict};
 use crate::error::Result;
 use crate::git::Credential;
 use crate::github::client;

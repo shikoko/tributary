@@ -4223,7 +4223,6 @@
   "failed.thatCommitHasNoPipelineOnGitLab": "That commit has no pipeline on GitLab.",
   "failed.thatIsntAServersName": "That isn't a server's name: type it like codeberg.org or git.example.org.",
   "failed.pasteTheTokenSiteMadeForYou": "Paste the token {site} made for you.",
-  "failed.cantChangePullRequestsOnSiteYet": "Tributary can't change pull requests on {site} yet: change it there.",
   "failed.cantPublishReleasesOnSiteYet": "Tributary can't publish releases on {site} yet: publish it there.",
   "failed.cantRunSitesJobsAgainYet": "Tributary can't run {site}'s jobs again yet: run them there.",
   "failed.cantRunSitesJobAgainYet": "Tributary can't run {site}'s jobs again yet: run it there.",

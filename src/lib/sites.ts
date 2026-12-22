@@ -23,8 +23,6 @@ export interface Site {
   pipelines: boolean;
   /** Its pipelines' parts are steps, and a pipeline is run again whole: it can't run one step again. */
   steps: boolean;
-  /** A request's draft state and reviewers are changed from the app, not only on the site. */
-  controls: boolean;
   /** A request can be set to merge by itself once its checks pass. */
   mergesByItself: boolean;
   /** Teams (`@studio/artists`, as code owners name them) can be asked for a review, not only people. */
@@ -66,7 +64,6 @@ export const SITES: Record<Forge, Site> = {
     mergeRequests: false,
     pipelines: false,
     steps: false,
-    controls: true,
     mergesByItself: true,
     asksTeams: true,
     reviewerSeparator: /[\s,]+/,
@@ -91,7 +88,6 @@ export const SITES: Record<Forge, Site> = {
     mergeRequests: true,
     pipelines: true,
     steps: false,
-    controls: true,
     mergesByItself: true,
     asksTeams: false,
     reviewerSeparator: /[\s,]+/,
@@ -116,7 +112,6 @@ export const SITES: Record<Forge, Site> = {
     mergeRequests: false,
     pipelines: false,
     steps: true,
-    controls: true,
     mergesByItself: false,
     asksTeams: false,
     reviewerSeparator: /[,\n]+/,
@@ -141,9 +136,7 @@ export const SITES: Record<Forge, Site> = {
     mergeRequests: false,
     pipelines: false,
     steps: false,
-    // Drafts and reviewers are changed on the site, for now.
-    controls: false,
-    mergesByItself: false,
+    mergesByItself: true,
     asksTeams: true,
     reviewerSeparator: /[\s,]+/,
     squashTitle: false,

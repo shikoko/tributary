@@ -4069,7 +4069,6 @@
   "failed.thatCommitHasNoPipelineOnGitLab": "此提交在 GitLab 上没有流水线。",
   "failed.thatIsntAServersName": "服务器名称无效。请输入类似 codeberg.org 或 git.example.org 的名称。",
   "failed.pasteTheTokenSiteMadeForYou": "请粘贴 {site} 为你生成的令牌。",
-  "failed.cantChangePullRequestsOnSiteYet": "Tributary 暂不支持修改 {site} 上的拉取请求。请直接在该网站上修改。",
   "failed.cantPublishReleasesOnSiteYet": "Tributary 暂不支持在 {site} 上发布发行版。请直接在该网站上发布。",
   "failed.cantRunSitesJobsAgainYet": "Tributary 暂不支持重新运行 {site} 的作业。请在该网站上重新运行这些作业。",
   "failed.cantRunSitesJobAgainYet": "Tributary 暂不支持重新运行 {site} 的作业。请在该网站上重新运行此作业。",

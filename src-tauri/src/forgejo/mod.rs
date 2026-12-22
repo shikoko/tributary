@@ -177,6 +177,9 @@ pub(crate) async fn get_json<T: serde::de::DeserializeOwned>(
     answer.json().await.ok()
 }
 
+/// How a server's answer starts when what was asked for isn't there, or isn't shown to you.
+const NOT_FOUND: &str = "The target couldn't be found";
+
 /// Send `body` to the API with `method`, signed in, and read the answer, or say what went
 /// wrong while trying `doing` (like "merge it").
 pub(crate) async fn send(
@@ -202,15 +205,20 @@ pub(crate) async fn send(
         return Ok(answer);
     }
     let site = repo.site();
-    let message = error_message(&answer)
-        .filter(|message| !message.trim().is_empty())
-        .unwrap_or_else(|| status.to_string());
+    let said = error_message(&answer).filter(|message| !message.trim().is_empty());
+    // A 404 for what isn't there, or isn't shown to you, always says the same; one for a
+    // person or a team it doesn't know names them.
+    let names_whats_missing = status == reqwest::StatusCode::NOT_FOUND
+        && said
+            .as_ref()
+            .is_some_and(|message| !message.starts_with(NOT_FOUND));
+    let message = said.unwrap_or_else(|| status.to_string());
     Err(match status.as_u16() {
         401 => format!(
             "{site} didn't accept the sign-in git keeps for it: sign in again (Settings, Accounts)."
         )
         .into(),
-        403 | 404 => format!(
+        403 | 404 if !names_whats_missing => format!(
             "{site} didn't let you {doing} ({message}). The token may not be allowed to write here."
         )
         .into(),
