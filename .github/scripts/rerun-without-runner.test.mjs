@@ -28,6 +28,12 @@ describe("a job that got no runner", () => {
     expect(result).toEqual({ rerun: true, why: "Smoke test (WebKit) got no runner: running it again (try 2 of 4)." });
   });
 
+  it("is run again when the beta came out without it", () => {
+    const jobs = [job(20, "Beta (Windows and Linux)", "success"), job(21, "macOS", "cancelled"), job(22, "Beta (macOS)", "skipped"), job(23, "release", "skipped")];
+    const result = decide({ run: { ...run, head_branch: "develop", event: "push" }, jobs, messages: { 21: [NOT_ACQUIRED] }, newest: run });
+    expect(result).toEqual({ rerun: true, why: "macOS got no runner: running it again (try 2 of 4)." });
+  });
+
   it("isn't, after the last try", () => {
     const result = decide({ run: { ...run, run_attempt: MAX_ATTEMPTS }, jobs: [webkit], messages: { 11: [NOT_ACQUIRED] }, newest: null });
     expect(result.rerun).toBe(false);

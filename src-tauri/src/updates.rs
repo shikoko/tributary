@@ -9,14 +9,16 @@
 //! restarts Tributary for it (once no git command is running, so none is cut off), or
 //! else when they quit.
 //!
-//! People who get beta versions read the beta channel's `latest.json` instead: a file on the
-//! repository's `updates` branch, which the build of each merge into develop points at its
-//! new beta, and the release of a new version points at that version, so it always offers the
-//! newest of either (`.github/scripts/beta-channel.sh`). It's a file on a branch because it
-//! changes, which a published release's files can't once releases are immutable; what it
-//! offers is checked against the same key. Before there's a beta channel, the stable one is
-//! read instead. Turning betas off never goes back: an update is only ever newer than the
-//! version running.
+//! People who get beta versions read a beta channel's `latest.json` instead: a file on the
+//! repository's `updates` branch, which each merge into develop points at its new beta, and
+//! the release of a new version at that version, so it always offers the newest of either
+//! (`.github/scripts/beta-channel.sh`). It's a file on a branch because it changes, which a
+//! published release's files can't once releases are immutable; what it offers is checked
+//! against the same key. There are two, as a beta comes out for Windows and Linux without
+//! waiting for the Mac's build: one offers the newest beta for Windows and Linux, the other
+//! the newest that's there for every system, which Macs read. Before there's a beta channel,
+//! the stable one is read instead. Turning betas off never goes back: an update is only ever
+//! newer than the version running.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,18 +31,28 @@ use ts_rs::TS;
 
 use crate::error::{Error, Result};
 
-/// The beta channel's list of the newest version, beta or not. (Until 0.17.0, it was the
-/// release tagged `beta`'s.)
+/// The beta channel for every system: the newest version, beta or not, that's there for all of
+/// them. Macs read it, and so do the copies on Windows and Linux from before they had a channel
+/// of their own. (Until 0.17.0, it was the release tagged `beta`'s.)
 const BETA: &str = "https://raw.githubusercontent.com/shikoko/tributary/updates/beta/latest.json";
+/// The beta channel for Windows and Linux: the newest version for them, which may have no Mac
+/// app yet.
+const BETA_WINDOWS_LINUX: &str =
+    "https://raw.githubusercontent.com/shikoko/tributary/updates/beta/windows-linux.json";
 /// The newest release's (as in tauri.conf.json).
 const STABLE: &str = "https://github.com/shikoko/tributary/releases/latest/download/latest.json";
 
-/// Where to look for a newer version: for betas, the beta channel, then the stable one if
-/// there's no beta channel (the updater reads the first that answers). None: the stable one
-/// in tauri.conf.json.
-fn endpoints(beta: bool) -> Option<Vec<tauri::Url>> {
+/// Where to look for a newer version (on a Mac, if `mac`): for betas, the system's beta
+/// channel, then the ones after it if there's no such channel (the updater reads the first
+/// that answers). None: the stable one in tauri.conf.json.
+fn endpoints(beta: bool, mac: bool) -> Option<Vec<tauri::Url>> {
+    let channels: &[&str] = if mac {
+        &[BETA, STABLE]
+    } else {
+        &[BETA_WINDOWS_LINUX, BETA, STABLE]
+    };
     beta.then(|| {
-        [BETA, STABLE]
+        channels
             .iter()
             .filter_map(|url| tauri::Url::parse(url).ok())
             .collect()
@@ -190,7 +202,7 @@ pub async fn check<R: Runtime>(
         return Ok(None);
     }
     let mut builder = app.updater_builder().timeout(Duration::from_secs(30));
-    if let Some(urls) = endpoints(beta) {
+    if let Some(urls) = endpoints(beta, cfg!(target_os = "macos")) {
         builder = builder.endpoints(urls).map_err(|e| e.to_string())?;
     }
     // On Windows the update is Tributary's setup, which updates the copy in this folder
@@ -324,15 +336,29 @@ pub fn install_on_quit<R: Runtime>(app: &AppHandle<R>) {
 mod tests {
     use super::*;
 
+    fn addresses(beta: bool, mac: bool) -> Option<Vec<String>> {
+        let urls = endpoints(beta, mac)?;
+        Some(urls.iter().map(|url| url.to_string()).collect())
+    }
+
     #[test]
-    fn betas_read_the_beta_channel_then_the_stable_one() {
-        assert!(endpoints(false).is_none());
-        let urls: Vec<String> = endpoints(true)
-            .unwrap()
-            .iter()
-            .map(|url| url.to_string())
-            .collect();
-        assert_eq!(urls, [BETA, STABLE]);
+    fn betas_on_a_mac_read_the_channel_that_always_has_the_mac_app() {
+        // Never the one for Windows and Linux: a version without a Mac app is an error there.
+        assert_eq!(addresses(true, true).unwrap(), [BETA, STABLE]);
+    }
+
+    #[test]
+    fn betas_on_windows_and_linux_dont_wait_for_the_mac() {
+        assert_eq!(
+            addresses(true, false).unwrap(),
+            [BETA_WINDOWS_LINUX, BETA, STABLE]
+        );
+    }
+
+    #[test]
+    fn without_betas_the_stable_list_in_the_config_is_read() {
+        assert_eq!(addresses(false, true), None);
+        assert_eq!(addresses(false, false), None);
     }
 
     #[test]

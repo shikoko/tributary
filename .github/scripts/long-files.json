@@ -1,5 +1,5 @@
 {
-  ".github/workflows/build.yml": 1122,
+  ".github/workflows/build.yml": 1117,
   "site/index.html": 659,
   "src-tauri/src/actions/action.rs": 520
 }

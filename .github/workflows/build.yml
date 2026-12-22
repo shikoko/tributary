@@ -3,11 +3,13 @@ name: Build
 # The installers for macOS and Windows, and an AppImage for Linux, signed for automatic updates,
 # and an .rpm for Fedora, which dnf updates from Tributary's COPR repository (fedora/):
 # - on every merge into develop, as a beta of the next version, like 0.3.0-beta.4: published
-#   as a GitHub pre-release, and offered to the copies of Tributary that get betas (through
-#   the beta channel, .github/scripts/beta-channel.sh). A merge of only documentation isn't
-#   built;
-# - on every merge into main, as a release: published as the latest GitHub release, which
-#   offers it to everyone;
+#   as a GitHub pre-release once the Windows and Linux files are built, and offered to the
+#   copies of Tributary that get betas (through the beta channels,
+#   .github/scripts/beta-channel.sh). The Mac's files are added, and offered to Macs, once
+#   they're built: GitHub is often short of Macs, and nobody else waits for one. A merge of
+#   only documentation isn't built;
+# - on every merge into main, as a release: published as the latest GitHub release once every
+#   system's files are built, which offers it to everyone;
 # - for any branch, by hand (Actions → Build → Run workflow), to try it before it's merged
 #   (the run's Artifacts, unsigned).
 # The next version comes from the labels of the pull requests merged since the last
@@ -59,12 +61,8 @@ jobs:
           # published (below).
           fetch-depth: 0
 
-      # A merge into develop of only words and pictures (Markdown, docs/, the issue forms,
-      # the licence, the website in site/, its workflow and its scripts) would be a
-      # beta just like the one before: it isn't built. What changed is counted since the last
-      # beta or release that was published, not since the push before: each merge cancels the
-      # build of the one before, so a merge of only documentation right after merges of code
-      # would otherwise build nothing, and the code would have no beta.
+      # Every build but a merge into develop of only documentation or the website, which would
+      # be a beta just like the one before.
       - name: Anything to build?
         id: changes
         env:
@@ -72,15 +70,8 @@ jobs:
           BEFORE: ${{ github.event.before }}
           DEVELOP: ${{ github.ref == 'refs/heads/develop' && github.event_name == 'push' }}
         run: |
-          published=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[] | select((.draft | not) and (.tag_name | test("^v[0-9]")))][0].target_commitish // empty' 2>/dev/null || true)
-          since=$BEFORE
-          if [ -n "$published" ] && git cat-file -e "$published^{commit}" 2>/dev/null; then
-            since=$published
-          fi
-          changed=$(git diff --name-only "$since" "$GITHUB_SHA" 2>/dev/null || true)
-          if [ "$DEVELOP" = true ] && [ -n "$changed" ] && ! grep -qvE '(\.md$|^docs/|^LICENSE$|^\.github/ISSUE_TEMPLATE/|^site/|^\.github/workflows/website\.yml$|^\.github/scripts/(badges|pages-on|website-workflow)(\.test)?\.mjs$)' <<<"$changed"; then
-            echo "::notice::Only documentation or the website changed: no beta."
-            echo "build=false" >> "$GITHUB_OUTPUT"
+          if [ "$DEVELOP" = true ]; then
+            .github/scripts/anything-to-build.sh "$BEFORE"
           else
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
@@ -113,11 +104,12 @@ jobs:
           policy=$(node .github/scripts/signing-policy.mjs)
           echo "policy=$policy" >> "$GITHUB_OUTPUT"
 
-  build:
-    name: ${{ matrix.name }}
+  # The Mac app, in a job of its own: a beta comes out without waiting for it.
+  mac:
+    name: macOS
     needs: version
     if: needs.version.outputs.build == 'true'
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     # The installers took 22 minutes at most; one built without its cache can take twice that.
     timeout-minutes: 45
     # Releases (builds of main) and betas (builds of develop) get the signing key from the
@@ -132,103 +124,27 @@ jobs:
       id-token: write
       attestations: write
       artifact-metadata: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS
-            os: macos-latest
-            # One app that runs natively on both Apple Silicon and Intel Macs.
-            target: universal-apple-darwin
-            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
-            bundles: |
-              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-              src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
-              src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
-          # An AppImage, which runs on most Linux systems with a C library as new as the
-          # Ubuntu it's built on or newer (so the oldest Ubuntu there's a runner for), and
-          # updates itself. And an .rpm for Fedora (and other systems that use .rpm files),
-          # with the same program: the Fedora package job checks it, and COPR repackages it.
-          - name: Linux
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            rust-targets: x86_64-unknown-linux-gnu
-            bundles: |
-              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
-              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage.sig
-              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/rpm/*.rpm
-          # The same for ARM Linux (a Raspberry Pi 4 or 5 with a 64-bit system, ARM servers and
-          # laptops), on an ARM runner of the same Ubuntu: _aarch64.AppImage.
-          - name: Linux ARM
-            os: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
-            rust-targets: aarch64-unknown-linux-gnu
-            bundles: |
-              src-tauri/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
-              src-tauri/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*.AppImage.sig
-              src-tauri/target/aarch64-unknown-linux-gnu/release/bundle/rpm/*.rpm
-
+    env:
+      # One app that runs natively on both Apple Silicon and Intel Macs.
+      BUNDLE: src-tauri/target/universal-apple-darwin/release/bundle
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/build-app
         with:
-          node-version: 22
-          cache: npm
-
-      # The Rust in rust-toolchain.toml, and the targets this build makes programs for.
-      - name: Rust
-        shell: bash
-        env:
-          TARGETS: ${{ matrix.rust-targets }}
-        run: |
-          rustup toolchain install
-          rustup target add ${TARGETS//,/ }
-
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: src-tauri
-
-      - name: Linux libraries
-        if: runner.os == 'Linux'
-        timeout-minutes: 20
-        # With retries, and another mirror if Ubuntu's on Azure can't be reached.
-        run: .github/scripts/linux-libraries.sh
-
-      - name: Install dependencies
-        run: npm ci
-
-      # The licences of everything the app is made with, installed beside it.
-      - name: Third-party notices
-        run: node tools/notices.mjs
-
-      # With the signing key secret set, the installers are signed for automatic updates too.
-      - name: Build installers
-        shell: bash
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          # On a build server (CI=true) Tauri leaves out the disk image's window: the
-          # background and where Tributary and Applications sit, which Finder sets up. Keep it.
-          TAURI_BUNDLER_DMG_IGNORE_CI: "true"
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # The AppImage is made with linuxdeploy, itself an AppImage: unpacked to run, as the
-          # runner has no FUSE to mount it.
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: |
-          config=$(node .github/scripts/tauri-config.mjs)
-          # On Linux, the AppImage and the .rpm (not the .deb "all" would add). The x64 Linux job
-          # makes a .deb too, for the Flatpak (see below).
-          npm run tauri build -- --target ${{ matrix.target }} --config "$config" ${{ matrix.target == 'x86_64-unknown-linux-gnu' && '--bundles appimage,rpm,deb' || runner.os == 'Linux' && '--bundles appimage,rpm' || '' }}
+          target: universal-apple-darwin
+          rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+          version: ${{ needs.version.outputs.version }}
+          signing-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          signing-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
       # The disk image opens on a window showing Tributary and Applications over the
       # background, telling people to drag one onto the other: Finder keeps that window's
       # settings in a .DS_Store, which isn't there when that part was skipped.
       - name: Check the disk image's window
-        if: runner.os == 'macOS'
         shell: bash
         run: |
-          dmg=$(ls src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          dmg=$(ls "$BUNDLE"/dmg/*.dmg)
           volume=$(hdiutil attach -nobrowse -readonly "$dmg" | grep -o '/Volumes/.*$')
           ls -la "$volume" "$volume/.background" || true
           if [ -f "$volume/.DS_Store" ] && [ -d "$volume/.background" ]; then ok=1; else ok=0; fi
@@ -246,12 +162,89 @@ jobs:
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
         uses: actions/attest@v4
         with:
-          subject-path: ${{ matrix.bundles }}
+          subject-path: |
+            ${{ env.BUNDLE }}/dmg/*.dmg
+            ${{ env.BUNDLE }}/macos/*.app.tar.gz
+            ${{ env.BUNDLE }}/macos/*.app.tar.gz.sig
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tributary-universal-apple-darwin
+          path: |
+            ${{ env.BUNDLE }}/dmg/*.dmg
+            ${{ env.BUNDLE }}/macos/*.app.tar.gz
+            ${{ env.BUNDLE }}/macos/*.app.tar.gz.sig
+          if-no-files-found: error
+
+  # An AppImage, which runs on most Linux systems with a C library as new as the Ubuntu it's
+  # built on or newer (so the oldest Ubuntu there's a runner for), and updates itself. And an
+  # .rpm for Fedora (and other systems that use .rpm files), with the same program: the Fedora
+  # package job checks it, and COPR repackages it.
+  linux:
+    name: ${{ matrix.name }}
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    runs-on: ${{ matrix.os }}
+    # The same as the Mac's (above).
+    timeout-minutes: 45
+    environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && 'release' || 'test-build' }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Not every kind of installer ("all" would add a .deb), but x64 makes a .deb too, for
+          # the Flatpak (see below).
+          - name: Linux
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: appimage,rpm,deb
+          # The same for ARM Linux (a Raspberry Pi 4 or 5 with a 64-bit system, ARM servers and
+          # laptops), on an ARM runner of the same Ubuntu: _aarch64.AppImage.
+          - name: Linux ARM
+            os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            bundles: appimage,rpm
+    env:
+      BUNDLE: src-tauri/target/${{ matrix.target }}/release/bundle
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Linux libraries
+        timeout-minutes: 20
+        # With retries, and another mirror if Ubuntu's on Azure can't be reached.
+        run: .github/scripts/linux-libraries.sh
+
+      - uses: ./.github/actions/build-app
+        with:
+          target: ${{ matrix.target }}
+          rust-targets: ${{ matrix.target }}
+          bundles: ${{ matrix.bundles }}
+          version: ${{ needs.version.outputs.version }}
+          signing-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          signing-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      # As for the Mac's (above).
+      - name: Attest where the installers came from
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            ${{ env.BUNDLE }}/appimage/*.AppImage
+            ${{ env.BUNDLE }}/appimage/*.AppImage.sig
+            ${{ env.BUNDLE }}/rpm/*.rpm
 
       - uses: actions/upload-artifact@v7
         with:
           name: tributary-${{ matrix.target }}
-          path: ${{ matrix.bundles }}
+          path: |
+            ${{ env.BUNDLE }}/appimage/*.AppImage
+            ${{ env.BUNDLE }}/appimage/*.AppImage.sig
+            ${{ env.BUNDLE }}/rpm/*.rpm
           if-no-files-found: error
 
       # The program the Flatpak is made from: not an installer of the release's.
@@ -259,7 +252,7 @@ jobs:
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         with:
           name: flatpak-input
-          path: src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+          path: ${{ env.BUNDLE }}/deb/*.deb
           if-no-files-found: error
 
   # On Windows, what people download is Tributary's own setup: a window in the app's style
@@ -737,7 +730,7 @@ jobs:
   # Tributary.flatpak). It isn't one of the release's files: Flathub builds its own.
   flatpak:
     name: Flatpak
-    needs: [version, build]
+    needs: [version, linux]
     if: needs.version.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -825,10 +818,8 @@ jobs:
   # way first. On x64 and on ARM. The source package is what a release sends to COPR (below).
   fedora:
     name: Fedora package (${{ matrix.name }})
-    needs: [version, build]
-    # Also when another system's build failed or found no runner (the Mac's sometimes
-    # doesn't): only the Linux jobs' files are used, and without them it fails.
-    if: ${{ !cancelled() && needs.version.outputs.build == 'true' }}
+    needs: [version, linux]
+    if: needs.version.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     container:
@@ -894,12 +885,59 @@ jobs:
 
   # Builds of develop: a beta. It's published as a pre-release (which GitHub's "latest"
   # skips, so only the copies that get betas are offered it), with what was merged since
-  # the beta before, and the beta channel points at it. The newest few betas are kept.
-  # Like a release, it's made as a draft with all its files, then published: a published
-  # release's files can't change once releases are immutable.
+  # the beta before, as soon as the Windows and Linux files are built, and their beta channel
+  # points at it. The newest few betas are kept.
   beta:
+    name: Beta (Windows and Linux)
     if: github.ref == 'refs/heads/develop'
-    needs: [version, build, windows-sign-setup]
+    needs: [version, linux, windows-sign-setup]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Not the Mac's, which may be there already: they're added below.
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: tributary-*-linux-gnu
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: tributary-*-windows-msvc
+          merge-multiple: true
+
+      - name: Gather the installers
+        run: |
+          mkdir installers
+          find artifacts -type f -exec mv -t installers {} +
+          ls -l installers
+
+      - name: Publish the beta
+        run: .github/scripts/publish-beta.sh "$TAG" installers
+
+      - name: Offer it on Windows and Linux
+        run: .github/scripts/offer-beta.sh "$TAG" beta/windows-linux.json
+
+      - name: Keep the newest betas
+        run: .github/scripts/remove-old-betas.sh
+
+  # The Mac's part of the beta, once it's built, however long GitHub took to find a Mac: its
+  # files are added to the beta, and the channel Macs read points at it. Until then, Macs stay
+  # on the beta they were offered before. (So do copies on Windows and Linux from before they
+  # had a channel of their own.) When the Mac build got no runner, re-running it
+  # (rerun-without-runner.yml) runs this after it, and nothing of the other systems'.
+  beta-mac:
+    name: Beta (macOS)
+    if: github.ref == 'refs/heads/develop'
+    needs: [version, mac, beta]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -913,8 +951,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
-          pattern: tributary-*
-          merge-multiple: true
+          name: tributary-universal-apple-darwin
 
       - name: Gather the installers
         run: |
@@ -922,61 +959,19 @@ jobs:
           find artifacts -type f -exec mv -t installers {} +
           ls -l installers
 
-      - name: Publish the beta
-        run: |
-          if ! ls installers/*.sig >/dev/null 2>&1; then
-            echo "::error::The installers aren't signed for updates (is develop allowed to use the release environment?), so they can't be a beta."
-            exit 1
-          fi
-          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$TAG\") | {id, draft}]")
-          if [ "$(jq '[.[] | select(.draft | not)] | length' <<<"$existing")" != 0 ]; then
-            echo "::notice::$TAG is out already: this build was run again."
-            echo "AGAIN=true" >> "$GITHUB_ENV"
-            exit 0
-          fi
-          # A draft left by an earlier try is replaced (drafts aren't public and have no tag yet).
-          for id in $(jq -r '.[].id' <<<"$existing"); do
-            echo "Replacing the earlier draft of $TAG"
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
-          done
-          # What's in it: what was merged since the beta before (or the last release).
-          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq '[.[] | select((.draft | not) and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+(-beta\\.[0-9]+)?$")))] | sort_by(.created_at) | last | .tag_name // empty')
-          since=()
-          if [ -n "$previous" ]; then since=(--notes-start-tag "$previous"); fi
-          gh release create "$TAG" installers/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --prerelease \
-            --draft \
-            --title "Tributary $TAG" \
-            --notes "A beta of what's coming, built from develop. Tributary offers it to people who get beta versions (About Tributary → Get beta versions). It may have rough edges: [tell us](https://github.com/$GITHUB_REPOSITORY/issues/new/choose) if something's wrong." \
-            --generate-notes "${since[@]}"
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+      - name: Add them to the beta
+        run: .github/scripts/add-mac-to-beta.sh "$TAG" installers
 
-      - name: Point the beta channel at it
-        if: env.AGAIN != 'true'
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '{body, assets: [.assets[] | {name}]}' > release.json
-          node .github/scripts/latest-json.mjs "$GITHUB_REPOSITORY" "$TAG" release.json installers latest.json
-          .github/scripts/beta-channel.sh latest.json
-
-      - name: Keep the newest betas
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq '[.[] | select(.prerelease and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-beta\\.[0-9]+$")))] | sort_by(.created_at) | reverse | .[5:] | .[].tag_name' |
-            while read -r old; do
-              echo "Removing $old"
-              gh release delete "$old" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
-            done
+      - name: Offer it on Macs
+        run: .github/scripts/offer-beta.sh "$TAG" beta/latest.json
 
   # Builds of main: the GitHub release of the version in the files, with the installers
   # attached. It's made as a draft, given its latest.json, then published: publishing it is
   # what offers the update to everyone, so they never see it without its latest.json. The
-  # beta channel points at it too.
+  # beta channels point at it too. It waits for every system, the Mac too.
   release:
     if: github.ref == 'refs/heads/main'
-    needs: [version, build, windows-sign-setup]
+    needs: [version, mac, linux, windows-sign-setup]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -1055,10 +1050,10 @@ jobs:
           echo "::notice::$TAG is released."
 
       # A release is newer than its betas: the copies that get betas are offered it too.
-      - name: Point the beta channel at it
+      - name: Point the beta channels at it
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/beta-channel.sh latest.json
+        run: .github/scripts/beta-channel.sh latest.json beta/windows-linux.json beta/latest.json
 
       # What everyone is offered now, read back the way Tributary reads it: the latest release
       # is this one, its latest.json is this version's, every platform's file downloads, the
