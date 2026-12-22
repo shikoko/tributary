@@ -175,12 +175,13 @@
   color: var(--text);
 }
 
+/* The size and shape of the names beside it (.name-chip). */
 .name-input {
   width: 110px;
-  height: 24px;
+  height: 25px;
   padding: 0 var(--space-8);
   border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-2xl);
+  border-radius: var(--radius-md);
   outline: none;
   background: transparent;
   color: var(--text);

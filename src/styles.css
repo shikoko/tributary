@@ -82,3 +82,5 @@
 @import "./styles/command-setup-places.css";
 @import "./styles/command-setup-arguments.css";
 @import "./styles/command-setup-repositories.css";
+@import "./styles/add-picker.css";
+@import "./styles/protected-branches.css";

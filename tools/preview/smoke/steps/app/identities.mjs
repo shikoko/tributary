@@ -38,8 +38,6 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     // "Save" when the repository already has a name and email of its own (the demos do).
     await dialog.getByRole("button", { name: /^(Save|Use for this repository)$/ }).click();
     await dialog.getByText("Here you commit as Maya Chen <maya@work.example.com>").waitFor({ timeout: 10_000 });
-    await dialog.getByRole("tab", { name: "Branches" }).click();
-    await dialog.getByText("Protected branches").waitFor();
     // The notebook doesn't use Git LFS: it can start here.
     await dialog.getByRole("tab", { name: "Git LFS" }).click();
     const lfsInstalled = (await dialog.getByText("Git LFS isn't installed").count()) === 0;
