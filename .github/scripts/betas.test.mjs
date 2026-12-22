@@ -52,8 +52,18 @@ describe.skipIf(process.platform === "win32")("a beta", { timeout: 60_000 }, () 
     expect(everyone()).toEqual({ windows: beta(2), linux: beta(2), mac: beta(1) });
 
     run("beta-mac", 2);
-    expect(github.release(beta(2)).assets).toHaveLength(13);
+    expect(github.release(beta(2)).assets).toHaveLength(15);
     expect(everyone()).toEqual(all(2));
+  });
+
+  it("has the portable version for Windows beside each setup, where Tributary looks for it", () => {
+    run("beta", 2);
+    for (const arch of ["x86_64", "aarch64"]) {
+      const { url } = github.channel("windows-linux").platforms[`windows-${arch}`];
+      // As src-tauri/src/updates/portable.rs makes its address.
+      const [, tag, name] = url.replace(/-setup\.exe$/, "-portable.zip").match(/\/releases\/download\/([^/]+)\/([^/]+)$/);
+      expect(github.read(`files/${tag}/${name}`)).toBe(`${name} of the first build of ${beta(2)}`);
+    }
   });
 
   it("isn't offered to Macs again once a newer one is, when its Mac build ends after that", () => {

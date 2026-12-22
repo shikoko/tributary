@@ -47,6 +47,7 @@ describe("installerDownloads", () => {
         assets: [
           { name: "Tributary_0.20.0_x64-setup.exe", download_count: 100 },
           { name: "Tributary_0.20.0_x64-setup.exe.sig", download_count: 40 },
+          { name: "Tributary_0.20.0_x64-portable.zip", download_count: 7 },
           { name: "Tributary_0.20.0_universal.dmg", download_count: 30 },
           { name: "Tributary.app.tar.gz", download_count: 20 },
           { name: "Tributary.app.tar.gz.sig", download_count: 20 },
@@ -57,7 +58,7 @@ describe("installerDownloads", () => {
       { assets: [{ name: "Tributary_0.19.0_arm64-setup.exe", download_count: 5 }] },
       {},
     ];
-    expect(installerDownloads(releases)).toBe(165);
+    expect(installerDownloads(releases)).toBe(172);
   });
 });
 

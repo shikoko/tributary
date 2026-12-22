@@ -33,8 +33,9 @@ const AMBER = "#b87600";
 const PINK = "#d4357c";
 const VIOLET = "#6d4fe0";
 
-// The installers: Windows setups, macOS disk images and update archives, Linux AppImages.
-const INSTALLER = /(-setup\.exe|\.dmg|\.app\.tar\.gz|\.AppImage)$/;
+// The installers: Windows setups and portable versions, macOS disk images and update archives,
+// Linux AppImages.
+const INSTALLER = /(-setup\.exe|-portable\.zip|\.dmg|\.app\.tar\.gz|\.AppImage)$/;
 
 /** A count as shields.io shows one: 135, 1.5k, 12k, 1.2M. */
 export function short(count) {

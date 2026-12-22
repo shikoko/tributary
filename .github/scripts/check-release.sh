@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Checks a published release the way Tributary sees it: the latest release is <tag>, its
 # latest.json is that version's and lists every platform, each platform's file downloads, the
-# update window's notes have no pictures, and the pictures on the release page load. Run by
-# the release build once it's published; it can be run again by hand on an older release:
+# portable version is beside each Windows setup (where src-tauri/src/updates/portable.rs links
+# to), the update window's notes have no pictures, and the pictures on the release page load.
+# Run by the release build once it's published; it can be run again by hand on an older release
+# (0.27.0, the first with a portable version, or later):
 #
-#   GH_TOKEN=… .github/scripts/check-release.sh v0.7.0
+#   GH_TOKEN=… .github/scripts/check-release.sh v0.27.0
 set -uo pipefail
 tag=$1
 repository=${GITHUB_REPOSITORY:-shikoko/tributary}
@@ -34,6 +36,13 @@ for platform in darwin-aarch64 darwin-x86_64 windows-x86_64 windows-x86_64-nsis 
     problem "latest.json has nothing for $platform."
   elif ! downloads "$file"; then
     problem "$platform's file doesn't download: $file"
+  fi
+done
+for platform in windows-x86_64 windows-aarch64; do
+  setup=$(jq -r --arg platform "$platform" '.platforms[$platform].url // empty' "$manifest")
+  portable=${setup%-setup.exe}-portable.zip
+  if [ -n "$setup" ] && ! downloads "$portable"; then
+    problem "$platform's portable version doesn't download: $portable"
   fi
 done
 if jq -r .notes "$manifest" | grep -q '!\['; then

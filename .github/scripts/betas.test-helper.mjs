@@ -1,5 +1,5 @@
 // A repository on a stand-in for GitHub (stand-in-gh.mjs), for the tests of the scripts that
-// publish betas. Jobs of the Build workflow are run as build.yml has them: their steps' own
+// publish betas and releases. Jobs of the Build workflow are run as build.yml has them: their steps' own
 // scripts, in order, in a folder with the repository's scripts and the artifacts they download.
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,6 +18,8 @@ const BUILT = {
   "tributary-aarch64-unknown-linux-gnu": (v) => [`appimage/Tributary_${v}_aarch64.AppImage`, `appimage/Tributary_${v}_aarch64.AppImage.sig`, `rpm/Tributary-${v}-1.aarch64.rpm`],
   "tributary-x86_64-pc-windows-msvc": (v) => [`Tributary_${v}_x64-setup.exe`, `Tributary_${v}_x64-setup.exe.sig`],
   "tributary-aarch64-pc-windows-msvc": (v) => [`Tributary_${v}_arm64-setup.exe`, `Tributary_${v}_arm64-setup.exe.sig`],
+  "tributary-portable-x64-windows-msvc": (v) => [`Tributary_${v}_x64-portable.zip`],
+  "tributary-portable-arm64-windows-msvc": (v) => [`Tributary_${v}_arm64-portable.zip`],
 };
 const matches = (name, pattern) => new RegExp(`^${pattern.replace(/\*/g, ".*")}$`).test(name);
 
@@ -29,7 +31,9 @@ export function gitHub(from) {
   if (from) cpSync(from.state, state, { recursive: true });
   mkdirSync(join(folder, "bin"));
   writeFileSync(join(folder, "bin", "gh"), `#!/usr/bin/env bash\nexec "${process.execPath}" "${join(scripts, "stand-in-gh.mjs")}" "$@"\n`);
-  chmodSync(join(folder, "bin", "gh"), 0o755);
+  // curl too: a release's files, as they'd download (all of one, whatever part is asked for).
+  writeFileSync(join(folder, "bin", "curl"), `#!/usr/bin/env bash\nwhile [ $# -gt 1 ]; do\n  if [ "$1" = -o ]; then to=$2; fi\n  shift\ndone\ncat "$STATE/files/\${1#*/releases/download/}" > "$to" 2>/dev/null || exit 22\n`);
+  for (const name of ["gh", "curl"]) chmodSync(join(folder, "bin", name), 0o755);
 
   const read = (name) => (existsSync(join(state, name)) ? readFileSync(join(state, name), "utf8") : undefined);
   const json = (name) => (read(name) === undefined ? undefined : JSON.parse(read(name)));
@@ -61,10 +65,14 @@ export function gitHub(from) {
     script: (command, options = {}) => bash(command, { cwd: options.cwd ?? checkout(), env: options.env }),
     /**
      * The job `id` of a build that made `version`. `build` tells one build's files, and their
-     * signatures, from another's of the same version.
+     * signatures, from another's of the same version; `files` are the repository's own.
      */
-    job(id, version, build = "first") {
+    job(id, version, build = "first", files = {}) {
       const cwd = checkout();
+      for (const [name, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(cwd, name)), { recursive: true });
+        writeFileSync(join(cwd, name), text);
+      }
       let output = "";
       for (const step of jobs[id].steps) {
         if (step.uses?.startsWith("actions/download-artifact")) {
