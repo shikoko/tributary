@@ -47,16 +47,15 @@ export function ConflictList({ rows, status, mine, theirs, busy, lockOf, onFileM
       <h3>
         {t("conflictList.conflicts")}
         <span className="hint">{t("conflictList.fixedOfTotalFixed", { fixed: total - left, total })}</span>
-        <span className="spacer" />
         {toFix.length > 0 && (
-          <>
+          <span className="conflict-list-all">
             <Button kind="link" onClick={() => resolveAll("mine")} disabled={busy} title={t("conflictList.keepMineSVersionOfEvery", { mine })}>
               {t("conflictList.allMine")}
             </Button>
             <Button kind="link" onClick={() => resolveAll("theirs")} disabled={busy} title={t("conflictList.takeTheirsSVersionOfEvery", { theirs })}>
               {t("conflictList.allTheirs")}
             </Button>
-          </>
+          </span>
         )}
       </h3>
       <div className="conflict-list-progress" aria-hidden="true">

@@ -59,6 +59,32 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await accessible("your changes while a merge is stopped");
   });
 
+  await step("fits what it says about the conflicts in each language", async () => {
+    const codes = [...readFileSync(new URL("../../../../src/i18n/languages.ts", import.meta.url), "utf8").matchAll(/code: "([^"]+)"/g)].map((match) => match[1]).filter((code) => code !== "en");
+    const reload = async (code) => {
+      await page.reload();
+      await page.waitForFunction((code) => document.documentElement.lang === code, code, { timeout: 15_000 });
+      await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click({ timeout: 15_000 });
+      await heading.waitFor({ timeout: 10_000 });
+    };
+    try {
+      for (const code of codes) {
+        await page.evaluate((code) => localStorage.setItem("tributary.language", JSON.stringify(code)), code);
+        await reload(code);
+        const cut = await page.evaluate(() =>
+          [...document.querySelectorAll(".operation-bar, .details .conflicts h3")].flatMap((row) => {
+            const { right } = row.getBoundingClientRect();
+            return [...row.querySelectorAll("*")].filter((each) => each.getBoundingClientRect().right > right + 0.5).map((each) => each.textContent);
+          }),
+        );
+        expect(cut.length === 0, `in ${code}, cut off: "${cut.join('", "')}"`);
+      }
+    } finally {
+      await page.evaluate(() => localStorage.removeItem("tributary.language"));
+      await reload("en");
+    }
+  });
+
   await step("asks whether to keep a file the other side deleted", async () => {
     await file("note.ts").click();
     const view = page.locator(".diff-view");

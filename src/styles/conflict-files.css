@@ -4,8 +4,15 @@
   white-space: nowrap;
 }
 
-.files.conflicts h3 .link-button + .link-button {
-  margin-left: var(--space-2);
+.files.conflicts h3 {
+  flex-wrap: wrap;
+}
+
+/* On a line of its own where the words are too long for one. */
+.conflict-list-all {
+  display: inline-flex;
+  gap: var(--space-10);
+  margin-left: auto;
 }
 
 /* How many of the files are fixed. */
