@@ -21,6 +21,9 @@
 # they change: a published release's files can't once releases are immutable. Every update they
 # offer is still checked against Tributary's update key before it's installed.
 #
+# Each change is a commit named for the version and whose copies it's for, as a version is
+# usually two: "Beta channel: 0.27.0-beta.86 (Windows and Linux)", and then "(macOS)".
+#
 # Copies of 0.17.0 and earlier read the release tagged "beta" instead: it's kept pointing at
 # the same version as beta/latest.json for as long as GitHub lets it change, so they update to
 # a beta that reads the branch. Needs GH_TOKEN and GITHUB_REPOSITORY.
@@ -31,12 +34,24 @@ shift
 branch=updates
 version=$(jq -er .version "$manifest")
 content=$(base64 <"$manifest" | tr -d '\n')
-message="Beta channel: $version"
+
+# Whose copies the channel $1 brings the version to.
+readers() {
+  case $1 in
+    beta/windows-linux.json) echo "Windows and Linux" ;;
+    beta/latest.json) echo "macOS" ;;
+    *)
+      echo "::error::$1 isn't a beta channel." >&2
+      return 1
+      ;;
+  esac
+}
 
 # Puts the manifest in the channel $1, in place of the file $2 is the sha of. GitHub refuses
 # it if the file has changed since. With no sha, the channel is new, and so may the branch be.
 point() {
-  local file=$1 sha=$2 blob tree commit
+  local file=$1 sha=$2 message blob tree commit
+  message="Beta channel: $version ($(readers "$file"))"
   if [ -n "$sha" ] || gh api "repos/$GITHUB_REPOSITORY/branches/$branch" >/dev/null 2>&1; then
     jq -n --arg message "$message" --arg content "$content" --arg branch "$branch" --arg sha "$sha" \
       '{message: $message, content: $content, branch: $branch} + (if $sha == "" then {} else {sha: $sha} end)' |
