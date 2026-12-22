@@ -22,10 +22,10 @@ describe.skipIf(process.platform === "win32")("a merge into develop", () => {
     git("commit", "--quiet", "-m", file);
     return git("rev-parse", "HEAD");
   };
-  /** What beta/latest.json offers: the newest version that's there for every system. */
-  const everyoneHas = (version) => {
+  /** What beta/windows-linux.json offers: the newest version that came out. */
+  const cameOut = (version) => {
     mkdirSync(join(github.state, "updates", "beta"), { recursive: true });
-    writeFileSync(join(github.state, "updates", "beta", "latest.json"), JSON.stringify({ version }));
+    writeFileSync(join(github.state, "updates", "beta", "windows-linux.json"), JSON.stringify({ version }));
   };
   /** Whether a merge that brought develop from `before` to its tip makes a beta. */
   const makesBeta = (before) => {
@@ -45,7 +45,7 @@ describe.skipIf(process.platform === "win32")("a merge into develop", () => {
     cpSync(scripts, join(folder, ".github", "scripts"), { recursive: true });
     change("src/App.tsx");
     git("tag", "v0.3.0-beta.1");
-    everyoneHas("0.3.0-beta.1");
+    cameOut("0.3.0-beta.1");
   });
   afterEach(() => github.remove());
 
@@ -61,25 +61,25 @@ describe.skipIf(process.platform === "win32")("a merge into develop", () => {
     expect(makesBeta(before)).toBe("build=false");
   });
 
-  it("makes one for the code merged before it, when Macs haven't got that yet", () => {
+  it("makes one for the code merged before it, until that's out", () => {
     const code = change("src/App.tsx");
     git("tag", "v0.3.0-beta.2");
     change("README.md");
-    // Out for Windows and Linux, but this merge cancels its Mac build.
     expect(makesBeta(code)).toBe("build=true");
-    everyoneHas("0.3.0-beta.2");
+    // Its Mac version, if it's still to come, needs no other beta.
+    cameOut("0.3.0-beta.2");
     expect(makesBeta(code)).toBe("build=false");
   });
 
-  it("goes by the merge itself when it can't tell what everyone has", () => {
+  it("goes by the merge itself when it can't tell what came out", () => {
     const code = change("src/App.tsx");
     change("README.md");
-    github.write("errors.json", { "contents/beta/latest.json": 503 });
+    github.write("errors.json", { "contents/beta/windows-linux.json": 503 });
     expect(makesBeta(code)).toBe("build=false");
     expect(makesBeta("v0.3.0-beta.1")).toBe("build=true");
     // Or its beta's tag isn't there.
     github.write("errors.json", {});
-    everyoneHas("0.3.0-beta.9");
+    cameOut("0.3.0-beta.9");
     expect(makesBeta(code)).toBe("build=false");
   });
 });

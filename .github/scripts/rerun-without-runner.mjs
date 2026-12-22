@@ -69,7 +69,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   }
   // A pull request's newer push replaces its run, and so does a newer build of a branch, and
-  // re-running the older would cancel the newer (their concurrency groups). Checks on a merge
+  // re-running the older would cancel the newer (their concurrency groups). On develop, where
+  // each merge's build has its own run, it would take the newer one's place in the wait for a
+  // Mac: retry-mac-beta.mjs sees to the newest beta once none is going. Checks on a merge
   // into develop is the exception: each merge's run is its own, and is re-run however many
   // merges came after, as the next may not run the same jobs (a merge of only documentation
   // runs none). For a pull request, the newest run is the one from the same repository, as a
