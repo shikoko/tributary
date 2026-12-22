@@ -10,9 +10,9 @@ use std::collections::{HashMap, HashSet};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::super::{RawUser, Repo, get, get_json, send, servers};
+use super::super::files::file_at;
+use super::super::{RawUser, Repo, get_json, send, servers};
 use super::details::{RawReview, pull};
-use crate::bitbucket::encode;
 use crate::error::Result;
 use crate::git::Credential;
 use crate::github::client;
@@ -160,22 +160,6 @@ async fn comments_of(
     comments
 }
 
-/// A file as it is at `commit`; None when it isn't there.
-async fn file_at(
-    client: &reqwest::Client,
-    repo: &Repo,
-    sign_in: Option<&Credential>,
-    path: &str,
-    commit: &str,
-) -> Option<String> {
-    let url = format!("{}/raw/{}?ref={commit}", repo.api(), encode(path));
-    let answer = get(client, repo, &url, sign_in).await.ok()?;
-    if !answer.status().is_success() {
-        return None;
-    }
-    answer.text().await.ok()
-}
-
 /// Every comment on pull request `number`'s lines, from its `reviews`.
 pub(super) async fn on_lines(
     client: &reqwest::Client,
@@ -230,7 +214,7 @@ pub(super) async fn on_lines(
     }
     let mut files = HashMap::new();
     for (key, file) in asked {
-        files.insert(key, file.await.ok().flatten());
+        files.insert(key, file.await.ok().and_then(Result::ok).flatten());
     }
     Ok(line_comments(found, head, |side, path| {
         let file: Option<&Option<String>> = files.get(&(side, path.to_owned()));

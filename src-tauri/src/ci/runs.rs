@@ -20,7 +20,11 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
         on_site!(&site, site => (site.signed_in(), site.name(), site.forge()));
     let jobs = job_checks(&runs);
     let failed_job = jobs.iter().any(|job| ended_badly(job.state));
-    let states: Vec<Check> = jobs.into_iter().chain(others.iter().cloned()).collect();
+    let states: Vec<Check> = jobs
+        .into_iter()
+        .chain(others.iter().cloned())
+        .chain(going(&runs))
+        .collect();
     // What's seen here is the latest: the dot follows it.
     if let Some(state) = summary(&states) {
         let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
@@ -55,6 +59,29 @@ fn job_checks(runs: &[Run]) -> Vec<Check> {
             ..Check::default()
         })
         .collect()
+}
+
+/// The runs that are still going, as checks: between two jobs, none may be running while more
+/// are to come.
+pub(super) fn going(runs: &[Run]) -> impl Iterator<Item = Check> {
+    runs.iter()
+        .filter(|run| run.state == Some(CheckState::Pending))
+        .map(|run| Check {
+            name: run.name.clone(),
+            state: run.state,
+            ..Check::default()
+        })
+}
+
+/// Put a commit's runs in order: the ones still going first, then the failed ones, then the
+/// rest, each by name.
+pub(crate) fn sort_runs(runs: &mut [Run]) {
+    let order = |run: &Run| match run.state {
+        Some(CheckState::Pending) => 0,
+        Some(CheckState::Failure) => 1,
+        _ => 2,
+    };
+    runs.sort_by(|a, b| order(a).cmp(&order(b)).then_with(|| a.name.cmp(&b.name)));
 }
 
 /// A GitLab pipeline as a run: a group for each stage, in order, each waiting for the one

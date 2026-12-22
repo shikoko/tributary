@@ -1,5 +1,5 @@
-//! A Forgejo server's CI (see `site`): commits' statuses, as a list, why a job of its Actions
-//! failed, and running jobs again.
+//! A Forgejo server's CI (see `site`): commits' statuses, its Actions' runs, why a job of
+//! theirs failed, and running jobs again.
 
 use std::collections::HashMap;
 
@@ -41,10 +41,9 @@ impl CheckSite for ForgejoSite {
         Ok((checks, self.checks_page(id)))
     }
 
-    /// Its checks as a list: Forgejo's runs, with their jobs' order, come later.
     async fn commit_runs(&self, id: &str) -> Result<(Vec<Run>, Vec<Check>, Option<String>)> {
-        let (checks, page) = self.commit_checks(id).await?;
-        Ok((Vec::new(), checks, page))
+        let (runs, others) = actions::commit_runs(&self.repo, self.sign_in.as_ref(), id).await?;
+        Ok((runs, others, self.checks_page(id)))
     }
 
     async fn runs_again(&self) -> bool {

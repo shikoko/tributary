@@ -35,6 +35,8 @@ mod codeberg;
 mod from_a_clone;
 #[path = "forgejo/lines.rs"]
 mod lines;
+#[path = "forgejo/runs.rs"]
+mod runs;
 #[path = "forgejo/server.rs"]
 mod server;
 

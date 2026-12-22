@@ -6,7 +6,9 @@
 //! found by its number, and its jobs are listed to find the one. Forgejo 16 and later list a
 //! run's jobs and give their logs; 17 and later give their steps too, and run them again.
 //! Gitea's Actions have another API, so there (as on older servers) a job's page is what
-//! there is.
+//! there is. A commit's runs, for a graph of each, are in `runs`.
+
+mod runs;
 
 use std::collections::BTreeSet;
 
@@ -21,6 +23,8 @@ use crate::git::Credential;
 use crate::github::{CheckState, client};
 use crate::requests::Check;
 use crate::said::said;
+
+pub(crate) use runs::commit_runs;
 
 /// The first version of Forgejo that runs jobs again when asked through its API.
 const RUNS_AGAIN: u32 = 17;
@@ -37,11 +41,35 @@ struct RawRun {
     /// Its number in the repository, as its page has it.
     #[serde(default)]
     index_in_repo: u64,
+    /// Its workflow file, like "checks.yml".
+    #[serde(default)]
+    workflow_id: String,
+    /// "push", "pull_request", "schedule" and so on.
+    #[serde(default)]
+    trigger_event: String,
+    /// The branch or tag it's for, or the pull request, like "#3".
+    #[serde(default)]
+    prettyref: String,
+    #[serde(default)]
+    commit_sha: String,
+    /// In the same words as a job's.
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    started: Option<String>,
+    #[serde(default)]
+    stopped: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct RawJob {
     id: u64,
+    #[serde(default)]
+    name: String,
+    /// The ids of the jobs it waits for (those in another workflow file as `NAMESPACE` in
+    /// `runs/jobs.rs` says).
+    #[serde(default)]
+    needs: Option<Vec<String>>,
     /// "waiting", "running", "blocked", "success", "failure", "cancelled" or "skipped".
     #[serde(default)]
     status: String,

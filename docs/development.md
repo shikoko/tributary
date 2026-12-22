@@ -94,7 +94,7 @@ The `server_` ones sign in to a Forgejo server and write to it: they open, revie
 cargo test --manifest-path src-tauri/Cargo.toml --test forgejo -- --ignored server_
 ```
 
-What the app does on servers of other versions, which read a job's log or run it again differently or not at all (Forgejo 16 and 15, and Gitea), is tested against stand-ins for them in `src-tauri/tests/forgejo_stand_in.rs`, which a plain `cargo test` runs.
+What the app does on servers of other versions, which list a commit's runs, read a job's log, run it again or take an answer to a comment on a line differently or not at all (Forgejo 16 and older, and Gitea), is tested against stand-ins for them in `src-tauri/tests/forgejo_stand_in.rs`, which a plain `cargo test` runs.
 
 GitHub's API has a stand-in too, in `src-tauri/tests/github.rs`: it answers as GitHub does for one repository (`src-tauri/tests/github/answers.rs`) and checks what the app asked for and sent, from the open pull requests without signing in, through signing in with a token and each pull request's checks (check runs, or else commit statuses, and the list asked for again with its ETag), to one pull request in full (reviews, checks named by their workflows), opening one with reviewers and merging one. A debug build talks to it through `TRIBUTARY_GITHUB_API`, which a release build ignores; the server itself is `src-tauri/tests/stand_in/mod.rs`, for any site's stand-in.
 

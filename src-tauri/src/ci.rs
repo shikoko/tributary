@@ -23,6 +23,7 @@ pub use rerun::rerun_failed;
 pub(crate) use rerun::{Rerun, failed_and_cancelled};
 pub use runs::commit_runs;
 pub(crate) use runs::pipeline;
+pub(crate) use runs::sort_runs;
 
 /// At most this many commits are asked about at once.
 const MOST_COMMITS: usize = 60;

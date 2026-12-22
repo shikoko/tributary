@@ -208,3 +208,30 @@ fn makes_a_gitlab_pipelines_stages_its_groups_each_after_the_last() {
     assert_eq!(run.finished_at, None);
     assert!(run.groups.iter().all(|group| group.matrix));
 }
+
+#[test]
+fn a_run_with_jobs_to_come_isnt_over() {
+    let run = |name: &str, state| Run {
+        name: name.into(),
+        trigger: None,
+        url: None,
+        state,
+        started_at: None,
+        finished_at: None,
+        groups: Vec::new(),
+    };
+    let mut runs = [
+        run("Website", Some(CheckState::Success)),
+        run("Checks", Some(CheckState::Failure)),
+        run("Build", None),
+        run("Release", Some(CheckState::Pending)),
+    ];
+    // Its jobs so far passed, and the next hasn't been made yet.
+    let passed = check(Some(CheckState::Success));
+    let states: Vec<Check> = [passed].into_iter().chain(runs::going(&runs)).collect();
+    assert_eq!(summary(&states), Some(CheckState::Pending));
+
+    runs::sort_runs(&mut runs);
+    let names: Vec<_> = runs.iter().map(|run| run.name.as_str()).collect();
+    assert_eq!(names, ["Release", "Checks", "Build", "Website"]);
+}
