@@ -1,0 +1,240 @@
+/* The list of conflicted files, and a file one side deleted. */
+
+.files h3 {
+  white-space: nowrap;
+}
+
+.files.conflicts h3 {
+  flex-wrap: wrap;
+}
+
+/* On a line of its own where the words are too long for one. */
+.conflict-list-all {
+  display: inline-flex;
+  gap: var(--space-10);
+  margin-left: auto;
+}
+
+/* How many of the files are fixed. */
+.conflict-list-progress {
+  height: 4px;
+  margin-bottom: var(--space-10);
+  border-radius: var(--radius-xs);
+  background: rgb(var(--overlay-rgb) / 0.08);
+  overflow: hidden;
+}
+
+.conflict-list-progress span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-xs);
+  background: var(--added);
+  transition: width 0.2s ease-out;
+}
+
+/* What's wrong in it, or how it was fixed: it takes the room the buttons leave. */
+.file-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font);
+  font-size: var(--type-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-note + .file-dir {
+  flex: 0 1 auto;
+}
+
+.file.fixed .file-name {
+  color: var(--text-muted);
+}
+
+/* Putting its conflict back: always there, quiet until it's pointed at. */
+.file.fixed .file-action {
+  display: inline-flex;
+  margin-left: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--text-faint);
+}
+
+.file.fixed .file-action:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.file-choices {
+  display: inline-flex;
+  gap: var(--space-4);
+  margin-left: auto;
+  flex: none;
+}
+
+.file-choice {
+  display: inline-flex;
+  align-items: center;
+  /* Even, for its small words: see --cap-pixels. */
+  height: 20px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+}
+
+.file-choice:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* Before the buttons that are always there, so they don't move when it shows. */
+.file.with-choices .file-action {
+  order: 1;
+  margin-left: 0;
+}
+
+.file.with-choices .file-choices {
+  order: 2;
+}
+
+/* Which commit a rebase stopped at. */
+.operation-steps {
+  display: inline-flex;
+  gap: var(--space-4);
+  margin: 0 var(--space-6) 0 var(--space-4);
+  vertical-align: middle;
+}
+
+.operation-steps i {
+  width: 22px;
+  height: 4px;
+  border-radius: var(--radius-xs);
+  background: rgb(var(--overlay-rgb) / 0.16);
+}
+
+.operation-steps i.done {
+  background: var(--added);
+}
+
+.operation-steps i.now {
+  background: var(--warning);
+}
+
+/* A whole file to pick a side of: both sides, next to each other. */
+.conflict-headline {
+  margin: 0;
+  padding: var(--space-10) var(--space-14);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  font-size: var(--type-base);
+  font-weight: 600;
+}
+
+.conflict-whole-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-14);
+  padding: var(--space-14);
+}
+
+.conflict-whole-side {
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+/* The code on the background it has everywhere else, which its colours are made for. */
+.conflict-whole-side .diff-lines {
+  background: var(--bg);
+}
+
+.conflict-side-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-8) var(--space-6) var(--space-12);
+}
+
+.conflict-side-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.conflict-side-name span {
+  margin-left: var(--space-4);
+  font-family: var(--mono);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.mine .conflict-side-name {
+  color: var(--info-text);
+}
+
+.theirs .conflict-side-name {
+  color: var(--purple);
+}
+
+.conflict-side-commit {
+  overflow: hidden;
+  padding: 0 var(--space-12) var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conflict-button {
+  gap: var(--space-6);
+  flex: none;
+}
+
+/* The key that does what the button does. */
+.conflict-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+}
+
+.conflict-deleted {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-height: 92px;
+  padding: var(--space-14);
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+.theirs .conflict-deleted {
+  background: rgb(var(--purple-rgb) / 0.07);
+}
+
+.mine .conflict-deleted {
+  background: rgb(var(--info-rgb) / 0.06);
+}

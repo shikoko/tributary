@@ -6,6 +6,7 @@ use gix::bstr::ByteSlice;
 use serde::Serialize;
 use ts_rs::TS;
 
+use super::conflicts::{ConflictedFile, conflicted_files};
 use crate::error::{Error, Result};
 use crate::git::Git;
 
@@ -18,6 +19,8 @@ pub struct WorktreeStatus {
     pub staged: Vec<FileChange>,
     /// Changes in the working tree, compared to the index, and untracked files.
     pub unstaged: Vec<FileChange>,
+    /// The files a merge or the like left in conflict, and the ones of them already fixed.
+    pub conflicts: Vec<ConflictedFile>,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -206,13 +209,13 @@ fn completed(repo: &gix::Repository, listed: Listed) -> Option<WorktreeStatus> {
                 });
             }
         }
-        let mut conflicted: Vec<String> = index
-            .entries()
+        status.conflicts = conflicted_files(repo, &index);
+        let conflicted: Vec<String> = status
+            .conflicts
             .iter()
-            .filter(|entry| entry.stage_raw() != 0)
-            .map(|entry| entry.path(&index).to_str_lossy().into_owned())
+            .filter(|file| file.fixed.is_none())
+            .map(|file| file.path.clone())
             .collect();
-        conflicted.dedup();
         if !conflicted.is_empty() {
             status
                 .staged
@@ -230,7 +233,8 @@ fn completed(repo: &gix::Repository, listed: Listed) -> Option<WorktreeStatus> {
         }
     }
 
-    if status.staged.is_empty() && status.unstaged.is_empty() {
+    // Files fixed by keeping what was there change nothing, but can still be put back.
+    if status.staged.is_empty() && status.unstaged.is_empty() && status.conflicts.is_empty() {
         return None;
     }
     status.staged.sort_by(|a, b| a.path.cmp(&b.path));

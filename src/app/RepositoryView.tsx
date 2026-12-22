@@ -218,6 +218,15 @@ export function RepositoryView(props: RepositoryViewProps) {
         }}
         showWholeHistory={() => preferences.setFirstParentOnly(false)}
         openDialog={openDialog}
+        onFixConflicts={
+          views.shownDiff?.conflict
+            ? null
+            : () => {
+                // Simple mode has nowhere to fix them.
+                preferences.setSimpleMode(false);
+                views.fixConflicts();
+              }
+        }
       />
       {preferences.simpleMode ? (
         <SimpleView

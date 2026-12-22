@@ -3,6 +3,7 @@ import { commitDetails, commitTemplate, pushedTo, type Action, type LargeFile, t
 import { OpenRepositoryContext } from "../../app/OpenRepository";
 import { branchIssueKey, branchNameFromSummary, fromTemplate, useIssueTracker, withIssueKey } from "../../lib/issues";
 import { describeMeta, type MetaWarning } from "../../lib/unityMeta";
+import { countConflicts } from "../../lib/conflictedFiles";
 import { baseName } from "../../lib/paths";
 import { modKey } from "../../lib/platform";
 import { ContextMenu } from "../ContextMenu";
@@ -169,12 +170,17 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.amend]);
 
+  // git refuses to commit while a file has conflicts. A merge can be committed with nothing
+  // staged: every conflict fixed by keeping what was there.
+  const { total: conflicts, left: conflictsLeft } = countConflicts(snapshot.worktree);
+  const merged = snapshot.operation?.kind === "merge" && conflicts > 0 && conflictsLeft === 0;
   const canCommit =
     !busy &&
     !committing &&
+    conflictsLeft === 0 &&
     draft.summary.trim() !== "" &&
     !untouched &&
-    (stagedCount > 0 || draft.amend) &&
+    (stagedCount > 0 || draft.amend || merged) &&
     !snapshot.bare &&
     target !== "";
   const summary = withKey && !draft.amend && !editing ? withIssueKey(draft.summary.trim(), issueKey) : draft.summary.trim();
@@ -378,7 +384,9 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
             onClick={() => commit()}
             disabled={!canCommit}
             title={
-              stagedCount === 0 && !draft.amend
+              conflictsLeft > 0
+                ? t("commitBox.filesStillHaveConflicts", { count: conflictsLeft })
+                : stagedCount === 0 && !draft.amend && !merged
                 ? t("commitBox.stageTheFilesYouWantTo")
                 : untouched
                   ? t("commitBox.fillInTheTemplateFirst")
@@ -390,15 +398,17 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
             }
           >
             <CommitLabel
-              key={`${target ?? branch}-${draft.amend}-${committing}`}
+              key={`${target ?? branch}-${draft.amend}-${committing}-${conflictsLeft > 0}`}
               start={
                 committing
                   ? t("commitBox.committing")
+                  : conflictsLeft > 0
+                    ? t("commitBox.fixTheConflictsFirst")
                   : draft.amend
                     ? t("commitBox.amendCommit")
-                    : t("commitBox.commitValue", { value: stagedCount > 0 ? t("count.file", { count: stagedCount }) : "" }).trim()
+                    : merged ? t("operationBar.commitMerge") : t("commitBox.commitValue", { value: stagedCount > 0 ? t("count.file", { count: stagedCount }) : "" }).trim()
               }
-              branch={committing || draft.amend ? null : target !== null ? target || "a new branch" : branch}
+              branch={committing || draft.amend || merged || conflictsLeft > 0 ? null : target !== null ? target || "a new branch" : branch}
             />
           </Button>
           <Button
@@ -409,7 +419,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
               const box = menuButton.current?.getBoundingClientRect();
               if (box) setMenu({ x: box.right - 260, y: box.bottom + 2, above: box.top - 2 });
             }}
-            disabled={busy || committing || snapshot.bare}
+            disabled={busy || committing || snapshot.bare || conflictsLeft > 0}
             title={t("commitBox.whereToCommit")}
             aria-label={t("commitBox.whereToCommit")}
             aria-haspopup="menu"

@@ -1,12 +1,15 @@
-import { isUnityYaml, type Action, type DiffSource, type FileChange, type Lock, type Overlap } from "../../api";
+import { isUnityYaml, type Action, type DiffSource, type FileChange, type Lock, type WorktreeStatus } from "../../api";
+import { countConflicts, describeConflict, isKeptOrDeleted, sharedNames, sideHasIt, type ConflictRow } from "../../lib/conflictedFiles";
+import { baseName } from "../../lib/paths";
 import { FileLine } from "../FileLine";
-import { PlusIcon } from "../Icons";
+import { PlusIcon, UndoIcon } from "../Icons";
 import { Button } from "../ui/Button";
 import { t } from "../../i18n";
-import { tx } from "../../i18n/rich";
 
 interface Props {
-  conflicted: FileChange[];
+  /** The files to list: all of them, or the ones the filter finds. */
+  rows: ConflictRow[];
+  status: WorktreeStatus;
   /** What the two sides are called, like "main" and "feat/x". */
   mine: string;
   theirs: string;
@@ -16,63 +19,108 @@ interface Props {
   onOpen: (file: FileChange, source: DiffSource) => void;
   isShown: (path: string, source: DiffSource) => boolean;
   run: (action: Action, options?: { quiet?: boolean }) => void;
-  elsewhereOf?: (path: string) => Overlap | undefined;
   /** Unity's Smart Merge (UnityYAMLMerge), in a Unity project where it's found. */
   smartMerge?: string | null;
 }
 
-/** Conflicted files, each resolved by keeping one side's whole version (best for files that can't be merged), or fixed by hand and staged. */
-const SOURCE: DiffSource = { kind: "unstaged" };
+const UNFIXED: DiffSource = { kind: "unstaged" };
+const FIXED: DiffSource = { kind: "staged" };
 
-export function ConflictList({ conflicted, mine, theirs, busy, lockOf, onFileMenu, onOpen, isShown, run, elsewhereOf, smartMerge }: Props) {
+/**
+ * The files a merge (or a rebase…) left in conflict, with what's wrong in each. A click fixes
+ * one; its buttons take a whole side. The fixed ones stay, ticked, with a way to put the
+ * conflict back.
+ */
+export function ConflictList({ rows, status, mine, theirs, busy, lockOf, onFileMenu, onOpen, isShown, run, smartMerge }: Props) {
+  const { total, left } = countConflicts(status);
+  const toFix = rows.filter((row) => !row.conflict.fixed);
   const resolve = (paths: string[], keep: "mine" | "theirs") => run({ kind: "resolveConflicts", paths, keep });
+  const resolveAll = (keep: "mine" | "theirs") => resolve(toFix.map((row) => row.file.path), keep);
+  const shared = sharedNames(rows.map((row) => row.file.path));
+  /** What taking a side does to a file: for one a side deleted, keeping or deleting it. */
+  const taking = (row: ConflictRow, side: "mine" | "theirs") => {
+    if (isKeptOrDeleted(row.conflict)) return sideHasIt(row.conflict, side) ? t("conflictList.keepTheFile") : t("conflictList.deleteIt");
+    return side === "mine" ? t("conflictList.keepMineSVersion", { mine }) : t("conflictList.takeTheirsSVersion", { theirs });
+  };
   return (
     <section className="files conflicts">
       <h3>
-        {tx("conflictList.conflictsFiles", { files: <span className="hint">{t("count.file", { count: conflicted.length })}</span> })}
-        <span className="spacer" />
-        <Button kind="link" onClick={() => resolve(conflicted.map((file) => file.path), "mine")} disabled={busy} title={t("conflictList.keepMineSVersionOfEvery", { mine })}>
-          {t("conflictList.allMine")}
-        </Button>
-        <Button kind="link" onClick={() => resolve(conflicted.map((file) => file.path), "theirs")} disabled={busy} title={t("conflictList.takeTheirsSVersionOfEvery", { theirs })}>
-          {t("conflictList.allTheirs")}
-        </Button>
+        {t("conflictList.conflicts")}
+        <span className="hint">{t("conflictList.fixedOfTotalFixed", { fixed: total - left, total })}</span>
+        {toFix.length > 0 && (
+          <span className="conflict-list-all">
+            <Button kind="link" onClick={() => resolveAll("mine")} disabled={busy} title={t("conflictList.keepMineSVersionOfEvery", { mine })}>
+              {t("conflictList.allMine")}
+            </Button>
+            <Button kind="link" onClick={() => resolveAll("theirs")} disabled={busy} title={t("conflictList.takeTheirsSVersionOfEvery", { theirs })}>
+              {t("conflictList.allTheirs")}
+            </Button>
+          </span>
+        )}
       </h3>
-      <div className="conflict-help">
-        {t("conflictList.pickAWholeVersionOfEach", { value: smartMerge && conflicted.some((file) => isUnityYaml(file.path)) && t("conflictList.scenesAndPrefabsCanBeMerged") })}
+      <div className="conflict-list-progress" aria-hidden="true">
+        <span style={{ width: `${((total - left) / total) * 100}%` }} />
       </div>
       <ul className="file-list">
-        {conflicted.map((file) => (
-          <FileLine
-            key={file.path}
-            file={file}
-            lock={lockOf(file.path)}
-            elsewhere={elsewhereOf?.(file.path)}
-            onContextMenu={(file, x, y) => onFileMenu(file, x, y, SOURCE)}
-            onOpen={(file) => onOpen(file, SOURCE)}
-            shown={isShown(file.path, SOURCE)}
-            choices={[
-              ...(smartMerge && isUnityYaml(file.path)
-                ? [
-                    {
-                      label: t("conflictList.smartMerge"),
-                      title: t("conflictList.mergeBothVersionsWithUnitysSmart"),
-                      onClick: () => run({ kind: "unitySmartMerge", file: file.path, tool: smartMerge }),
+        {rows.map((row) => {
+          const { file, conflict } = row;
+          const source = conflict.fixed ? FIXED : UNFIXED;
+          const line = {
+            file,
+            note: describeConflict(conflict),
+            withFolder: shared.has(baseName(file.path)),
+            lock: lockOf(file.path),
+            onContextMenu: row.changed ? (file: FileChange, x: number, y: number) => onFileMenu(file, x, y, source) : undefined,
+            onOpen: row.changed ? (file: FileChange) => onOpen(file, source) : undefined,
+            shown: isShown(file.path, source),
+          };
+          if (conflict.fixed) {
+            return (
+              <FileLine
+                key={file.path}
+                {...line}
+                fixed
+                action={{
+                  label: t("conflictList.putTheConflictBack"),
+                  icon: <UndoIcon size={13} />,
+                  onClick: () => run({ kind: "recreateConflicts", paths: [file.path] }),
+                  disabled: busy,
+                }}
+              />
+            );
+          }
+          return (
+            <FileLine
+              key={file.path}
+              {...line}
+              choices={[
+                ...(smartMerge && isUnityYaml(file.path) && !isKeptOrDeleted(conflict)
+                  ? [
+                      {
+                        label: t("conflictList.smartMerge"),
+                        title: t("conflictList.mergeBothVersionsWithUnitysSmart"),
+                        onClick: () => run({ kind: "unitySmartMerge", file: file.path, tool: smartMerge }),
+                        disabled: busy,
+                      },
+                    ]
+                  : []),
+                { label: t("conflictList.mine"), title: taking(row, "mine"), onClick: () => resolve([file.path], "mine"), disabled: busy },
+                { label: t("conflictList.theirs"), title: taking(row, "theirs"), onClick: () => resolve([file.path], "theirs"), disabled: busy },
+              ]}
+              // Fixed in an editor: staged to say so. A file a side deleted is kept or deleted instead.
+              action={
+                isKeptOrDeleted(conflict)
+                  ? undefined
+                  : {
+                      label: t("conflictList.stageMarkAsResolved"),
+                      icon: <PlusIcon size={13} />,
+                      onClick: () => run({ kind: "stage", paths: [file.path] }, { quiet: true }),
                       disabled: busy,
-                    },
-                  ]
-                : []),
-              { label: t("conflictList.mine"), title: t("conflictList.keepMineSVersion", { mine }), onClick: () => resolve([file.path], "mine"), disabled: busy },
-              { label: t("conflictList.theirs"), title: t("conflictList.takeTheirsSVersion", { theirs }), onClick: () => resolve([file.path], "theirs"), disabled: busy },
-            ]}
-            action={{
-              label: t("conflictList.stageMarkAsResolved"),
-              icon: <PlusIcon size={13} />,
-              onClick: () => run({ kind: "stage", paths: [file.path] }, { quiet: true }),
-              disabled: busy,
-            }}
-          />
-        ))}
+                    }
+              }
+            />
+          );
+        })}
       </ul>
     </section>
   );

@@ -5,7 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { CONTROLS, describe as describeAligned, EXCEPT, misaligned } from "../aligned.mjs";
-import { describeOffCentre, moving, offCentre as offInPixels, probe, restore } from "../../e2e/centred.mjs";
+import { describeOffCentre, moved, moving, offCentre as offInPixels, probe, restore } from "../../e2e/centred.mjs";
 import { buildDemos, demoEnv, STUDIO_PULL_REQUEST_CONVERSATIONS, STUDIO_PULL_REQUESTS } from "../demo.mjs";
 import { startLockServer } from "../lfs-locks.mjs";
 import { startPreview } from "../server.mjs";
@@ -141,12 +141,17 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
     // words can be in its middle by their measurements and still be a pixel off (centred.mjs).
     if (frame === page) {
       await page.waitForFunction(`(${moving})() === 0`, null, { timeout: 3000 }).catch(() => {});
-      const measured = await page.evaluate(`(${probe})(${JSON.stringify(CONTROLS)}, ${JSON.stringify(EXCEPT)})`);
+      // Again if something moved before the screenshot was taken.
+      let measured;
       let picture;
-      try {
-        picture = await page.screenshot();
-      } finally {
-        await page.evaluate(`(${restore})()`);
+      for (let [tries, again] = [0, true]; again && tries < 4; tries++) {
+        measured = await page.evaluate(`(${probe})(${JSON.stringify(CONTROLS)}, ${JSON.stringify(EXCEPT)})`);
+        try {
+          picture = await page.screenshot();
+          again = await page.evaluate(`(${moved})()`);
+        } finally {
+          await page.evaluate(`(${restore})()`);
+        }
       }
       found.push(...describeOffCentre(offInPixels(picture, measured)).map((line) => `in pixels: ${line}`));
     }

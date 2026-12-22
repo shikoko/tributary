@@ -1,4 +1,5 @@
-import { cancelAction, WORKTREE_ID, type RepoSnapshot } from "../api";
+import { cancelAction, type RepoSnapshot } from "../api";
+import { countConflicts } from "../lib/conflictedFiles";
 import { usePresence } from "../lib/usePresence";
 import { openInBrowser } from "../lib/weblinks";
 import { CloseIcon } from "../components/Icons";
@@ -55,6 +56,8 @@ interface Props {
   openDialog: (dialog: OpenDialog) => void;
   /** A commit was made from here (without hooks): the message box starts empty again. */
   onCommitted: () => void;
+  /** Open the first file that still has conflicts; null while one is open. */
+  onFixConflicts: (() => void) | null;
   /** What arrived since you were last here (useSinceLastHere), going to a commit, and dismissing it. */
   since: SinceLastHere | null;
   goTo: (id: string) => void;
@@ -74,7 +77,6 @@ export function RepositoryBanners(props: Props) {
   const hook = error?.kind?.kind === "hookFailed" ? error.kind : null;
   const { focus } = highlight;
   const branchLabel = snapshot.headBranch ?? "HEAD";
-  const conflicted = (snapshot.worktree?.unstaged ?? []).filter((file) => file.status === "conflicted").map((file) => file.path);
   const { missing } = props;
   const nothing: Selectable = { ids: [], notIn: null, merges: 0 };
 
@@ -95,9 +97,8 @@ export function RepositoryBanners(props: Props) {
         <OperationBar
           operation={snapshot.operation}
           branch={snapshot.operation.branch ?? branchLabel}
-          conflicts={conflicted.length}
+          conflicts={countConflicts(snapshot.worktree)}
           sides={conflictSides(snapshot)}
-          onKeepAll={(keep) => act({ kind: "resolveConflicts", paths: conflicted, keep })}
           busy={running !== null}
           onContinue={() => act({ kind: "continueOperation" })}
           onSkip={() => act({ kind: "skipCommit" })}
@@ -107,7 +108,7 @@ export function RepositoryBanners(props: Props) {
             if (editing) props.openDialog({ kind: "stopEditing", summary: editing.message.split("\n")[0] });
             else void act({ kind: "abortOperation" });
           }}
-          onShowFiles={() => selection.select(WORKTREE_ID)}
+          onFix={props.onFixConflicts}
         />
       )}
       {snapshot.bisect && (

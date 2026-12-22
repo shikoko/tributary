@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 /**
  * Whether `view` is the one on top of the views over the commit list (a file's changes, a
@@ -29,4 +29,30 @@ export function useCloseOnEscape(onClose: () => void, view?: RefObject<Element |
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose, view]);
+}
+
+/**
+ * Single keys (as `event.key` gives them, like "1" or "e") that do something in the view
+ * `inside` is in: while it's the one on top, with no menu or dialog over it, and not while
+ * typing.
+ */
+export function useViewKeys(inside: RefObject<Element | null>, keys: Record<string, (() => void) | undefined>) {
+  const latest = useRef(keys);
+  useEffect(() => {
+    latest.current = keys;
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      const typing = (event.target as HTMLElement | null)?.closest?.('textarea, select, [contenteditable], input:not([type="checkbox"])');
+      if (typing || document.querySelector(OVER_A_VIEW) || !isTopView(inside.current?.closest(".diff-view") ?? null)) return;
+      const act = latest.current[event.key.toLowerCase()];
+      if (!act) return;
+      event.preventDefault();
+      event.stopPropagation();
+      act();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [inside]);
 }

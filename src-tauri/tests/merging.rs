@@ -7,6 +7,8 @@ use tributary_lib::actions::{Action, MergeMode, Side};
 use tributary_lib::repo::{FileStatus, OperationKind};
 use tributary_lib::{actions, repo};
 
+#[path = "merging/conflicted_files.rs"]
+mod conflicted_files;
 #[path = "merging/conflicts.rs"]
 mod conflicts;
 #[path = "merging/edits.rs"]

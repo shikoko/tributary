@@ -312,6 +312,12 @@ pub async fn conflict_text(path: String, file: String) -> Result<actions::Confli
     blocking(move || actions::conflict_text(&PathBuf::from(path), &file)).await
 }
 
+/// Who changed a conflicted file on each side: the last commit there that did.
+#[tauri::command]
+pub async fn conflict_sides(path: String, file: String) -> Result<actions::ConflictSides> {
+    blocking(move || actions::conflict_sides(&PathBuf::from(path), &file)).await
+}
+
 /// How much space the local copies of Git LFS files take.
 #[tauri::command]
 pub async fn lfs_storage(path: String) -> Result<Option<actions::LfsStorage>> {

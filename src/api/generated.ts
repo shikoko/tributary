@@ -915,6 +915,7 @@ export type Commands = {
   team_activity: { args: { path: string; days: number }; returns: TeamActivity };
   blame_file: { args: { path: string; file: string; at?: string | null }; returns: Blame };
   conflict_text: { args: { path: string; file: string }; returns: ConflictText };
+  conflict_sides: { args: { path: string; file: string }; returns: ConflictSides };
   lfs_storage: { args: { path: string }; returns: LfsStorage | null };
   avatars: {
     args: { path: string; emails: Array<string> };
@@ -1245,6 +1246,23 @@ export type Comparison = {
 };
 
 /**
+ * What each side did to a conflicted file. "Mine" is the checked-out branch, or the branch
+ * being rebased.
+ */
+export type ConflictKind =
+  | "bothChanged"
+  | "mineDeleted"
+  | "theirsDeleted"
+  | "bothDeleted"
+  | "onlyMine"
+  | "onlyTheirs";
+
+/**
+ * The last commit on each side that changed a conflicted file, since the two split.
+ */
+export type ConflictSides = { mine: SideCommit | null; theirs: SideCommit | null };
+
+/**
  * A conflicted file as it is now, with git's conflict markers, to resolve in the app.
  */
 export type ConflictText = {
@@ -1258,6 +1276,31 @@ export type ConflictText = {
    * branch being rebased onto first, and your own commit after it.
    */
   theirsFirst: boolean;
+};
+
+/**
+ * One of the versions git has of a conflicted file.
+ */
+export type ConflictVersion =
+  | "base"
+  | "mine"
+  | "theirs";
+
+/**
+ * A file with conflicts, or one that had them.
+ */
+export type ConflictedFile = {
+  path: string;
+  kind: ConflictKind;
+  /**
+   * How many conflicts there are in its text. None when it isn't text, when it can't be
+   * merged line by line, and once it's fixed.
+   */
+  conflicts: number | null;
+  /**
+   * How it was fixed, or None while it isn't.
+   */
+  fixed: FixedWith | null;
 };
 
 /**
@@ -1311,7 +1354,8 @@ export type DiffSource =
   | { kind: "commit"; id: string }
   | { kind: "staged" }
   | { kind: "unstaged" }
-  | { kind: "range"; from: string; to: string };
+  | { kind: "range"; from: string; to: string }
+  | { kind: "conflict"; from: ConflictVersion; to: ConflictVersion };
 
 export type DiffToolSettings = {
   /**
@@ -1512,6 +1556,15 @@ export type FileStatus =
   | "copied"
   | "untracked"
   | "conflicted";
+
+/**
+ * What a conflicted file was fixed with.
+ */
+export type FixedWith =
+  | "mine"
+  | "theirs"
+  | "deleted"
+  | "edited";
 
 /**
  * A folder that could be checked out.
@@ -2632,9 +2685,28 @@ export type Operation = {
    * be saved as it from the commit box.
    */
   editing: EditingCommit | null;
+  /**
+   * Which of its commits (or patches) a rebase stopped at.
+   */
+  progress: OperationProgress | null;
 };
 
 export type OperationKind = "merge" | "rebase" | "cherryPick" | "revert" | "applyPatches" | "other";
+
+/**
+ * Which commit a rebase, or applying patches, stopped at, and how many there are.
+ */
+export type OperationProgress = {
+  /**
+   * Counted from 1.
+   */
+  step: number;
+  total: number;
+  /**
+   * The first line of its message.
+   */
+  summary: string | null;
+};
 
 /**
  * The latest change to a file on another branch.
@@ -3891,6 +3963,19 @@ export type ShelfFile = {
 export type Side = "mine" | "theirs";
 
 /**
+ * A commit that made one side of a conflict.
+ */
+export type SideCommit = {
+  id: string;
+  summary: string;
+  author: string;
+  /**
+   * When it was written, in seconds since the Unix epoch.
+   */
+  time: number;
+};
+
+/**
  * One of your accounts on a server, to sign in to it as.
  */
 export type SignInAs = {
@@ -4635,6 +4720,10 @@ export type WorktreeStatus = {
    * Changes in the working tree, compared to the index, and untracked files.
    */
   unstaged: Array<FileChange>;
+  /**
+   * The files a merge or the like left in conflict, and the ones of them already fixed.
+   */
+  conflicts: Array<ConflictedFile>;
 };
 
 /**

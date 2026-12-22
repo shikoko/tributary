@@ -15,6 +15,8 @@ import { changedPictures } from "../../lib/embeddedPictures";
 import { describeOwners, useCodeOwners } from "../../lib/codeOwners";
 import { FileKindIcon } from "../FileKindIcon";
 import { ConflictEditor } from "./ConflictEditor";
+import { DeletedConflict } from "./DeletedConflict";
+import { isKeptOrDeleted } from "../../lib/conflictedFiles";
 import { DiffLines, type LineNotes, type LinePicking } from "./DiffLines";
 import { selectAllCode } from "./diffSelection";
 import { ReviewThreads, type ReviewNotes } from "./ReviewThreads";
@@ -199,6 +201,8 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
   const path = target.file.path;
   const slash = path.lastIndexOf("/");
   const conflicted = target.file.status === "conflicted";
+  // One side deleted it: it's kept or deleted, which merge tools don't do.
+  const deletedConflict = target.conflict && isKeptOrDeleted(target.conflict) ? target.conflict : null;
   // SVGs and 3D models stored as text (OBJ, glTF) can show either way: as what they are,
   // or line by line.
   const [modelsAsText, setModelsAsText] = useStoredState("diff.modelsAsText", false);
@@ -295,7 +299,7 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
           </label>
         )}
 
-        {(conflicted || (target.file.status !== "untracked" && !diff?.submodule)) && (
+        {!deletedConflict && (conflicted || (target.file.status !== "untracked" && !diff?.submodule)) && (
           <Button
             kind="outline" className="tool-button"
             onClick={openInTool}
@@ -364,7 +368,9 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
       {/* It scrolls: from the keyboard too, once it has focus. */}
       <div className="diff-body" ref={body} tabIndex={0}>
         {review && elsewhere.length > 0 && <ReviewElsewhere threads={elsewhere} review={review} />}
-        {conflicted && live ? (
+        {deletedConflict ? (
+          <DeletedConflict key={path} repoPath={repoPath} conflict={deletedConflict} mine={sides.mine} theirs={sides.theirs} version={version} run={run} />
+        ) : conflicted && live ? (
           <ConflictEditor repoPath={repoPath} path={path} mine={sides.mine} theirs={sides.theirs} version={version} run={run} />
         ) : error ? (
           <div className="diff-message">

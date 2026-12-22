@@ -21,6 +21,7 @@ import { decodePng } from "./png.mjs";
 export function probe(controls, except) {
   const trimmed = (element) => /trim-both/.test(`${getComputedStyle(element).textBoxTrim ?? ""} ${getComputedStyle(element).textBox ?? ""}`);
   window.__centred = [];
+  window.__centredAt = [];
   // Nothing drawn over the room around the words for the screenshot: no underline below
   // them, no focus ring inside the control, no caret.
   const quiet = document.createElement("style");
@@ -89,6 +90,7 @@ export function probe(controls, except) {
     measure.remove();
     return height;
   };
+  window.__centredAt = found.map(({ label }) => [label, label.getBoundingClientRect()]);
   return found.map(({ control, label, name, classes }) => {
     const box = control.getBoundingClientRect();
     const style = getComputedStyle(control);
@@ -113,6 +115,18 @@ export function probe(controls, except) {
  */
 export function moving() {
   return document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().iterations !== Infinity).length;
+}
+
+/**
+ * In the page: whether words `probe` found have moved since. Something that shows up beside a
+ * control before the screenshot is taken (in the status bar, when git answers) pushes its
+ * words off the place that was measured.
+ */
+export function moved() {
+  return window.__centredAt.some(([label, was]) => {
+    const { left, right, bottom } = label.getBoundingClientRect();
+    return left !== was.left || right !== was.right || bottom !== was.bottom;
+  });
 }
 
 /** In the page: the words `probe` swapped, back. */

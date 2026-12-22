@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FileChange } from "../api";
+import { conflict } from "../test/conflicts";
 import { commitTargets, findTarget, highlightedFirst, isShown, worktreeTargets } from "./diffTargets";
 
 const file = (path: string, status: FileChange["status"] = "modified"): FileChange => ({ path, status, oldPath: null }) as FileChange;
@@ -9,18 +10,21 @@ describe("worktreeTargets", () => {
     const targets = worktreeTargets({
       staged: [file("a.txt")],
       unstaged: [file("b.txt"), file("c.txt", "conflicted"), file("new/", "untracked"), file("d.png", "untracked")],
-    } as never);
+      conflicts: [conflict("c.txt", { conflicts: 2 })],
+    });
     expect(targets.map((target) => [target.file.path, target.source.kind, target.label])).toEqual([
       ["c.txt", "unstaged", "Conflicted"],
       ["a.txt", "staged", "Staged"],
       ["b.txt", "unstaged", "Not staged"],
       ["d.png", "unstaged", "New, not staged"],
     ]);
+    // What's wrong in a conflicted file comes with it.
+    expect(targets.map((target) => target.conflict?.conflicts)).toEqual([2, undefined, undefined, undefined]);
   });
 });
 
 describe("findTarget", () => {
-  const targets = worktreeTargets({ staged: [file("a.txt")], unstaged: [file("b.txt")] } as never);
+  const targets = worktreeTargets({ staged: [file("a.txt")], unstaged: [file("b.txt")], conflicts: [] });
 
   it("finds the file shown from the same side", () => {
     expect(findTarget(targets, { kind: "unstaged" }, "b.txt")).toBe(1);
@@ -32,6 +36,15 @@ describe("findTarget", () => {
 
   it("gives -1 once the file isn't changed", () => {
     expect(findTarget(targets, { kind: "staged" }, "gone.txt")).toBe(-1);
+  });
+});
+
+describe("isShown", () => {
+  it("tells two versions of a conflicted file apart", () => {
+    const shown = { source: { kind: "conflict", from: "mine", to: "theirs" } as const, path: "a.png" };
+    expect(isShown(shown, { kind: "conflict", from: "mine", to: "theirs" }, "a.png")).toBe(true);
+    expect(isShown(shown, { kind: "conflict", from: "base", to: "theirs" }, "a.png")).toBe(false);
+    expect(isShown(shown, { kind: "unstaged" }, "a.png")).toBe(false);
   });
 });
 

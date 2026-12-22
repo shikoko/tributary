@@ -30,6 +30,9 @@ pub(in crate::actions) fn open_in_diff_tool(
             args.push(commit_id(repo, &to)?.to_string());
         }
         DiffSource::Staged => args.push("--cached".into()),
+        DiffSource::Conflict { .. } => {
+            return Err("A conflicted file opens in the merge tool instead.".into());
+        }
         DiffSource::Unstaged => {
             // git has nothing to compare a new file with, and would quietly do nothing.
             let tracked = git.run_with_env(&["ls-files", "--error-unmatch", "--", &file], &LITERAL);

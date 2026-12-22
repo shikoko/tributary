@@ -13,6 +13,7 @@ mod blame;
 mod branches;
 mod changes;
 mod clone;
+mod conflict_sides;
 mod conflicts;
 mod describe;
 mod diff;
@@ -84,11 +85,12 @@ pub use blame::{Blame, BlameCommit, BlameLine, blame};
 pub use branches::{RemoteBranchChoice, UpstreamChoices, upstream_choices};
 pub use changes::pushed_to;
 pub use clone::{CloneOptions, clone_repository, init_repository};
+pub use conflict_sides::{ConflictSides, SideCommit, conflict_sides};
 pub use conflicts::{ConflictText, conflict_text};
 pub use describe::{ActionInfo, Rewrite, Running};
 pub use diff::{
-    DiffLine, DiffSource, FileDiff, Hunk, LineKind, Media, MediaKind, SubmoduleChange,
-    SubmoduleCommit, file_diff,
+    ConflictVersion, DiffLine, DiffSource, FileDiff, Hunk, LineKind, Media, MediaKind,
+    SubmoduleChange, SubmoduleCommit, file_diff,
 };
 pub use diff_tools::{DiffToolSettings, Scope, ToolChoice, diff_tool_settings, set_diff_tool};
 pub use elsewhere::{OtherChange, Overlap, changed_elsewhere};

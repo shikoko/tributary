@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import type { Action, DiffSource, FileChange, FileChecks, Lock, Overlap, RepoSnapshot } from "../api";
 import { ActorNames, useActorNames } from "../lib/actorNames";
 import { useUnitySetup } from "./UnitySettingsRows";
+import { conflictRows } from "../lib/conflictedFiles";
 import { FILTER_FROM, filterFiles } from "../lib/fileFilter";
 import { FileFilter } from "./FileList";
 import { FilesLayoutSwitch } from "./FilesLayoutSwitch";
@@ -64,7 +65,7 @@ export function conflictSides(snapshot: RepoSnapshot): { mine: string; theirs: s
 export function WorktreeDetailsPanel(props: Props) {
   const { snapshot, run, busy, lockOf, onFileMenu, checks } = props;
   const opening = { onOpen: props.onOpenFile, isShown: props.isShown };
-  const status = snapshot.worktree ?? { staged: [], unstaged: [] };
+  const status = snapshot.worktree ?? { staged: [], unstaged: [], conflicts: [] };
   // Many changes can be narrowed down (and then staged or unstaged a folder at a time).
   const [query, setQuery] = useState("");
   const total = status.staged.length + status.unstaged.length;
@@ -73,10 +74,14 @@ export function WorktreeDetailsPanel(props: Props) {
   const actors = useActorNames(snapshot.path, null, null, [...status.staged, ...status.unstaged]);
   // In a Unity project, conflicted scenes and prefabs can be merged with Smart Merge.
   const [unity] = useUnitySetup(snapshot.path);
-  const staged = filtering ? filterFiles(status.staged, query, actors) : status.staged;
-  const allUnstaged = filtering ? filterFiles(status.unstaged, query, actors) : status.unstaged;
-  const conflicted = allUnstaged.filter((file) => file.status === "conflicted");
-  const unstaged = allUnstaged.filter((file) => file.status !== "conflicted");
+  const found = <T extends Pick<FileChange, "path" | "oldPath">>(files: T[]) => (filtering ? filterFiles(files, query, actors) : files);
+  // Conflicted files have a list of their own, where the fixed ones stay until it's committed.
+  const allConflicts = conflictRows(status);
+  const conflicting = new Set(allConflicts.map((row) => row.file.path));
+  const foundConflicts = new Set(found(allConflicts.map((row) => row.file)));
+  const conflicts = allConflicts.filter((row) => foundConflicts.has(row.file));
+  const staged = found(status.staged.filter((file) => !conflicting.has(file.path)));
+  const unstaged = found(status.unstaged.filter((file) => file.status !== "conflicted"));
   const stagedPaths = new Set(status.staged.map((file) => file.path));
   const quietly = (action: Action) => run(action, { quiet: true });
   const elsewhere = new Map(props.overlaps.map((overlap) => [overlap.path, overlap]));
@@ -109,18 +114,19 @@ export function WorktreeDetailsPanel(props: Props) {
         </header>
 
         <div className="details-scroll worktree">
-          {editing ? <EditingCard editing={editing} /> : <ElsewhereWarning overlaps={props.overlaps} onShow={props.onShowCommit} />}
+          {/* Merging is what brings the other branch's changes: no need to say it changed them. */}
+          {editing ? <EditingCard editing={editing} /> : allConflicts.length === 0 && <ElsewhereWarning overlaps={props.overlaps} onShow={props.onShowCommit} />}
           <ChangeWarnings staged={status.staged} unstaged={status.unstaged} lockOf={lockOf} checks={checks} canLock={props.canLock} busy={busy} run={run} />
-          {total > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={staged.length + allUnstaged.length} total={total} />}
-          {conflicted.length > 0 && (
+          {total > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={conflicts.filter((row) => row.changed).length + staged.length + unstaged.length} total={total} />}
+          {conflicts.length > 0 && (
             <ConflictList
-              conflicted={conflicted}
+              rows={conflicts}
+              status={status}
               {...conflictSides(snapshot)}
               busy={busy}
               lockOf={lockOf}
               onFileMenu={onFileMenu}
               run={run}
-              elsewhereOf={elsewhereOf}
               smartMerge={unity?.configuredTool ?? unity?.tools[0] ?? null}
               {...opening}
             />
@@ -134,7 +140,11 @@ export function WorktreeDetailsPanel(props: Props) {
             bulk={
               filtering
                 ? { label: t("worktreeDetails.unstageTheseStagedcount", { stagedCount: staged.length.toLocaleString(locale()) }), onClick: () => quietly({ kind: "unstage", paths: staged.flatMap(paths) }) }
-                : { label: t("worktreeDetails.unstageAll"), onClick: () => quietly({ kind: "unstageAll" }) }
+                : {
+                    label: t("worktreeDetails.unstageAll"),
+                    // While merging, only the files listed here: unstaging everything would call off the merge.
+                    onClick: () => quietly(snapshot.operation ? { kind: "unstage", paths: staged.flatMap(paths) } : { kind: "unstageAll" }),
+                  }
             }
             lockOf={lockOf}
             onFileMenu={onFileMenu}
