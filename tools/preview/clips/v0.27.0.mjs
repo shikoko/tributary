@@ -3,5 +3,6 @@
 import conflicts from "./v0.27.0/conflicts.mjs";
 import files from "./v0.27.0/files.mjs";
 import history from "./v0.27.0/history.mjs";
+import portable from "./v0.27.0/portable.mjs";
 
-export default { ...files, ...conflicts, ...history };
+export default { ...files, ...conflicts, ...history, ...portable };
