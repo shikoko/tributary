@@ -3,8 +3,8 @@ name: Re-run jobs that got no runner
 # GitHub is short of macOS arm64 machines at busy times (afternoons and evenings UTC): a job
 # for one waits about 15 minutes, and is then cancelled before it starts, with "The job was
 # not acquired by Runner of type hosted even after multiple attempts". Its check shows as
-# cancelled or failed, and a build makes no beta or release. When a Checks or Build run
-# finishes like that, this runs its failed jobs again, up to three times
+# cancelled or failed, and a build makes no release, or no Mac version of its beta. When a
+# Checks or Build run finishes like that, this runs its failed jobs again, up to three times
 # (.github/scripts/rerun-without-runner.mjs says when it doesn't). Only GitHub's API is used,
 # never a pull request's code, so runs from forks are handled safely.
 on:

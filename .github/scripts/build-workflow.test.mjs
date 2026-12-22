@@ -1,6 +1,7 @@
 // How the Build workflow (.github/workflows/build.yml) makes and signs the Windows files: in
 // layers, each in jobs of its own, signed for both processors at once, apart from the macOS
-// and Linux builds. Most of it only runs in full on a release, so it's checked here.
+// and Linux builds. And what a beta and a release wait for. Most of it only runs in full on a
+// release, so it's checked here.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -8,6 +9,7 @@ import { parse } from "yaml";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const { jobs } = parse(read("../workflows/build.yml"));
 const action = parse(read("../actions/signpath/action.yml"));
+const buildApp = parse(read("../actions/build-app/action.yml"));
 const artifactConfiguration = read("../signpath/artifact-configuration.xml");
 
 const needs = (id) => [jobs[id].needs ?? []].flat();
@@ -57,11 +59,14 @@ describe("the Windows jobs", () => {
   });
 
   it("don't wait for the macOS or Linux builds, so re-running those signs nothing again", () => {
-    for (const id of windowsJobs) expect([...upstream(id)], id).not.toContain("build");
+    for (const id of windowsJobs) {
+      for (const other of ["mac", "linux"]) expect([...upstream(id)], id).not.toContain(other);
+    }
   });
 
   it("are the only ones that build for Windows", () => {
-    expect(jobs.build.strategy.matrix.include.map((entry) => entry.name)).toEqual(["macOS", "Linux", "Linux ARM"]);
+    expect(jobs.mac.name).toBe("macOS");
+    expect(jobs.linux.strategy.matrix.include.map((entry) => entry.name)).toEqual(["Linux", "Linux ARM"]);
     for (const id of ["windows", "windows-installers", "windows-setup"]) {
       expect(jobs[id].strategy.matrix.include.map(({ name, os, arch }) => [name, os, arch]), id).toEqual([
         ["Windows", "windows-latest", "x64"],
@@ -69,20 +74,80 @@ describe("the Windows jobs", () => {
       ]);
     }
   });
+});
 
-  it("make what the beta and the release publish, before they're published", () => {
-    for (const id of ["beta", "release"]) {
-      expect([...upstream(id)], id).toEqual(expect.arrayContaining(["build", "windows-sign-setup"]));
-      const pattern = glob(downloads(id).find((download) => download.pattern).pattern);
-      const published = [...upstream(id)].flatMap(uploads).filter((name) => pattern.test(name));
-      expect(published.sort(), id).toEqual([
-        "tributary-aarch64-pc-windows-msvc",
-        "tributary-aarch64-unknown-linux-gnu",
-        "tributary-universal-apple-darwin",
-        "tributary-x86_64-pc-windows-msvc",
-        "tributary-x86_64-unknown-linux-gnu",
-      ]);
+describe("the macOS and Linux jobs", () => {
+  it("build the app with the same steps, each for its own targets", () => {
+    const given = Object.keys(buildApp.inputs);
+    const required = given.filter((name) => buildApp.inputs[name].required);
+    for (const id of ["mac", "linux"]) {
+      const { with: inputs } = steps(id).find((step) => step.uses === "./.github/actions/build-app");
+      expect(given, id).toEqual(expect.arrayContaining(Object.keys(inputs)));
+      expect(Object.keys(inputs), id).toEqual(expect.arrayContaining(required));
+      expect(inputs["signing-key"], id).toBe("${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}");
+      expect(jobs[id].environment, id).toContain("'release' || 'test-build'");
     }
+  });
+});
+
+const WINDOWS_AND_LINUX = [
+  "tributary-aarch64-pc-windows-msvc",
+  "tributary-aarch64-unknown-linux-gnu",
+  "tributary-x86_64-pc-windows-msvc",
+  "tributary-x86_64-unknown-linux-gnu",
+];
+const MAC = "tributary-universal-apple-darwin";
+
+describe("what's published", () => {
+  /** The installers a job publishes: those it downloads that a job it waits for uploads. */
+  const published = (id) => {
+    const built = [...upstream(id)].flatMap(uploads);
+    return downloads(id)
+      .flatMap(({ name, pattern }) => built.filter((other) => (name ? other === name : glob(pattern).test(other))))
+      .sort();
+  };
+
+  it("is every system's, in a release", () => {
+    expect(needs("release")).toEqual(expect.arrayContaining(["mac", "linux", "windows-sign-setup"]));
+    expect(published("release")).toEqual([...WINDOWS_AND_LINUX, MAC].sort());
+  });
+
+  it("is Windows' and Linux's in a beta, which doesn't wait for the Mac", () => {
+    expect([...upstream("beta")]).toEqual(expect.arrayContaining(["linux", "windows-sign-setup"]));
+    expect([...upstream("beta")]).not.toContain("mac");
+    expect(published("beta")).toEqual(WINDOWS_AND_LINUX);
+    // It leaves the Mac's out by name too, as they may be there already.
+    for (const { pattern } of downloads("beta")) expect(glob(pattern).test(MAC), pattern).toBe(false);
+  });
+
+  it("is then the Mac's, added to the beta once it's out", () => {
+    expect(needs("beta-mac")).toEqual(expect.arrayContaining(["mac", "beta"]));
+    expect(published("beta-mac")).toEqual([MAC]);
+  });
+
+  it("only ever comes from develop, for a beta, and main, for a release", () => {
+    for (const id of ["beta", "beta-mac"]) expect(jobs[id].if, id).toBe("github.ref == 'refs/heads/develop'");
+    expect(jobs.release.if).toBe("github.ref == 'refs/heads/main'");
+  });
+
+  it("isn't held back by the Mac in what only needs Linux's files", () => {
+    for (const id of ["flatpak", "flatpak-check", "fedora"]) expect([...upstream(id)], id).not.toContain("mac");
+  });
+});
+
+describe("the beta channels", () => {
+  const app = read("../../src-tauri/src/updates.rs");
+  const channel = (constant) => app.match(new RegExp(`const ${constant}: &str =\\s*"[^"]*/updates/([^"]+)"`))[1];
+  const commands = (id) => steps(id).map((step) => step.run ?? "").join("\n");
+
+  it("are the ones the app reads, each pointed once its systems have their files", () => {
+    expect(commands("beta")).toContain(`offer-beta.sh "$TAG" ${channel("BETA_WINDOWS_LINUX")}\n`);
+    expect(commands("beta")).not.toContain(`offer-beta.sh "$TAG" ${channel("BETA")}`);
+    expect(commands("beta-mac")).toContain(`offer-beta.sh "$TAG" ${channel("BETA")}`);
+  });
+
+  it("are both pointed at a release", () => {
+    expect(commands("release")).toContain(`beta-channel.sh latest.json ${channel("BETA_WINDOWS_LINUX")} ${channel("BETA")}`);
   });
 });
 

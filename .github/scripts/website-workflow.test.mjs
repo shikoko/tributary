@@ -31,7 +31,7 @@ describe("Pack", () => {
 });
 
 describe("Build", () => {
-  const pattern = read("../workflows/build.yml").match(/grep -qvE '([^']+)' <<<"\$changed"/)[1];
+  const pattern = read("anything-to-build.sh").match(/grep -qvE '([^']+)' <<<"\$changed"/)[1];
   /** Whether Build would make a beta for a merge that changed only `file`. */
   const makesBeta = (file) => {
     try {
