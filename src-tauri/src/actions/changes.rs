@@ -172,6 +172,37 @@ pub(super) fn discard_all(repo: &gix::Repository, git: &Git, extra: &mut Extra) 
 /// Take the changes to `paths` (all of them when there are none) out of the working tree,
 /// untracked files too, and keep them under [`DISCARDED`] for undo (in `extra.backup`).
 fn stash_away(repo: &gix::Repository, git: &Git, paths: &[&str], extra: &mut Extra) -> Result<()> {
+    // Hundreds of files at once would be too long for one command line on Windows, so they
+    // go in batches, each kept on its own.
+    let batches: Vec<&[&str]> = if paths.is_empty() {
+        vec![&[]]
+    } else {
+        in_batches(paths).collect()
+    };
+    let reference = format!("{DISCARDED}{}", now_millis());
+    let mut kept = 0;
+    for batch in batches {
+        match stash_batch_away(git, batch, &kept_part(&reference, kept)) {
+            Ok(true) => kept += 1,
+            Ok(false) => {}
+            Err(error) => {
+                // All or nothing: the batches before it go back.
+                let _ = put_back(repo, git, &reference);
+                return Err(error);
+            }
+        }
+    }
+    if kept == 0 {
+        return Err(said!("failed.thereWereNoChangesToDiscard").into());
+    }
+    forget_old_discards(repo, git);
+    extra.backup = Some(reference);
+    Ok(())
+}
+
+/// Take the changes to `paths` (all of them when there are none) away, and keep them at
+/// `reference`. False when they have none.
+fn stash_batch_away(git: &Git, paths: &[&str], reference: &str) -> Result<bool> {
     let before = stash_top(git);
     // A stash keeps the changes (untracked files too) and removes them in one go.
     let mut args = vec![
@@ -192,15 +223,21 @@ fn stash_away(repo: &gix::Repository, git: &Git, paths: &[&str], extra: &mut Ext
         git.run_with_env(&args, &LITERAL)?;
     }
     let Some(stash) = stash_top(git).filter(|top| Some(top) != before.as_ref()) else {
-        return Err(said!("failed.thereWereNoChangesToDiscard").into());
+        return Ok(false);
     };
     // Keep it out of the stash list, where it would only be in the way.
-    let reference = format!("{DISCARDED}{}", now_millis());
-    git.run(&["update-ref", &reference, stash.trim()])?;
+    git.run(&["update-ref", reference, stash.trim()])?;
     git.run(&["stash", "drop", "--quiet"])?;
-    forget_old_discards(repo, git);
-    extra.backup = Some(reference);
-    Ok(())
+    Ok(true)
+}
+
+/// Where the `part`th batch of changes discarded together is kept: the first at `reference`
+/// itself, the others beside it.
+fn kept_part(reference: &str, part: usize) -> String {
+    match part {
+        0 => reference.to_owned(),
+        _ => format!("{reference}.{part}"),
+    }
 }
 
 /// Put back changes thrown away by [`Action::DiscardFiles`].
@@ -212,18 +249,31 @@ pub(super) fn restore_discarded(
     if !reference.starts_with(DISCARDED) || ref_id(repo, &reference).is_none() {
         return Err(said!("failed.thoseChangesArentKeptAnyMore").into());
     }
-    match git.run(&["stash", "apply", "--quiet", "--index", &reference]) {
-        Err(error)
-            if error.to_string().contains("--index") || error.to_string().contains("index") =>
-        {
-            git.run(&["stash", "apply", "--quiet", &reference])?;
-        }
-        result => {
-            result?;
-        }
-    }
-    git.run(&["update-ref", "-d", &reference])?;
+    put_back(repo, git, &reference)?;
     Ok(said!("done.putTheDiscardedChangesBack"))
+}
+
+/// Put back every batch of changes kept at `reference`, the last one first: when one can't be,
+/// `reference` is still there to try again with.
+fn put_back(repo: &gix::Repository, git: &Git, reference: &str) -> Result<()> {
+    let parts: Vec<String> = (0..)
+        .map(|part| kept_part(reference, part))
+        .take_while(|part| ref_id(repo, part).is_some())
+        .collect();
+    for part in parts.iter().rev() {
+        match git.run(&["stash", "apply", "--quiet", "--index", part]) {
+            Err(error)
+                if error.to_string().contains("--index") || error.to_string().contains("index") =>
+            {
+                git.run(&["stash", "apply", "--quiet", part])?;
+            }
+            result => {
+                result?;
+            }
+        }
+        git.run(&["update-ref", "-d", part])?;
+    }
+    Ok(())
 }
 
 /// Add patterns (like `*.log` or `Saved/`) to the repository's `.gitignore`.

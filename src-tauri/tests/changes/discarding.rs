@@ -51,6 +51,55 @@ fn discards_files_and_puts_them_back() {
     );
 }
 
+/// Hundreds of files, more than fit on one command line on Windows, among others that stay.
+#[test]
+fn discards_hundreds_of_files_and_puts_them_all_back() {
+    let mut repo = TempRepo::new("discard-hundreds");
+    with_identity(&repo);
+    let folder = "Content/__ExternalActors__/Maps/TheForgottenHarbour/0/AB";
+    std::fs::create_dir_all(repo.path().join(folder)).unwrap();
+    let path = |n: usize| format!("{folder}/ACTOR{n:040}.uasset");
+    for n in 0..400 {
+        std::fs::write(repo.path().join(path(n)), "original").unwrap();
+    }
+    repo.git(&["add", "-A"]);
+    repo.commit("keep.txt", "keep");
+    // The last hundred are new, and some are staged.
+    for n in 0..500 {
+        std::fs::write(repo.path().join(path(n)), format!("edited {n}")).unwrap();
+    }
+    repo.git(&["add", "--", &path(0), &path(450)]);
+    std::fs::write(repo.path().join("keep.txt"), "also edited").unwrap();
+    let paths: Vec<String> = (0..500).map(path).collect();
+    assert!(paths.iter().map(String::len).sum::<usize>() > 32_000);
+
+    let discarded = outcome(
+        &repo,
+        Action::DiscardFiles {
+            paths: paths.clone(),
+        },
+    );
+    assert_eq!(discarded.message, "Discarded the changes to 500 files");
+    assert!((0..400).all(|n| read(&repo, &path(n)) == "original"));
+    assert!((400..500).all(|n| !repo.path().join(path(n)).exists()));
+    assert_eq!(read(&repo, "keep.txt"), "also edited");
+    assert_eq!(stash_count(&repo), 0);
+
+    let reference = discarded.backup.expect("kept for undo");
+    run(
+        &repo,
+        Action::RestoreDiscarded {
+            reference: reference.clone(),
+        },
+    )
+    .unwrap();
+    assert!((0..500).all(|n| read(&repo, &path(n)) == format!("edited {n}")));
+    assert_eq!(read(&repo, "keep.txt"), "also edited");
+    // Nothing is left behind of any batch.
+    assert_eq!(repo.git(&["for-each-ref", "refs/tributary/discarded/"]), "");
+    assert!(run(&repo, Action::RestoreDiscarded { reference }).is_err());
+}
+
 #[test]
 fn discards_everything_and_puts_it_back() {
     let mut repo = TempRepo::new("discard-all");
