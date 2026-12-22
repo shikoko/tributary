@@ -73,11 +73,25 @@ it("the newest version is the newest that's out, by its number", () => {
   expect(newestVersion([])).toBeUndefined();
 });
 
-describe("the workflow", () => {
-  it("runs it every half hour, and may re-run jobs", () => {
-    const { on, permissions, jobs } = workflow("retry-mac-beta");
-    expect(on.schedule).toEqual([{ cron: "11,41 * * * *" }]);
-    expect(permissions).toEqual({ contents: "read", actions: "write" });
+describe("the workflows", () => {
+  const permissions = { contents: "read", actions: "write" };
+
+  it("run it when a build of develop ends, however it ended, after its jobs without a runner are re-run", () => {
+    const { on, jobs } = workflow("rerun-without-runner");
+    expect(on.workflow_run).toEqual({ workflows: expect.arrayContaining([workflow("build").name]), types: ["completed"] });
+    const retry = jobs["mac-beta"];
+    expect(retry.needs).toBe("rerun");
+    // Without !cancelled(), it would be skipped whenever the job before it is.
+    expect(retry.if).toBe("${{ !cancelled() && github.event.workflow_run.name == 'Build' && github.event.workflow_run.head_branch == 'develop' }}");
+    expect(retry.permissions).toEqual(permissions);
+    const [, minutes] = /^node \.github\/scripts\/retry-mac-beta\.mjs --wait (\d+)$/.exec(retry.steps.at(-1).run);
+    expect(retry["timeout-minutes"]).toBeGreaterThan(Number(minutes) + 5);
+  });
+
+  it("run it by hand and by the clock too", () => {
+    const { on, permissions: allowed, jobs } = workflow("retry-mac-beta");
+    expect(on).toEqual({ schedule: [{ cron: "11,41 * * * *" }], workflow_dispatch: null });
+    expect(allowed).toEqual(permissions);
     expect(jobs.retry.steps.at(-1).run).toBe("node .github/scripts/retry-mac-beta.mjs");
   });
 
@@ -90,10 +104,12 @@ describe("the script", () => {
   let server;
   let answers;
   let requests;
+  let onRequest;
   const base64 = (value) => ({ content: Buffer.from(JSON.stringify(value)).toString("base64") });
 
   beforeEach(async () => {
     requests = [];
+    onRequest = undefined;
     answers = {
       "GET releases": [{ tag_name: "v0.3.0-beta.4", draft: false, target_commitish: "abc" }, { tag_name: "v0.3.0-beta.2", draft: false, target_commitish: "aaa" }],
       "GET contents/beta/latest.json": base64({ version: "0.3.0-beta.2" }),
@@ -109,6 +125,7 @@ describe("the script", () => {
       const commit = url.searchParams.get("head_sha");
       if (commit) answer = { workflow_runs: answer.workflow_runs.filter((run) => run.head_sha === commit) };
       response.writeHead(answer ? 200 : 404, { "Content-Type": "application/json" }).end(JSON.stringify(answer ?? { message: "Not Found" }));
+      onRequest?.(call);
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   });
@@ -134,6 +151,38 @@ describe("the script", () => {
     expect((await run()).output).toContain("still going");
     answers["GET contents/beta/latest.json"] = base64({ version: "0.3.0-beta.4" });
     expect((await run()).output).toContain("the newest version");
+    expect(started()).toEqual([]);
+  });
+
+  it("waits before it starts one, when asked to", async () => {
+    const began = Date.now();
+    const result = await run("--wait", "0.01");
+    expect(Date.now() - began).toBeGreaterThanOrEqual(600);
+    expect(result.output).toContain("Looking again in 0.01 minutes, before starting the Mac build of 0.3.0-beta.4.");
+    expect(started()).toEqual(["POST actions/runs/40/rerun-failed-jobs"]);
+  });
+
+  it("starts nothing when a build of develop started while it waited", async () => {
+    onRequest = (call) => {
+      if (call === "GET actions/runs/40/jobs") answers["GET actions/workflows/build.yml/runs"].workflow_runs[0].status = "in_progress";
+    };
+    const result = await run("--wait", "0.01");
+    expect(result).toMatchObject({ passed: true, output: expect.stringContaining("still going") });
+    expect(started()).toEqual([]);
+  });
+
+  it("doesn't wait when there's nothing to start", async () => {
+    answers["GET contents/beta/latest.json"] = base64({ version: "0.3.0-beta.4" });
+    // Longer than the test may take.
+    expect(await run("--wait", "15")).toEqual({ passed: true, output: "::notice::Macs are offered 0.3.0-beta.4, the newest version.\n" });
+  });
+
+  it("refuses a wait that isn't a number, and an option it doesn't know", async () => {
+    for (const args of [["--wait", "soon"], ["--dryrun"]]) {
+      const result = await run(...args);
+      expect(result.passed, args.join(" ")).toBe(false);
+      expect(result.output).toContain("::error::");
+    }
     expect(started()).toEqual([]);
   });
 

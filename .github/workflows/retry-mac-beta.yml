@@ -1,9 +1,11 @@
 name: Retry the beta's Mac version
 
 # A beta comes out for Windows and Linux without waiting for its Mac version (build.yml), which
-# GitHub can be short of machines for. Until Macs are offered the newest beta, this starts what's
-# left of its build again every half hour: the Mac build, and adding it to the beta.
-# .github/scripts/retry-mac-beta.mjs says when it doesn't. It can also be started by hand.
+# GitHub can be short of machines for. Until Macs are offered the newest beta, what's left of
+# its build is started again each time a build of develop ends (rerun-without-runner.yml): the
+# Mac build, and adding it to the beta. .github/scripts/retry-mac-beta.mjs says when it isn't.
+# This does the same by hand, and by the clock in case an end was missed. GitHub starts
+# scheduled workflows hours late, or not at all, so nothing depends on it.
 on:
   schedule:
     - cron: "11,41 * * * *"
