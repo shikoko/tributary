@@ -72,6 +72,7 @@ fn generate() -> String {
     c.visit::<git::Progress>();
     c.visit::<git::askpass::GitPrompt>();
     c.visit::<updates::DownloadProgress>();
+    c.visit::<crate::watch::RepoChanged>();
     c.visit::<crate::custom_commands::CommandOutput>();
 
     let commands = commands(&collect.config);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { activityLog, onActivity, onOpenFolder, onRepoChanged, stopWatching, watchRepository, type LogEntry } from "../api";
+import { activityLog, onActivity, onOpenFolder, onRepoChanged, stopWatching, watchRepository, type LogEntry, type RepoChanged } from "../api";
 import { ACTIVITY_SIZE } from "./constants";
 import { keepFailure } from "../lib/problems";
 
@@ -87,11 +87,11 @@ export type ActivityLog = ReturnType<typeof useActivityLog>;
 
 /**
  * Watch the repository at `path` for changes made outside the app (an editor, the terminal,
- * an agent), calling `onChange` after each burst of them. Without a repository, nothing is
- * watched. If watching isn't possible (too many folders, say), coming back to the window
+ * an agent), calling `onChange` after each burst of them, Tributary's own too, with when
+ * they were. Without a repository, nothing is watched. If watching isn't possible (too many folders, say), coming back to the window
  * still picks changes up.
  */
-export function useRepositoryWatch(path: string | null, onChange: () => void) {
+export function useRepositoryWatch(path: string | null, onChange: (changed: RepoChanged) => void) {
   const handler = useRef(onChange);
   handler.current = onChange;
   const watched = useRef(path);
@@ -99,5 +99,5 @@ export function useRepositoryWatch(path: string | null, onChange: () => void) {
   useEffect(() => {
     (path ? watchRepository(path) : stopWatching()).catch(keepFailure("watching the repository for changes"));
   }, [path]);
-  useSubscription(() => onRepoChanged((changed) => changed === watched.current && handler.current()));
+  useSubscription(() => onRepoChanged((changed) => changed.path === watched.current && handler.current(changed)));
 }

@@ -1,17 +1,21 @@
 //! Waiting for a background refresh of a working tree's index, and counting the git
 //! commands running.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, LazyLock, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use super::Git;
 
 /// The working trees whose index is being refreshed in the background (see
 /// `repo::status`), and a way to wait until that's done.
 static REFRESHING: LazyLock<(Mutex<HashSet<PathBuf>>, Condvar)> = LazyLock::new(Default::default);
+
+/// The working trees whose index was refreshed in the background, and when the index the
+/// refresh left there was written.
+static REFRESHED: LazyLock<Mutex<HashMap<PathBuf, SystemTime>>> = LazyLock::new(Default::default);
 
 /// The same folder however it's written (a symlinked temporary folder, say).
 fn same_folder(path: &Path) -> PathBuf {
@@ -34,6 +38,27 @@ pub(crate) fn refreshing_index(workdir: &Path) -> Option<RefreshingIndex> {
     // Made only when it's this refresh's to end: one made and dropped here would end the
     // refresh under way (and, while the lock is held, never get it).
     inserted.then(|| RefreshingIndex(folder))
+}
+
+impl RefreshingIndex {
+    /// The refresh wrote the index (at `written`), and nothing in it is new: it had been read
+    /// as it was just before.
+    pub(crate) fn wrote(&self, written: SystemTime) {
+        REFRESHED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(self.0.clone(), written);
+    }
+}
+
+/// When the last background refresh of `workdir`'s index that brought nothing new wrote it:
+/// an index written then says what was read before it.
+pub(crate) fn refreshed_index(workdir: &Path) -> Option<SystemTime> {
+    REFRESHED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&same_folder(workdir))
+        .copied()
 }
 
 impl Drop for RefreshingIndex {

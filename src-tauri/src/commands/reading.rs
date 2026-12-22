@@ -54,7 +54,8 @@ pub async fn commit_details(path: String, id: String) -> Result<repo::CommitDeta
 }
 
 /// Watch the open repository for changes made outside the app, emitting `repo-changed`
-/// (with its path) after each burst of them. Replaces the repository watched before.
+/// (a [`crate::watch::RepoChanged`]) after each burst of them. Replaces the repository
+/// watched before.
 #[tauri::command]
 pub async fn watch_repository(
     app: AppHandle,
@@ -63,8 +64,8 @@ pub async fn watch_repository(
 ) -> Result<()> {
     let workdir = PathBuf::from(&path);
     let emitter = app.clone();
-    crate::watch::watch(&state, &workdir, move || {
-        let _ = emitter.emit("repo-changed", path.clone());
+    crate::watch::watch(&state, &workdir, move |burst| {
+        let _ = emitter.emit("repo-changed", burst.of(path.clone()));
     })
     .map_err(Into::into)
 }

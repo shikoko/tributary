@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RepoSnapshot, WorktreeStatus } from "../api";
 import { act, later } from "../test/interface";
 import { useRepository, type RepositoryEvents } from "./useRepository";
@@ -149,5 +149,69 @@ describe("reading only the uncommitted changes again", () => {
     });
     expect(repo.current.snapshot).toBeNull();
     expect(repo.current.busy).toBeNull();
+  });
+});
+
+describe("when what's on screen was read", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    for (const fake of [api.openRepository, api.uncommittedChanges, ...Object.values(events)]) fake.mockReset();
+    vi.useFakeTimers({ toFake: ["Date"], now: 1000 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("is when loading it began, not when it ended", async () => {
+    const repo = await opened();
+    expect(repo.current.readAt.current).toEqual({ files: 1000, history: 1000 });
+    vi.setSystemTime(2000);
+    const slow = later<RepoSnapshot>();
+    api.openRepository.mockReturnValue(slow.promise);
+    let done!: Promise<void>;
+    act(() => {
+      done = repo.current.load("/game", "refresh");
+    });
+    // Until it's on screen, what is was read before.
+    expect(repo.current.readAt.current).toEqual({ files: 1000, history: 1000 });
+    vi.setSystemTime(3000);
+    await act(async () => {
+      slow.resolve(snapshot());
+      await done;
+    });
+    expect(repo.current.readAt.current).toEqual({ files: 2000, history: 2000 });
+  });
+
+  it("is later for the uncommitted changes, read again on their own", async () => {
+    const repo = await opened();
+    vi.setSystemTime(2000);
+    api.uncommittedChanges.mockResolvedValue(changes("b.txt"));
+    await act(() => repo.current.loadChanges("/game"));
+    expect(repo.current.readAt.current).toEqual({ files: 2000, history: 1000 });
+  });
+
+  it("stays when loading it failed", async () => {
+    const repo = await opened();
+    vi.setSystemTime(2000);
+    api.openRepository.mockRejectedValue(new Error("gone"));
+    await act(() => repo.current.load("/game", "refresh"));
+    expect(repo.current.readAt.current).toEqual({ files: 1000, history: 1000 });
+  });
+
+  it("is never for the uncommitted changes, until they follow the history when opening", async () => {
+    const repo = await opened();
+    vi.setSystemTime(2000);
+    const slow = later<RepoSnapshot>();
+    api.openRepository.mockResolvedValueOnce(snapshot({ worktree: null })).mockReturnValueOnce(slow.promise);
+    let done!: Promise<void>;
+    await act(async () => {
+      done = repo.current.load("/game", "open");
+    });
+    expect(repo.current.readAt.current).toEqual({ files: 0, history: 2000 });
+    await act(async () => {
+      slow.resolve(snapshot());
+      await done;
+    });
+    expect(repo.current.readAt.current).toEqual({ files: 2000, history: 2000 });
   });
 });

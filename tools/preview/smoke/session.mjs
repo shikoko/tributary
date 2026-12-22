@@ -213,6 +213,9 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
     if (await page.locator(".toast").count()) await page.locator(".toast span").first().click();
     await page.locator(".toast").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
   };
+  /** What the watcher reports when the repository at `path` changes: its files and its history just now, or `at` those times. */
+  session.reportChange = (path, at = { files: Date.now(), history: Date.now() }) =>
+    page.evaluate((changed) => window.__PREVIEW__.emit("repo-changed", changed), { path, files: null, history: null, ...at });
   session.row = (text) => page.locator(".commit-row", { hasText: text }).first();
   /** Scroll the commit list to its end (only the rows on screen are drawn), or back to the top. */
   session.scrollList = (where) => page.locator(".list-scroller").evaluate((element, end) => element.scrollTo(0, end ? element.scrollHeight : 0), where === "end");

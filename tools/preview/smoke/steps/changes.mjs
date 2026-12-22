@@ -2,10 +2,11 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import outsideChanges from "./changes/outside.mjs";
 import selectedText from "./changes/selected-text.mjs";
 import severalFiles from "./changes/several-files.mjs";
 
-export default async function ({ page, demos, folder, step, accessible, expect, dismissToast, row, openNotebook }) {
+export default async function ({ page, demos, folder, step, accessible, expect, dismissToast, row, openNotebook, reportChange }) {
   // The editor kit as the history steps leave it, updated: the demo has it a version behind,
   // as after a pull, which no discard puts right.
   execFileSync("git", ["-C", demos.notebook, "submodule", "update", "--quiet"]);
@@ -151,6 +152,7 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
 
   await selectedText({ page, demos, step, accessible, expect, dismissToast });
   await severalFiles({ page, demos, step, accessible, expect, dismissToast });
+  await outsideChanges({ page, demos, step, expect, dismissToast, reportChange });
 
   await step("keeps chosen lines while your changes are read again, and lets go of ones that changed", async () => {
     const store = join(demos.notebook, "src", "store.ts");
@@ -185,7 +187,7 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
         await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       });
     // A file saved in an editor: the app is told the repository changed.
-    const saved = () => readAgain(() => page.evaluate((path) => window.__PREVIEW__.emit("repo-changed", path), demos.notebook));
+    const saved = () => readAgain(() => reportChange(demos.notebook));
 
     await version.locator(".diff-number").nth(1).click();
     expect(await chosen(version), "the line wasn't chosen");
