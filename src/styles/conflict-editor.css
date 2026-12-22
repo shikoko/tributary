@@ -16,8 +16,9 @@
   top: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-6) var(--space-10);
   padding: var(--space-8) var(--space-14);
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel);
@@ -59,6 +60,11 @@
 
 .conflict-bar .spacer {
   flex: 1;
+}
+
+/* At the end of the line, also when it's one of its own. */
+.conflict-bar .spacer + * {
+  margin-left: auto;
 }
 
 .conflict-segments {

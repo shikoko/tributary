@@ -67,12 +67,19 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
       await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click({ timeout: 15_000 });
       await heading.waitFor({ timeout: 10_000 });
     };
+    // In a smaller window, and with more than one conflict: the bar over the file has the most in it.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const stopped = read("src/store.ts");
+    writeFileSync(join(folder, "src/store.ts"), `${stopped}${"<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> smoke/version\n\n".repeat(2)}`);
     try {
       for (const code of codes) {
         await page.evaluate((code) => localStorage.setItem("tributary.language", JSON.stringify(code)), code);
         await reload(code);
+        await file("store.ts").locator(".file-name").click();
+        await page.locator(".conflict-card").nth(2).waitFor({ timeout: 10_000 });
         const cut = await page.evaluate(() =>
-          [...document.querySelectorAll(".operation-bar, .details .conflicts h3")].flatMap((row) => {
+          [...document.querySelectorAll(".operation-bar, .details .conflicts h3, .conflict-bar")].flatMap((row) => {
             const { right } = row.getBoundingClientRect();
             return [...row.querySelectorAll("*")].filter((each) => each.getBoundingClientRect().right > right + 0.5).map((each) => each.textContent);
           }),
@@ -80,6 +87,8 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
         expect(cut.length === 0, `in ${code}, cut off: "${cut.join('", "')}"`);
       }
     } finally {
+      writeFileSync(join(folder, "src/store.ts"), stopped);
+      await page.setViewportSize(size);
       await page.evaluate(() => localStorage.removeItem("tributary.language"));
       await reload("en");
     }

@@ -113,7 +113,11 @@ export function FileLine({ file, action, choices, lock, highlighted, onContextMe
           <BranchIcon size={11} />
         </span>
       )}
-      {note && <span className="file-note">{note}</span>}
+      {note && (
+        <span className="file-note" title={note}>
+          {note}
+        </span>
+      )}
       {dir && (!note || withFolder) && (
         <span className={`file-dir${actorName ? " actor" : ""}`}>
           <bdi>{dir}</bdi>
