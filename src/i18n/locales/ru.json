@@ -1338,6 +1338,8 @@
   "updateDialog.downloadingPercent": "Загрузка… {percent} %",
   "updateDialog.valueRestartingInstallsItAsSoon": "{value}При перезапуске обновление установится, как только завершатся все команды Git. Вкладки откроются там, где вы остановились. Если выберете «Позже», обновление установится при выходе из Tributary.",
   "updateDialog.youHaveVersionCurrent": "У вас версия {current}. ",
+  "updateDialog.valueThePortableVersionDoesntUpdate": "{value}Портативная версия не обновляется автоматически. Скачайте новую версию, закройте Tributary и замените файлы программы файлами из нового архива. Ваши настройки сохранятся.",
+  "updateDialog.download": "Скачать",
   "aboutDialog.whatsNew": "Что нового",
   "aboutDialog.restartingWhenGitIsDone": "Перезапуск после завершения работы Git…",
   "aboutDialog.waitingForAGitCommandTo": "Ждём завершения команды Git",
