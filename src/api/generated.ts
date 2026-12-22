@@ -4598,7 +4598,7 @@ export type UnseenCommits = {
 };
 
 /**
- * A newer version that can be installed.
+ * A newer version, to install or (for the portable version) to download.
  */
 export type UpdateInfo = {
   version: string;
@@ -4618,6 +4618,10 @@ export type UpdateInfo = {
    * Downloaded (and its signature checked), ready to install.
    */
   ready: boolean;
+  /**
+   * Where its .zip is, when this copy is the portable version: Tributary can't install it.
+   */
+  portable: string | null;
 };
 
 /**

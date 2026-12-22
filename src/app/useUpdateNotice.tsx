@@ -7,13 +7,13 @@ import { t } from "../i18n";
 /**
  * Says when a new version is ready to install (it's downloaded as soon as it's found, a few
  * seconds after opening), with a button to restart into it: or, if it couldn't be
- * downloaded, that it's out. Once for each version.
+ * downloaded, or this is the portable version, that it's out. Once for each version.
  */
 export function useUpdateNotice(updates: Updates, notify: (toast: ToastMessage) => void, showUpdate: () => void) {
   const told = useRef(new Set<string>());
   const version = updates.available?.version ?? null;
   const { ready, restart } = updates;
-  const failed = updates.error?.step === "download";
+  const byHand = updates.error?.step === "download" || Boolean(updates.available?.portable);
   useEffect(() => {
     if (!version) return;
     const say = (key: string, toast: ToastMessage) => {
@@ -26,8 +26,8 @@ export function useUpdateNotice(updates: Updates, notify: (toast: ToastMessage) 
         text: t("useUpdateNotice.tributaryVersionIsReadyItInstalls", { version }),
         action: { label: t("useUpdateNotice.restart"), onClick: () => void restart() },
       });
-    } else if (failed) {
+    } else if (byHand) {
       say(`${version}:out`, { text: t("useUpdateNotice.tributaryVersionIsOut", { version }), action: { label: t("useUpdateNotice.update"), onClick: showUpdate } });
     }
-  }, [version, ready, failed, restart, notify, showUpdate]);
+  }, [version, ready, byHand, restart, notify, showUpdate]);
 }

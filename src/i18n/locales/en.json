@@ -1212,6 +1212,8 @@
   "updateDialog.downloadingPercent": "Downloading… {percent}%",
   "updateDialog.valueRestartingInstallsItAsSoon": "{value}Restarting installs it, as soon as no git command is running, and your tabs open again where you were. Later, it installs when you quit Tributary.",
   "updateDialog.youHaveVersionCurrent": "You have version {current}. ",
+  "updateDialog.valueThePortableVersionDoesntUpdate": "{value}The portable version doesn't update itself. Download the new one, close Tributary, and replace its files with the new ones. Your settings stay as they are.",
+  "updateDialog.download": "Download",
   "aboutDialog.whatsNew": "What's new",
   "aboutDialog.restartingWhenGitIsDone": "Restarting when git is done…",
   "aboutDialog.waitingForAGitCommandTo": "Waiting for a git command to finish",

@@ -131,6 +131,48 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     await close();
   });
 
+  await step("points the portable version to a new version's .zip, without downloading it", async () => {
+    const zip = "https://github.com/shikoko/tributary/releases/download/v9.8.0/Tributary_9.8.0_x64-portable.zip";
+    const about = page.locator(".about-window");
+    const checkAgain = async () => {
+      await page.locator(".menu-bar-item", { hasText: "Help" }).dispatchEvent("mousedown", { button: 0 });
+      await page.locator(".menu-item", { hasText: "About Tributary" }).click();
+      await about.getByRole("button", { name: "Check again" }).click();
+    };
+    await page.evaluate((portable) => (window.__PREVIEW__.update = { version: "9.8.0", current: "9.7.0", notes: "## Fixes\n- Faster start-up", date: null, portable }), zip);
+    await checkAgain();
+    await about.locator(".about-status.available", { hasText: "Tributary 9.8.0 is available" }).waitFor({ timeout: 10_000 });
+    await accessible("a new version, in the portable version's About Tributary", page, { within: ".about-window" });
+    await page.keyboard.press("Escape");
+    await about.waitFor({ state: "detached", timeout: 5000 });
+    // The message and the tab bar's button both open its window.
+    const notice = page.locator(".toast", { hasText: "Tributary 9.8.0 is out" });
+    await notice.getByRole("button", { name: "Update" }).click();
+    const dialog = page.locator(".dialog", { hasText: "Tributary 9.8.0 is available" });
+    await dialog.getByText("The portable version doesn't update itself.").waitFor({ timeout: 5000 });
+    await dialog.getByRole("button", { name: "Later" }).click();
+    await dialog.waitFor({ state: "detached", timeout: 5000 });
+    await page.locator(".update-pill", { hasText: "Update" }).click();
+    await dialog.waitFor({ timeout: 5000 });
+    await accessible("a new version for the portable version", page, { within: ".dialog" });
+    await dialog.getByRole("button", { name: "Download" }).click();
+    const { opened, downloaded } = await page.evaluate(() => window.__PREVIEW__);
+    expect(opened.includes(zip), `Download opened ${JSON.stringify(opened)}`);
+    expect(!downloaded, "the portable version downloaded the setup");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached", timeout: 5000 });
+    // And with nothing newer, the button goes.
+    await page.evaluate(() => (window.__PREVIEW__.update = null));
+    await page.reload();
+    await page.locator(".commit-row").first().waitFor({ timeout: 15_000 });
+    await page.locator(".menu-bar-item", { hasText: "Help" }).dispatchEvent("mousedown", { button: 0 });
+    await page.locator(".menu-item", { hasText: "About Tributary" }).click();
+    await about.locator(".about-status.current", { hasText: "You're up to date" }).waitFor({ timeout: 10_000 });
+    expect((await page.locator(".update-pill").count()) === 0, "the Update button is there with nothing newer");
+    await page.keyboard.press("Escape");
+    await about.waitFor({ state: "detached", timeout: 5000 });
+  });
+
   await step("downloads an update, and waits for git before restarting for it", async () => {
     await page.evaluate(() => {
       window.__PREVIEW__.update = { version: "9.9.0", notes: "## Fixes\n- Faster start-up", date: null };
