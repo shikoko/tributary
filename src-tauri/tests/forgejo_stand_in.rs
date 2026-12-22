@@ -1,4 +1,4 @@
-//! Forgejo's Actions on servers of every age, against stand-ins for them on this computer
+//! Forgejo's Actions on servers of every age, and drafts on one that marks them its own way, against stand-ins for them on this computer
 //! (`stand_in`): what's asked of each, and what's said when an old one, or Gitea, can't.
 //! What a real server does is in `forgejo.rs`.
 
@@ -18,6 +18,7 @@ use stand_in::{Asked, Reply, StandIn, json as reply, wait};
 use tributary_lib::ci;
 use tributary_lib::ci_log::{self, LogLineKind};
 use tributary_lib::github::{CheckState, Forge};
+use tributary_lib::requests::{RequestChange, change_request};
 
 /// A run's jobs, in order: each one's id, name and status.
 type Jobs = Arc<Mutex<Vec<(u64, &'static str, &'static str)>>>;
@@ -48,9 +49,14 @@ struct Server {
 
 impl Server {
     fn start(name: &str, version: &'static str, jobs: &Jobs) -> Self {
-        common::sign_ins_kept_apart();
         let jobs = jobs.clone();
-        let site = StandIn::start(move |asked| answer(asked, version, &jobs));
+        Self::of(name, move |asked| answer(asked, version, &jobs))
+    }
+
+    /// One that answers with what `answer` gives back.
+    fn of(name: &str, answer: impl Fn(&Asked) -> Reply + Send + 'static) -> Self {
+        common::sign_ins_kept_apart();
+        let site = StandIn::start(answer);
         let mut repo = TempRepo::new(name);
         let commit = repo.commit("README.md", "First");
         let remote = format!("{}/maya/notebook.git", site.root);
@@ -352,4 +358,48 @@ fn runs_nothing(server: &Server) {
         assert!(said.to_string().ends_with(run), "{said}");
     }
     assert_eq!(server.changed(), [""; 0]);
+}
+
+/// A pull request titled `title` on a server whose settings say drafts start with
+/// "Entwurf:". It keeps the title it's given.
+fn german(asked: &Asked, title: &Mutex<String>) -> Reply {
+    let mut title = title.lock().unwrap();
+    match (asked.method.as_str(), asked.path.as_str()) {
+        (_, "/api/v1/version") => {
+            return reply(200, json!({ "version": "17.0.2+gitea-1.22.0" }));
+        }
+        ("GET", "/api/v1/repos/maya/notebook/pulls/3") => {}
+        ("PATCH", "/api/v1/repos/maya/notebook/pulls/3") => {
+            *title = asked.body["title"].as_str().unwrap().to_owned();
+        }
+        _ => return not_found(),
+    }
+    reply(
+        200,
+        json!({
+            "number": 3, "title": *title, "html_url": "", "state": "open",
+            "draft": title.starts_with("Entwurf:"), "created_at": "2026-12-20T10:00:00Z",
+            "head": { "ref": "tags" }, "base": { "ref": "main" },
+        }),
+    )
+}
+
+#[test]
+fn says_when_a_server_marks_drafts_its_own_way() {
+    let title = Arc::new(Mutex::new("Entwurf: Add tags".to_owned()));
+    let kept = title.clone();
+    let server = Server::of("forgejo-german", move |asked| german(asked, &kept));
+    server.sign_in();
+    for (draft, titled) in [(false, "Entwurf: Add tags"), (true, "Add tags")] {
+        titled.clone_into(&mut title.lock().unwrap());
+        let change = RequestChange::Draft { draft };
+        let said = wait(change_request(server.repo.path(), 3, change)).unwrap_err();
+        assert!(
+            said.to_string()
+                .ends_with("marks drafts in its own way: change #3's title there."),
+            "{said}"
+        );
+        // And its title is as it was, without a "WIP:" that means nothing there.
+        assert_eq!(*title.lock().unwrap(), titled);
+    }
 }

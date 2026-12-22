@@ -53,12 +53,8 @@ impl RepoSite for ForgejoSite {
         pulls::create(&self.repo, &self.needs_sign_in()?, request).await
     }
 
-    async fn change(&self, _: u64, _: RequestChange) -> Result<String> {
-        Err(said!(
-            "failed.cantChangePullRequestsOnSiteYet",
-            site = self.repo.site()
-        )
-        .into())
+    async fn change(&self, number: u64, change: RequestChange) -> Result<String> {
+        pulls::change(&self.repo, &self.needs_sign_in()?, number, change).await
     }
 
     async fn recent(&self) -> Result<Vec<RecentRequest>> {

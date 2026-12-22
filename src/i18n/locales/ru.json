@@ -4531,7 +4531,6 @@
   "failed.thatCommitHasNoPipelineOnGitLab": "У этого коммита нет конвейера на GitLab.",
   "failed.thatIsntAServersName": "Это не имя сервера. Введите имя в формате codeberg.org или git.example.org.",
   "failed.pasteTheTokenSiteMadeForYou": "Вставьте токен, который вы получили на {site}.",
-  "failed.cantChangePullRequestsOnSiteYet": "Tributary пока не может изменять пул-реквесты на {site}. Измените пул-реквест на самом сайте.",
   "failed.cantPublishReleasesOnSiteYet": "Tributary пока не может публиковать выпуски на {site}. Опубликуйте выпуск на самом сайте.",
   "failed.cantRunSitesJobsAgainYet": "Tributary пока не может повторно запускать задания на {site}. Перезапустите их на самом сайте.",
   "failed.cantRunSitesJobAgainYet": "Tributary пока не может повторно запускать задания на {site}. Перезапустите это задание на самом сайте.",

@@ -34,13 +34,13 @@ describe("SITES", () => {
 
   it("knows what can be done from the app on each site", () => {
     const can = (forge: Forge) => {
-      const { controls, mergesByItself, asksTeams, squashTitle, tokenFromGit, releases } = SITES[forge];
-      return { controls, mergesByItself, asksTeams, squashTitle, tokenFromGit, releases };
+      const { mergesByItself, asksTeams, squashTitle, tokenFromGit, releases } = SITES[forge];
+      return { mergesByItself, asksTeams, squashTitle, tokenFromGit, releases };
     };
-    expect(can("github")).toEqual({ controls: true, mergesByItself: true, asksTeams: true, squashTitle: true, tokenFromGit: false, releases: true });
-    expect(can("gitlab")).toEqual({ controls: true, mergesByItself: true, asksTeams: false, squashTitle: false, tokenFromGit: true, releases: true });
-    expect(can("bitbucket")).toEqual({ controls: true, mergesByItself: false, asksTeams: false, squashTitle: false, tokenFromGit: false, releases: false });
-    expect(can("forgejo")).toEqual({ controls: false, mergesByItself: false, asksTeams: true, squashTitle: false, tokenFromGit: false, releases: false });
+    expect(can("github")).toEqual({ mergesByItself: true, asksTeams: true, squashTitle: true, tokenFromGit: false, releases: true });
+    expect(can("gitlab")).toEqual({ mergesByItself: true, asksTeams: false, squashTitle: false, tokenFromGit: true, releases: true });
+    expect(can("bitbucket")).toEqual({ mergesByItself: false, asksTeams: false, squashTitle: false, tokenFromGit: false, releases: false });
+    expect(can("forgejo")).toEqual({ mergesByItself: true, asksTeams: true, squashTitle: false, tokenFromGit: false, releases: false });
   });
 
   it("keeps reviewers' names apart by spaces or commas, and on Bitbucket by commas only", () => {

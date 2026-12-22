@@ -3,6 +3,7 @@
 use serde::Deserialize;
 
 use super::super::{RawBranch, RawUser, Repo, ci, get, get_json};
+use super::changing::auto_merge;
 use crate::error::Result;
 use crate::git::Credential;
 use crate::github::{Forge, client};
@@ -11,7 +12,7 @@ use crate::requests::{Mergeable, RequestDetails, RequestState, Review, ReviewSta
 #[derive(Deserialize)]
 pub(super) struct RawDetails {
     number: u64,
-    title: String,
+    pub(super) title: String,
     html_url: String,
     #[serde(default)]
     body: Option<String>,
@@ -20,9 +21,9 @@ pub(super) struct RawDetails {
     merged: bool,
     #[serde(default)]
     draft: bool,
-    user: Option<RawUser>,
-    head: RawBranch,
-    base: RawBranch,
+    pub(super) user: Option<RawUser>,
+    pub(super) head: RawBranch,
+    pub(super) base: RawBranch,
     created_at: String,
     #[serde(default)]
     mergeable: bool,
@@ -38,7 +39,15 @@ pub(super) struct RawDetails {
     #[serde(default)]
     merge_base: Option<String>,
     #[serde(default)]
-    requested_reviewers: Option<Vec<RawUser>>,
+    pub(super) requested_reviewers: Option<Vec<RawUser>>,
+    #[serde(default)]
+    pub(super) requested_reviewers_teams: Option<Vec<RawTeam>>,
+}
+
+/// A team of the organization the repository is in.
+#[derive(Deserialize)]
+pub(super) struct RawTeam {
+    pub(super) name: String,
 }
 
 #[derive(Deserialize)]
@@ -185,7 +194,15 @@ pub(crate) async fn details(
         .unwrap_or_default()
         .into_iter()
         .map(|user| user.login)
+        .chain(
+            pull.requested_reviewers_teams
+                .unwrap_or_default()
+                .into_iter()
+                .map(|team| team.name),
+        )
         .collect();
+    let auto_merge =
+        state == RequestState::Open && auto_merge(&client, repo, sign_in, number).await;
     Ok(RequestDetails {
         number: pull.number,
         title: pull.title,
@@ -206,6 +223,6 @@ pub(crate) async fn details(
         forge: Forge::Forgejo,
         base_sha: pull.merge_base,
         head_sha: pull.head.sha,
-        auto_merge: false,
+        auto_merge,
     })
 }

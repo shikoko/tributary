@@ -1,6 +1,7 @@
 //! Pull requests on a Forgejo server: opening one, reading one in full (its reviews and
 //! checks), its conversation, and commenting on, reviewing and merging it.
 
+mod changing;
 mod conversation;
 mod details;
 mod merging;
@@ -13,6 +14,7 @@ use crate::git::Credential;
 use crate::github::PullRequest;
 use crate::requests::NewRequest;
 
+pub(crate) use changing::change;
 pub(crate) use conversation::{comment, conversation, review};
 pub(crate) use details::details;
 pub(crate) use merging::merge;
@@ -20,13 +22,28 @@ pub(crate) use merging::merge;
 /// Forgejo marks drafts by their title: one starting like this.
 const DRAFT: &str = "WIP: ";
 
+/// What a draft's title can start with, whatever its capitals.
+const DRAFTS: [&str; 2] = ["WIP:", "[WIP]"];
+
+/// `title` without what marks it a draft, if anything does.
+fn ready_title(title: &str) -> &str {
+    let mut rest = title.trim();
+    while let Some(marked) = DRAFTS.iter().find_map(|mark| {
+        let (start, after) = rest.split_at_checked(mark.len())?;
+        start.eq_ignore_ascii_case(mark).then_some(after)
+    }) {
+        rest = marked.trim_start();
+    }
+    rest
+}
+
 /// `title`, marked a draft (when it isn't already).
 fn draft_title(title: &str) -> String {
-    let lower = title.to_lowercase();
-    if lower.starts_with("wip:") || lower.starts_with("[wip]") {
-        title.to_owned()
-    } else {
+    let title = title.trim();
+    if ready_title(title) == title {
         format!("{DRAFT}{title}")
+    } else {
+        title.to_owned()
     }
 }
 

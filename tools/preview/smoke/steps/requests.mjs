@@ -4,6 +4,7 @@ import badges from "./requests/badges.mjs";
 import checks from "./requests/checks.mjs";
 import reviews from "./requests/reviews.mjs";
 import sites from "./requests/sites.mjs";
+import codeberg from "./requests/codeberg.mjs";
 import opening from "./requests/opening.mjs";
 
 export default async function (context) {
@@ -105,5 +106,6 @@ export default async function (context) {
   await checks(context);
   await reviews(context);
   await sites(context);
+  await codeberg(context);
   await opening(context);
 }

@@ -20,12 +20,15 @@ use tributary_lib::github::{CheckState, Forge, open_requests};
 use tributary_lib::issues::{Tracker, TrackerKind};
 use tributary_lib::repo_account::{self, Access, ChosenBy, KnownAccount};
 use tributary_lib::requests::{
-    Mergeable, NewRequest, RequestState, ReviewState, create_request, request_details,
+    Mergeable, NewRequest, RequestChange, RequestState, ReviewState, change_request,
+    create_request, request_details,
 };
 use tributary_lib::reviews::{self, MergeMethod, MergeRequestOptions, ReviewVerdict};
 
 #[path = "forgejo/actions.rs"]
 mod actions;
+#[path = "forgejo/changing.rs"]
+mod changing;
 #[path = "forgejo/codeberg.rs"]
 mod codeberg;
 #[path = "forgejo/server.rs"]
@@ -179,6 +182,16 @@ fn server_from_a_clone_to_merging() {
             .any(|review| review.author == "rosa" && review.state == ReviewState::Requested),
         "{:?}",
         details.reviews
+    );
+
+    // A person's own repository has no teams: the server leaves one out without a word.
+    let teams = RequestChange::Reviewers {
+        reviewers: vec!["@studio/artists".into()],
+    };
+    let refused = wait(change_request(repo.path(), number, teams)).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        format!("{host} didn't ask artists: check the name.")
     );
 
     // And one as a draft.
