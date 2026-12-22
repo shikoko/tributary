@@ -41,20 +41,15 @@ jobs:
     outputs:
       pages-on: ${{ steps.pages.outputs.on }}
     steps:
+      - uses: actions/checkout@v7
+
+      # This and the badges ask GitHub's API again when it has a temporary error, like a 503
+      # (.github/scripts/github-api.mjs).
       - name: Is Pages switched on?
         id: pages
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh api "repos/$GITHUB_REPOSITORY/pages" --silent 2>/dev/null; then
-            echo "on=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::GitHub Pages isn't switched on for this repository (Settings, Pages, Source: GitHub Actions), so the website wasn't published."
-            echo "on=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: actions/checkout@v7
-        if: steps.pages.outputs.on == 'true'
+        run: node .github/scripts/pages-on.mjs
 
       # The badges are drawn with shields.io's library (badge-maker), from package.json.
       - uses: actions/setup-node@v7
@@ -67,16 +62,13 @@ jobs:
         if: steps.pages.outputs.on == 'true'
         run: npm ci --ignore-scripts
 
-      # If GitHub's API doesn't answer, nothing is published: the site and the badges stay as
-      # they were.
+      # If GitHub's API still doesn't answer after a few tries, nothing is published: the site
+      # and the badges stay as they were.
       - name: Badges
         if: steps.pages.outputs.on == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/badges.mjs site/badges
-
-      - uses: actions/configure-pages@v6
-        if: steps.pages.outputs.on == 'true'
 
       - uses: actions/upload-pages-artifact@v5
         if: steps.pages.outputs.on == 'true'
