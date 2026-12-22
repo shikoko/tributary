@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { errorKind, initRepository, openRepository, PAGE_SIZE, startupFolders, uncommittedChanges, type Action, type ErrorKind, type RepoSnapshot } from "../api";
 import { moveRepository, openedThroughLink } from "../lib/movedRepository";
+import type { ReadAt } from "../lib/outsideChanges";
 import { loadPlace, type Place } from "../lib/place";
 import { loadRecent, noteBranch, rememberRepo } from "../lib/recent";
 import { readVisibility } from "../lib/repoPrefs";
@@ -80,6 +81,8 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
   shown.current = snapshot;
   /** When the last load finished, in milliseconds. */
   const lastLoad = useRef(0);
+  /** When reading what's on screen began, to tell which changes to the repository it has. */
+  const readAt = useRef<ReadAt>({ files: 0, history: 0 });
   /** True while something loads or a file picker is open: refreshing on focus waits. */
   const blockFocusRefresh = useRef(false);
   // The latest options, so `load` stays the same function.
@@ -99,7 +102,9 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
     // said went wrong before anyone could read it: only an earlier load's error goes.
     setError((shown) => (mode === "open" || shown?.fromLoad ? null : shown));
     const current = () => request === loadCount.current;
+    const began = Date.now();
     const show = (next: RepoSnapshot) => {
+      readAt.current = { files: mode === "open" ? 0 : began, history: began };
       setSnapshot(next);
       events.shown(next, mode);
       setRecent(noteBranch(next.path, next.headBranch));
@@ -124,8 +129,12 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
         setActiveTab(next.path);
         setWindowTitle(t("useRepository.nextnameTributary", { nextName: next.name }));
         setBusy(null);
+        const beganAll = Date.now();
         const full = await openRepository(path, limit, true, firstParent, readVisibility(next.path)).catch(() => null);
-        if (current() && full?.worktree) setSnapshot(full);
+        if (current() && full) {
+          readAt.current = { files: beganAll, history: full.worktree ? beganAll : began };
+          if (full.worktree) setSnapshot(full);
+        }
       } else {
         // The graph is already on screen, so load everything at once to avoid flicker.
         const next = await openRepository(path, limit, true, firstParent, readVisibility(path), paths, only);
@@ -157,11 +166,13 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
       const request = ++loadCount.current;
       blockFocusRefresh.current = true;
       setBusy({ kind: "refresh" });
+      const began = Date.now();
       const worktree = await uncommittedChanges(path).catch(() => null);
       // Something else was loaded meanwhile, with the changes as they are now.
       if (request !== loadCount.current) return;
       if (!worktree) return everything();
       const next = { ...before, worktree };
+      readAt.current = { ...readAt.current, files: began };
       setSnapshot(next);
       latest.current.events.shown(next, "refresh");
       setBusy(null);
@@ -252,7 +263,7 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
     );
   }, [load]);
 
-  return { snapshot, busy, error, setError, recent, setRecent, load, loadChanges, refresh, pick, create, createIn, close, whilePicking, blockFocusRefresh, lastLoad };
+  return { snapshot, busy, error, setError, recent, setRecent, load, loadChanges, refresh, pick, create, createIn, close, whilePicking, blockFocusRefresh, lastLoad, readAt };
 }
 
 export type Repository = ReturnType<typeof useRepository>;

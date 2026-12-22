@@ -3274,6 +3274,21 @@ export type RepoAccount = {
 };
 
 /**
+ * The open repository changed: what did, and when each last did (milliseconds since 1970).
+ */
+export type RepoChanged = {
+  path: string;
+  /**
+   * Its files, or what's staged of them: the uncommitted changes.
+   */
+  files: number | null;
+  /**
+   * Anything else about it: its commits, branches, settings, a merge under way.
+   */
+  history: number | null;
+};
+
+/**
  * Who commits are made as here, and where that comes from.
  */
 export type RepoIdentity = {

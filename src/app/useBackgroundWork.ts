@@ -15,7 +15,8 @@ import { useBackgroundFetch } from "./useBackgroundFetch";
 import { useLocalHistory } from "./useLocalHistory";
 import { useScheduledFetch } from "./useScheduledFetch";
 import { useForkServers, useForkSync } from "./useForkSync";
-import { useActivityLog, useFolderDrop, useOpenFolder, useRepositoryWatch, useWindowFocus } from "./useWindowEvents";
+import { useActivityLog, useFolderDrop, useOpenFolder, useWindowFocus } from "./useWindowEvents";
+import { useOutsideChanges } from "./useOutsideChanges";
 import type { useWorkspaces } from "./useWorkspaces";
 import type { Actions } from "./useActions";
 import type { Highlight } from "./useHighlight";
@@ -81,12 +82,8 @@ export function useBackgroundWork({ snapshot, repoPath, preferences, firstParent
     latest.current.refresh();
     refreshAround();
   });
-  // Changes made outside the app show at once (while nothing of the app's own is running:
-  // its own actions reload when they finish).
-  useRepositoryWatch(repoPath ?? null, () => {
-    if (!latest.current.snapshot || !idle() || repo.blockFocusRefresh.current) return;
-    latest.current.refresh();
-  });
+  // Changes made outside the app show at once, or once what the app is doing is done.
+  useOutsideChanges({ path: repoPath, idle: () => idle() && !repo.blockFocusRefresh.current, readAt: repo.readAt, refresh: repo.refresh });
   // Every workspace's repositories, not just the open one's: their history, the scheduled
   // fetch and background fetches go on while you're in another.
   useLocalHistory({ tabs: workspaces.all, minutes: preferences.historyMinutes, maxMB: preferences.historyMaxMB, days: preferences.historyDays });

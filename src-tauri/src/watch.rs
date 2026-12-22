@@ -6,14 +6,21 @@
 //! a checkout), so they're gathered for a moment and reported once. Files git ignores
 //! (build output, caches) don't count, and on Linux their folders aren't even watched:
 //! inotify needs one watch per folder, and big projects have a lot of them.
+//!
+//! What Tributary itself does changes the same files. A report says when they last changed,
+//! so the interface can tell that it has read them since, and needn't again
+//! (`src/app/useOutsideChanges.ts`).
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use serde::Serialize;
+use ts_rs::TS;
 
 /// How long changes have to stop before they're reported.
 const QUIET: Duration = Duration::from_millis(400);
@@ -24,31 +31,126 @@ const MAX_FOLDERS: usize = 20_000;
 #[derive(Default)]
 pub struct Watching(Mutex<Option<(PathBuf, Arc<Mutex<RecommendedWatcher>>)>>);
 
-/// Whether a change at `path` (absolute, inside `workdir`) can change what the app shows.
-fn matters(path: &Path, workdir: &Path, ignored: &Gitignore) -> bool {
-    let Ok(relative) = path.strip_prefix(workdir) else {
-        return false;
-    };
+/// The open repository changed: what did, and when each last did (milliseconds since 1970).
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoChanged {
+    pub path: String,
+    /// Its files, or what's staged of them: the uncommitted changes.
+    pub files: Option<i64>,
+    /// Anything else about it: its commits, branches, settings, a merge under way.
+    pub history: Option<i64>,
+}
+
+/// A burst of changes: when the files (or what's staged of them) last changed in it, and when
+/// the rest of the repository did.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Burst {
+    pub files: Option<SystemTime>,
+    pub history: Option<SystemTime>,
+}
+
+impl Burst {
+    /// For the interface, about the repository opened as `path`.
+    pub fn of(self, path: String) -> RepoChanged {
+        let milliseconds = |at: SystemTime| {
+            at.duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis() as i64)
+        };
+        RepoChanged {
+            path,
+            files: self.files.map(milliseconds),
+            history: self.history.map(milliseconds),
+        }
+    }
+}
+
+/// What a change is to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// What's staged: `.git/index`.
+    Index,
+    /// A file in the working tree.
+    File,
+    /// The rest of `.git`.
+    History,
+}
+
+/// What a change at `path` (absolute, inside `workdir`) is to, or None when it can't change
+/// what the app shows.
+fn part(path: &Path, workdir: &Path, ignored: &Gitignore) -> Option<Part> {
+    let relative = path.strip_prefix(workdir).ok()?;
     let mut parts = relative.components();
     if parts
         .next()
         .is_some_and(|first| first.as_os_str() == ".git")
     {
         // Inside .git: the index, HEAD, refs and the merge or rebase state matter; objects
-        // (written by every commit and fetch, which change refs too), logs and lock files don't.
+        // (written by every commit and fetch, which change refs too), logs and lock files
+        // don't, nor do Tributary's own refs (what Undo and local history go back to), which
+        // are read when they're asked for, nor the index git makes for a stash.
         let rest: Vec<String> = parts
             .map(|part| part.as_os_str().to_string_lossy().into_owned())
             .collect();
-        let name = rest.last().map(String::as_str).unwrap_or("");
-        return !rest.is_empty()
-            && rest[0] != "objects"
-            && rest[0] != "logs"
-            && rest[0] != "lfs"
-            && !name.ends_with(".lock");
+        let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+        return match rest.as_slice() {
+            [] | ["objects" | "logs" | "lfs", ..] | ["refs", "tributary", ..] => None,
+            [.., name] if name.ends_with(".lock") => None,
+            [name] if name.starts_with("index.stash.") => None,
+            ["index"] => Some(Part::Index),
+            _ => Some(Part::History),
+        };
     }
-    !ignored
+    (!ignored
         .matched_path_or_any_parents(relative, path.is_dir())
-        .is_ignore()
+        .is_ignore())
+    .then_some(Part::File)
+}
+
+/// What's changed so far in a burst.
+#[derive(Default)]
+struct Gathered {
+    burst: Burst,
+    /// Each time the index changed, and when the index there was then had been written.
+    index: Vec<(SystemTime, Option<SystemTime>)>,
+}
+
+impl Gathered {
+    /// `event`, which came at `at`, in the working tree at `root`.
+    fn add(&mut self, event: &Event, at: SystemTime, root: &Path, ignored: &Gitignore) {
+        if is_access(event) {
+            return;
+        }
+        for path in &event.paths {
+            if says_nothing_new(event, path) {
+                continue;
+            }
+            match part(path, root, ignored) {
+                Some(Part::Index) => {
+                    let written = path.metadata().and_then(|index| index.modified()).ok();
+                    self.index.push((at, written));
+                }
+                Some(Part::File) => self.burst.files = self.burst.files.max(Some(at)),
+                Some(Part::History) => self.burst.history = self.burst.history.max(Some(at)),
+                None => {}
+            }
+        }
+    }
+
+    /// The whole burst, once it's over. The index Tributary refreshed in the background
+    /// (written at `refreshed`) isn't a change: it has new timestamps, and says the same.
+    fn over(self, refreshed: Option<SystemTime>) -> Burst {
+        let index = self
+            .index
+            .into_iter()
+            .filter(|(_, written)| written.is_none() || *written != refreshed)
+            .map(|(at, _)| at)
+            .max();
+        Burst {
+            files: self.burst.files.max(index),
+            ..self.burst
+        }
+    }
 }
 
 /// What .gitignore (at the top) and .git/info/exclude ignore.
@@ -60,11 +162,11 @@ fn ignore_rules(workdir: &Path) -> Gitignore {
 }
 
 /// Watch the repository at `workdir`, calling `changed` (on another thread) after each
-/// burst of changes. Replaces what was watched before.
+/// burst of changes, with when they were. Replaces what was watched before.
 pub fn watch(
     state: &Watching,
     workdir: &Path,
-    changed: impl Fn() + Send + 'static,
+    changed: impl Fn(Burst) + Send + 'static,
 ) -> Result<(), String> {
     let workdir = workdir
         .canonicalize()
@@ -83,10 +185,10 @@ pub fn watch(
     *current = None;
 
     let ignored = Arc::new(ignore_rules(&workdir));
-    let (send, receive) = channel::<Event>();
+    let (send, receive) = channel::<(SystemTime, Event)>();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
         if let Ok(event) = event {
-            let _ = send.send(event);
+            let _ = send.send((SystemTime::now(), event));
         }
     })
     .map_err(|e| format!("Can't watch for changes: {e}"))?;
@@ -131,35 +233,29 @@ pub fn watch(
     let weak: Weak<Mutex<RecommendedWatcher>> = Arc::downgrade(&watcher);
     std::thread::spawn(move || {
         loop {
-            let Ok(first) = receive.recv() else {
+            let Ok((at, first)) = receive.recv() else {
                 // The watcher was dropped: stop.
                 return;
             };
             if weak.strong_count() == 0 {
                 return;
             }
+            let mut gathered = Gathered::default();
             watch_new_folders(&weak, &first, &root, &ignored);
-            let mut relevant = first
-                .paths
-                .iter()
-                .any(|path| matters(path, &root, &ignored))
-                && !is_access(&first);
+            gathered.add(&first, at, &root, &ignored);
             loop {
                 match receive.recv_timeout(QUIET) {
-                    Ok(event) => {
+                    Ok((at, event)) => {
                         watch_new_folders(&weak, &event, &root, &ignored);
-                        relevant |= !is_access(&event)
-                            && event
-                                .paths
-                                .iter()
-                                .any(|path| matters(path, &root, &ignored));
+                        gathered.add(&event, at, &root, &ignored);
                     }
                     Err(RecvTimeoutError::Timeout) => break,
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
-            if relevant {
-                changed();
+            let burst = gathered.over(crate::git::refreshed_index(&root));
+            if burst != Burst::default() {
+                changed(burst);
             }
         }
     });
@@ -181,7 +277,10 @@ fn watch_new_folders(
         return;
     };
     for path in &event.paths {
-        if !path.is_dir() || !matters(path, root, ignored) || path.starts_with(root.join(".git")) {
+        if !path.is_dir()
+            || part(path, root, ignored).is_none()
+            || path.starts_with(root.join(".git"))
+        {
             continue;
         }
         let Ok(mut watcher) = watcher.lock() else {
@@ -205,6 +304,13 @@ fn is_access(event: &Event) -> bool {
     matches!(event.kind, EventKind::Access(_))
 }
 
+/// A folder that's there and was "modified" (as Windows says of one when a file in it
+/// changes) says nothing: what changed in it has an event of its own. One that was renamed does.
+fn says_nothing_new(event: &Event, path: &Path) -> bool {
+    matches!(event.kind, EventKind::Modify(kind) if !matches!(kind, ModifyKind::Name(_)))
+        && path.is_dir()
+}
+
 /// Stop watching.
 pub fn stop(state: &Watching) {
     if let Ok(mut current) = state.0.lock() {
@@ -213,29 +319,4 @@ pub fn stop(state: &Watching) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn leaves_out_ignored_files_and_git_internals() {
-        let root =
-            std::env::temp_dir().join(format!("tributary-watch-rules-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join(".git").join("info")).unwrap();
-        std::fs::write(root.join(".gitignore"), "Saved/\n*.log\n").unwrap();
-        let rules = ignore_rules(&root);
-        assert!(matters(&root.join("src/main.rs"), &root, &rules));
-        assert!(!matters(
-            &root.join("Saved/Autosave/level.umap"),
-            &root,
-            &rules
-        ));
-        assert!(!matters(&root.join("build.log"), &root, &rules));
-        assert!(matters(&root.join(".git/index"), &root, &rules));
-        assert!(matters(&root.join(".git/refs/heads/main"), &root, &rules));
-        assert!(!matters(&root.join(".git/objects/ab/cdef"), &root, &rules));
-        assert!(!matters(&root.join(".git/index.lock"), &root, &rules));
-        assert!(!matters(Path::new("/elsewhere/file"), &root, &rules));
-        let _ = std::fs::remove_dir_all(&root);
-    }
-}
+mod tests;

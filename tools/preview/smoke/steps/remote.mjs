@@ -6,7 +6,7 @@ import sync from "./remote/sync.mjs";
 import turns from "./remote/turns.mjs";
 
 export default async function (context) {
-  const { page, demos, folder, step, expect, accessible, dismissToast, openNotebook } = context;
+  const { page, demos, folder, step, expect, accessible, dismissToast, openNotebook, reportChange } = context;
   await openNotebook();
 
   await step("pushes the tags origin doesn't have, with those on commits it has ticked", async () => {
@@ -106,7 +106,7 @@ export default async function (context) {
     execFileSync("git", ["init", "-q", "--bare", fork]);
     git("remote", "add", "fork", fork);
     try {
-      await page.evaluate((path) => window.__PREVIEW__.emit("repo-changed", path), demos.notebook);
+      await reportChange(demos.notebook);
       // The menu next to Push says where Push goes, and offers the other remote.
       const pushToFork = page.locator(".menu-item", { hasText: "Push to fork" });
       // Once the repository has been read again with the new remote.
@@ -157,7 +157,7 @@ export default async function (context) {
       }
       git("remote", "remove", "fork");
       rmSync(fork, { recursive: true, force: true });
-      await page.evaluate((path) => window.__PREVIEW__.emit("repo-changed", path), demos.notebook);
+      await reportChange(demos.notebook);
     }
   });
 

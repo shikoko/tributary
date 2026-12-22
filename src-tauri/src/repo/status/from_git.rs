@@ -37,7 +37,8 @@ pub(super) fn changes(repo: &gix::Repository, git: &Git) -> Option<Listed> {
         )
         .ok()?;
     if started.elapsed() > SLOW && due_for_refresh(git) {
-        refresh_index(repo);
+        // Nothing in WSL is watched, so when it was written doesn't matter.
+        refresh_index(repo, None);
     }
     let mut listed = parse(&printed);
     // Submodules at another commit than the staged one are compared on their own, as for

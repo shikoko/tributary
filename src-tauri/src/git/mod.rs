@@ -23,7 +23,7 @@ use crate::error::{Error, Result};
 pub(crate) use activity::without_credentials;
 pub use activity::{LogEntry, activity, on_activity};
 pub use busy::working;
-pub(crate) use busy::{Working, refreshing_index};
+pub(crate) use busy::{Working, refreshed_index, refreshing_index};
 pub(crate) use credentials::Credential;
 pub use progress::{ExpectedFiles, FileCount, NamedSize, Progress, parse_progress};
 pub use running::cancel;
