@@ -1,4 +1,5 @@
 import { isUnityYaml, type Action, type DiffSource, type FileChange, type Lock, type WorktreeStatus } from "../../api";
+import { useChoices } from "../../lib/conflictChoices";
 import { countConflicts, describeConflict, isKeptOrDeleted, sharedNames, sideHasIt, type ConflictRow } from "../../lib/conflictedFiles";
 import { baseName } from "../../lib/paths";
 import { FileLine } from "../FileLine";
@@ -7,6 +8,7 @@ import { Button } from "../ui/Button";
 import { t } from "../../i18n";
 
 interface Props {
+  repoPath: string;
   /** The files to list: all of them, or the ones the filter finds. */
   rows: ConflictRow[];
   status: WorktreeStatus;
@@ -31,8 +33,9 @@ const FIXED: DiffSource = { kind: "staged" };
  * one; its buttons take a whole side. The fixed ones stay, ticked, with a way to put the
  * conflict back.
  */
-export function ConflictList({ rows, status, mine, theirs, busy, lockOf, onFileMenu, onOpen, isShown, run, smartMerge }: Props) {
+export function ConflictList({ repoPath, rows, status, mine, theirs, busy, lockOf, onFileMenu, onOpen, isShown, run, smartMerge }: Props) {
   const { total, left } = countConflicts(status);
+  const choices = useChoices(repoPath);
   const toFix = rows.filter((row) => !row.conflict.fixed);
   const resolve = (paths: string[], keep: "mine" | "theirs") => run({ kind: "resolveConflicts", paths, keep });
   const resolveAll = (keep: "mine" | "theirs") => resolve(toFix.map((row) => row.file.path), keep);
@@ -67,7 +70,7 @@ export function ConflictList({ rows, status, mine, theirs, busy, lockOf, onFileM
           const source = conflict.fixed ? FIXED : UNFIXED;
           const line = {
             file,
-            note: describeConflict(conflict),
+            note: describeConflict(conflict, choices(file.path)),
             withFolder: shared.has(baseName(file.path)),
             lock: lockOf(file.path),
             onContextMenu: row.changed ? (file: FileChange, x: number, y: number) => onFileMenu(file, x, y, source) : undefined,

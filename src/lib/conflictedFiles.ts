@@ -48,8 +48,8 @@ export function sideHasIt(conflict: ConflictedFile, side: "mine" | "theirs"): bo
   }
 }
 
-/** What's wrong in a file, or how it was fixed, in a few words. */
-export function describeConflict(conflict: ConflictedFile): string {
+/** What's wrong in a file, or how it was fixed, in a few words. `soFar` is what's chosen in it and not saved. */
+export function describeConflict(conflict: ConflictedFile, soFar?: { fixed: number; total: number }): string {
   if (conflict.fixed) {
     if (conflict.fixed === "deleted") return t("conflictedFiles.deletedIt");
     if (isKeptOrDeleted(conflict)) return t("conflictedFiles.keptTheFile");
@@ -58,6 +58,9 @@ export function describeConflict(conflict: ConflictedFile): string {
   switch (conflict.kind) {
     case "bothChanged":
       if (conflict.conflicts === null) return t("conflictedFiles.bothChangedIt");
+      if (soFar && soFar.fixed > 0 && soFar.total === conflict.conflicts) {
+        return soFar.fixed === soFar.total ? t("conflictList.notSavedYet") : t("conflictList.fixedOfTotalFixed", soFar);
+      }
       return conflict.conflicts === 0 ? t("conflictedFiles.noConflictsLeft") : t("count.conflict", { count: conflict.conflicts });
     case "mineDeleted":
       return t("conflictedFiles.youDeletedIt");

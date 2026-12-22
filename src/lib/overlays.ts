@@ -32,9 +32,9 @@ export function useCloseOnEscape(onClose: () => void, view?: RefObject<Element |
 }
 
 /**
- * Single keys (as `event.key` gives them, like "1" or "e") that do something in the view
- * `inside` is in: while it's the one on top, with no menu or dialog over it, and not while
- * typing.
+ * Keys that do something in the view `inside` is in: while it's the one on top, with no menu
+ * or dialog over it, and not while typing. Each is as `event.key` gives it, in lower case,
+ * like "1" or "e", with "alt+" before it for one with Alt (⌥).
  */
 export function useViewKeys(inside: RefObject<Element | null>, keys: Record<string, (() => void) | undefined>) {
   const latest = useRef(keys);
@@ -43,10 +43,10 @@ export function useViewKeys(inside: RefObject<Element | null>, keys: Record<stri
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (event.metaKey || event.ctrlKey || event.repeat) return;
       const typing = (event.target as HTMLElement | null)?.closest?.('textarea, select, [contenteditable], input:not([type="checkbox"])');
       if (typing || document.querySelector(OVER_A_VIEW) || !isTopView(inside.current?.closest(".diff-view") ?? null)) return;
-      const act = latest.current[event.key.toLowerCase()];
+      const act = latest.current[`${event.altKey ? "alt+" : ""}${event.key.toLowerCase()}`];
       if (!act) return;
       event.preventDefault();
       event.stopPropagation();

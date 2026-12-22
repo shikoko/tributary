@@ -29,6 +29,7 @@ beforeEach(() => {
   commits.mockReset().mockResolvedValue({
     mine: { id: "a1", summary: "Save drafts as you type", author: "Maya Chen", time: Date.now() / 1000 - 7200 },
     theirs: { id: "b2", summary: "Move the storage notes to the wiki", author: "Priya Nair", time: Date.now() / 1000 - 3600 },
+    conflicts: [],
   });
 });
 

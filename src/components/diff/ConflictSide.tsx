@@ -6,22 +6,44 @@ import { keepFailure } from "../../lib/problems";
 import { Button } from "../ui/Button";
 import { t } from "../../i18n";
 
-const NOBODY: ConflictSides = { mine: null, theirs: null };
+const NOBODY: ConflictSides = { mine: null, theirs: null, conflicts: [] };
 
-/** Who changed `file` on each side of a conflict: nobody until that's known. */
-export function useConflictCommits(repoPath: string, file: string): ConflictSides {
+/**
+ * Who changed `file` on each side of a conflict, and each of its conflicts in its `text`:
+ * nobody until that's known.
+ */
+export function useConflictCommits(repoPath: string, file: string, text?: string): ConflictSides {
   const [sides, setSides] = useState(NOBODY);
   useEffect(() => {
     setSides(NOBODY);
     return whileCurrent(conflictCommits(repoPath, file), setSides, keepFailure("finding who changed a conflicted file"));
-  }, [repoPath, file]);
+  }, [repoPath, file, text]);
   return sides;
 }
 
+interface KeyButtonProps {
+  label: string;
+  keyName: string;
+  title?: string;
+  disabled?: boolean;
+  /** For one that's chosen or not: whether it is. */
+  pressed?: boolean;
+  onClick: () => void;
+}
+
 /** A button that a key does too, with the key on it. */
-export function KeyButton({ label, keyName, title, disabled, onClick }: { label: string; keyName: string; title?: string; disabled?: boolean; onClick: () => void }) {
+export function KeyButton({ label, keyName, title, disabled, pressed, onClick }: KeyButtonProps) {
   return (
-    <Button kind="outline" size="small" className="conflict-button" onClick={onClick} disabled={disabled} title={title} aria-keyshortcuts={keyName}>
+    <Button
+      kind="outline"
+      size="small"
+      className={`conflict-button${pressed ? " on" : ""}`}
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      aria-pressed={pressed}
+      aria-keyshortcuts={keyName}
+    >
       <span className="button-label">{label}</span>
       <kbd className="conflict-key" aria-hidden="true">
         <span className="chip-text">{keyName}</span>

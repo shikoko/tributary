@@ -6,7 +6,7 @@
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
 /** The system asks for less motion. */
-function lessMotion(): boolean {
+export function lessMotion(): boolean {
   try {
     return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   } catch {
