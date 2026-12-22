@@ -2,12 +2,15 @@
 
 use serde::Deserialize;
 
-use super::super::{RawBranch, RawUser, Repo, ci, get, get_json};
+use super::super::{PAGE, RawBranch, RawUser, Repo, ci, get, get_json};
 use super::changing::auto_merge;
 use crate::error::Result;
 use crate::git::Credential;
 use crate::github::{Forge, client};
 use crate::requests::{Mergeable, RequestDetails, RequestState, Review, ReviewState};
+
+/// At most this many pages of reviews are read.
+const REVIEW_PAGES: usize = 10;
 
 #[derive(Deserialize)]
 pub(super) struct RawDetails {
@@ -37,7 +40,7 @@ pub(super) struct RawDetails {
     comments: u64,
     /// Where its branch left the one it goes into.
     #[serde(default)]
-    merge_base: Option<String>,
+    pub(super) merge_base: Option<String>,
     #[serde(default)]
     pub(super) requested_reviewers: Option<Vec<RawUser>>,
     #[serde(default)]
@@ -65,6 +68,19 @@ pub(super) struct RawReview {
     dismissed: bool,
     #[serde(default)]
     pub(super) submitted_at: Option<String>,
+    /// How many comments on lines it has.
+    #[serde(default)]
+    pub(super) comments_count: u64,
+    /// The pull request's last commit when it was written.
+    #[serde(default)]
+    pub(super) commit_id: Option<String>,
+}
+
+impl RawReview {
+    /// It's a review someone sent: not one they're still writing, or were asked for.
+    pub(super) fn sent(&self) -> bool {
+        !matches!(self.state.as_str(), "PENDING" | "REQUEST_REVIEW")
+    }
 }
 
 /// A review's verdict; None for one taken back, or not sent yet.
@@ -124,20 +140,29 @@ pub(super) fn mergeable(state: RequestState, mergeable: bool) -> Option<Mergeabl
     })
 }
 
+/// Its reviews, oldest first.
 pub(super) async fn reviews_of(
     client: &reqwest::Client,
     repo: &Repo,
     sign_in: Option<&Credential>,
     number: u64,
 ) -> Vec<RawReview> {
-    get_json(
-        client,
-        repo,
-        &format!("{}/pulls/{number}/reviews?limit=50", repo.api()),
-        sign_in,
-    )
-    .await
-    .unwrap_or_default()
+    let mut reviews = Vec::new();
+    for page in 1..=REVIEW_PAGES {
+        let url = format!(
+            "{}/pulls/{number}/reviews?limit={PAGE}&page={page}",
+            repo.api()
+        );
+        let found: Vec<RawReview> = get_json(client, repo, &url, sign_in)
+            .await
+            .unwrap_or_default();
+        let last = found.len() < PAGE;
+        reviews.extend(found);
+        if last {
+            break;
+        }
+    }
+    reviews
 }
 
 /// Pull request `number`, as the server has it now.

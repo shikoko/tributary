@@ -73,9 +73,8 @@ impl RepoSite for ForgejoSite {
         pulls::conversation(&self.repo, self.sign_in.as_ref(), number).await
     }
 
-    async fn comment(&self, number: u64, body: &str, _: Option<&str>) -> Result<String> {
-        // Forgejo's conversation has no threads: a reply is a comment of its own.
-        pulls::comment(&self.repo, &self.needs_sign_in()?, number, body).await
+    async fn comment(&self, number: u64, body: &str, thread: Option<&str>) -> Result<String> {
+        pulls::comment(&self.repo, &self.needs_sign_in()?, number, body, thread).await
     }
 
     async fn review(&self, number: u64, verdict: ReviewVerdict, body: &str) -> Result<String> {

@@ -3618,11 +3618,11 @@ export type RequestComment = {
   side: LineSide | null;
   /**
    * The lines it was on have changed since it was written, so `line` is where they were
-   * then (GitHub).
+   * then (GitHub and Forgejo).
    */
   outdated: boolean;
   /**
-   * The lines it's about, from the diff (GitHub).
+   * The lines it's about, from the diff (GitHub and Forgejo).
    */
   hunk: string | null;
   /**

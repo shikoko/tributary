@@ -32,9 +32,9 @@ pub struct Comment {
     /// Which side of the changes `line` is on: the file as it was before them, or after.
     pub side: Option<LineSide>,
     /// The lines it was on have changed since it was written, so `line` is where they were
-    /// then (GitHub).
+    /// then (GitHub and Forgejo).
     pub outdated: bool,
-    /// The lines it's about, from the diff (GitHub).
+    /// The lines it's about, from the diff (GitHub and Forgejo).
     pub hunk: Option<String>,
     /// The thread it's in: replies go to it. None when it can't be replied to.
     pub thread: Option<String>,
@@ -43,7 +43,7 @@ pub struct Comment {
 }
 
 /// A side of a file's changes: the file as it was before them, or after.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum LineSide {
     Before,
@@ -122,6 +122,15 @@ pub struct Task {
     pub comment: Option<String>,
     /// Who ticked it off, when it's done.
     pub done_by: Option<String>,
+}
+
+/// The last few lines of a diff hunk: the line commented on, and some before it.
+pub(crate) fn hunk_tail(hunk: &str) -> String {
+    let lines: Vec<&str> = hunk
+        .lines()
+        .filter(|line| !line.starts_with("@@"))
+        .collect();
+    lines[lines.len().saturating_sub(4)..].join("\n")
 }
 
 /// Comments in reading order: each thread's first comment where it was written, its

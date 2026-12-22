@@ -31,6 +31,8 @@ mod actions;
 mod changing;
 #[path = "forgejo/codeberg.rs"]
 mod codeberg;
+#[path = "forgejo/lines.rs"]
+mod lines;
 #[path = "forgejo/server.rs"]
 mod server;
 

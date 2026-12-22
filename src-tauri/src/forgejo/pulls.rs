@@ -4,6 +4,7 @@
 mod changing;
 mod conversation;
 mod details;
+mod lines;
 mod merging;
 
 use serde_json::json;
