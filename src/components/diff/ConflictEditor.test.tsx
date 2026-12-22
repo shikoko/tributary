@@ -22,17 +22,18 @@ beforeEach(() => {
 });
 afterEach(() => forgetChoices("/work/notebook"));
 
-async function show(path = "src/store.ts") {
+async function show(path = "src/store.ts", next: string | null = null) {
   const ran: Action[] = [];
   const editor = (path: string, version = 0) => (
     <section className="diff-view">
       <div className="diff-body">
-        <ConflictEditor repoPath="/work/notebook" path={path} mine="main" theirs="feature/sync" version={version} run={(action) => void ran.push(action)} />
+        <ConflictEditor repoPath="/work/notebook" path={path} mine="main" theirs="feature/sync" version={version} run={(action) => void ran.push(action)} next={next} />
       </div>
     </section>
   );
   const { rerender, unmount } = render(editor(path));
-  await screen.findByRole("button", { name: "Save and mark resolved" });
+  const saves = next ? `Save and go to ${next.split("/").pop()}` : "Save and mark resolved";
+  await screen.findByRole("button", { name: saves });
   const card = (number: number) => screen.getByRole("region", { name: `Conflict ${number} of 3` });
   return {
     ran,
@@ -46,7 +47,7 @@ async function show(path = "src/store.ts") {
     current: () => screen.queryAllByRole("region").findIndex((region) => region.getAttribute("aria-current") === "true") + 1,
     bar: () => document.querySelector(".conflict-bar")!.textContent,
     result: (number: number) => card(number).querySelector(".conflict-result")?.textContent,
-    save: () => screen.getByRole("button", { name: "Save and mark resolved" }) as HTMLButtonElement,
+    save: () => screen.getByRole("button", { name: saves }) as HTMLButtonElement,
     user: person(),
   };
 }
@@ -174,6 +175,27 @@ describe("a file's conflicts", () => {
     expect(current()).toBe(3);
   });
 
+  it("says which file saving goes on to", async () => {
+    const { ran, save, user } = await show("src/store.ts", "src/lib/search.ts");
+    await user.click(screen.getByRole("button", { name: "All theirs" }));
+    expect(save().textContent).toBe("Save and go to search.ts");
+    await user.click(save());
+    expect(ran).toHaveLength(1);
+  });
+
+  it("opens at the first conflict that's left", async () => {
+    const { button, unmount, user } = await show();
+    await user.click(button(1, "Use mine"));
+    unmount();
+    const to = vi.spyOn(Element.prototype, "scrollTo");
+    const again = await show();
+    expect(again.current()).toBe(2);
+    // Straight there: nothing slides past, and the keyboard's place isn't moved.
+    expect(to.mock.calls.every(([options]) => (options as ScrollToOptions).behavior === "instant")).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+    to.mockRestore();
+  });
+
   it("takes a side for the ones that are left, then for all of them", async () => {
     const { button, result, save, user } = await show();
     await user.click(button(1, "Use theirs"));
@@ -224,7 +246,7 @@ describe("a file whose conflicts can't be fixed here", () => {
   const shown = async (text: string | null, reason: string | null = null) => {
     read.mockResolvedValue({ text, reason, theirsFirst: false });
     const ran: Action[] = [];
-    render(<ConflictEditor repoPath="/work/notebook" path="a" mine="main" theirs="x" version={0} run={(action) => void ran.push(action)} />);
+    render(<ConflictEditor repoPath="/work/notebook" path="a" mine="main" theirs="x" version={0} run={(action) => void ran.push(action)} next={null} />);
     return ran;
   };
 
@@ -246,7 +268,7 @@ describe("a file whose conflicts can't be fixed here", () => {
 
   it("says when it can't be read", async () => {
     read.mockRejectedValue(new Error("gone"));
-    render(<ConflictEditor repoPath="/work/notebook" path="a" mine="main" theirs="x" version={0} run={() => {}} />);
+    render(<ConflictEditor repoPath="/work/notebook" path="a" mine="main" theirs="x" version={0} run={() => {}} next={null} />);
     expect(await screen.findByText("Couldn't read the file")).toBeTruthy();
   });
 });

@@ -1,13 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { languageFor } from "../../lib/syntax";
 import type { Action, FileDiff } from "../../api";
-import type { CommitSteps, DiffTarget } from "../../lib/diffTargets";
+import { nextConflict, type CommitSteps, type DiffTarget } from "../../lib/diffTargets";
 import { getReady, loadDiff } from "../../lib/fileDiffs";
 import { toolLabel, useDiffTools } from "../../lib/diffTools";
 import { isTopView } from "../../lib/overlays";
 import { useStoredState } from "../../lib/settings";
 import { describeActor, useActorNames } from "../../lib/actorNames";
-import { BlameIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, CloseIcon, ExternalLinkIcon, SplitIcon, WrapIcon } from "../Icons";
+import { BlameIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, ExternalLinkIcon, SplitIcon, WrapIcon } from "../Icons";
 import { DiffBinary } from "./DiffBinary";
 import { DiffMedia } from "./DiffMedia";
 import { changedPictures } from "../../lib/embeddedPictures";
@@ -25,13 +25,11 @@ import { placeThreads, threadsOn, type ReviewThread } from "../../lib/reviewThre
 import { DiffSubmodule } from "./DiffSubmodule";
 import { Loader } from "../Loader";
 import { Button } from "../ui/Button";
+import { CloseDiff } from "./CloseDiff";
 import { CommitBar } from "./CommitBar";
 import { t } from "../../i18n";
 import { SwitchHighlight } from "../SwitchHighlight";
 import { whileCurrent } from "../../lib/whileCurrent";
-
-/** The key that closes the changes, as keyboards label it in every language. */
-const ESC = "Esc";
 
 interface Props {
   repoPath: string;
@@ -198,7 +196,6 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
   const both = Boolean(diff?.media && diff.hunks.length > 0);
   const showMedia = Boolean(diff?.media && !(both && asText));
   const tools = useDiffTools(repoPath);
-  const closeId = useId();
   const owners = useCodeOwners(repoPath, path);
   const tool = tools ? (conflicted ? tools.merge : tools.diff) : null;
   /** Open the file in the diff (or merge) tool, or choose one first. */
@@ -337,18 +334,7 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
             <BlameIcon size={15} />
           </Button>
         )}
-        {/* Set apart from the view's icons, with its key, so it's clear how to leave. Its name is
-            what it does, then the key it shows ("Close the changes Esc"): speech control finds a
-            button by the words on it. */}
-        <Button kind="outline" className="tool-button diff-close" onClick={onClose} title={t("common.closeEsc")} aria-labelledby={`${closeId}-name ${closeId}-key`}>
-          <span id={`${closeId}-name`} hidden>
-            {t("diffView.closeTheChanges")}
-          </span>
-          <kbd id={`${closeId}-key`} className="diff-close-key">
-            <span className="diff-close-key-label">{ESC}</span>
-          </kbd>
-          <CloseIcon />
-        </Button>
+        <CloseDiff onClose={onClose} />
       </header>
       {commits && <CommitBar steps={commits} />}
       {/* It scrolls: from the keyboard too, once it has focus. */}
@@ -362,7 +348,7 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
         {deletedConflict ? (
           <DeletedConflict key={path} repoPath={repoPath} conflict={deletedConflict} mine={sides.mine} theirs={sides.theirs} version={version} run={run} />
         ) : conflicted && live ? (
-          <ConflictEditor repoPath={repoPath} path={path} mine={sides.mine} theirs={sides.theirs} version={version} run={run} />
+          <ConflictEditor repoPath={repoPath} path={path} mine={sides.mine} theirs={sides.theirs} version={version} run={run} next={nextConflict(targets, path)?.file.path ?? null} />
         ) : error ? (
           <div className="diff-message">
             <strong>{t("diffView.couldntReadTheChanges")}</strong>

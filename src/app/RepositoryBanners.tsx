@@ -56,6 +56,8 @@ interface Props {
   openDialog: (dialog: OpenDialog) => void;
   /** A commit was made from here (without hooks): the message box starts empty again. */
   onCommitted: () => void;
+  /** Carry on with the merge or rebase that stopped (useCarryOn). */
+  onCarryOn: () => void;
   /** Open the first file that still has conflicts; null while one is open. */
   onFixConflicts: (() => void) | null;
   /** What arrived since you were last here (useSinceLastHere), going to a commit, and dismissing it. */
@@ -100,7 +102,7 @@ export function RepositoryBanners(props: Props) {
           conflicts={countConflicts(snapshot.worktree)}
           sides={conflictSides(snapshot)}
           busy={running !== null}
-          onContinue={() => act({ kind: "continueOperation" })}
+          onContinue={props.onCarryOn}
           onSkip={() => act({ kind: "skipCommit" })}
           onAbort={() => {
             // Giving up an edit loses what changed in it: asked first.
