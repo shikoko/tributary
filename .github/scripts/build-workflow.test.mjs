@@ -286,6 +286,9 @@ describe("the portable version for Windows", () => {
     expect(names.indexOf("Make the .zip")).toBeLessThan(names.indexOf("Unpacked, it starts"));
     expect(names.indexOf("Unpacked, it starts")).toBeLessThan(names.indexOf("actions/upload-artifact@v7"));
     expect(step("Unpacked, it starts").run).toBe(".github/scripts/portable-starts.ps1 $env:ZIP");
+    // By its own window's title: Tributary has an invisible one too, there before it.
+    const [{ title }] = JSON.parse(read("../../src-tauri/tauri.conf.json")).app.windows;
+    expect(read("portable-starts.ps1")).toContain(`Test-Window $tributary.Id "${title}"`);
   });
 
   it("is told from an installed copy by the uninstaller, which the installers' own check looks for", () => {
