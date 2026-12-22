@@ -72,6 +72,8 @@ const GROUPS: Group[] = [
       { keys: [["Enter"]], what: t("shortcutsDialog.showAChangedFilesChanges") },
       { keys: [["["], ["]"]], what: t("shortcutsDialog.thePreviousOrNextFilesChanges") },
       { keys: [[ALT, "↑"], [ALT, "↓"]], what: t("shortcutsDialog.inAFilesChangesTheSame") },
+      { keys: [["S"], ["U"], ["R"]], what: t("shortcutsDialog.stageUnstageOrDiscardTheLines") },
+      { keys: [[SHIFT, "S"], [SHIFT, "U"], [SHIFT, "R"]], what: t("shortcutsDialog.theSameForAllOfThe") },
     ],
   },
   {

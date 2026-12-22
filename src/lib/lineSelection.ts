@@ -1,7 +1,7 @@
 // Choosing changed lines in a diff, to stage, unstage or discard just those. A line is
 // known by its sign and number: "+12" is line 12 after the change (added), "-7" line 7
 // before it (removed). Unchanged lines can't be chosen.
-import type { DiffLine, Hunk } from "../api";
+import type { DiffLine, Hunk, LineMode } from "../api";
 import { t } from "../i18n";
 
 export function lineKey(line: DiffLine): string | null {
@@ -18,6 +18,27 @@ export function changedKeys(hunks: Hunk[]): string[] {
 /** A hunk's changed lines. */
 export function hunkKeys(hunk: Hunk): string[] {
   return changedKeys([hunk]);
+}
+
+/** The changed lines among the ones at these places (indexes of a hunk, and a line in it). */
+export function keysAt(hunks: Hunk[], places: { hunk: number; line: number }[]): string[] {
+  return places.map(({ hunk, line }) => lineKey(hunks[hunk].lines[line])).filter((key): key is string => key !== null);
+}
+
+/** The hunks that have any of these lines. */
+export function hunksWith(hunks: Hunk[], keys: ReadonlySet<string>): Hunk[] {
+  return hunks.filter((hunk) => hunkKeys(hunk).some((key) => keys.has(key)));
+}
+
+/** The key that does each to the chosen lines. With Shift, it's done to all of their hunks. */
+export const LINE_KEYS: Record<LineMode, string> = { stage: "s", unstage: "u", discard: "r" };
+
+/** What a key pressed does to the chosen lines on this side, if anything. */
+export function modeForKey({ key, code }: Pick<KeyboardEvent, "key" | "code">, side: "staged" | "unstaged"): LineMode | null {
+  // On a keyboard with other letters (Cyrillic, say), the key where the letter is on a Latin one.
+  const letter = /^[\x20-\x7e]$/.test(key) ? key.toLowerCase() : key.length === 1 ? code.replace(/^Key/, "").toLowerCase() : null;
+  const modes: LineMode[] = side === "staged" ? ["unstage"] : ["stage", "discard"];
+  return modes.find((mode) => LINE_KEYS[mode] === letter) ?? null;
 }
 
 /** The keys from `from` to `to` (either way round), in `order`. */

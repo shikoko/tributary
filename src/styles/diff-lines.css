@@ -21,6 +21,11 @@
   container-type: inline-size;
 }
 
+/* Clicked in, not reached with Tab. */
+.diff-body.clicked-in:focus-visible {
+  outline: none;
+}
+
 .diff-lines {
   min-width: max-content;
   padding-bottom: var(--space-16);
@@ -148,6 +153,33 @@
   font-size: var(--type-base);
   transform: translateX(-50%);
   animation: line-bar-in 0.16s ease-out;
+}
+
+.line-bar > span {
+  white-space: nowrap;
+}
+
+/* Each button's key. */
+.line-bar kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  font-weight: 500;
+}
+
+.line-bar .primary-small-button kbd {
+  border-color: color-mix(in srgb, var(--on-accent-fill) 35%, transparent);
+  background: color-mix(in srgb, var(--on-accent-fill) 14%, transparent);
+  color: inherit;
 }
 
 @keyframes line-bar-in {
