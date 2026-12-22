@@ -19,8 +19,11 @@ impl Folder {
         folder
     }
 
-    /// git in the folder, without this computer's own settings. Whether it worked.
+    /// git in the folder, without this computer's own settings. Whether it worked. Listing the
+    /// changes can leave the index being refreshed in the background, with its lock held: this
+    /// waits for that, as Tributary's own commands do.
     fn git_in(folder: &Path, args: &[&str]) -> bool {
+        Git::find(folder.to_owned()).unwrap().wait_for_index();
         let output = Command::new("git")
             .arg("-C")
             .arg(folder)
@@ -110,6 +113,8 @@ fn lists_what_gix_lists() {
     }
     folder.write("old name.txt", "one\ntwo\nthree\nfour\n");
     folder.commit("First");
+    // Written again as it was: it has to be read to tell, and the index is refreshed after.
+    folder.write("same.txt", "same\n");
     assert_eq!(folder.changes(), Vec::<String>::new());
 
     folder.write("both.txt", "staged\n");

@@ -50,7 +50,7 @@ impl Drop for RefreshingIndex {
 impl Git {
     /// Before a command someone asked for: wait (ten seconds at most) for a background
     /// refresh of this working tree's index, which holds the index's lock while it writes.
-    pub(super) fn wait_for_index(&self) {
+    pub(crate) fn wait_for_index(&self) {
         if self.background {
             return;
         }
