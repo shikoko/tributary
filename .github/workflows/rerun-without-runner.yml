@@ -5,9 +5,10 @@ name: Re-run jobs that got no runner
 # not acquired by Runner of type hosted even after multiple attempts". Its check shows as
 # cancelled or failed, and a build makes no release, or no Mac version of its beta. When a
 # Checks or Build run finishes like that, this runs its failed jobs again, up to three times
-# (.github/scripts/rerun-without-runner.mjs says when it doesn't). A beta's Mac version is
-# retried for longer (retry-mac-beta.yml). Only GitHub's API is used, never a pull request's
-# code, so runs from forks are handled safely.
+# (.github/scripts/rerun-without-runner.mjs says when it doesn't). The newest beta's Mac
+# version is retried for longer: whenever a build of develop ends, this starts it again if
+# Macs aren't offered it yet, every half hour for about 20 hours (retry-mac-beta.mjs). Only
+# GitHub's API is used, never a pull request's code, so runs from forks are handled safely.
 on:
   workflow_run:
     workflows: [Checks, Build]
@@ -39,3 +40,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.event.workflow_run.id }}
         run: node .github/scripts/rerun-without-runner.mjs "$RUN"
+
+  # After the job above, which may have started that build again already. However the build
+  # ended: another beta's may have waited for it.
+  mac-beta:
+    name: Retry the beta's Mac version
+    needs: rerun
+    if: ${{ !cancelled() && github.event.workflow_run.name == 'Build' && github.event.workflow_run.head_branch == 'develop' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Start its Mac build again in 15 minutes, if Macs aren't offered it yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/retry-mac-beta.mjs --wait 15
