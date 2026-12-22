@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { errorKind, initRepository, openRepository, PAGE_SIZE, startupFolders, uncommittedChanges, type Action, type ErrorKind, type RepoSnapshot } from "../api";
+import { moveRepository, openedThroughLink } from "../lib/movedRepository";
 import { loadPlace, type Place } from "../lib/place";
 import { loadRecent, noteBranch, rememberRepo } from "../lib/recent";
 import { readVisibility } from "../lib/repoPrefs";
@@ -36,8 +37,11 @@ export interface RepoError {
 
 /** What the rest of the app does when the open repository changes. */
 export interface RepositoryEvents {
-  /** A repository was opened (a new one, or another tab): start fresh, back at `place`. Comes after `shown`. */
-  opened: (next: RepoSnapshot, place: Place | null) => void;
+  /**
+   * A repository was opened (a new one, or another tab): start fresh, back at `place`. Comes
+   * after `shown`. `link`: the path it was opened by, when that's a link into WSL.
+   */
+  opened: (next: RepoSnapshot, place: Place | null, link: string | null) => void;
   /** New data for the open repository: after opening, refreshing or loading more. */
   shown: (next: RepoSnapshot, mode: LoadMode) => void;
   /** No repository is open any more. */
@@ -106,13 +110,16 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
         // working trees, so they follow in a second load.
         const next = await openRepository(path, limit, false, firstParent, readVisibility(path));
         if (!current()) return;
+        const link = openedThroughLink(path, next) ? path : null;
+        if (link) moveRepository(link, next.path);
         show(next);
-        events.opened(next, loadPlace(next.path));
+        events.opened(next, loadPlace(next.path), link);
         setRecent(rememberRepo(next.path, next.name, next.headBranch));
         setTabs((tabs) => {
           const tab = { path: next.path, name: next.name };
           const index = tabs.findIndex((t) => t.path === next.path || t.path === path);
-          return index < 0 ? [...tabs, tab] : tabs.map((t, i) => (i === index ? tab : t));
+          if (index < 0) return [...tabs, tab];
+          return tabs.map((t, i) => (i === index ? tab : t)).filter((t, i) => i === index || t.path !== next.path);
         });
         setActiveTab(next.path);
         setWindowTitle(t("useRepository.nextnameTributary", { nextName: next.name }));

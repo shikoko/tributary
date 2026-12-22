@@ -109,12 +109,12 @@ export default function App() {
     onlyIds,
     events: {
       shown: (next, mode) => selection.keep(next, mode),
-      opened: (next, place) => {
+      opened: (next, place, link) => {
         details.reset();
         search.clear();
         highlight.clear();
         missing.close();
-        draft.restore(next.path);
+        draft.restore(next.path, link);
         location.restore(place);
         if (place?.selectedId && next.commits.some((commit) => commit.id === place.selectedId)) selection.setSelectedId(place.selectedId);
       },
