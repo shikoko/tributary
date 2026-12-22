@@ -76,6 +76,7 @@ function shimRequests({ preview, server }) {
     cut: true,
     missing: null,
     canRerun: true,
+    signedIn: true,
   };
   const say = (number, body, more = {}) => {
     const conversation = conversationOf(number);

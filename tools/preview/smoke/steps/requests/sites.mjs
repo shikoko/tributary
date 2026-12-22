@@ -166,6 +166,56 @@ export default async function ({ browserName, page, step, accessible, expect, di
     await dismissToast();
   });
 
+  await step("says why a commit's check failed on Codeberg, runs it again, and what an older server can't do", async () => {
+    const job = (place, name, state) => ({ name, state, url: `https://codeberg.org/example/feast/actions/runs/7/jobs/${place}`, detail: null, startedAt: null, finishedAt: null, workflow: "Checks", trigger: "on push" });
+    const was = await page.evaluate(
+      (checks) => {
+        const was = { commitChecks: window.__PREVIEW__.commitChecks, checkLog: window.__PREVIEW__.checkLog };
+        window.__PREVIEW__.commitChecks = checks;
+        return was;
+      },
+      { site: "Codeberg", forge: "forgejo", canRerun: true, url: "https://codeberg.org/example/feast/commit/main", checks: [job(1, "test (mac)", "failure"), job(0, "build", "success")] },
+    );
+    const again = async () => {
+      await page.locator(".commit-row", { hasNot: page.locator(".ref-pill.current") }).nth(2).click();
+      await page.locator(".commit-row", { has: page.locator(".ref-pill.current") }).first().click();
+    };
+    try {
+      await again();
+      const checks = page.locator(".details .commit-checks");
+      const row = checks.locator(".commit-check.failure .commit-check-row", { hasText: "test (mac)" });
+      await row.locator(".check-why-chip", { hasText: "Why?" }).waitFor({ timeout: 10_000 });
+      await checks.getByRole("button", { name: "Re-run failed" }).click();
+      await page.locator(".toast", { hasText: "Running the failed jobs again" }).waitFor({ timeout: 5000 });
+      await dismissToast();
+      await row.click();
+      const why = page.locator(".dialog.check-why");
+      await why.getByRole("heading", { name: "test (mac) failed" }).waitFor({ timeout: 5000 });
+      await why.locator(".check-why-line.error").first().waitFor({ timeout: 5000 });
+      await why.getByRole("button", { name: "Open on Codeberg" }).waitFor({ timeout: 5000 });
+      const found = await github(why);
+      expect(found.length === 0, `why a Codeberg check failed says ${JSON.stringify(found)}`);
+      await why.getByRole("button", { name: "Re-run job" }).click();
+      await page.locator(".toast", { hasText: "Running the job again: test (mac)" }).waitFor({ timeout: 5000 });
+      expect((await page.evaluate(() => window.__PREVIEW__.reranJobs)).at(-1).endsWith("/actions/runs/7/jobs/1"), "it didn't run the check's job again");
+      await dismissToast();
+
+      // A server too old to give its jobs' logs or run them again: the window says to do it there.
+      await page.evaluate(() => (window.__PREVIEW__.checkLog = { steps: [], step: null, lines: [], cut: false, missing: "Its log is on Codeberg: open it there.", canRerun: false, signedIn: true }));
+      await row.click();
+      await why.getByText("Its log is on Codeberg: open it there.").waitFor({ timeout: 5000 });
+      const rerun = why.getByRole("button", { name: "Re-run job" });
+      expect(await rerun.isDisabled(), "it offers to run a job again on a server that can't");
+      expect((await rerun.getAttribute("title")) === "Tributary can't run Codeberg's jobs again yet: run it there.", `Re-run job says ${await rerun.getAttribute("title")}`);
+      await accessible("why a check failed, on an older Forgejo server");
+      await page.keyboard.press("Escape");
+      await why.waitFor({ state: "detached", timeout: 5000 });
+    } finally {
+      await page.evaluate((was) => Object.assign(window.__PREVIEW__, was), was);
+      await again();
+    }
+  });
+
   await step("shows a pull request on Bitbucket with its tasks, ticks one off, and asks for a review by name", async () => {
     const pipeline = (check) => ({ ...check, url: check.url?.replace("https://github.com/example/feast/actions/runs/", "https://bitbucket.org/northwind/feast/pipelines/results/") ?? null });
     const onBitbucket = (pr) => ({

@@ -95,8 +95,8 @@ pub(crate) trait CheckSite {
     /// the page that has them.
     async fn commit_runs(&self, id: &str) -> Result<(Vec<Run>, Vec<Check>, Option<String>)>;
     /// Whether Tributary can run the site's jobs again here (signed in, on a site where it
-    /// knows how).
-    fn runs_again(&self) -> bool;
+    /// knows how, and whose version can).
+    async fn runs_again(&self) -> bool;
     /// Whether `check` is one Tributary runs again, when it runs the site's jobs again.
     fn runs_again_check(&self, _check: &Check) -> bool {
         true

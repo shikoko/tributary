@@ -52,7 +52,7 @@ import type { RepoAccountControl } from "./useRepoAccount";
 import type { RepoIdentityControl } from "./useIdentities";
 import type { Missing } from "./useMissing";
 import { type Identity } from "../lib/identities";
-import { siteOf } from "../lib/sites";
+import { forgeOf } from "../lib/sites";
 import type { SignedInAccount } from "./useAccounts";
 import { t } from "../i18n";
 import { useRepositoryView } from "./useRepositoryView";
@@ -145,7 +145,7 @@ export function RepositoryView(props: RepositoryViewProps) {
   const detailsPanel = usePresence(detailsOpen, detailsFor(here));
 
   return (
-    <Contexts repository={repository} issueTracker={issueTracker} checkWhy={siteOf(issueTracker.remote?.host)?.checkLogs === false ? null : setWhy} graphColours={graphColours}>
+    <Contexts repository={repository} issueTracker={issueTracker} checkWhy={setWhy} graphColours={graphColours}>
       {!preferences.simpleMode && (
         <Toolbar
           historyLeft={historyLeft}
@@ -478,7 +478,7 @@ export function RepositoryView(props: RepositoryViewProps) {
         <TourOffer tour={tours.offer} onStart={() => tours.start(tours.offer!.id)} onLater={tours.dismissOffer} onNever={tours.never} />
       )}
       <RepositoryDialogs dialog={props.dialog} />
-      {why && <CheckWhy repoPath={snapshot.path} check={why} openUrl={openInBrowser} notify={(text) => props.notify({ text })} onClose={() => setWhy(null)} />}
+      {why && <CheckWhy repoPath={snapshot.path} forge={forgeOf(issueTracker.remote?.host)} check={why} openUrl={openInBrowser} notify={(text) => props.notify({ text })} onClose={() => setWhy(null)} />}
     </Contexts>
   );
 }

@@ -9,7 +9,7 @@ use crate::github::CheckState;
 use crate::requests::Check;
 use crate::site::{CheckSite, RepoSite, on_site, site_of};
 
-use super::{CommitRuns, Job, JobGroup, KNOWN, Run, summary};
+use super::{CommitRuns, Job, JobGroup, KNOWN, Run, ended_badly, summary};
 
 /// Commit `id`'s CI run by run (its GitHub Actions workflow runs, or its latest GitLab
 /// pipeline), with its jobs in groups and which group waits for which.
@@ -17,17 +17,10 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
     let site = site_of(path).await?;
     let (runs, others, url) = on_site!(&site, site => site.commit_runs(&id).await)?;
     let (signed_in, name, forge) =
-        on_site!(&site, site => (site.runs_again(), site.name(), site.forge()));
-    let states: Vec<Check> = runs
-        .iter()
-        .flat_map(|run| run.groups.iter().flat_map(|group| &group.jobs))
-        .map(|job| Check {
-            name: job.name.clone(),
-            state: job.state,
-            ..Check::default()
-        })
-        .chain(others.iter().cloned())
-        .collect();
+        on_site!(&site, site => (site.signed_in(), site.name(), site.forge()));
+    let jobs = job_checks(&runs);
+    let failed_job = jobs.iter().any(|job| ended_badly(job.state));
+    let states: Vec<Check> = jobs.into_iter().chain(others.iter().cloned()).collect();
     // What's seen here is the latest: the dot follows it.
     if let Some(state) = summary(&states) {
         let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
@@ -36,13 +29,11 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
             (Instant::now(), Some(state)),
         );
     }
-    let can_rerun = signed_in
-        && states.iter().any(|check| {
-            matches!(
-                check.state,
-                Some(CheckState::Failure | CheckState::Cancelled)
-            )
-        });
+    let to_rerun = failed_job
+        || on_site!(&site, site => others.iter().any(|check| {
+            ended_badly(check.state) && site.runs_again_check(check)
+        }));
+    let can_rerun = to_rerun && on_site!(&site, site => site.runs_again().await);
     Ok(CommitRuns {
         runs,
         others,
@@ -52,6 +43,18 @@ pub async fn commit_runs(path: &Path, id: String) -> Result<CommitRuns> {
         forge,
         url,
     })
+}
+
+/// The runs' jobs as checks: their names and states.
+fn job_checks(runs: &[Run]) -> Vec<Check> {
+    runs.iter()
+        .flat_map(|run| run.groups.iter().flat_map(|group| &group.jobs))
+        .map(|job| Check {
+            name: job.name.clone(),
+            state: job.state,
+            ..Check::default()
+        })
+        .collect()
 }
 
 /// A GitLab pipeline as a run: a group for each stage, in order, each waiting for the one

@@ -1,5 +1,5 @@
-//! A Forgejo server's CI (see `site`): commits' statuses, as a list. Its runs, their jobs'
-//! logs and running them again aren't in Tributary yet: its pages have them.
+//! A Forgejo server's CI (see `site`): commits' statuses, as a list, why a job of its Actions
+//! failed, and running jobs again.
 
 use std::collections::HashMap;
 
@@ -7,9 +7,9 @@ use super::ForgejoSite;
 use crate::ci::{MOST_WITHOUT_TOKEN, Run};
 use crate::ci_log::CheckLog;
 use crate::error::Result;
+use crate::forgejo::actions;
 use crate::github::CheckState;
 use crate::requests::Check;
-use crate::said::said;
 use crate::site::CheckSite;
 
 impl CheckSite for ForgejoSite {
@@ -47,27 +47,25 @@ impl CheckSite for ForgejoSite {
         Ok((Vec::new(), checks, page))
     }
 
-    fn runs_again(&self) -> bool {
-        // Running Forgejo's jobs again isn't in Tributary yet.
-        false
+    async fn runs_again(&self) -> bool {
+        actions::runs_again(&self.repo, self.sign_in.as_ref()).await
     }
 
-    async fn rerun_failed(&self, _: &str) -> Result<String> {
-        Err(said!("failed.cantRunSitesJobsAgainYet", site = self.repo.site()).into())
+    /// Only its own Actions' jobs can be run again from here, not other services' checks.
+    fn runs_again_check(&self, check: &Check) -> bool {
+        actions::is_job(&self.repo, check)
     }
 
-    /// Forgejo's job logs come later: its page has them.
-    async fn check_log(&self, _: &str) -> Result<CheckLog> {
-        Ok(CheckLog {
-            missing: Some(format!(
-                "Its log is on {}: open it there.",
-                self.repo.site()
-            )),
-            ..CheckLog::default()
-        })
+    async fn rerun_failed(&self, id: &str) -> Result<String> {
+        let rerun = actions::rerun_failed(&self.repo, &self.needs_sign_in()?, id).await?;
+        Ok(rerun.said(false))
     }
 
-    async fn rerun_job(&self, _: &str) -> Result<String> {
-        Err(said!("failed.cantRunSitesJobAgainYet", site = self.repo.site()).into())
+    async fn check_log(&self, url: &str) -> Result<CheckLog> {
+        actions::log(&self.repo, self.sign_in.as_ref(), url).await
+    }
+
+    async fn rerun_job(&self, url: &str) -> Result<String> {
+        actions::rerun(&self.repo, &self.needs_sign_in()?, url).await
     }
 }

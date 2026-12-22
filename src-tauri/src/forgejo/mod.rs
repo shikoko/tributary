@@ -17,6 +17,7 @@ use crate::requests::error_message;
 use crate::said::said;
 
 pub mod account;
+pub(crate) mod actions;
 pub(crate) mod ci;
 pub(crate) mod forks;
 pub(crate) mod issues;

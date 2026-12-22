@@ -1,5 +1,5 @@
-//! Reading the sites' logs: GitHub Actions', GitLab Runner's and Bitbucket Pipelines',
-//! and what each of their lines is.
+//! Reading the sites' logs: GitHub Actions', Forgejo Actions', GitLab Runner's and Bitbucket
+//! Pipelines', and what each of their lines is.
 
 use crate::github::CheckState;
 
@@ -79,6 +79,15 @@ fn tail(mut lines: Vec<LogLine>) -> (Vec<LogLine>, bool) {
     (lines, cut)
 }
 
+/// When a line was written, in seconds, and the line, where each starts with that.
+fn stamped(raw: &str) -> (Option<i64>, &str) {
+    let raw = raw.trim_start_matches('\u{feff}');
+    match raw.split_once(' ') {
+        Some((stamp, text)) if stamp.len() >= 20 && stamp.ends_with('Z') => (seconds(stamp), text),
+        _ => (None, raw),
+    }
+}
+
 /// The lines of a GitHub Actions job's log written between `window`'s seconds (its failed
 /// step's start and end), or all of them; the end of them.
 ///
@@ -88,13 +97,7 @@ pub(crate) fn github_lines(log: &str, window: Option<(i64, i64)>) -> (Vec<LogLin
     let mut lines = Vec::new();
     let mut inside = window.is_none();
     for raw in log.lines() {
-        let raw = raw.trim_start_matches('\u{feff}');
-        let (stamp, text) = match raw.split_once(' ') {
-            Some((stamp, text)) if stamp.len() >= 20 && stamp.ends_with('Z') => {
-                (seconds(stamp), text)
-            }
-            _ => (None, raw),
-        };
+        let (stamp, text) = stamped(raw);
         if let (Some(at), Some((from, to))) = (stamp, window) {
             inside = at >= from && at <= to;
         }
@@ -134,6 +137,47 @@ fn github_line(text: &str) -> Option<LogLine> {
         kind: kind_of(&text),
         text,
     })
+}
+
+/// The lines of a Forgejo Actions job's log, or of one step's part of it; the end of them.
+///
+/// Its runner writes them as GitHub's does (see [`github_lines`]), except that an error or a
+/// warning stays as its step wrote it (`::error file=app.ts,line=3::It broke`), and that the
+/// runner marks its own errors (`⚙️ [runner]: RUN exit status 3`).
+pub(crate) fn forgejo_lines(log: &str) -> (Vec<LogLine>, bool) {
+    tail(
+        log.lines()
+            .filter_map(|raw| forgejo_line(stamped(raw).1))
+            .collect(),
+    )
+}
+
+/// How Forgejo's runner starts an error of its own.
+const RUNNERS_ERROR: &str = "\u{2699}\u{fe0f} [runner]:";
+
+fn forgejo_line(text: &str) -> Option<LogLine> {
+    let shown = last_drawn(text);
+    if let Some((command, said)) = shown
+        .strip_prefix("::")
+        .and_then(|rest| rest.split_once("::"))
+    {
+        let kind = match command.split(' ').next().unwrap_or_default() {
+            "error" => LogLineKind::Error,
+            "warning" => LogLineKind::Warning,
+            "notice" => LogLineKind::Plain,
+            "debug" => return None,
+            _ => return github_line(text),
+        };
+        return Some(LogLine {
+            text: plain(said),
+            kind,
+        });
+    }
+    let mut line = github_line(text)?;
+    if line.text.starts_with(RUNNERS_ERROR) {
+        line.kind = LogLineKind::Error;
+    }
+    Some(line)
 }
 
 /// What to call a GitLab job section, by its name (GitLab Runner's own), or its heading.

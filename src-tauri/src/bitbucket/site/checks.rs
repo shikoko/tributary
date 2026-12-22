@@ -50,7 +50,7 @@ impl CheckSite for BitbucketSite {
         Ok((runs, others, self.checks_page(id)))
     }
 
-    fn runs_again(&self) -> bool {
+    async fn runs_again(&self) -> bool {
         self.sign_in.is_some()
     }
 

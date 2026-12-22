@@ -656,9 +656,13 @@ export type CheckLog = {
    */
   missing: string | null;
   /**
-   * The job can be run again from here (signed in).
+   * The job can be run again from here.
    */
   canRerun: boolean;
+  /**
+   * Signed in to its site: when it can't be run again even so, it's up to the site.
+   */
+  signedIn: boolean;
 };
 
 /**

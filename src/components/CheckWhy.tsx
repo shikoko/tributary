@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { checkLog, rerunJob } from "../api";
+import { checkLog, rerunJob, type Forge } from "../api";
 import type { CheckLog, CheckState } from "../api/generated";
 import { copyText } from "../lib/clipboard";
 import { checkName, forgeSite, formatElapsed, whyTitle } from "../lib/pullRequests";
@@ -51,16 +51,18 @@ function took(check: WhyCheck): string | null {
  * end of that step's log, scrolled to its end, with its errors in red. Copy the lines, open
  * the job's page, or run the job again.
  */
-export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPath: string; check: WhyCheck; openUrl: (url: string) => void; notify: (text: string) => void; onClose: () => void }) {
+export function CheckWhy({ repoPath, forge: repoForge, check, openUrl, notify, onClose }: { repoPath: string; forge: Forge | null; check: WhyCheck; openUrl: (url: string) => void; notify: (text: string) => void; onClose: () => void }) {
   const [log, setLog] = useState<CheckLog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const lines = useRef<HTMLDivElement>(null);
-  // The site its page is on; any other server is a GitLab one, as Forgejo's logs open on its site.
-  const forge = forgeOfPage(check.url) ?? "gitlab";
+  // The site its page is on, or the repository's when that's on a server of its own (a studio's GitLab or Forgejo).
+  const forge = forgeOfPage(check.url) ?? repoForge ?? "gitlab";
   const site = forgeSite(forge, check.url);
   const name = checkName(check.name);
   const cancelled = check.state === "cancelled";
+  // Why it can't be run again from here: signed out, or the site can't be asked to (an older Forgejo server).
+  const cantRerun = log && !log.canRerun ? t(log.signedIn ? "failed.cantRunSitesJobAgainYet" : "checkWhy.signInToSiteToRun", { site }) : undefined;
 
   useEffect(() => {
     return whileCurrent(checkLog(repoPath, check.url), (found) => setLog(found), (reason) => setError(String(reason)));
@@ -102,7 +104,7 @@ export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPa
           <Button kind="secondary" onClick={() => openUrl(check.url)} data-url={check.url}>
             {t("common.openOnSite", { site })}
           </Button>
-          <Button kind="primary" disabled={busy || !log?.canRerun} onClick={rerun} title={log && !log.canRerun ? t("checkWhy.signInToSiteToRun", { site }) : undefined}>
+          <Button kind="primary" disabled={busy || !log?.canRerun} onClick={rerun} title={cantRerun}>
             {busy ? t("common.asking") : SITES[forge].steps ? t("checkWhy.runPipelineAgain") : t("checkWhy.reRunJob")}
           </Button>
         </>

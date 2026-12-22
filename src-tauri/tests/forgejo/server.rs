@@ -1,7 +1,12 @@
 //! The Forgejo server the `server_` tests sign in to and write to (see
 //! `.github/scripts/forgejo.sh`).
 
+use std::sync::{Mutex, MutexGuard};
+
 use super::*;
+
+/// The sign-ins git keeps are the same for every test, so those that sign in take turns.
+static TURN: Mutex<()> = Mutex::new(());
 
 /// The Forgejo server the `server_` tests sign in to and write to, and the access tokens
 /// of two people on it: maya, who owns the repositories, and rosa, who reviews. Read from
@@ -12,6 +17,7 @@ pub(super) struct Server {
     pub(super) maya: String,
     pub(super) rosa: String,
     pub(super) client: reqwest::Client,
+    _turn: MutexGuard<'static, ()>,
 }
 
 impl Server {
@@ -31,6 +37,7 @@ impl Server {
                 .user_agent("Tributary tests")
                 .build()
                 .unwrap(),
+            _turn: TURN.lock().unwrap_or_else(|e| e.into_inner()),
         }
     }
 
@@ -67,5 +74,14 @@ impl Server {
         let (status, answer) = self.ask(token, method, path, Some(body));
         assert!((200..300).contains(&status), "{what}: {status} {answer}");
         answer
+    }
+}
+
+/// The next test starts signed out, however this one ended.
+impl Drop for Server {
+    fn drop(&mut self) {
+        for user in ["maya", "rosa"] {
+            let _ = account::sign_out(&self.host, user);
+        }
     }
 }

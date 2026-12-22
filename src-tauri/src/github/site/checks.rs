@@ -72,7 +72,7 @@ impl CheckSite for GitHubSite {
         Ok((runs, others, self.checks_page(id)))
     }
 
-    fn runs_again(&self) -> bool {
+    async fn runs_again(&self) -> bool {
         self.token.is_some()
     }
 
@@ -119,6 +119,7 @@ impl CheckSite for GitHubSite {
             cut,
             missing,
             can_rerun: token.is_some(),
+            ..CheckLog::default()
         })
     }
 

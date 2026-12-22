@@ -24,6 +24,8 @@ use tributary_lib::requests::{
 };
 use tributary_lib::reviews::{self, MergeMethod, MergeRequestOptions, ReviewVerdict};
 
+#[path = "forgejo/actions.rs"]
+mod actions;
 #[path = "forgejo/codeberg.rs"]
 mod codeberg;
 #[path = "forgejo/server.rs"]
