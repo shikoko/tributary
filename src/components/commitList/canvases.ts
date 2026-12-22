@@ -7,7 +7,7 @@ import type { Slot } from "../../lib/days";
 import type { Lane } from "../../lib/lanes";
 import { canvasScale } from "../../lib/platform";
 import { paintGraph } from "../graphPainter";
-import { DENSE_ROW_HEIGHT, GRAPH_PADDING, nodeAvatarSize } from "./layout";
+import { GRAPH_PADDING, nodeAvatarSize } from "./layout";
 
 /**
  * Size a canvas for `ratio` of its pixels to a CSS pixel (the screen's pixel density unless
@@ -35,6 +35,8 @@ interface GraphInput {
   last: number;
   width: number;
   rowHeight: number;
+  /** Compact rows, whose pictures are smaller. */
+  dense: boolean;
   headId: string | null;
   selectedId: string | null;
   focusIds: Set<string> | null;
@@ -51,7 +53,7 @@ interface GraphInput {
 
 /** Draw the graph for the rendered rows. */
 export function useGraphCanvas(canvas: RefObject<HTMLCanvasElement | null>, input: GraphInput) {
-  const { commits, slots, first, last, width, rowHeight, headId, selectedId, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes } = input;
+  const { commits, slots, first, last, width, rowHeight, dense, headId, selectedId, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes } = input;
   useLayoutEffect(() => {
     if (!canvas.current) return;
     // Finer than the screen below 200%, for smooth curves (see canvasScale).
@@ -72,11 +74,11 @@ export function useGraphCanvas(canvas: RefObject<HTMLCanvasElement | null>, inpu
       colours: graphColours,
       curves,
       avatars,
-      pictureSize: nodeAvatarSize(rowHeight === DENSE_ROW_HEIGHT),
+      pictureSize: nodeAvatarSize(dense),
       litLanes,
       blurScale: scale / (window.devicePixelRatio || 1),
     });
-  }, [canvas, commits, slots, first, last, width, headId, selectedId, rowHeight, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes]);
+  }, [canvas, commits, slots, first, last, width, headId, selectedId, rowHeight, dense, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes]);
 }
 
 /** A mark next to the scrollbar. */

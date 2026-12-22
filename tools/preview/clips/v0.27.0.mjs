@@ -2,5 +2,6 @@
 // v0.27.0/; what they share is in v0.27.0/common.mjs.
 import conflicts from "./v0.27.0/conflicts.mjs";
 import files from "./v0.27.0/files.mjs";
+import history from "./v0.27.0/history.mjs";
 
-export default { ...files, ...conflicts };
+export default { ...files, ...conflicts, ...history };

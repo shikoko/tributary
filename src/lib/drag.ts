@@ -97,7 +97,9 @@ function labelPreview(branch: string) {
     if (!target || target.contains(source)) return;
     const labels = target.querySelector<HTMLElement>(".message-labels, .refs-cell .ref-pills");
     const cell = target.querySelector<HTMLElement>(".refs-cell");
-    const anchor = labels ?? (cell && cell.offsetWidth > 0 ? cell : target.querySelector<HTMLElement>(".description"));
+    // Under the message, they start the row's second line, whether it has any or not.
+    const second = target.querySelector<HTMLElement>(".second-line");
+    const anchor = second ?? labels ?? (cell && cell.offsetWidth > 0 ? cell : target.querySelector<HTMLElement>(".description"));
     if (!anchor) return;
     copy = source.cloneNode(true) as HTMLElement;
     copy.classList.remove("drag-source", "current");
@@ -109,11 +111,12 @@ function labelPreview(branch: string) {
     const box = anchor.getBoundingClientRect();
     const rowBox = target.getBoundingClientRect();
     const { width, height } = copy.getBoundingClientRect();
-    // In the Branch / Tag column the labels end by the graph; beside the message they start it.
+    // In the Branch / Tag column the labels end by the graph; beside or under the message they start it.
     const inColumn = anchor === cell || anchor.classList.contains("ref-pills");
     const left = inColumn ? (anchor === cell ? box.right - 8 : box.right) - width : box.left;
     copy.style.left = `${Math.max(rowBox.left, left)}px`;
-    copy.style.top = `${rowBox.top + (rowBox.height - height) / 2}px`;
+    const line = second ? box : rowBox;
+    copy.style.top = `${line.top + (line.height - height) / 2}px`;
     row = target;
     row.classList.add("drop-preview-row");
   };

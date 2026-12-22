@@ -219,8 +219,9 @@ export function ViewPanel(props: Props) {
               label={t("viewPanel.branchLabels")}
               value={props.columns.labels ?? "column"}
               options={[
-                { value: "column", label: t("viewPanel.inAColumn") },
-                { value: "message", label: t("viewPanel.besideTheMessage") },
+                { value: "column", label: t("viewPanel.column") },
+                { value: "message", label: t("viewPanel.besideMessage") },
+                { value: "under", label: t("viewPanel.underMessage") },
               ]}
               onChange={(labels) => props.setColumns({ ...props.columns, labels })}
             />

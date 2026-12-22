@@ -205,11 +205,12 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, iden
         {
           kind: "select",
           label: t("settingsSections.branchLabels"),
-          hint: t("settingsSections.besideTheMessageTheyTakeNo"),
+          hint: t("settingsSections.besideOrUnderTheMessageThey"),
           value: columnOptions.labels ?? "column",
           options: [
             { value: "column", label: t("settingsSections.inAColumn") },
             { value: "message", label: t("settingsSections.besideTheMessage") },
+            { value: "under", label: t("settingsSections.underTheMessage") },
           ],
           set: (value) => setColumnOptions({ ...columnOptions, labels: value as LabelPlace }),
         },

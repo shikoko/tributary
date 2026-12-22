@@ -59,7 +59,7 @@ export default {
         await press(page, point, pause, view, 0, { pace: BRISK });
         await panel.waitFor({ timeout: 5000 });
         await pause(page, 700);
-        await press(page, point, pause, panel.getByRole("button", { name: "Beside the message" }), 0, { pace: BRISK });
+        await press(page, point, pause, panel.getByRole("button", { name: "Beside message" }), 0, { pace: BRISK });
         await heading.waitFor({ state: "detached", timeout: 5000 });
         await pause(page, 900);
         // Closed with its button (Esc would close the commit's details too).
@@ -74,7 +74,7 @@ export default {
         await press(page, point, pause, view, 0, { pace: BRISK });
         await panel.waitFor({ timeout: 5000 });
         await pause(page, 500);
-        await press(page, point, pause, panel.getByRole("button", { name: "In a column" }), 0, { pace: BRISK });
+        await press(page, point, pause, panel.getByRole("button", { name: "Column", exact: true }), 0, { pace: BRISK });
         await heading.waitFor({ timeout: 5000 });
         await pause(page, 700);
         await press(page, point, pause, view, 0, { pace: BRISK });

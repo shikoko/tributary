@@ -3,7 +3,7 @@ import { ViewIcon } from "../Icons";
 import { ResizeHandle } from "../ResizeHandle";
 import { Button } from "../ui/Button";
 import { isMac } from "../../lib/platform";
-import { clamp, labelsBesideMessage, MAX_DRAGGED_GRAPH_WIDTH, MAX_REFS_WIDTH, MIN_GRAPH_WIDTH, MIN_REFS_WIDTH, type ColumnOptions, type ColumnWidths, type VisibleColumns } from "./layout";
+import { clamp, labelsInColumn, MAX_DRAGGED_GRAPH_WIDTH, MAX_REFS_WIDTH, MIN_GRAPH_WIDTH, MIN_REFS_WIDTH, type ColumnOptions, type ColumnWidths, type VisibleColumns } from "./layout";
 import { t } from "../../i18n";
 
 interface Props {
@@ -28,7 +28,7 @@ interface Props {
 /**
  * The column headings, where the branch and graph columns can be dragged wider (double-click
  * resets them), and at their end the View button: how the list and its graph look. With the
- * labels beside the messages there's no branch column, so no heading for it.
+ * labels beside or under the messages there's no branch column, so no heading for it.
  */
 export function ListHeader({ columns, visible, options, narrow, refsWidth, graphWidth, columnWidths, onColumnWidths, scrollbar, onContextMenu, viewButton, onViewMenu }: Props) {
   /** Column widths when a drag started. */
@@ -44,7 +44,7 @@ export function ListHeader({ columns, visible, options, narrow, refsWidth, graph
         onContextMenu(event.clientX, event.clientY);
       }}
     >
-      {!labelsBesideMessage(options) && (
+      {labelsInColumn(options) && (
         <div className="refs-heading">
           <span className="list-heading-text">{t("listHeader.branchTag")}</span>
           <ResizeHandle
