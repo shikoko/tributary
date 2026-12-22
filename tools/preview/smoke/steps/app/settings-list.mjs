@@ -71,7 +71,8 @@ export default async function ({ page, step, expect, accessible }) {
 
   await step("fits a Settings section's name on two lines in its row, with its icon in the middle", async () => {
     const tab = (name) => settings.getByRole("tab", { name, exact: true });
-    const height = async (name) => (await tab(name).boundingBox()).height;
+    // As laid out: on screen, the rows are a little smaller while Settings opens.
+    const height = (name) => tab(name).evaluate((row) => row.offsetHeight);
     await open();
     await check("Settings");
     const oneLine = await height("GitHub");

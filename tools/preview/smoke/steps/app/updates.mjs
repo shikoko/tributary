@@ -49,6 +49,8 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     const bar = page.locator(".loaded-again-bar");
     await bar.getByText("The window stopped responding and was loaded again.").waitFor({ timeout: 15_000 });
     await page.locator(".commit-row").first().waitFor({ timeout: 15_000 });
+    // The one about the submodule comes a moment later, and moves all that's under it.
+    await page.locator(".notice-banner", { hasText: "editor-kit" }).waitFor({ timeout: 10_000 });
     // Over the repository, under the toolbar.
     const [toolbar, box, list] = await Promise.all([page.locator(".toolbar").boundingBox(), bar.boundingBox(), page.locator(".commit-row").first().boundingBox()]);
     expect(toolbar.y + toolbar.height <= box.y + 1 && box.y + box.height <= list.y, `the bar is at ${JSON.stringify(box)}, the toolbar at ${JSON.stringify(toolbar)}`);
