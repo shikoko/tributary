@@ -4556,5 +4556,20 @@
   "failed.signInToTrackerForItsIssues": "Войдите в {tracker} в настройках репозитория, чтобы увидеть его задачи.",
   "failed.jiraRefusedTheKey": "Jira отклонила ключ. Войдите снова в настройках репозитория.",
   "failed.linearRefusedTheKey": "Linear отклонил ключ API. Войдите снова в настройках репозитория.",
-  "failed.pasteTheTokenFirst": "Сначала вставьте токен."
+  "failed.pasteTheTokenFirst": "Сначала вставьте токен.",
+  "severalFiles.selected": "Выбран",
+  "severalFiles.selectedFiles": "Выбранные файлы",
+  "severalFiles.stageFiles": "Добавить {files} в индекс",
+  "severalFiles.unstageFiles": "Убрать {files} из индекса",
+  "severalFiles.stash": "Отложить…",
+  "severalFiles.stashFiles": "Отложить изменения: {files}…",
+  "severalFiles.shelveFilesForTheTeam": "Положить {files} на полку для команды…",
+  "severalFiles.discardChangesToFiles": "Отбросить изменения: {files}",
+  "severalFiles.deleteFiles": "Удалить {files}",
+  "severalFiles.copyPaths": "Копировать пути",
+  "severalFiles.actionWithKey": "{action} ({key})",
+  "shortcutsDialog.aChangedFile": "изменённый файл",
+  "shortcutsDialog.selectSeveralFilesToStageStash": "Выбрать несколько файлов, чтобы разом добавить их изменения в индекс, отложить или отбросить",
+  "shortcutsDialog.selectEveryFileInTheList": "В списке незакоммиченных изменений — выбрать все файлы",
+  "shortcutsDialog.stageUnstageOrDiscardTheFiles": "Если выбрано несколько файлов — добавить их изменения в индекс, убрать из индекса или отбросить"
 }

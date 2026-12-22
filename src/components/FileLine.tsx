@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type ReactNode } from "react";
+import { useId, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { FileChange, Lock, Overlap } from "../api";
 import { describeActor, useActorName } from "../lib/actorNames";
 import { overlapTitle } from "../lib/elsewhere";
@@ -7,6 +7,7 @@ import { relativeTime } from "../lib/format";
 import { FileKindIcon } from "./FileKindIcon";
 import { BranchIcon, CheckIcon, ChevronRightIcon, CommentIcon, FolderIcon, LockIcon } from "./Icons";
 import type { FolderRow } from "../lib/fileTree";
+import type { SelectHow } from "../lib/selection";
 import { locale, t } from "../i18n";
 
 /** Each status's letter, and its colour role in the stylesheet (--added, --added-rgb, …). */
@@ -50,6 +51,10 @@ interface FileLineProps {
   withFolder?: boolean;
   /** A conflicted file that's fixed: ticked. */
   fixed?: boolean;
+  /** Selected, with others or alone, to do something to all of them. */
+  chosen?: boolean;
+  /** It was clicked, with Shift or Ctrl (⌘) or not: files can be selected in this list. */
+  onPick?: (how: SelectHow) => void;
 }
 
 /** "Locked by you" or "Locked by rosa 2 days ago". */
@@ -58,7 +63,23 @@ export function lockTitle(lock: Lock): string {
   return t("fileLine.lockedByLockownerValue", { lockOwner: lockOwner(lock), value: Number.isNaN(when) ? "" : ` ${relativeTime(when / 1000)}` });
 }
 
-export function FileLine({ file, action, choices, lock, highlighted, onContextMenu, elsewhere, onOpen, shown, depth, comments, note, withFolder, fixed }: FileLineProps) {
+const howOf = (event: MouseEvent | KeyboardEvent): SelectHow => ({ extend: event.shiftKey, toggle: event.metaKey || event.ctrlKey });
+/** Shift or Ctrl (⌘) is held: this selects, rather than opens. */
+const selects = (event: MouseEvent | KeyboardEvent) => event.shiftKey || event.metaKey || event.ctrlKey;
+
+/** Selects the row `event` is on, and keeps it in sight: the selected files' bar can come up over it. */
+function pickRow(event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, onPick: (how: SelectHow) => void) {
+  const row = event.currentTarget;
+  event.preventDefault();
+  row.focus({ preventScroll: true });
+  onPick(howOf(event));
+  requestAnimationFrame(() => row.scrollIntoView?.({ block: "nearest" }));
+}
+
+/** Shift-clicking would select the text from the last click to here. */
+const keepText = (event: MouseEvent) => selects(event) && event.preventDefault();
+
+export function FileLine({ file, action, choices, lock, highlighted, onContextMenu, elsewhere, onOpen, shown, depth, comments, note, withFolder, fixed, chosen, onPick }: FileLineProps) {
   const inTree = depth !== undefined;
   const status = fixed ? FIXED : FILE_STATUS[file.status];
   // Untracked folders are listed as "dir/" when everything inside them is new.
@@ -75,18 +96,27 @@ export function FileLine({ file, action, choices, lock, highlighted, onContextMe
   const open = onOpen && !isFolder ? () => onOpen(file) : undefined;
   return (
     <li
-      className={`file${highlighted ? " highlighted" : ""}${choices ? " with-choices" : ""}${open ? " openable" : ""}${shown ? " shown" : ""}${inTree ? " in-tree" : ""}${fixed ? " fixed" : ""}`}
+      className={`file${highlighted ? " highlighted" : ""}${choices ? " with-choices" : ""}${open ? " openable" : ""}${shown ? " shown" : ""}${inTree ? " in-tree" : ""}${fixed ? " fixed" : ""}${chosen ? " chosen" : ""}`}
       style={inTree ? ({ "--depth": depth } as CSSProperties) : undefined}
       title={lock ? `${title}\n${lockTitle(lock)}` : title}
-      tabIndex={open ? 0 : undefined}
+      tabIndex={open || onPick ? 0 : undefined}
       aria-current={shown || undefined}
-      onClick={open && ((event) => !(event.target as HTMLElement).closest("button") && open())}
+      aria-description={chosen ? t("severalFiles.selected") : undefined}
+      onMouseDown={onPick && keepText}
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest("button")) return;
+        if (onPick && selects(event)) return pickRow(event, onPick);
+        // Selecting starts again from here.
+        onPick?.({});
+        open?.();
+      }}
       onKeyDown={
-        open &&
+        (open || onPick) &&
         ((event) => {
           if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+          if (onPick && selects(event)) return pickRow(event, onPick);
           event.preventDefault();
-          open();
+          open?.();
         })
       }
       onContextMenu={
@@ -159,22 +189,43 @@ export function FileLine({ file, action, choices, lock, highlighted, onContextMe
   );
 }
 
+interface FolderLineProps {
+  row: FolderRow;
+  onToggle: () => void;
+  action?: { label: string; icon: ReactNode; onClick: () => void; disabled?: boolean };
+  /** Everything in it is selected. */
+  chosen?: boolean;
+  onPick?: (how: SelectHow) => void;
+  onContextMenu?: (x: number, y: number) => void;
+}
+
 /**
  * A folder in the changed files' tree: open or closed (a click), with how many of the files
  * in it were added, changed and deleted, and (when given) a button for everything in it, like
- * "Stage folder", shown on hover as a file's is.
+ * "Stage folder", shown on hover as a file's is. With Shift or Ctrl (⌘), a click selects what's in it.
  */
-export function FolderLine({ row, onToggle, action }: { row: FolderRow; onToggle: () => void; action?: { label: string; icon: ReactNode; onClick: () => void; disabled?: boolean } }) {
+export function FolderLine({ row, onToggle, action, chosen, onPick, onContextMenu }: FolderLineProps) {
   const { added, changed, deleted } = row.counts;
   // Shown as "+2 −1", read out as words ("2 added, 1 deleted") after the folder's name.
   const said = [added > 0 && t("fileLine.addedAdded", { added: added.toLocaleString(locale()) }), changed > 0 && t("fileLine.changedChanged", { changed: changed.toLocaleString(locale()) }), deleted > 0 && t("fileLine.deletedDeleted", { deleted: deleted.toLocaleString(locale()) })];
   const countsId = useId();
   return (
-    <li className="file in-tree file-folder" style={{ "--depth": row.depth } as CSSProperties}>
+    <li
+      className={`file in-tree file-folder${chosen ? " chosen" : ""}`}
+      style={{ "--depth": row.depth } as CSSProperties}
+      onMouseDown={onPick && keepText}
+      onContextMenu={
+        onContextMenu &&
+        ((event) => {
+          event.preventDefault();
+          onContextMenu(event.clientX, event.clientY);
+        })
+      }
+    >
       <span id={countsId} hidden>
         {said.filter(Boolean).join(", ")}
       </span>
-      <button className="file-folder-toggle" aria-expanded={row.open} aria-describedby={countsId} onClick={onToggle} title={row.path}>
+      <button className="file-folder-toggle" aria-expanded={row.open} aria-describedby={countsId} aria-description={chosen ? t("severalFiles.selected") : undefined} onClick={(event) => (onPick && selects(event) ? pickRow(event, onPick) : onToggle())} title={row.path}>
         <ChevronRightIcon size={12} className={`file-folder-chevron${row.open ? " open" : ""}`} />
         <FolderIcon size={14} className="file-folder-icon" />
         <span className="file-folder-name">

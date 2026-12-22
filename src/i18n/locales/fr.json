@@ -4401,5 +4401,20 @@
   "failed.signInToTrackerForItsIssues": "Connectez-vous à {tracker} dans les paramètres du dépôt pour voir ses tickets.",
   "failed.jiraRefusedTheKey": "Jira a refusé la clé. Reconnectez-vous dans les paramètres du dépôt.",
   "failed.linearRefusedTheKey": "Linear a refusé la clé d’API. Reconnectez-vous dans les paramètres du dépôt.",
-  "failed.pasteTheTokenFirst": "Collez d’abord le jeton."
+  "failed.pasteTheTokenFirst": "Collez d’abord le jeton.",
+  "severalFiles.selected": "Sélectionné",
+  "severalFiles.selectedFiles": "Fichiers sélectionnés",
+  "severalFiles.stageFiles": "Indexer {files}",
+  "severalFiles.unstageFiles": "Désindexer {files}",
+  "severalFiles.stash": "Remiser…",
+  "severalFiles.stashFiles": "Remiser {files}…",
+  "severalFiles.shelveFilesForTheTeam": "Mettre {files} sur une étagère pour l’équipe…",
+  "severalFiles.discardChangesToFiles": "Abandonner les modifications de {files}",
+  "severalFiles.deleteFiles": "Supprimer {files}",
+  "severalFiles.copyPaths": "Copier les chemins",
+  "severalFiles.actionWithKey": "{action} ({key})",
+  "shortcutsDialog.aChangedFile": "un fichier modifié",
+  "shortcutsDialog.selectSeveralFilesToStageStash": "Sélectionner plusieurs fichiers pour indexer, remiser ou abandonner leurs modifications en une fois",
+  "shortcutsDialog.selectEveryFileInTheList": "Dans vos modifications, sélectionner tous les fichiers de la liste",
+  "shortcutsDialog.stageUnstageOrDiscardTheFiles": "Indexer, désindexer ou abandonner les modifications des fichiers sélectionnés"
 }

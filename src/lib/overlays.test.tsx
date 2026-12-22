@@ -48,6 +48,18 @@ describe("useCloseOnEscape", () => {
     expect(below).not.toHaveBeenCalled();
   });
 
+  it("leaves Esc to the files selected in the working tree's list, which it lets go of first", async () => {
+    const onClose = vi.fn();
+    const list = document.body.appendChild(document.createElement("div"));
+    list.dataset.filesSelected = "";
+    render(<View onClose={onClose} />);
+    await person().keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    list.remove();
+    await person().keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("stops listening once the view closes", async () => {
     const onClose = vi.fn();
     const { unmount } = render(<View onClose={onClose} />);

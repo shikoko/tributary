@@ -4246,5 +4246,20 @@
   "failed.signInToTrackerForItsIssues": "Sign in to {tracker} in the repository's settings to see its issues.",
   "failed.jiraRefusedTheKey": "Jira didn't accept the key: sign in again in the repository's settings.",
   "failed.linearRefusedTheKey": "Linear didn't accept the API key: sign in again in the repository's settings.",
-  "failed.pasteTheTokenFirst": "Paste the token first."
+  "failed.pasteTheTokenFirst": "Paste the token first.",
+  "severalFiles.selected": "Selected",
+  "severalFiles.selectedFiles": "Selected files",
+  "severalFiles.stageFiles": "Stage {files}",
+  "severalFiles.unstageFiles": "Unstage {files}",
+  "severalFiles.stash": "Stash…",
+  "severalFiles.stashFiles": "Stash {files}…",
+  "severalFiles.shelveFilesForTheTeam": "Shelve {files} for the team…",
+  "severalFiles.discardChangesToFiles": "Discard changes to {files}",
+  "severalFiles.deleteFiles": "Delete {files}",
+  "severalFiles.copyPaths": "Copy paths",
+  "severalFiles.actionWithKey": "{action} ({key})",
+  "shortcutsDialog.aChangedFile": "a changed file",
+  "shortcutsDialog.selectSeveralFilesToStageStash": "Select several files, to stage, stash or discard together",
+  "shortcutsDialog.selectEveryFileInTheList": "In your changes: select every file in the list",
+  "shortcutsDialog.stageUnstageOrDiscardTheFiles": "With several files selected: stage, unstage or discard them"
 }

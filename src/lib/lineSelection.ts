@@ -3,6 +3,7 @@
 // before it (removed). Unchanged lines can't be chosen.
 import type { DiffLine, Hunk, LineMode } from "../api";
 import { t } from "../i18n";
+import { keyLetter } from "./keyLetter";
 
 export function lineKey(line: DiffLine): string | null {
   if (line.kind === "added" && line.new !== null) return `+${line.new}`;
@@ -34,9 +35,8 @@ export function hunksWith(hunks: Hunk[], keys: ReadonlySet<string>): Hunk[] {
 export const LINE_KEYS: Record<LineMode, string> = { stage: "s", unstage: "u", discard: "r" };
 
 /** What a key pressed does to the chosen lines on this side, if anything. */
-export function modeForKey({ key, code }: Pick<KeyboardEvent, "key" | "code">, side: "staged" | "unstaged"): LineMode | null {
-  // On a keyboard with other letters (Cyrillic, say), the key where the letter is on a Latin one.
-  const letter = /^[\x20-\x7e]$/.test(key) ? key.toLowerCase() : key.length === 1 ? code.replace(/^Key/, "").toLowerCase() : null;
+export function modeForKey(event: Pick<KeyboardEvent, "key" | "code">, side: "staged" | "unstaged"): LineMode | null {
+  const letter = keyLetter(event);
   const modes: LineMode[] = side === "staged" ? ["unstage"] : ["stage", "discard"];
   return modes.find((mode) => LINE_KEYS[mode] === letter) ?? null;
 }

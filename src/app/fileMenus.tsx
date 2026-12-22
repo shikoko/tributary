@@ -14,6 +14,8 @@ import {
   IgnoreIcon,
   LockIcon,
   MergeIcon,
+  MinusIcon,
+  PlusIcon,
   ShelfIcon,
   StashIcon,
   TrashIcon,
@@ -176,6 +178,28 @@ export function fileMenuItems(ctx: FileMenuContext, file: FileChange, source: Di
     if (ctx.editor) items.push({ label: t("fileMenus.openInName", { name: ctx.editor.name }), icon: <CodeIcon />, onSelect: () => ctx.openInEditor(path) });
   }
   return items;
+}
+
+/** Right-click on one of several files selected in your changes: what can be done to all of them. */
+export function severalFileMenuItems(ctx: FileMenuContext, chosen: FileChange[], source: DiffSource): MenuItem[] {
+  const { snapshot, canChange, run, openDialog } = ctx;
+  const files = t("count.file", { count: chosen.length });
+  const paths = chosen.flatMap((file) => (file.oldPath ? [file.oldPath, file.path] : [file.path]));
+  return [
+    source.kind === "staged"
+      ? { label: t("severalFiles.unstageFiles", { files }), icon: <MinusIcon />, disabled: !canChange, onSelect: () => run({ kind: "unstage", paths }) }
+      : { label: t("severalFiles.stageFiles", { files }), icon: <PlusIcon />, disabled: !canChange, onSelect: () => run({ kind: "stage", paths }) },
+    { label: t("severalFiles.stashFiles", { files }), icon: <StashIcon />, separated: true, disabled: !canChange, onSelect: () => openDialog({ kind: "stash", paths }) },
+    { label: t("severalFiles.shelveFilesForTheTeam", { files }), icon: <ShelfIcon />, disabled: !canChange, onSelect: () => openDialog({ kind: "shelves", paths }) },
+    {
+      label: chosen.every((file) => file.status === "untracked") ? t("severalFiles.deleteFiles", { files }) : t("severalFiles.discardChangesToFiles", { files }),
+      icon: <TrashIcon />,
+      danger: true,
+      disabled: !canChange || !snapshot.headCommit,
+      onSelect: () => run({ kind: "discardFiles", paths }),
+    },
+    { label: t("severalFiles.copyPaths"), icon: <CopyIcon />, separated: true, onSelect: () => copyText(chosen.map((file) => file.path.replace(/\/+$/, "")).join("\n")) },
+  ];
 }
 
 /** A locked file in the sidebar. */

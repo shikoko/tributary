@@ -11,16 +11,20 @@ export function isTopView(view: Element | null): boolean {
 }
 
 /** What can be open over a view, which Esc closes first: a menu or a dialog. */
-const OVER_A_VIEW = '[role="menu"], [role="dialog"], [aria-modal="true"]';
+export const OVER_A_VIEW = '[role="menu"], [role="dialog"], [aria-modal="true"]';
+
+/** Files are selected among your changes: Esc lets go of them before it closes a view beside them. */
+export const filesAreSelected = () => document.querySelector("[data-files-selected]") !== null;
 
 /**
  * Closes a view over the commit list with Esc, unless a menu or a dialog is open over it
- * (Esc closes that first) or, given the view's element, another view is on top of it.
+ * (Esc closes that first), files are selected beside it (Esc lets go of those first) or,
+ * given the view's element, another view is on top of it.
  */
 export function useCloseOnEscape(onClose: () => void, view?: RefObject<Element | null>) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector(OVER_A_VIEW)) return;
+      if (event.key !== "Escape" || document.querySelector(OVER_A_VIEW) || filesAreSelected()) return;
       if (view && !isTopView(view.current)) return;
       event.preventDefault();
       event.stopPropagation();

@@ -4091,5 +4091,20 @@
   "failed.signInToTrackerForItsIssues": "要查看 {tracker} 的议题，请先在仓库设置中登录。",
   "failed.jiraRefusedTheKey": "Jira 不接受此密钥。请在仓库设置中重新登录。",
   "failed.linearRefusedTheKey": "Linear 不接受此 API 密钥。请在仓库设置中重新登录。",
-  "failed.pasteTheTokenFirst": "请先粘贴令牌。"
+  "failed.pasteTheTokenFirst": "请先粘贴令牌。",
+  "severalFiles.selected": "已选中",
+  "severalFiles.selectedFiles": "选中的文件",
+  "severalFiles.stageFiles": "暂存 {files}",
+  "severalFiles.unstageFiles": "取消暂存 {files}",
+  "severalFiles.stash": "贮藏…",
+  "severalFiles.stashFiles": "贮藏 {files}…",
+  "severalFiles.shelveFilesForTheTeam": "搁置 {files} 以便与团队共享…",
+  "severalFiles.discardChangesToFiles": "丢弃 {files} 的更改",
+  "severalFiles.deleteFiles": "删除 {files}",
+  "severalFiles.copyPaths": "复制路径",
+  "severalFiles.actionWithKey": "{action}（{key}）",
+  "shortcutsDialog.aChangedFile": "已更改的文件",
+  "shortcutsDialog.selectSeveralFilesToStageStash": "选择多个文件，一起暂存、贮藏或丢弃更改",
+  "shortcutsDialog.selectEveryFileInTheList": "在未提交的更改中，选中列表里的所有文件",
+  "shortcutsDialog.stageUnstageOrDiscardTheFiles": "选中多个文件时，暂存、取消暂存或丢弃这些文件的更改"
 }

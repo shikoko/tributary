@@ -23,7 +23,7 @@ import { sidebarLists } from "../components/sidebar/refTree";
 import { useSidebarStrip } from "./useSidebarStrip";
 import { useHistoryLeft } from "./useHistoryLeft";
 import { type OpenRepository } from "./OpenRepository";
-import { fileMenuItems, lockMenuItems } from "./fileMenus";
+import { fileMenuItems, lockMenuItems, severalFileMenuItems } from "./fileMenus";
 import { effectiveTracker, type TrackerSetting } from "../lib/issues";
 import { useRepoSetting } from "../lib/repoPrefs";
 import { webRemote } from "../lib/weblinks";
@@ -212,7 +212,8 @@ export function useRepositoryView(props: RepositoryViewProps) {
     showBlame,
     updateSubmodules: props.submodules.update,
   });
-  const fileMenu = (file: FileChange, x: number, y: number, source: DiffSource) => menu.show(x, y, fileMenuItems(fileMenuContext, file, source));
+  const fileMenu = (file: FileChange, x: number, y: number, source: DiffSource, several?: FileChange[]) =>
+    menu.show(x, y, several ? severalFileMenuItems(fileMenuContext, several, source) : fileMenuItems(fileMenuContext, file, source));
   const lockMenu = (lock: Lock, x: number, y: number) => menu.show(x, y, lockMenuItems(fileMenuContext, lock));
   const checkout = (entry: { pill: Parameters<typeof checkoutFor>[1]; commit: CommitRow | undefined }) => {
     const action = entry.commit && checkoutFor(ctx, entry.pill, entry.commit);

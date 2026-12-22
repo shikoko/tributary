@@ -296,8 +296,10 @@ pub(super) fn forget_old_discards(repo: &gix::Repository, git: &Git) {
     };
     for reference in found.flatten() {
         let name = reference.name().as_bstr().to_str_lossy().into_owned();
+        // Its time, then which batch it is of the changes discarded together ("….2").
         let millis = name
             .strip_prefix(DISCARDED)
+            .and_then(|rest| rest.split('.').next())
             .and_then(|millis| millis.parse::<i64>().ok());
         if millis.is_some_and(|millis| millis < cutoff) {
             let _ = git.run(&["update-ref", "-d", &name]);
