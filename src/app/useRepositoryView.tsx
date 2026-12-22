@@ -21,6 +21,7 @@ import { useRepositoryMenus } from "./useRepositoryMenus";
 import { EyeIcon, PlusIcon } from "../components/Icons";
 import { sidebarLists } from "../components/sidebar/refTree";
 import { useSidebarStrip } from "./useSidebarStrip";
+import { useHistoryLeft } from "./useHistoryLeft";
 import { type OpenRepository } from "./OpenRepository";
 import { fileMenuItems, lockMenuItems } from "./fileMenus";
 import { effectiveTracker, type TrackerSetting } from "../lib/issues";
@@ -45,19 +46,9 @@ export function useRepositoryView(props: RepositoryViewProps) {
   const { select, byId, selectedIds, selectedCommits } = selection;
   useEditingDraft(snapshot, props.draft, select);
   const { sidebarOpen, setSidebarOpen, sidebarWidth, setSidebarWidth, detailsWidth, setDetailsWidth, activityOpen, setActivityOpen } = preferences;
-  // Where the history starts across the window, for the search box to start there too. It
-  // moves with the sidebar (shown, hidden, a strip, resized) and the window.
   const customCommands = useCustomCommandsHere();
   const centerPane = useRef<HTMLDivElement>(null);
-  const [historyLeft, setHistoryLeft] = useState<number | null>(null);
-  useEffect(() => {
-    const pane = centerPane.current;
-    if (!pane) return;
-    const measure = () => setHistoryLeft(Math.round(pane.getBoundingClientRect().left));
-    const observer = new ResizeObserver(measure);
-    observer.observe(pane);
-    return () => observer.disconnect();
-  }, [preferences.simpleMode]);
+  const historyLeft = useHistoryLeft(centerPane, preferences.simpleMode);
   // In a narrow window, the sidebar is a strip of icons, and opens over the list from them.
   const strip = useSidebarStrip();
   const canChange = !snapshot.bare && running === null;

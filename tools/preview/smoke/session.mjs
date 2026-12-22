@@ -116,6 +116,25 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
   };
 
   /**
+   * Waits until nothing in `locator` (the whole page, when not given) is moving: no animation
+   * with an end is running (one that goes on, like a spinner, doesn't count), for a few frames
+   * in a row, as one can start when another ends, or a moment after what it moves is there.
+   */
+  session.still = async (locator = page.locator("html")) => {
+    const moving = await locator.evaluate(async (element) => {
+      const started = performance.now();
+      const running = () => element.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().endTime !== Infinity);
+      for (let quiet = 0; quiet < 3; ) {
+        quiet = running().length > 0 ? 0 : quiet + 1;
+        if (performance.now() - started > 5000) return running().map((animation) => animation.animationName ?? animation.transitionProperty ?? "an animation");
+        await new Promise((done) => requestAnimationFrame(done));
+      }
+      return [];
+    });
+    session.expect(moving.length === 0, `still moving after 5 seconds: ${[...new Set(moving)].join(", ")}`);
+  };
+
+  /**
    * Back to `size` after a narrower window, once the full sidebar is back from its strip (a
    * narrow window has one) and has finished coming in: a click while it slides in can land
    * on another row than meant, or rest on a lane and dim the others.
@@ -123,7 +142,7 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
   session.restoreSize = async (size) => {
     await page.setViewportSize(size);
     await page.waitForFunction(() => !document.querySelector(".sidebar-strip"), null, { timeout: 5000 });
-    await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 5000 });
+    await session.still();
   };
 
   session.expect = (condition, message) => {
@@ -169,7 +188,7 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
    */
   session.accessible = async (where, frame = page, { within = null } = {}) => {
     // Once what's moving has stopped: halfway through fading in, text reads as fainter than it is.
-    await frame.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 5000 });
+    await session.still(frame.locator("html"));
     if (!(await frame.evaluate(() => "axe" in window))) await frame.addScriptTag({ content: axeSource });
     const problems = await frame.evaluate(async ([faded, within]) => {
       const { violations } = await window.axe.run(within ? document.querySelector(within) : document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } });

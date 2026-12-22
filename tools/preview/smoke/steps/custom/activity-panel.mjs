@@ -8,7 +8,9 @@ import { decodePng } from "../../../../e2e/png.mjs";
  * from the top of their capitals to their baseline: `[selector, first, last]`, in `root`'s
  * own screenshot. The words are swapped for H's for it, in their own font and place (flat on
  * the baseline, as tall as capitals), and put back. A row is theirs where, between their
- * ends, one pixel differs from the next by at least half the most any does.
+ * ends, one pixel differs from the next by at least half the most any does. Words the
+ * screenshot was taken too early for (WebKit draws what just faded in a moment later) are
+ * looked for in another one, and `first` and `last` are null for ones that never show.
  */
 async function wordRows(page, root, selectors) {
   const box = await root.boundingBox();
@@ -36,41 +38,29 @@ async function wordRows(page, root, selectors) {
       return { selector, left: rect.left - left, right: rect.right - left };
     });
   }, selectors);
-  const shot = decodePng(await page.screenshot({ clip: box }));
+  const difference = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  let rows;
+  for (let tries = 0; tries < 4; tries++) {
+    if (tries > 0) await page.waitForTimeout(100);
+    const shot = decodePng(await page.screenshot({ clip: box }));
+    rows = words.map(({ selector, left, right }) => {
+      const ink = [];
+      for (let y = 0; y < shot.height; y++) {
+        let sharpest = 0;
+        for (let x = Math.ceil(left) + 1; x < Math.min(Math.floor(right), shot.width); x++) sharpest = Math.max(sharpest, difference(shot.at(x, y), shot.at(x - 1, y)));
+        ink.push(sharpest);
+      }
+      const full = Math.max(...ink);
+      if (full === 0) return [selector, null, null];
+      return [selector, ink.findIndex((value) => value >= full / 2), ink.length - 1 - [...ink].reverse().findIndex((value) => value >= full / 2)];
+    });
+    if (rows.every(([, first]) => first !== null)) break;
+  }
   await root.evaluate(() => {
     for (const [node, data] of window.__wordRows.reverse()) node.data = data;
   });
-  const difference = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-  return words.map(({ selector, left, right }) => {
-    const ink = [];
-    for (let y = 0; y < shot.height; y++) {
-      let sharpest = 0;
-      for (let x = Math.ceil(left) + 1; x < Math.min(Math.floor(right), shot.width); x++) sharpest = Math.max(sharpest, difference(shot.at(x, y), shot.at(x - 1, y)));
-      ink.push(sharpest);
-    }
-    const full = Math.max(...ink);
-    return [selector, ink.findIndex((value) => value >= full / 2), ink.length - 1 - [...ink].reverse().findIndex((value) => value >= full / 2)];
-  });
+  return rows;
 }
-
-/**
- * Waits until nothing in `locator` is moving: no animation with an end is running (one that
- * goes on, like a spinner, doesn't count), for a few frames in a row, as one can start when
- * another ends (a tab's list coming in once the last one has faded out).
- */
-const still = (locator) =>
-  locator.evaluate(async (element) => {
-    for (let quiet = 0; quiet < 3; ) {
-      const moving = element.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().endTime !== Infinity);
-      if (moving.length > 0) {
-        quiet = 0;
-        await Promise.all(moving.map((animation) => animation.finished.catch(() => {})));
-      } else {
-        quiet++;
-        await new Promise((done) => requestAnimationFrame(done));
-      }
-    }
-  });
 
 /**
  * The switches on screen whose highlight (SwitchHighlight) isn't exactly over their picked
@@ -94,7 +84,7 @@ const highlightsOff = (page) =>
   );
 
 /** Runs after `custom.mjs`'s first steps, on the same window and demos. */
-export default async function ({ page, step, expect, row }, { panel }) {
+export default async function ({ page, step, expect, row, still }, { panel }) {
   await step("keeps the Activity panel's title, what its tab shows and its checkbox on the line of its tabs' words", async () => {
     // "Activity" and what the tab shows were centred by their whole line, a pixel above the
     // words on the tabs and on Clear (two screen pixels at 150% and 200%), and so was the Git
@@ -108,6 +98,8 @@ export default async function ({ page, step, expect, row }, { panel }) {
       const rows = await wordRows(page, header, selectors);
       const missing = selectors.filter((selector) => (tab === "Git commands" || selector !== ".activity-only-here") && !rows.some(([found]) => found === selector));
       expect(missing.length === 0, `on the ${tab} tab, no words in ${missing.join(", ")}`);
+      const undrawn = rows.filter(([, top]) => top === null).map(([selector]) => selector);
+      expect(undrawn.length === 0, `on the ${tab} tab, nothing drawn where the words of ${undrawn.join(", ")} are`);
       // On the same baseline, and with their capitals' tops within a row of each other: with
       // the font hinted, as on the CI's Linux, bold and regular capitals can start a row apart.
       const [, first, last] = rows.find(([selector]) => selector === "[role=tab] .button-label");
