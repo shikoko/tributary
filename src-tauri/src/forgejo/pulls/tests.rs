@@ -1,7 +1,9 @@
 use serde_json::Value;
 
 use super::conversation::{RawComment, conversation_comments};
+use super::details::{RawReview, latest_reviews, mergeable};
 use super::*;
+use crate::requests::{Mergeable, RequestState, ReviewState};
 
 fn reviews(json: Value) -> Vec<RawReview> {
     serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"))
