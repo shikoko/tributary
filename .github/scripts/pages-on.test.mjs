@@ -58,9 +58,9 @@ it("says Pages is off, and where to switch it on, when GitHub has none", async (
 });
 
 it("asks again after a 503, rather than taking Pages for off", async () => {
-  const { code, stdout, output } = await run(503, 200);
+  const { code, stderr, output } = await run(503, 200);
   expect(code).toBe(0);
-  expect(stdout).toBe("GitHub answered 503 for /repos/o/r/pages: asking again in 1 s.\n");
+  expect(stderr).toBe("GitHub answered 503 for /repos/o/r/pages: asking again in 1 s.\n");
   expect(output).toBe("on=true\n");
 });
 

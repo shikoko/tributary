@@ -1,6 +1,6 @@
 // How the Website workflow (.github/workflows/website.yml) asks GitHub's API: only through
-// scripts that ask again after a temporary error. And that Build takes those scripts for the
-// website's, which make no beta.
+// scripts that ask again after a temporary error. And that Build makes no beta for a change to
+// only those scripts (but one for github-api.mjs, which the version is worked out with too).
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -44,10 +44,10 @@ describe("Build", () => {
 
   // Not on Windows, where there may be no grep.
   it.skipIf(process.platform === "win32")("makes no beta for the website, its workflow or its scripts", () => {
-    const own = [...scripts, "github-api", "website-workflow"].flatMap((name) => [`${name}.mjs`, `${name}.test.mjs`]);
+    const own = [...scripts, "website-workflow"].flatMap((name) => [`${name}.mjs`, `${name}.test.mjs`]);
     const files = own.filter((name) => existsSync(new URL(name, import.meta.url))).map((name) => `.github/scripts/${name}`);
-    expect(files).toHaveLength(7);
+    expect(files).toHaveLength(5);
     for (const file of [...files, "site/index.html", ".github/workflows/website.yml"]) expect(makesBeta(file), file).toBe(false);
-    for (const file of [".github/scripts/next-version.mjs", ".github/workflows/build.yml", "src/App.tsx"]) expect(makesBeta(file), file).toBe(true);
+    for (const file of [".github/scripts/next-version.mjs", ".github/scripts/github-api.mjs", ".github/workflows/build.yml", "src/App.tsx"]) expect(makesBeta(file), file).toBe(true);
   });
 });

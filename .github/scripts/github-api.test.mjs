@@ -29,7 +29,7 @@ beforeEach(async () => {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   api = `http://127.0.0.1:${server.address().port}`;
-  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(async () => {
@@ -43,7 +43,7 @@ describe("an answer", () => {
     expect(await get("/repos/o/r?page=1")).toEqual({ stars: 3 });
     expect(requests).toEqual([{ url: "/repos/o/r?page=1", auth: "Bearer token" }]);
     expect(waits).toEqual([]);
-    expect(console.log).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
   });
 });
 
@@ -52,7 +52,7 @@ describe("a temporary error", () => {
     answers = [status(code), json("fine")];
     expect(await get("/repos/o/r")).toBe("fine");
     expect(requests).toHaveLength(2);
-    expect(console.log).toHaveBeenCalledWith(`GitHub answered ${code} for /repos/o/r: asking again in 1 s.`);
+    expect(console.error).toHaveBeenCalledWith(`GitHub answered ${code} for /repos/o/r: asking again in 1 s.`);
   });
 
   it.each([
@@ -62,7 +62,7 @@ describe("a temporary error", () => {
     answers = [answer, json("fine")];
     expect(await get("/repos/o/r")).toBe("fine");
     expect(requests).toHaveLength(2);
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^GitHub didn't answer for \/repos\/o\/r \(.+\): asking again in 1 s\.$/));
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^GitHub didn't answer for \/repos\/o\/r \(.+\): asking again in 1 s\.$/));
   });
 
   it("is waited for longer each time", async () => {

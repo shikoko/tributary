@@ -78,7 +78,7 @@ jobs:
             since=$published
           fi
           changed=$(git diff --name-only "$since" "$GITHUB_SHA" 2>/dev/null || true)
-          if [ "$DEVELOP" = true ] && [ -n "$changed" ] && ! grep -qvE '(\.md$|^docs/|^LICENSE$|^\.github/ISSUE_TEMPLATE/|^site/|^\.github/workflows/website\.yml$|^\.github/scripts/(badges|github-api|pages-on|website-workflow)(\.test)?\.mjs$)' <<<"$changed"; then
+          if [ "$DEVELOP" = true ] && [ -n "$changed" ] && ! grep -qvE '(\.md$|^docs/|^LICENSE$|^\.github/ISSUE_TEMPLATE/|^site/|^\.github/workflows/website\.yml$|^\.github/scripts/(badges|pages-on|website-workflow)(\.test)?\.mjs$)' <<<"$changed"; then
             echo "::notice::Only documentation or the website changed: no beta."
             echo "build=false" >> "$GITHUB_OUTPUT"
           else

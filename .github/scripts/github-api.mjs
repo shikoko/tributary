@@ -1,6 +1,7 @@
 // Reads from GitHub's API, asking again when GitHub has a temporary error: it answers 500 or
 // more (a 503, say) or 429, or doesn't answer at all. Any other answer is final. Used by the
-// Website workflow's scripts (badges.mjs and pages-on.mjs).
+// Website workflow's scripts (badges.mjs and pages-on.mjs), and for the version of a beta or a
+// release (next-version.mjs).
 
 /** How long to wait before asking again, in seconds: up to six tries, over about two minutes. */
 export const WAITS = [1, 4, 15, 30, 60];
@@ -35,15 +36,15 @@ async function ask(url, path, token) {
 
 /**
  * What GitHub's API has at `path` (like /repos/o/r/releases), as JSON. Each time it asks again
- * is said in the log. Throws a GitHubError for an answer that's an error, once it's final or
- * has come at every try.
+ * is said on stderr, as next-version.mjs's output is the version. Throws a GitHubError for an
+ * answer that's an error, once it's final or has come at every try.
  */
 export async function getFromGitHub(path, { token, api = process.env.GITHUB_API_URL ?? "https://api.github.com", wait = sleep }) {
   for (const seconds of [...WAITS, undefined]) {
     const { answer, error, temporary } = await ask(`${api}${path}`, path, token);
     if (!error) return answer;
     if (!temporary || seconds === undefined) throw error;
-    console.log(`${error.message}: asking again in ${seconds} s.`);
+    console.error(`${error.message}: asking again in ${seconds} s.`);
     await wait(seconds);
   }
 }

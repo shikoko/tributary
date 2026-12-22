@@ -32,6 +32,7 @@
 // fetches every branch: main is origin/main), and GH_TOKEN to read the pull requests' labels.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
+import { getFromGitHub } from "./github-api.mjs";
 
 const RELEASE = /^v(\d+)\.(\d+)\.(\d+)$/;
 const KINDS = ["fix", "feature", "breaking"];
@@ -89,12 +90,7 @@ async function kind(number) {
   const repository = process.env.GITHUB_REPOSITORY;
   const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
   if (!repository || !token) throw new Error("GITHUB_REPOSITORY and GH_TOKEN are needed to read the labels");
-  const api = process.env.GITHUB_API_URL ?? "https://api.github.com";
-  const response = await fetch(`${api}/repos/${repository}/issues/${number}/labels?per_page=100`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
-  });
-  if (!response.ok) throw new Error(`Couldn't read the labels of #${number} (${response.status})`);
-  const labels = (await response.json()).map((label) => label.name);
+  const labels = (await getFromGitHub(`/repos/${repository}/issues/${number}/labels?per_page=100`, { token })).map((label) => label.name);
   return KINDS.findLast((name) => labels.includes(name)) ?? "fix";
 }
 

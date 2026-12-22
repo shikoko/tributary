@@ -14,6 +14,8 @@ const script = join(dirname(fileURLToPath(import.meta.url)), "next-version.mjs")
 
 // Each pull request's labels, by number.
 let labels = {};
+// Pull requests whose labels GitHub answers with a 503 the first time.
+const busy = new Set();
 let server;
 let api;
 const folders = [];
@@ -21,6 +23,10 @@ const folders = [];
 beforeAll(async () => {
   server = createServer((request, response) => {
     const number = request.url.match(/^\/repos\/o\/r\/issues\/(\d+)\/labels/)?.[1];
+    if (busy.delete(Number(number))) {
+      response.writeHead(503).end();
+      return;
+    }
     if (!number || !labels[number]) {
       response.writeHead(404).end();
       return;
@@ -158,6 +164,23 @@ describe("next-version.mjs", () => {
     repo.commitOnMain();
     repo.merge(1, "feature");
     expect(await repo.version("--beta")).toBe("1.3.0-beta.1");
+  });
+
+  it("asks GitHub again after a 503, and still says only the version", async () => {
+    const repo = repository();
+    repo.merge(1, "fix");
+    repo.merge(2, "feature");
+    repo.merge(3, "fix");
+    busy.add(1).add(2);
+    expect(await repo.version("--beta")).toBe("1.3.0-beta.3");
+    expect(busy.size).toBe(0);
+  });
+
+  it("stops when GitHub doesn't have a pull request's labels", async () => {
+    const repo = repository();
+    repo.merge(1, "feature");
+    delete labels[1];
+    await expect(repo.version("--beta")).rejects.toThrow("GitHub answered 404 for /repos/o/r/issues/1/labels");
   });
 
   it("stops a beta when main isn't fetched", async () => {

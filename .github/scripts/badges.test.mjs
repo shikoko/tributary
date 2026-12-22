@@ -147,11 +147,11 @@ describe("the files it writes", () => {
     const other = mkdtempSync(join(tmpdir(), "badges-"));
     busy.add("/repos/o/r").add("/repos/o/r/releases?per_page=100&page=2");
     try {
-      const { stdout } = await promisify(execFile)(process.execPath, [script, other], {
+      const { stderr } = await promisify(execFile)(process.execPath, [script, other], {
         env: { ...process.env, GITHUB_REPOSITORY: "o/r", GH_TOKEN: "token", GITHUB_API_URL: api },
       });
-      expect(stdout).toContain("GitHub answered 503 for /repos/o/r: asking again in 1 s.");
-      expect(stdout).toContain("GitHub answered 503 for /repos/o/r/releases?per_page=100&page=2: asking again in 1 s.");
+      expect(stderr).toContain("GitHub answered 503 for /repos/o/r: asking again in 1 s.");
+      expect(stderr).toContain("GitHub answered 503 for /repos/o/r/releases?per_page=100&page=2: asking again in 1 s.");
       expect(readdirSync(other)).toHaveLength(9);
       expect(readFileSync(join(other, "downloads.svg"), "utf8")).toContain('aria-label="downloads: 1.5k"');
     } finally {
