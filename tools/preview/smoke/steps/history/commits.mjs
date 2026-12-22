@@ -205,9 +205,10 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
     const dragged = await colours();
     expect(dragged[2] === before[0] && dragged[0] === before[1] && dragged[1] === before[2], `dragging didn't move the colour (${dragged.slice(0, 3)})`);
     await swatches.nth(2).locator("input").focus();
-    for (const _ of [1, 2]) {
+    for (const place of [1, 0]) {
       await page.keyboard.press("Alt+ArrowLeft");
-      await page.waitForTimeout(100);
+      // The focus goes with it, a frame later.
+      await page.waitForFunction((place) => [...document.querySelectorAll(".lane-editor-swatch input")].indexOf(document.activeElement) === place, place, { timeout: 5000 });
     }
     expect(JSON.stringify(await colours()) === JSON.stringify(before), "Alt+arrows didn't move it back");
     // Back up to Appearance from the title ("Appearance › Graph").

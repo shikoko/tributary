@@ -63,25 +63,6 @@ async function wordRows(page, root, selectors) {
 }
 
 /**
- * Waits until nothing in `locator` is moving: no animation with an end is running (one that
- * goes on, like a spinner, doesn't count), for a few frames in a row, as one can start when
- * another ends (a tab's list coming in once the last one has faded out).
- */
-const still = (locator) =>
-  locator.evaluate(async (element) => {
-    for (let quiet = 0; quiet < 3; ) {
-      const moving = element.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().endTime !== Infinity);
-      if (moving.length > 0) {
-        quiet = 0;
-        await Promise.all(moving.map((animation) => animation.finished.catch(() => {})));
-      } else {
-        quiet++;
-        await new Promise((done) => requestAnimationFrame(done));
-      }
-    }
-  });
-
-/**
  * The switches on screen whose highlight (SwitchHighlight) isn't exactly over their picked
  * button, or whose picked button still draws its own background under it, in a few words each.
  */
@@ -103,7 +84,7 @@ const highlightsOff = (page) =>
   );
 
 /** Runs after `custom.mjs`'s first steps, on the same window and demos. */
-export default async function ({ page, step, expect, row }, { panel }) {
+export default async function ({ page, step, expect, row, still }, { panel }) {
   await step("keeps the Activity panel's title, what its tab shows and its checkbox on the line of its tabs' words", async () => {
     // "Activity" and what the tab shows were centred by their whole line, a pixel above the
     // words on the tabs and on Clear (two screen pixels at 150% and 200%), and so was the Git
