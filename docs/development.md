@@ -88,11 +88,13 @@ The tests for Codeberg and other Forgejo servers (`src-tauri/tests/forgejo.rs`) 
 cargo test --manifest-path src-tauri/Cargo.toml --test forgejo -- --ignored codeberg_
 ```
 
-The `server_` ones sign in to a Forgejo server and write to it: they open, review and merge pull requests, post checks and open issues. `.github/scripts/forgejo.sh` runs one in Docker, on Linux, with a certificate from a test authority it adds to the system's certificates, and its name in `/etc/hosts` (so it's meant for a throwaway computer, as the checks run it), and prints its address and two people's access tokens as `TRIBUTARY_FORGEJO_HOST`, `TRIBUTARY_FORGEJO_TOKEN` and `TRIBUTARY_FORGEJO_REVIEWER_TOKEN` to export. Git keeps the tests' sign-ins in a file of their own, never in your credential helper. Then:
+The `server_` ones sign in to a Forgejo server and write to it: they open, review and merge pull requests, post checks, run workflows and open issues. `.github/scripts/forgejo.sh` runs one in Docker, with a runner for its workflows, on Linux, with a certificate from a test authority it adds to the system's certificates, and its name in `/etc/hosts` (so it's meant for a throwaway computer, as the checks run it), and prints its address and two people's access tokens as `TRIBUTARY_FORGEJO_HOST`, `TRIBUTARY_FORGEJO_TOKEN` and `TRIBUTARY_FORGEJO_REVIEWER_TOKEN` to export. Git keeps the tests' sign-ins in a file of their own, never in your credential helper. Then:
 
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --test forgejo -- --ignored server_
 ```
+
+What the app does on servers of other versions, which read a job's log or run it again differently or not at all (Forgejo 16 and 15, and Gitea), is tested against stand-ins for them in `src-tauri/tests/forgejo_stand_in.rs`, which a plain `cargo test` runs.
 
 GitHub's API has a stand-in too, in `src-tauri/tests/github.rs`: it answers as GitHub does for one repository (`src-tauri/tests/github/answers.rs`) and checks what the app asked for and sent, from the open pull requests without signing in, through signing in with a token and each pull request's checks (check runs, or else commit statuses, and the list asked for again with its ETag), to one pull request in full (reviews, checks named by their workflows), opening one with reviewers and merging one. A debug build talks to it through `TRIBUTARY_GITHUB_API`, which a release build ignores; the server itself is `src-tauri/tests/stand_in/mod.rs`, for any site's stand-in.
 

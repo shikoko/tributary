@@ -48,7 +48,7 @@ impl CheckSite for GitLabSite {
         Ok((runs, Vec::new(), url))
     }
 
-    fn runs_again(&self) -> bool {
+    async fn runs_again(&self) -> bool {
         self.token.is_some()
     }
 
@@ -81,6 +81,7 @@ impl CheckSite for GitLabSite {
             lines,
             cut,
             can_rerun: self.token.is_some(),
+            ..CheckLog::default()
         })
     }
 

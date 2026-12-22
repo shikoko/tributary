@@ -37,8 +37,6 @@ export interface Site {
   tokenFromGit: boolean;
   /** A tag's release notes can be published on it. */
   releases: boolean;
-  /** Why a check failed (its log) is shown in the app; on a Forgejo server it opens on the site. */
-  checkLogs: boolean;
   /** Its pages, from a repository's page (`https://github.com/studio/feast`) or a request's. */
   pages: {
     commit: (repo: string, id: string) => string;
@@ -75,7 +73,6 @@ export const SITES: Record<Forge, Site> = {
     squashTitle: true,
     tokenFromGit: false,
     releases: true,
-    checkLogs: true,
     pages: {
       commit: (repo, id) => `${repo}/commit/${id}`,
       branch: (repo, branch) => `${repo}/tree/${path(branch)}`,
@@ -101,7 +98,6 @@ export const SITES: Record<Forge, Site> = {
     squashTitle: false,
     tokenFromGit: true,
     releases: true,
-    checkLogs: true,
     pages: {
       commit: (repo, id) => `${repo}/-/commit/${id}`,
       branch: (repo, branch) => `${repo}/-/tree/${path(branch)}`,
@@ -127,7 +123,6 @@ export const SITES: Record<Forge, Site> = {
     squashTitle: false,
     tokenFromGit: false,
     releases: false,
-    checkLogs: true,
     pages: {
       commit: (repo, id) => `${repo}/commits/${id}`,
       branch: (repo, branch) => `${repo}/branch/${path(branch)}`,
@@ -154,7 +149,6 @@ export const SITES: Record<Forge, Site> = {
     squashTitle: false,
     tokenFromGit: false,
     releases: false,
-    checkLogs: false,
     pages: {
       commit: (repo, id) => `${repo}/commit/${id}`,
       branch: (repo, branch) => `${repo}/src/branch/${path(branch)}`,

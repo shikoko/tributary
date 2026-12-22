@@ -1,6 +1,7 @@
 //! Why a check failed or was cancelled, without leaving the app: its job's steps, and the
-//! end of the log of the step it stopped at, from GitHub Actions, GitLab or Bitbucket
-//! Pipelines. And running that one job again (on Bitbucket, its whole pipeline).
+//! end of the log of the step it stopped at, from GitHub Actions, GitLab, Bitbucket
+//! Pipelines or Forgejo Actions. And running that one job again (on Bitbucket, its whole
+//! pipeline).
 
 use std::path::Path;
 
@@ -13,7 +14,7 @@ use crate::site::{CheckSite, on_site, site_of};
 
 mod reading;
 
-pub(crate) use reading::{bitbucket_log, github_lines, gitlab_log};
+pub(crate) use reading::{bitbucket_log, forgejo_lines, github_lines, gitlab_log};
 
 /// At most this many lines of a log are sent: the end of it, where it failed.
 const MOST_LINES: usize = 200;
@@ -34,8 +35,10 @@ pub struct CheckLog {
     pub cut: bool,
     /// Why there's no log, when there isn't one: to sign in, or that it's on another site.
     pub missing: Option<String>,
-    /// The job can be run again from here (signed in).
+    /// The job can be run again from here.
     pub can_rerun: bool,
+    /// Signed in to its site: when it can't be run again even so, it's up to the site.
+    pub signed_in: bool,
 }
 
 /// A step of a job.
@@ -70,7 +73,11 @@ pub enum LogLineKind {
 /// Check `url`'s job: its steps, and the end of the log of the step it stopped at.
 pub async fn check_log(path: &Path, url: String) -> Result<CheckLog> {
     let site = site_of(path).await?;
-    on_site!(&site, site => site.check_log(&url).await)
+    let log = on_site!(&site, site => site.check_log(&url).await)?;
+    Ok(CheckLog {
+        signed_in: site.signed_in(),
+        ..log
+    })
 }
 
 /// Run check `url`'s job again.

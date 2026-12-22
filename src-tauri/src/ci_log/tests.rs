@@ -344,3 +344,50 @@ fn reads_a_gitlab_jobs_sections_as_its_steps() {
         ]
     );
 }
+
+#[test]
+fn reads_a_forgejo_steps_lines() {
+    // As Forgejo 17 and its runner 13 write a failed step's part of the log.
+    let log = "2026-12-22T22:44:47.8766630Z ##[group]Run cargo test\n\
+        2026-12-22T22:44:47.8766640Z cargo test\n\
+        2026-12-22T22:44:47.8766650Z ##[endgroup]\n\
+        2026-12-22T22:44:47.8766660Z \u{1b}[1mtest tags\u{1b}[0m ... FAILED\n\
+        2026-12-22T22:44:47.8767439Z ::error file=src/tags.rs,line=3::The tags were lost\n\
+        2026-12-22T22:44:47.8767440Z ::warning::It took a while\n\
+        2026-12-22T22:44:47.8767441Z ::notice title=Tip::Try again\n\
+        2026-12-22T22:44:47.8767442Z ::debug::Nothing to see\n\
+        2026-12-22T22:44:47.8767443Z std::fs::read failed\n\
+        2026-12-22T22:44:47.8767444Z ::not a command\n\
+        2026-12-22T22:44:47.8769166Z \u{2699}\u{fe0f} [runner]: RUN exit status 3\n";
+    let (lines, cut) = forgejo_lines(log);
+    assert_eq!(
+        lines,
+        [
+            line("Run cargo test", LogLineKind::Command),
+            line("cargo test", LogLineKind::Plain),
+            line("test tags ... FAILED", LogLineKind::Plain),
+            line("The tags were lost", LogLineKind::Error),
+            line("It took a while", LogLineKind::Warning),
+            line("Try again", LogLineKind::Plain),
+            line("std::fs::read failed", LogLineKind::Plain),
+            line("::not a command", LogLineKind::Plain),
+            line(
+                "\u{2699}\u{fe0f} [runner]: RUN exit status 3",
+                LogLineKind::Error
+            ),
+        ]
+    );
+    assert!(!cut);
+    assert_eq!(forgejo_lines(""), (Vec::new(), false));
+}
+
+#[test]
+fn keeps_the_end_of_a_long_forgejo_log() {
+    let log: String = (0..MOST_LINES + 5)
+        .map(|n| format!("2026-12-22T22:44:47.8766630Z line {n}\n"))
+        .collect();
+    let (lines, cut) = forgejo_lines(&log);
+    assert!(cut);
+    assert_eq!(lines.len(), MOST_LINES);
+    assert_eq!(lines[0].text, "line 5");
+}

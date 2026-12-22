@@ -84,5 +84,6 @@ pub(crate) async fn step_log(
         lines,
         cut,
         can_rerun,
+        ..CheckLog::default()
     })
 }

@@ -2,7 +2,8 @@
 # Runs a Forgejo server in Docker for the `server_` tests in src-tauri/tests/forgejo.rs, at
 # https://git.studio.test:3000: a name that doesn't say Forgejo, so Tributary has to find out
 # what the server runs. Its certificate comes from a test authority made here, and two people
-# have access tokens: maya, who owns the repositories, and rosa, who reviews.
+# have access tokens: maya, who owns the repositories, and rosa, who reviews. A runner beside
+# it runs their workflows' jobs, with `runs-on: tests`, in its own container.
 #
 #   .github/scripts/forgejo.sh    (on Linux, with Docker and sudo)
 #
@@ -16,6 +17,7 @@ host=git.studio.test
 port=3000
 # Forgejo's own image, of the version Codeberg runs.
 image=data.forgejo.org/forgejo/forgejo:17.0.2@sha256:879f4f10a98e3e167b32cde5f7ae3af0163d50bfacf567559a27a0e95a95670c
+runner=data.forgejo.org/forgejo/runner:13.3.0@sha256:99467ac759767c1e47088d766dc452d70a64cd737b077e9a374cf97927c2f015
 
 retry() {
   for attempt in 1 2 3; do
@@ -47,6 +49,7 @@ sudo cp "$certs/ca.crt" /usr/local/share/ca-certificates/tributary-tests.crt
 sudo update-ca-certificates >/dev/null
 
 retry docker pull --quiet "$image"
+retry docker pull --quiet "$runner"
 docker run --detach --name forgejo --publish "$port:$port" --volume "$certs/server:/certs:ro" \
   --env FORGEJO__server__PROTOCOL=https \
   --env FORGEJO__server__DOMAIN="$host" \
@@ -84,6 +87,39 @@ person() {
 }
 maya=$(person maya "Maya Chen" --admin)
 rosa=$(person rosa "Rosa Bell")
+
+# The runner, which the server knows by a secret made here. It has what the jobs need
+# (a shell), so they run in its container rather than in one each.
+secret=$(openssl rand -hex 20)
+uuid=$(forgejo forgejo-cli actions register --name tests --labels tests --secret "$secret")
+mkdir "$certs/runner"
+cat >"$certs/runner/config.yml" <<EOF
+server:
+  connections:
+    tests:
+      url: https://$host:$port/
+      uuid: $uuid
+      token: $secret
+      labels: ["tests:host"]
+runner:
+  fetch_interval: 1s
+EOF
+cp "$certs/ca.crt" "$certs/runner/ca.crt"
+chmod a+rx "$certs/runner"
+chmod a+r "$certs/runner"/*
+docker run --detach --name forgejo-runner --add-host "$host:host-gateway" \
+  --volume "$certs/runner:/config:ro" --env SSL_CERT_FILE=/config/ca.crt \
+  "$runner" forgejo-runner daemon --config /config/config.yml >/dev/null
+for _ in $(seq 30); do
+  docker logs forgejo-runner 2>&1 | grep --quiet "declared successfully" && break
+  sleep 1
+done
+if ! docker logs forgejo-runner 2>&1 | grep --quiet "declared successfully"; then
+  docker logs forgejo-runner
+  echo "::error::Forgejo's runner didn't start."
+  exit 1
+fi
+echo "Its runner is ready."
 
 say() {
   if [ -n "${GITHUB_ENV:-}" ]; then

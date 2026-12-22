@@ -1,7 +1,7 @@
 //! CI for any commit, not only a pull request's: each commit's overall state (for a dot in
 //! the list), a commit's checks or jobs in full, and re-running the failed and cancelled
-//! ones, on GitHub, GitLab or Bitbucket. States are kept a while: finished ones longer than
-//! running ones.
+//! ones, on GitHub, GitLab, Bitbucket or a Forgejo server. States are kept a while: finished
+//! ones longer than running ones.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -209,14 +209,10 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
             (Instant::now(), Some(state)),
         );
     }
-    let can_rerun = on_site!(&site, site => site.runs_again()
-    && checks.iter().any(|check| {
-        site.runs_again_check(check)
-            && matches!(
-                check.state,
-                Some(CheckState::Failure | CheckState::Cancelled)
-            )
+    let to_rerun = on_site!(&site, site => checks.iter().any(|check| {
+        ended_badly(check.state) && site.runs_again_check(check)
     }));
+    let can_rerun = to_rerun && on_site!(&site, site => site.runs_again().await);
     Ok(CommitChecks {
         checks,
         can_rerun,
@@ -224,6 +220,11 @@ pub async fn commit_checks(path: &Path, id: String) -> Result<CommitChecks> {
         forge,
         url,
     })
+}
+
+/// Whether a check failed or was cancelled: what can be run again.
+pub(crate) fn ended_badly(state: Option<CheckState>) -> bool {
+    matches!(state, Some(CheckState::Failure | CheckState::Cancelled))
 }
 
 /// Forget what's known of commit `id`'s CI, to ask afresh: it's running again.
