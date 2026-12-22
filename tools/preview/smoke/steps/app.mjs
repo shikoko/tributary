@@ -222,6 +222,8 @@ export default async function (context) {
       await page.keyboard.press("ArrowRight");
       await fits("the View menu");
       await page.keyboard.press("End");
+      // WebKit scrolls to an item a moment after it takes the focus.
+      await page.waitForFunction(() => document.activeElement?.matches(".context-menu .menu-item") && document.activeElement.getBoundingClientRect().bottom <= 560, null, { timeout: 3000 }).catch(() => {});
       const last = await page.evaluate(() => document.activeElement?.getBoundingClientRect().bottom ?? 0);
       expect(last > 0 && last <= 560, `the View menu's last item ends ${Math.round(last)}px down, below the window`);
       await closeAll();

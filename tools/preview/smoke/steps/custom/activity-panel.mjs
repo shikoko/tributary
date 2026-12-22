@@ -8,7 +8,9 @@ import { decodePng } from "../../../../e2e/png.mjs";
  * from the top of their capitals to their baseline: `[selector, first, last]`, in `root`'s
  * own screenshot. The words are swapped for H's for it, in their own font and place (flat on
  * the baseline, as tall as capitals), and put back. A row is theirs where, between their
- * ends, one pixel differs from the next by at least half the most any does.
+ * ends, one pixel differs from the next by at least half the most any does. Words the
+ * screenshot was taken too early for (WebKit draws what just faded in a moment later) are
+ * looked for in another one, and `first` and `last` are null for ones that never show.
  */
 async function wordRows(page, root, selectors) {
   const box = await root.boundingBox();
@@ -36,21 +38,28 @@ async function wordRows(page, root, selectors) {
       return { selector, left: rect.left - left, right: rect.right - left };
     });
   }, selectors);
-  const shot = decodePng(await page.screenshot({ clip: box }));
+  const difference = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  let rows;
+  for (let tries = 0; tries < 4; tries++) {
+    if (tries > 0) await page.waitForTimeout(100);
+    const shot = decodePng(await page.screenshot({ clip: box }));
+    rows = words.map(({ selector, left, right }) => {
+      const ink = [];
+      for (let y = 0; y < shot.height; y++) {
+        let sharpest = 0;
+        for (let x = Math.ceil(left) + 1; x < Math.min(Math.floor(right), shot.width); x++) sharpest = Math.max(sharpest, difference(shot.at(x, y), shot.at(x - 1, y)));
+        ink.push(sharpest);
+      }
+      const full = Math.max(...ink);
+      if (full === 0) return [selector, null, null];
+      return [selector, ink.findIndex((value) => value >= full / 2), ink.length - 1 - [...ink].reverse().findIndex((value) => value >= full / 2)];
+    });
+    if (rows.every(([, first]) => first !== null)) break;
+  }
   await root.evaluate(() => {
     for (const [node, data] of window.__wordRows.reverse()) node.data = data;
   });
-  const difference = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-  return words.map(({ selector, left, right }) => {
-    const ink = [];
-    for (let y = 0; y < shot.height; y++) {
-      let sharpest = 0;
-      for (let x = Math.ceil(left) + 1; x < Math.min(Math.floor(right), shot.width); x++) sharpest = Math.max(sharpest, difference(shot.at(x, y), shot.at(x - 1, y)));
-      ink.push(sharpest);
-    }
-    const full = Math.max(...ink);
-    return [selector, ink.findIndex((value) => value >= full / 2), ink.length - 1 - [...ink].reverse().findIndex((value) => value >= full / 2)];
-  });
+  return rows;
 }
 
 /**
@@ -108,6 +117,8 @@ export default async function ({ page, step, expect, row }, { panel }) {
       const rows = await wordRows(page, header, selectors);
       const missing = selectors.filter((selector) => (tab === "Git commands" || selector !== ".activity-only-here") && !rows.some(([found]) => found === selector));
       expect(missing.length === 0, `on the ${tab} tab, no words in ${missing.join(", ")}`);
+      const undrawn = rows.filter(([, top]) => top === null).map(([selector]) => selector);
+      expect(undrawn.length === 0, `on the ${tab} tab, nothing drawn where the words of ${undrawn.join(", ")} are`);
       // On the same baseline, and with their capitals' tops within a row of each other: with
       // the font hinted, as on the CI's Linux, bold and regular capitals can start a row apart.
       const [, first, last] = rows.find(([selector]) => selector === "[role=tab] .button-label");

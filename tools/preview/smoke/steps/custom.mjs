@@ -152,9 +152,9 @@ export default async function (context) {
     await accessible("asking before a custom command runs");
     await ask.getByRole("button", { name: "Run" }).click();
     await ask.waitFor({ state: "detached", timeout: 5000 });
-    // The Activity panel opens at Custom commands, with the run open and what it printed.
-    await panel.waitFor({ timeout: 5000 });
-    expect((await panel.getByRole("tab", { name: "Custom commands" }).getAttribute("aria-selected")) === "true", "the Custom commands tab isn't the one shown");
+    // The Activity panel opens at Custom commands (just after it's drawn, by an effect), with the
+    // run open and what it printed.
+    await panel.getByRole("tab", { name: "Custom commands", selected: true }).waitFor({ timeout: 5000 });
     const first = run("Show the commit").first();
     await first.locator(".activity-status.ok").waitFor({ timeout: 15_000 });
     await first.locator(".activity-output pre", { hasText: `${fixed} Fix the note counter in the sidebar` }).waitFor({ timeout: 5000 });

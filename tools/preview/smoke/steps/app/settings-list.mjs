@@ -64,6 +64,9 @@ export default async function ({ page, step, expect, accessible }) {
   /** Checks every row of the list, and says how many names take two lines. */
   const check = async (where) => {
     await page.waitForFunction(() => document.fonts.status === "loaded", null, { timeout: 5000 });
+    // Once Settings has finished opening: it grows to its size, and part way a row and its words
+    // can be measured a fraction of a pixel apart.
+    await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 5000 });
     const { wrong, twoLines } = await page.evaluate(measure, SCALES);
     expect(wrong.length === 0, `${where}: ${wrong.slice(0, 4).join("; ")}`);
     return twoLines;
