@@ -5,6 +5,7 @@ import { ActorNames, useActorNames } from "../lib/actorNames";
 import { useUnitySetup } from "./UnitySettingsRows";
 import { conflictRows } from "../lib/conflictedFiles";
 import { FILTER_FROM, filterFiles } from "../lib/fileFilter";
+import type { FilesMode, Side } from "../lib/fileSelection";
 import { FileFilter } from "./FileList";
 import { FilesLayoutSwitch } from "./FilesLayoutSwitch";
 import { CloseIcon, MinusIcon, PlusIcon, ShelfIcon, StashIcon, TrashIcon } from "./Icons";
@@ -13,7 +14,9 @@ import { CommitBox, type CommitDraft } from "./worktree/CommitBox";
 import { ConflictList } from "./worktree/ConflictList";
 import { EditingCard } from "./worktree/EditingCard";
 import { ElsewhereWarning } from "./worktree/ElsewhereWarning";
+import { FilesBar } from "./worktree/FilesBar";
 import { FileSection } from "./worktree/FileSection";
+import { useFileChoice } from "./worktree/useFileChoice";
 import { Button } from "./ui/Button";
 import { locale, t } from "../i18n";
 
@@ -28,14 +31,15 @@ interface Props {
   busy: boolean;
   draft: CommitDraft;
   onDraft: (draft: CommitDraft) => void;
-  onStash: () => void;
+  /** Stash some of the changes, or choose which. */
+  onStash: (paths?: string[]) => void;
   onShelve: () => void;
   onDiscard: () => void;
   onClose: () => void;
   /** A file's Git LFS lock. */
   lockOf: (path: string) => Lock | undefined;
-  /** Right-click on a file, staged or not. */
-  onFileMenu: (file: FileChange, x: number, y: number, source: DiffSource) => void;
+  /** Right-click on a file, staged or not: one of `several` selected ones, or alone. */
+  onFileMenu: (file: FileChange, x: number, y: number, source: DiffSource, several?: FileChange[]) => void;
   /** Show a file's changes. */
   onOpenFile: (file: FileChange, source: DiffSource) => void;
   /** The file whose changes are shown. */
@@ -63,7 +67,7 @@ export function conflictSides(snapshot: RepoSnapshot): { mine: string; theirs: s
 
 /** The "Uncommitted changes" panel: warnings, conflicts, staging files, then committing. */
 export function WorktreeDetailsPanel(props: Props) {
-  const { snapshot, run, busy, lockOf, onFileMenu, checks } = props;
+  const { snapshot, run, busy, lockOf, checks } = props;
   const opening = { onOpen: props.onOpenFile, isShown: props.isShown };
   const status = snapshot.worktree ?? { staged: [], unstaged: [], conflicts: [] };
   // Many changes can be narrowed down (and then staged or unstaged a folder at a time).
@@ -88,6 +92,28 @@ export function WorktreeDetailsPanel(props: Props) {
   const elsewhereOf = (path: string) => elsewhere.get(path);
   /** A renamed file is staged or unstaged with its old path. */
   const paths = (file: FileChange) => (file.oldPath ? [file.oldPath, file.path] : [file.path]);
+  // Files selected with Shift or Ctrl (⌘), to do the same to all of them.
+  const applyToFiles = (mode: FilesMode, files: FileChange[], side: Side) => {
+    if (busy || (mode === "discard" && !snapshot.headCommit)) return;
+    if (mode === "discard") void run({ kind: "discardFiles", paths: files.flatMap(paths) });
+    else void quietly({ kind: side === "staged" ? "unstage" : "stage", paths: files.flatMap(paths) });
+  };
+  const choice = useFileChoice({ status, listed: { staged, unstaged }, isShown: props.isShown, onApply: applyToFiles });
+  /** The selected files, when `file` is one of several. */
+  const severalWith = (file: FileChange, side: Side) => (choice.side === side && choice.files.length > 1 && choice.files.includes(file) ? choice.files : undefined);
+  const onFileMenu: Props["onFileMenu"] = (file, x, y, source) => {
+    const several = source.kind === "staged" || source.kind === "unstaged" ? severalWith(file, source.kind) : undefined;
+    // On another file, the menu is that file's, and the selected ones are let go.
+    if (choice.files.length > 0 && !choice.files.includes(file)) choice.letGo();
+    props.onFileMenu(file, x, y, source, several);
+  };
+  /** Staging or unstaging a file from its row: one of the selected ones does it to all of them. */
+  const moveFrom = (file: FileChange, side: Side) => {
+    const several = severalWith(file, side);
+    const files = several && t("count.file", { count: several.length });
+    const label = side === "staged" ? (files ? t("severalFiles.unstageFiles", { files }) : t("worktreeDetails.unstage")) : files ? t("severalFiles.stageFiles", { files }) : t("worktreeDetails.stage");
+    return { label, icon: side === "staged" ? <MinusIcon size={13} /> : <PlusIcon size={13} />, onClick: () => applyToFiles("move", several ?? [file], side) };
+  };
   // A commit's contents being edited: its changes are what's here. Stashing, shelving or
   // discarding them would take them out of it ("Stop editing" puts it back instead).
   const editing = snapshot.operation?.editing ?? null;
@@ -102,7 +128,7 @@ export function WorktreeDetailsPanel(props: Props) {
           <Button kind="icon" onClick={props.onShelve} disabled={busy || editing !== null} title={t("worktreeDetails.shelveChangesForTheTeam")} aria-label={t("worktreeDetails.shelveChanges")}>
             <ShelfIcon />
           </Button>
-          <Button kind="icon" onClick={props.onStash} disabled={busy || editing !== null} title={t("worktreeDetails.stashChanges")} aria-label={t("worktreeDetails.stashChanges2")}>
+          <Button kind="icon" onClick={() => props.onStash()} disabled={busy || editing !== null} title={t("worktreeDetails.stashChanges")} aria-label={t("worktreeDetails.stashChanges2")}>
             <StashIcon />
           </Button>
           <Button kind="icon" onClick={props.onDiscard} disabled={busy || !snapshot.headCommit || editing !== null} title={t("worktreeDetails.discardAllChanges")} aria-label={t("worktreeDetails.discardAllChanges2")}>
@@ -113,7 +139,7 @@ export function WorktreeDetailsPanel(props: Props) {
           </Button>
         </header>
 
-        <div className="details-scroll worktree">
+        <div className="details-scroll worktree" data-files-selected={choice.files.length > 0 || undefined}>
           {/* Merging is what brings the other branch's changes: no need to say it changed them. */}
           {editing ? <EditingCard editing={editing} /> : allConflicts.length === 0 && <ElsewhereWarning overlaps={props.overlaps} onShow={props.onShowCommit} />}
           <ChangeWarnings staged={status.staged} unstaged={status.unstaged} lockOf={lockOf} checks={checks} canLock={props.canLock} busy={busy} run={run} />
@@ -150,7 +176,8 @@ export function WorktreeDetailsPanel(props: Props) {
             lockOf={lockOf}
             onFileMenu={onFileMenu}
             elsewhereOf={elsewhereOf}
-            fileAction={(file) => ({ label: t("worktreeDetails.unstage"), icon: <MinusIcon size={13} />, onClick: () => quietly({ kind: "unstage", paths: paths(file) }) })}
+            fileAction={(file) => moveFrom(file, "staged")}
+            picking={choice.picking("staged")}
             folderAction={(files) => ({ label: t("worktreeDetails.unstageFolder"), icon: <MinusIcon size={13} />, onClick: () => quietly({ kind: "unstage", paths: files.flatMap(paths) }) })}
             busy={busy}
           />
@@ -168,11 +195,23 @@ export function WorktreeDetailsPanel(props: Props) {
             lockOf={lockOf}
             onFileMenu={onFileMenu}
             elsewhereOf={elsewhereOf}
-            fileAction={(file) => ({ label: t("worktreeDetails.stage"), icon: <PlusIcon size={13} />, onClick: () => quietly({ kind: "stage", paths: paths(file) }) })}
+            fileAction={(file) => moveFrom(file, "unstaged")}
+            picking={choice.picking("unstaged")}
             folderAction={(files) => ({ label: t("worktreeDetails.stageFolder"), icon: <PlusIcon size={13} />, onClick: () => quietly({ kind: "stage", paths: files.flatMap(paths) }) })}
             busy={busy}
           />
         </div>
+        {choice.files.length > 1 && (
+          <FilesBar
+            side={choice.side}
+            count={choice.files.length}
+            onApply={(mode) => applyToFiles(mode, choice.files, choice.side)}
+            onStash={() => props.onStash(choice.files.flatMap(paths))}
+            onLetGo={choice.letGo}
+            busy={busy}
+            canDiscard={snapshot.headCommit !== null}
+          />
+        )}
 
         <CommitBox
           snapshot={snapshot}

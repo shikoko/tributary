@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import selectedText from "./changes/selected-text.mjs";
+import severalFiles from "./changes/several-files.mjs";
 
 export default async function ({ page, demos, folder, step, accessible, expect, dismissToast, row, openNotebook }) {
   // The editor kit as the history steps leave it, updated: the demo has it a version behind,
@@ -149,6 +150,7 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
   });
 
   await selectedText({ page, demos, step, accessible, expect, dismissToast });
+  await severalFiles({ page, demos, step, accessible, expect, dismissToast });
 
   await step("keeps chosen lines while your changes are read again, and lets go of ones that changed", async () => {
     const store = join(demos.notebook, "src", "store.ts");

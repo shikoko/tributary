@@ -1,0 +1,94 @@
+/* Several files selected among your changes, and the bar over the bottom of them (components/worktree/FilesBar.tsx). */
+
+.file.chosen,
+.file.chosen:hover {
+  background-color: var(--bg-selected);
+}
+
+.file.chosen .file-name {
+  color: var(--text);
+}
+
+/* Next to each other, they're one block. */
+.file.chosen:has(+ .file.chosen) {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.file.chosen + .file.chosen {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* Clicked in, not reached with Tab. */
+.files.clicked-in .file:focus-visible {
+  outline: none;
+}
+
+/* Over the bottom of the files, which scroll until the last is above it. */
+.files-bar-place {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  height: 0;
+}
+
+.details-scroll.worktree:has(+ .files-bar-place) {
+  padding-bottom: var(--space-64);
+}
+
+.details-scroll.worktree:has(+ .files-bar-place .in-rows) {
+  padding-bottom: calc(2 * var(--space-64));
+}
+
+/* A file selected where the bar is, or comes up, scrolls out from under it. */
+.details-scroll.worktree[data-files-selected] {
+  scroll-padding-bottom: var(--space-64);
+}
+
+/* As the bar for chosen lines (.line-bar), as wide as the panel. */
+.line-bar.files-bar {
+  right: var(--space-12);
+  bottom: var(--space-10);
+  left: var(--space-12);
+  gap: var(--space-4);
+  padding-left: var(--space-12);
+  transform: none;
+  animation-name: files-bar-in;
+}
+
+.files-bar-count {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.files-bar :is(.primary-small-button, .outline-button) {
+  /* Odd, for their words: see --cap-pixels. */
+  height: 29px;
+  padding: 0 var(--space-8);
+  white-space: nowrap;
+}
+
+/* Too narrow for all of it (a narrower panel, longer words): the buttons go under the count. */
+.files-bar.in-rows {
+  flex-wrap: wrap;
+  padding-left: var(--space-6);
+}
+
+.files-bar.in-rows .files-bar-count {
+  flex: 1 0 60%;
+  padding-left: var(--space-6);
+}
+
+.files-bar.in-rows :is(.primary-small-button, .outline-button) {
+  flex: 1 0 auto;
+  justify-content: center;
+  order: 1;
+}
+
+@keyframes files-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

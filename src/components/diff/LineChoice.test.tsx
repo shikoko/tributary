@@ -169,6 +169,20 @@ describe("selecting text in your changes", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("lets go of the text with Esc before the files selected beside the changes, which come before closing", async () => {
+    const { onClose } = await shown();
+    const list = document.body.appendChild(document.createElement("div"));
+    list.dataset.filesSelected = "";
+    await select("PAGE_SIZE = 100");
+    await press("Escape");
+    expect(bar()).toBeNull();
+    await press("Escape");
+    expect(onClose).not.toHaveBeenCalled();
+    list.remove();
+    await press("Escape");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("waits for the end of a drag to show the bar", async () => {
     await shown();
     await act(async () => void fireEvent.pointerDown(cell("PAGE_SIZE = 200"), { button: 0 }));

@@ -4,7 +4,7 @@ import type { Action, FileDiff } from "../../api";
 import { nextConflict, type CommitSteps, type DiffTarget } from "../../lib/diffTargets";
 import { getReady, loadDiff } from "../../lib/fileDiffs";
 import { toolLabel, useDiffTools } from "../../lib/diffTools";
-import { isTopView } from "../../lib/overlays";
+import { filesAreSelected, isTopView } from "../../lib/overlays";
 import { useStoredState } from "../../lib/settings";
 import { describeActor, useActorNames } from "../../lib/actorNames";
 import { BlameIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, ExternalLinkIcon, SplitIcon, WrapIcon } from "../Icons";
@@ -160,9 +160,12 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
         return;
       }
       const step = event.key === "[" ? -1 : event.key === "]" ? 1 : 0;
-      // Esc lets go of selected text or chosen lines first.
+      // Esc lets go of selected text or chosen lines first, then of files selected beside these changes.
       if (event.key === "Escape") {
-        if (!choice.current.letGo()) onClose();
+        if (!choice.current.letGo()) {
+          if (filesAreSelected()) return;
+          onClose();
+        }
       } else if (step && targets[index + step]) onIndex(index + step);
       // S, U or R, when lines are chosen.
       else if (!choice.current.applyByKey(event)) return;

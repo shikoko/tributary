@@ -33,7 +33,7 @@ interface Props {
   /** Commit message help: recent messages, co-authors. */
   messageTools: ReactNode;
   openDialog: (dialog: OpenDialog) => void;
-  onFileMenu: (file: FileChange, x: number, y: number, source: DiffSource) => void;
+  onFileMenu: (file: FileChange, x: number, y: number, source: DiffSource, several?: FileChange[]) => void;
   /** Show a file's changes. */
   onOpenFile: (file: FileChange, source: DiffSource) => void;
   /** The file whose changes are shown, if any. */
@@ -116,7 +116,7 @@ export function DetailsPane(props: Props) {
         busy={running !== null}
         draft={draft.draft}
         onDraft={draft.setDraft}
-        onStash={() => props.openDialog({ kind: "stash" })}
+        onStash={(paths) => props.openDialog({ kind: "stash", paths })}
         onShelve={() => props.openDialog({ kind: "shelves" })}
         onDiscard={() => head && props.openDialog({ kind: "reset", target: head })}
         onClose={() => select(null)}
