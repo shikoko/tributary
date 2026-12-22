@@ -7,16 +7,16 @@
 # (Markdown, docs/, the issue forms, the licence, the website in site/, its workflow and its
 # scripts) would be a beta just like the one before: it isn't built.
 #
-# What changed is counted since the last version published for every system, which is what
-# beta/latest.json offers (beta-channel.sh), not since the merge before. Each merge cancels the
-# build of the one before, or what's left of it, like a Mac build still waiting for a runner: a
-# merge of only documentation right after one of code would otherwise build nothing, and the
-# code would have no beta, or none for Macs. Needs the tags (actions/checkout with
-# fetch-depth: 0), GH_TOKEN, GITHUB_REPOSITORY and GITHUB_SHA.
+# What changed is counted since the last version that came out for Windows and Linux, which is
+# what beta/windows-linux.json offers (beta-channel.sh), not since the merge before, whose
+# build may have been replaced by this one's, or failed: a merge of only documentation right
+# after one of code would otherwise build nothing, and the code would have no beta. A beta
+# that's only waiting for its Mac version is left to get it (retry-mac-beta.mjs). Needs the
+# tags (actions/checkout with fetch-depth: 0), GH_TOKEN, GITHUB_REPOSITORY and GITHUB_SHA.
 set -euo pipefail
 
 since=$1
-version=$(.github/scripts/channel-version.sh beta/latest.json || true)
+version=$(.github/scripts/channel-version.sh beta/windows-linux.json || true)
 if [ -n "$version" ] && git cat-file -e "v$version^{commit}" 2>/dev/null; then
   since=v$version
 fi

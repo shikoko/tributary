@@ -30,9 +30,12 @@ on:
         type: boolean
         default: false
 
+# A newer build of a branch replaces one still going, but a release always finishes. Each merge
+# into develop has a run of its own, where only the Linux and Windows builds replace the ones
+# before (the jobs' own concurrency, below): a Mac build is never cancelled by a merge, or Macs
+# would have no beta while merges keep coming.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # A newer build of a branch replaces one still going, but a release always finishes.
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/develop' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -110,6 +113,12 @@ jobs:
     needs: version
     if: needs.version.outputs.build == 'true'
     runs-on: macos-latest
+    # One at a time, waiting for a Mac or building. The newest merge's waits for it, in place of
+    # any that waited before: Macs only need the newest beta. (The version job's answer is in
+    # the group's name so a merge that isn't built has no place in it.)
+    concurrency:
+      group: build-macOS-${{ github.ref }}-${{ needs.version.outputs.build }}
+      cancel-in-progress: false
     # The installers took 22 minutes at most; one built without its cache can take twice that.
     timeout-minutes: 45
     # Releases (builds of main) and betas (builds of develop) get the signing key from the
@@ -185,6 +194,10 @@ jobs:
     needs: version
     if: needs.version.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
+    # A newer merge's replaces it.
+    concurrency:
+      group: build-${{ matrix.name }}-${{ github.ref }}-${{ needs.version.outputs.build }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     # The same as the Mac's (above).
     timeout-minutes: 45
     environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && 'release' || 'test-build' }}
@@ -275,6 +288,9 @@ jobs:
     needs: version
     if: needs.version.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
+    concurrency:
+      group: build-${{ matrix.name }}-${{ github.ref }}-${{ needs.version.outputs.build }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     # The program took 14 minutes at most; built without its cache it can take twice that.
     timeout-minutes: 45
     strategy:
@@ -342,23 +358,9 @@ jobs:
           config=$(node .github/scripts/tauri-config.mjs)
           npm run tauri build -- --target ${{ matrix.target }} --config "$config" --no-bundle
 
-      # Making an installer marks the program inside as installed by one (for the updater),
-      # which changes the file: that's done here instead, before the program is signed, and the
-      # installers are made without it (--no-binary-patching).
+      # Before it's signed, as it changes the file.
       - name: Mark the program as installed by an installer
-        run: |
-          node -e '
-            const fs = require("fs");
-            const file = process.argv[1];
-            const data = fs.readFileSync(file);
-            const at = data.indexOf("__TAURI_BUNDLE_TYPE_VAR_UNK");
-            if (at < 0) {
-              console.error(`::error::${file} has no bundle type to mark (has Tauri changed how it does this?).`);
-              process.exit(1);
-            }
-            data.write("__TAURI_BUNDLE_TYPE_VAR_NSS", at);
-            fs.writeFileSync(file, data);
-          ' "src-tauri/target/${{ matrix.target }}/release/tributary.exe"
+        run: node .github/scripts/mark-installed.mjs "src-tauri/target/${{ matrix.target }}/release/tributary.exe"
 
       - name: Gather the program
         run: |
@@ -915,10 +917,7 @@ jobs:
           merge-multiple: true
 
       - name: Gather the installers
-        run: |
-          mkdir installers
-          find artifacts -type f -exec mv -t installers {} +
-          ls -l installers
+        run: .github/scripts/gather-installers.sh artifacts installers
 
       - name: Publish the beta
         run: .github/scripts/publish-beta.sh "$TAG" installers
@@ -933,7 +932,8 @@ jobs:
   # files are added to the beta, and the channel Macs read points at it. Until then, Macs stay
   # on the beta they were offered before. (So do copies on Windows and Linux from before they
   # had a channel of their own.) When the Mac build got no runner, re-running it
-  # (rerun-without-runner.yml) runs this after it, and nothing of the other systems'.
+  # (rerun-without-runner.yml, then retry-mac-beta.yml) runs this after it, and nothing of the
+  # other systems'.
   beta-mac:
     name: Beta (macOS)
     if: github.ref == 'refs/heads/develop'
@@ -954,10 +954,7 @@ jobs:
           name: tributary-universal-apple-darwin
 
       - name: Gather the installers
-        run: |
-          mkdir installers
-          find artifacts -type f -exec mv -t installers {} +
-          ls -l installers
+        run: .github/scripts/gather-installers.sh artifacts installers
 
       - name: Add them to the beta
         run: .github/scripts/add-mac-to-beta.sh "$TAG" installers
@@ -985,13 +982,8 @@ jobs:
           pattern: tributary-*
           merge-multiple: true
 
-      # The build jobs' files come in their bundle folders (dmg/, macos/, msi/, nsis/):
-      # gather them in one folder, as the release's files.
       - name: Gather the installers
-        run: |
-          mkdir installers
-          find artifacts -type f -exec mv -t installers {} +
-          ls -l installers
+        run: .github/scripts/gather-installers.sh artifacts installers
 
       # A draft left by an earlier try at this version is replaced (drafts aren't public and
       # have no tag yet). A version that's already been published is left alone.

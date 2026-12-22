@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-const { jobs } = parse(read("../workflows/build.yml"));
+const { jobs, concurrency } = parse(read("../workflows/build.yml"));
 const action = parse(read("../actions/signpath/action.yml"));
 const buildApp = parse(read("../actions/build-app/action.yml"));
 const artifactConfiguration = read("../signpath/artifact-configuration.xml");
@@ -132,6 +132,32 @@ describe("what's published", () => {
 
   it("isn't held back by the Mac in what only needs Linux's files", () => {
     for (const id of ["flatpak", "flatpak-check", "fedora"]) expect([...upstream(id)], id).not.toContain("mac");
+  });
+});
+
+describe("a newer merge into develop", () => {
+  it("has a run of its own, which cancels none before it", () => {
+    expect(concurrency.group).toBe("${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/develop' && format('-{0}', github.run_id) || '' }}");
+  });
+
+  it("replaces the Linux and Windows builds before it, but never a Mac build", () => {
+    for (const id of ["linux", "windows"]) {
+      expect(jobs[id].concurrency["cancel-in-progress"], id).toBe("${{ github.ref != 'refs/heads/main' }}");
+      // One group for each system, so none replaces another of the same build.
+      expect(expand(jobs[id], jobs[id].concurrency.group), id).toHaveLength(2);
+    }
+    expect(jobs.mac.concurrency["cancel-in-progress"]).toBe(false);
+  });
+
+  it("has no place among the builds when it isn't built", () => {
+    for (const id of ["mac", "linux", "windows"]) {
+      expect(jobs[id].if, id).toBe("needs.version.outputs.build == 'true'");
+      expect(jobs[id].concurrency.group, id).toContain("-${{ needs.version.outputs.build }}");
+    }
+  });
+
+  it("leaves alone the jobs that publish what's built", () => {
+    for (const id of ["windows-sign-setup", "beta", "beta-mac", "release", "copr"]) expect(jobs[id].concurrency, id).toBeUndefined();
   });
 });
 
