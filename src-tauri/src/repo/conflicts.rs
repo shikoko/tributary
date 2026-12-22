@@ -101,7 +101,7 @@ pub(super) fn conflicted_files(
                 kind,
                 conflicts: workdir
                     .filter(|_| counted)
-                    .and_then(|folder| count_conflicts(&folder.join(path))),
+                    .and_then(|folder| count_conflicts(repo, &folder.join(path), stages[1])),
                 fixed: None,
             })
         })
@@ -198,8 +198,12 @@ fn parse_stages(output: &str) -> BTreeMap<String, Stages> {
 }
 
 /// How many conflicts git marked in the file at `path`, or None when it isn't text to fix
-/// line by line.
-fn count_conflicts(path: &Path) -> Option<u32> {
+/// line by line. `ours` is git's version of its own side.
+fn count_conflicts(
+    repo: &gix::Repository,
+    path: &Path,
+    ours: Option<gix::ObjectId>,
+) -> Option<u32> {
     let size = std::fs::metadata(path).ok()?.len();
     if size > MAX_CONFLICT_BYTES {
         return None;
@@ -208,11 +212,44 @@ fn count_conflicts(path: &Path) -> Option<u32> {
     if !mergeable_text(&bytes) {
         return None;
     }
-    let marks = bytes
+    let marks = count_marks(&bytes);
+    if marks == 0 && ours.is_some_and(|ours| is_blob(repo, ours, &bytes)) {
+        return None;
+    }
+    u32::try_from(marks).ok()
+}
+
+/// How many conflicts git marked in a file's content.
+pub(crate) fn count_marks(bytes: &[u8]) -> usize {
+    bytes
         .lines()
         .filter(|line| line.starts_with(b"<<<<<<< ") || line.trim_end() == b"<<<<<<<")
-        .count();
-    u32::try_from(marks).ok()
+        .count()
+}
+
+/// Whether the conflicted `file`, whose content on the disk is `bytes`, is just as git's own
+/// side has it: what git leaves when it's told not to merge files like it.
+pub(crate) fn left_as_ours(repo: &gix::Repository, file: &str, bytes: &[u8]) -> bool {
+    let Ok(index) = repo.index_or_empty() else {
+        return false;
+    };
+    index
+        .entry_by_path_and_stage(file.into(), gix::index::entry::Stage::Ours)
+        .is_some_and(|entry| is_blob(repo, entry.id, bytes))
+}
+
+/// Whether `bytes`, a file's on the disk, are what's in the blob `id`, whichever line endings
+/// each has.
+fn is_blob(repo: &gix::Repository, id: gix::ObjectId, bytes: &[u8]) -> bool {
+    let without_returns = |bytes: &[u8]| -> Vec<u8> {
+        bytes
+            .iter()
+            .copied()
+            .filter(|&byte| byte != b'\r')
+            .collect()
+    };
+    repo.find_object(id)
+        .is_ok_and(|blob| without_returns(&blob.data) == without_returns(bytes))
 }
 
 /// Whether a conflicted file's content is text to fix line by line: not a binary file, and

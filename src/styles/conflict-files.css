@@ -127,11 +127,15 @@
 /* A whole file to pick a side of: both sides, next to each other. */
 .conflict-headline {
   margin: 0;
-  padding: var(--space-10) var(--space-14);
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-panel);
   font-size: var(--type-base);
   font-weight: 600;
+}
+
+/* Why the two can't be combined. */
+.conflict-headline + .conflict-left {
+  min-width: 0;
+  line-height: 1.4;
+  white-space: normal;
 }
 
 .conflict-whole-sides {
@@ -148,6 +152,41 @@
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
   overflow: hidden;
+}
+
+/* Pictures, sounds, videos and 3D models: a card for each side, with its version under who changed it. */
+.diff-media-frame:has(.conflict-media) {
+  padding: var(--space-14);
+}
+
+/* Next to each other in a narrow window too: they're there to be compared. */
+.conflict-media {
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-14);
+}
+
+.conflict-side-facts {
+  padding: 0 var(--space-12) var(--space-10);
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+}
+
+.conflict-whole-side > .diff-image-frame,
+.conflict-whole-side > .diff-media-missing,
+.conflict-whole-side > .diff-model-frame {
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+
+.conflict-whole-side > .diff-sound {
+  margin: 0 var(--space-12) var(--space-12);
+}
+
+.conflict-whole-side > video {
+  display: block;
+  width: 100%;
 }
 
 /* The code on the background it has everywhere else, which its colours are made for. */

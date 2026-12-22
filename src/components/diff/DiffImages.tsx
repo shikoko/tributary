@@ -1,29 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useMemo, useState } from "react";
 import type { FileDiff, Media } from "../../api";
 import { svgSize, svgText } from "../../lib/embeddedPictures";
 import { missingSide } from "../../lib/media";
-import { comparePixels, describePixelChanges, type PixelChanges } from "../../lib/pixels";
-import { useStoredState } from "../../lib/settings";
-import { t } from "../../i18n";
 import { tx } from "../../i18n/rich";
-import { SwitchHighlight } from "../SwitchHighlight";
-
-type Mode = "side" | "swipe" | "onion" | "pixels";
-type Side = "before" | "after";
-interface Size {
-  width: number;
-  height: number;
-}
-
-const MODES: { mode: Mode; label: string; title: string }[] = [
-  { mode: "side", label: t("diffImages.sideBySide"), title: t("diffImages.beforeAndAfterNextToEach") },
-  { mode: "swipe", label: t("diffImages.swipe"), title: t("diffImages.oneOverTheOtherDragAcross") },
-  { mode: "onion", label: t("diffImages.onionSkin"), title: t("diffImages.afterLaidOverBeforeSeeThrough") },
-  { mode: "pixels", label: t("diffImages.changedPixels"), title: t("diffImages.thePixelsThatChangedHighlightedOver") },
-];
-
-/** Changed pixels are painted in this (a vivid pink that stands out on grey). */
-const HIGHLIGHT: [number, number, number] = [255, 43, 140];
+import { t } from "../../i18n";
+import { ImageModeSwitch, useImageMode, type ImageMode } from "./ImageModes";
+import { atLeast, ChangedPixels, Overlay, type Size } from "./ImageOverlays";
+import { MEDIA_SIDES, MediaCaption, sideClass, sidesClass, type MediaSides, type Side } from "./MediaSides";
 
 /** Drawings (SVGs) are shown at least this wide, and compared pixel by pixel at least this big. */
 const VECTOR_WIDTH = 256;
@@ -46,14 +29,23 @@ function vectorSize(url: string | null): Size | null {
   return size ? { width: size[0], height: size[1] } : null;
 }
 
+interface Props {
+  diff: Pick<FileDiff, "path" | "sizeBefore" | "sizeAfter">;
+  media: Media;
+  /** What the two versions are, when they aren't before and after. */
+  sides?: MediaSides;
+  /** How they're compared, when the switch for it is elsewhere. */
+  imageMode?: ImageMode;
+}
+
 /**
  * A picture before and after: side by side, one wiping over the other, faded over each
  * other (onion skin), or with the pixels that changed highlighted.
  */
-export function DiffImages({ diff, media }: { diff: Pick<FileDiff, "path" | "sizeBefore" | "sizeAfter">; media: Media }) {
-  const [stored, setMode] = useStoredState<Mode>("diff.imageMode", "side");
+export function DiffImages({ diff, media, sides, imageMode }: Props) {
+  const [stored, setMode] = useImageMode();
   const both = Boolean(media.before && media.after);
-  const mode = both ? stored : "side";
+  const mode = both ? (imageMode ?? stored) : "side";
   // A drawing has the size it says, and is drawn sharp at any size.
   const vector = media.format === "svg";
   const drawn = useMemo(() => (vector ? { before: vectorSize(media.before), after: vectorSize(media.after) } : null), [vector, media.before, media.after]);
@@ -85,29 +77,17 @@ export function DiffImages({ diff, media }: { diff: Pick<FileDiff, "path" | "siz
 
   return (
     <div className="diff-images-frame">
-      {both && (
-        <div className="diff-switch diff-image-modes" role="group" aria-label={t("diffImages.compareThePictures")}>
-          <SwitchHighlight on={mode} />
-          {MODES.map(({ mode: each, label, title }) => (
-            <button key={each} className={mode === each ? "selected" : undefined} aria-pressed={mode === each} onClick={() => setMode(each)} title={title}>
-              <span className="button-label">{label}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {both && !imageMode && <ImageModeSwitch mode={mode} onMode={setMode} />}
       {mode === "side" ? (
-        <div className="diff-media diff-images">
-          {(["before", "after"] as const).map((side) => (
-            <figure key={side} className="diff-media-side diff-image">
-              <figcaption>
-                {side === "before" ? t("common.before") : t("common.after")}
-                {facts(side) && <span className="diff-media-facts">{facts(side)}</span>}
-              </figcaption>
+        <div className={`${sidesClass(sides)} diff-images`}>
+          {MEDIA_SIDES.map((side) => (
+            <figure key={side} className={`${sideClass(side, sides)} diff-image`}>
+              <MediaCaption side={side} sides={sides} facts={facts(side)} />
               <div className="diff-image-frame">
                 {media[side] ? (
                   <img
                     src={media[side]!}
-                    alt={`${diff.path}, ${side}`}
+                    alt={`${diff.path}, ${sides ? sides[side].name : side}`}
                     onLoad={loaded(side)}
                     // A small drawing (an icon) is shown bigger: it stays sharp. A small picture
                     // is too, in whole steps, its pixels kept square.
@@ -129,18 +109,29 @@ export function DiffImages({ diff, media }: { diff: Pick<FileDiff, "path" | "siz
         </div>
       ) : (
         <>
-          <div className="diff-image-sizes">
-            <span>{tx("diffImages.beforeValue", { value: facts("before") && <span className="diff-media-facts">{facts("before")}</span> })}</span>
-            <span>{tx("diffImages.afterValue", { value: facts("after") && <span className="diff-media-facts">{facts("after")}</span> })}</span>
-          </div>
+          {sides ? (
+            <div className={sidesClass(sides)}>
+              {MEDIA_SIDES.map((side) => (
+                <section key={side} className={sideClass(side, sides)}>
+                  <MediaCaption side={side} sides={sides} facts={facts(side)} />
+                </section>
+              ))}
+            </div>
+          ) : (
+            <div className="diff-image-sizes">
+              <span>{tx("diffImages.beforeValue", { value: facts("before") && <span className="diff-media-facts">{facts("before")}</span> })}</span>
+              <span>{tx("diffImages.afterValue", { value: facts("after") && <span className="diff-media-facts">{facts("after")}</span> })}</span>
+            </div>
+          )}
           {mode === "pixels" ? (
-            <ChangedPixels before={media.before!} after={media.after!} path={diff.path} size={drawn ? atLeast(drawn.after ?? drawn.before, VECTOR_PIXELS) : undefined} />
+            <ChangedPixels before={media.before!} after={media.after!} path={diff.path} sides={sides} size={drawn ? atLeast(drawn.after ?? drawn.before, VECTOR_PIXELS) : undefined} />
           ) : (
             <Overlay
               mode={mode}
               before={media.before!}
               after={media.after!}
               path={diff.path}
+              sides={sides}
               onLoad={loaded}
               size={shown.after ?? shown.before}
               pixelated={!vector && enlargement(shown.after ?? shown.before) > 1}
@@ -148,161 +139,6 @@ export function DiffImages({ diff, media }: { diff: Pick<FileDiff, "path" | "siz
           )}
         </>
       )}
-    </div>
-  );
-}
-
-/** After over before: wiped across with a handle (swipe) or faded (onion skin). */
-function Overlay({
-  mode,
-  before,
-  after,
-  path,
-  onLoad,
-  size,
-  pixelated,
-}: {
-  mode: "swipe" | "onion";
-  before: string;
-  after: string;
-  path: string;
-  onLoad: (side: Side) => (event: { currentTarget: HTMLImageElement }) => void;
-  size: Size | undefined;
-  /** A small picture, made bigger: its pixels kept square. */
-  pixelated: boolean;
-}) {
-  const [swipe, setSwipe] = useState(50);
-  const [fade, setFade] = useState(50);
-  const stage = useRef<HTMLDivElement>(null);
-  const dragging = useRef(false);
-  const follow = (event: ReactPointerEvent) => {
-    const box = stage.current?.getBoundingClientRect();
-    if (!box || box.width === 0) return;
-    setSwipe(Math.min(100, Math.max(0, ((event.clientX - box.left) / box.width) * 100)));
-  };
-  const ratio = size ? size.width / size.height : 1;
-  return (
-    <div className="diff-overlay">
-      <div className="diff-image-frame diff-overlay-frame">
-        <div
-          ref={stage}
-          className={`diff-overlay-stage ${mode}${pixelated ? " pixelated" : ""}`}
-          style={{ aspectRatio: size ? `${size.width} / ${size.height}` : undefined, width: `min(100%, calc(60vh * ${ratio}))` }}
-          onPointerDown={(event) => {
-            if (mode !== "swipe") return;
-            dragging.current = true;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            follow(event);
-          }}
-          onPointerMove={(event) => dragging.current && follow(event)}
-          onPointerUp={() => (dragging.current = false)}
-          onPointerCancel={() => (dragging.current = false)}
-        >
-          <img src={before} alt={t("diffImages.pathBefore", { path })} onLoad={onLoad("before")} draggable={false} />
-          <img
-            src={after}
-            alt={t("diffImages.pathAfter", { path })}
-            onLoad={onLoad("after")}
-            draggable={false}
-            style={mode === "swipe" ? { clipPath: `inset(0 0 0 ${swipe}%)` } : { opacity: fade / 100 }}
-          />
-          {mode === "swipe" && (
-            <div className="diff-swipe-handle" style={{ left: `${swipe}%` }} aria-hidden>
-              <span />
-            </div>
-          )}
-        </div>
-      </div>
-      <label className="diff-overlay-slider">
-        <span>{t("common.before")}</span>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={mode === "swipe" ? 100 - swipe : fade}
-          onChange={(event) => (mode === "swipe" ? setSwipe(100 - Number(event.target.value)) : setFade(Number(event.target.value)))}
-          aria-label={mode === "swipe" ? t("diffImages.howMuchOfTheAfterPicture") : t("diffImages.howStronglyTheAfterPictureShows")}
-        />
-        <span>{t("common.after")}</span>
-      </label>
-    </div>
-  );
-}
-
-/** `size` made bigger, keeping its shape, until its longer side is `pixels` (a drawing with no size: square). */
-function atLeast(size: Size | null, pixels: number): Size {
-  const { width, height } = size ?? { width: pixels, height: pixels };
-  const scale = Math.max(1, pixels / Math.max(width, height));
-  return { width: Math.round(width * scale), height: Math.round(height * scale) };
-}
-
-/** Loads a picture from a data: URL. */
-function loadPicture(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const picture = new Image();
-    picture.onload = () => resolve(picture);
-    picture.onerror = () => reject(new Error(t("diffImages.couldntLoadThePicture")));
-    picture.src = url;
-  });
-}
-
-/** The after picture greyed out, with the pixels that changed since before highlighted. */
-function ChangedPixels({ before, after, path, size }: { before: string; after: string; path: string; size?: Size }) {
-  const [wantedWidth, wantedHeight] = [size?.width, size?.height];
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const [result, setResult] = useState<{ changes: PixelChanges; size: Size; scaled: boolean } | { error: string } | null>(null);
-  useEffect(() => {
-    let current = true;
-    setResult(null);
-    Promise.all([loadPicture(before), loadPicture(after)])
-      .then(([first, second]) => {
-        const target = canvas.current;
-        if (!current || !target) return;
-        // Pictures of different sizes are compared at the after picture's size (drawings at `size`).
-        const width = wantedWidth ?? second.naturalWidth;
-        const height = wantedHeight ?? second.naturalHeight;
-        const differentSize = wantedWidth === undefined && (first.naturalWidth !== width || first.naturalHeight !== height);
-        const read = (picture: HTMLImageElement) => {
-          const scratch = document.createElement("canvas");
-          scratch.width = width;
-          scratch.height = height;
-          const context = scratch.getContext("2d", { willReadFrequently: true });
-          if (!context) throw new Error(t("diffImages.couldntCompareThePictures"));
-          context.drawImage(picture, 0, 0, width, height);
-          return context.getImageData(0, 0, width, height).data;
-        };
-        target.width = width;
-        target.height = height;
-        const context = target.getContext("2d");
-        if (!context) throw new Error(t("diffImages.couldntCompareThePictures"));
-        const out = context.createImageData(width, height);
-        const changes = comparePixels(read(first), read(second), width, height, out.data, HIGHLIGHT);
-        context.putImageData(out, 0, 0);
-        setResult({ changes, size: { width, height }, scaled: differentSize });
-      })
-      .catch((error: unknown) => current && setResult({ error: error instanceof Error ? error.message : String(error) }));
-    return () => {
-      current = false;
-    };
-  }, [before, after, wantedWidth, wantedHeight]);
-  return (
-    <div className="diff-overlay">
-      <div className="diff-image-frame diff-overlay-frame">
-        <canvas
-          ref={canvas}
-          className="diff-pixels"
-          // As big as the other views: small textures are scaled up, pixel by pixel.
-          style={result && "size" in result ? { width: `min(100%, calc(60vh * ${result.size.width / result.size.height}))` } : undefined}
-          aria-label={t("diffImages.pathThePixelsThatChanged", { path })}
-        />
-      </div>
-      <p className="diff-pixels-summary">
-        {!result
-          ? t("common.comparing")
-          : "error" in result
-            ? result.error
-            : `${describePixelChanges(result.changes)}${result.scaled ? t("diffImages.theSizesDifferComparedAtWidth", { width: result.size.width, height: result.size.height }) : ""}`}
-      </p>
     </div>
   );
 }

@@ -123,7 +123,7 @@ Everything Tributary does, in detail. For a quick look, see the [README](../READ
 
 ## Conflicts
 
-![A merge conflict in a code file, with mine and theirs kept one after the other, ready to save and mark resolved](images/conflicts.png)
+![The second of two conflicts in a code file, with a line of each side ticked and what they make under them, ready to save and go on to the next file](images/conflicts.png)
 
 - **Fix conflicts here:** click a conflicted text file to go through its conflicts one by one: your side and theirs next to each other, each with the commit that changed those lines, and the words that differ between them marked (with what it was before either change, when git wrote that). Take a whole side with **Use mine** or **Use theirs**, or **Use both**; or tick just the lines you want from each, with **Swap order** for whose come first, and see what you'll get under them. **Write it yourself** starts from what's picked so far. A fixed conflict folds to its result, with **Change** to open it again. **All mine** and **All theirs** answer the ones that are left. **Save and mark resolved** saves the file and stages it, with **Undo** to put the conflicts back.
 - **One file after another:** once a file is fixed (here, with a button in the list, or in a merge tool), the next one with conflicts opens: the button says which, like **Save and go to search.ts**. After the last one, **All 4 files are fixed** offers to **Look over the changes**, or **Commit merge** (or **Continue**) with the message in the commit box.
@@ -131,6 +131,7 @@ Everything Tributary does, in detail. For a quick look, see the [README](../READ
 - **Nothing you picked is lost:** what you chose in a file is kept while you look at another one, or close it, until the merge is done or aborted. The list says how far each file is (**1 of 3 fixed**, or **Not saved yet**).
 - **What's left to fix:** the uncommitted changes panel lists the conflicted files with what's wrong in each (**3 conflicts**, **They deleted it**). The fixed ones stay in the list, ticked, with how they were fixed and a button to put the conflict back. The commit button waits until they're all fixed.
 - **Keep mine or take theirs:** files that can't be merged, like game assets, are resolved by picking a whole version, with the **Mine** and **Theirs** buttons beside each file (named after the branches when you hover), or **All mine** and **All theirs** for every file still to fix. During a rebase, "mine" is still your branch (git calls it "theirs" then). **Undo** puts the conflicts back.
+- **Pictures, sounds, videos and 3D models:** both versions show next to each other, each with who changed it, to pick with **Use mine** or **Use theirs** (<kbd>1</kbd> or <kbd>2</kbd>). Pictures can also be wiped over each other (**Swipe**) or compared pixel by pixel (**Changed pixels**). Other files that can't be combined, like the ones git is told not to merge, show what each side changed instead.
 - **Files one side deleted:** click one to see what the other side changed in it and which commit deleted it, then choose **Keep the file** or **Delete it** (<kbd>1</kbd> takes your side, <kbd>2</kbd> theirs).
 
 <sub>[↑ Contents](#contents)</sub>

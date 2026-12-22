@@ -21,7 +21,7 @@ use crate::error::{Error, Result};
 pub use bisect::Bisect;
 pub use compare::{Comparison, MissingCommits, compare, missing};
 pub use conflicts::{ConflictKind, ConflictedFile, FixedWith, MAX_CONFLICT_BYTES};
-pub(crate) use conflicts::{mergeable_text, sides_swapped};
+pub(crate) use conflicts::{count_marks, left_as_ours, mergeable_text, sides_swapped};
 pub use details::{CommitDetails, CommitSignature, Person, SignatureStatus, details};
 pub use operation::{
     EDITING_MARKER, EditingCommit, Operation, OperationKind, OperationProgress, editing,

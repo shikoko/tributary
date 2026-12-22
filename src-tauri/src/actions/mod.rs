@@ -87,7 +87,7 @@ pub use branches::{RemoteBranchChoice, UpstreamChoices, upstream_choices};
 pub use changes::pushed_to;
 pub use clone::{CloneOptions, clone_repository, init_repository};
 pub use conflict_sides::{ConflictSides, OneConflictSides, SideCommit, conflict_sides};
-pub use conflicts::{ConflictText, conflict_text};
+pub use conflicts::{ConflictText, WholeBecause, conflict_text};
 pub use describe::{ActionInfo, Rewrite, Running};
 pub use diff::{
     ConflictVersion, DiffLine, DiffSource, FileDiff, Hunk, LineKind, Media, MediaKind,

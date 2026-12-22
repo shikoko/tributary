@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
-import { conflictCommits, type ConflictSides, type SideCommit } from "../../api";
+import { useEffect, useState, type RefObject } from "react";
+import { conflictCommits, type Action, type ConflictSides, type SideCommit } from "../../api";
 import { relativeTime } from "../../lib/format";
+import type { Side } from "../../lib/conflicts";
+import { useViewKeys } from "../../lib/overlays";
 import { whileCurrent } from "../../lib/whileCurrent";
 import { keepFailure } from "../../lib/problems";
 import { Button } from "../ui/Button";
@@ -19,6 +21,22 @@ export function useConflictCommits(repoPath: string, file: string, text?: string
     return whileCurrent(conflictCommits(repoPath, file), setSides, keepFailure("finding who changed a conflicted file"));
   }, [repoPath, file, text]);
   return sides;
+}
+
+/** Takes one side of the conflicted `file` whole, by a button or with its key: 1 for mine, 2 for theirs. */
+export function useTakeSide(view: RefObject<HTMLElement | null>, file: string, run: (action: Action) => void | Promise<unknown>) {
+  const [saving, setSaving] = useState(false);
+  const take = async (keep: Side) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await run({ kind: "resolveConflicts", paths: [file], keep });
+    } finally {
+      setSaving(false);
+    }
+  };
+  useViewKeys(view, { 1: () => void take("mine"), 2: () => void take("theirs") });
+  return { take, saving };
 }
 
 interface KeyButtonProps {
@@ -53,7 +71,7 @@ export function KeyButton({ label, keyName, title, disabled, pressed, onClick }:
 }
 
 interface HeadProps {
-  side: "mine" | "theirs";
+  side: Side;
   /** What the side is called, like "main". */
   name: string;
   /** The commit it comes from, once that's known. */

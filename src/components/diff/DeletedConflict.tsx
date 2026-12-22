@@ -1,20 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { Action, ConflictedFile, FileDiff } from "../../api";
-import { fileDiff } from "../../api";
+import { useRef } from "react";
+import type { Action, ConflictedFile } from "../../api";
 import { sideHasIt } from "../../lib/conflictedFiles";
-import { describeSizes } from "../../lib/media";
-import { useViewKeys } from "../../lib/overlays";
-import { languageFor } from "../../lib/syntax";
-import { whileCurrent } from "../../lib/whileCurrent";
+import { SIDES } from "../../lib/conflicts";
 import { TrashIcon } from "../Icons";
-import { Loader } from "../Loader";
-import { ConflictSideHead, KeyButton, useConflictCommits } from "./ConflictSide";
-import { DiffLines } from "./DiffLines";
-import { DiffMedia } from "./DiffMedia";
+import { ConflictSideHead, KeyButton, useConflictCommits, useTakeSide } from "./ConflictSide";
+import { SideChanges } from "./SideChanges";
 import { t } from "../../i18n";
-
-type Side = "mine" | "theirs";
-const SIDES: Side[] = ["mine", "theirs"];
 
 interface Props {
   repoPath: string;
@@ -50,20 +41,12 @@ function headline(conflict: ConflictedFile, mine: string, theirs: string): strin
 export function DeletedConflict({ repoPath, conflict, mine, theirs, version, run }: Props) {
   const view = useRef<HTMLDivElement>(null);
   const commits = useConflictCommits(repoPath, conflict.path);
-  const [saving, setSaving] = useState(false);
-  const take = async (keep: Side) => {
-    if (saving) return;
-    setSaving(true);
-    try {
-      await run({ kind: "resolveConflicts", paths: [conflict.path], keep });
-    } finally {
-      setSaving(false);
-    }
-  };
-  useViewKeys(view, { 1: () => void take("mine"), 2: () => void take("theirs") });
+  const { take, saving } = useTakeSide(view, conflict.path, run);
   return (
     <div className="conflict-whole" ref={view}>
-      <h3 className="conflict-headline">{headline(conflict, mine, theirs)}</h3>
+      <div className="conflict-bar">
+        <h3 className="conflict-headline">{headline(conflict, mine, theirs)}</h3>
+      </div>
       <div className="conflict-whole-sides">
         {SIDES.map((side, index) => {
           const has = sideHasIt(conflict, side);
@@ -73,7 +56,7 @@ export function DeletedConflict({ repoPath, conflict, mine, theirs, version, run
                 <KeyButton label={has ? t("conflictList.keepTheFile") : t("conflictList.deleteIt")} keyName={String(index + 1)} disabled={saving} onClick={() => void take(side)} />
               </ConflictSideHead>
               {has ? (
-                <WhatChanged repoPath={repoPath} path={conflict.path} side={side} version={version} />
+                <SideChanges repoPath={repoPath} path={conflict.path} side={side} version={version} />
               ) : (
                 <div className="conflict-deleted">
                   <TrashIcon size={18} />
@@ -86,19 +69,4 @@ export function DeletedConflict({ repoPath, conflict, mine, theirs, version, run
       </div>
     </div>
   );
-}
-
-/** What `side` changed in the file, from before either side touched it. */
-function WhatChanged({ repoPath, path, side, version }: { repoPath: string; path: string; side: Side; version: unknown }) {
-  const [diff, setDiff] = useState<FileDiff | { error: string } | null>(null);
-  useEffect(
-    () => whileCurrent(fileDiff(repoPath, { kind: "conflict", from: "base", to: side }, path), setDiff, (e) => setDiff({ error: String(e) })),
-    [repoPath, path, side, version],
-  );
-  const language = useMemo(() => languageFor(path), [path]);
-  if (!diff) return <Loader size={48} title={t("deletedConflict.readingTheFile")} />;
-  if ("error" in diff) return <div className="conflict-deleted">{diff.error}</div>;
-  if (diff.media) return <DiffMedia diff={diff} media={diff.media} />;
-  if (diff.hunks.length === 0) return <div className="conflict-deleted">{describeSizes(diff)}</div>;
-  return <DiffLines hunks={diff.hunks} language={language} wrap />;
 }

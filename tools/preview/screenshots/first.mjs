@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { STUDIO_PULL_REQUEST_CONVERSATIONS, STUDIO_PULL_REQUEST_DETAILS, STUDIO_PULL_REQUESTS } from "../demo.mjs";
+import { stopMerge } from "../demo/conflicts.mjs";
 import { demos, fresh, git, open, people, row, settle } from "./session.mjs";
 
 export default {
@@ -80,29 +81,17 @@ export default {
     return page;
   },
 
-  /** A merge conflict, resolved here. */
+  /** A merge's conflicts, fixed here: the second of store.ts's, with a line of each side ticked. */
   async conflicts() {
     const folder = fresh().notebook;
-    const store = join(folder, "src", "store.ts");
-    const before = readFileSync(store, "utf8");
-    git(folder, ["stash", "push", "-q", "--include-untracked"]);
-    git(folder, ["switch", "-q", "-c", "feature/storage-v4"], people.priya);
-    writeFileSync(store, before.replace("const VERSION = 2;", "const VERSION = 4;").replace("const PAGE_SIZE = 200;", "const PAGE_SIZE = 250;"));
-    git(folder, ["commit", "-q", "-am", "Move notes to storage version 4"], people.priya);
-    git(folder, ["switch", "-q", "main"]);
-    writeFileSync(store, before.replace("const VERSION = 2;", "const VERSION = 3;").replace("const PAGE_SIZE = 200;", "const PAGE_SIZE = 500;"));
-    git(folder, ["commit", "-q", "-am", "Load more notes at once"]);
-    try {
-      git(folder, ["merge", "feature/storage-v4"]);
-    } catch {
-      // It stops with the conflict, as it should.
-    }
+    stopMerge(folder, git, people.priya);
     const page = await open(folder);
     await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
     await page.locator(".details .conflicts .file", { hasText: "store.ts" }).click();
-    const card = page.locator(".conflict-card").first();
-    await card.waitFor();
-    await card.getByRole("button", { name: "Mine, then theirs" }).click();
+    const card = (number) => page.locator(".conflict-card").nth(number - 1);
+    await card(1).locator(".conflict-side-commit", { hasText: "Priya Nair" }).waitFor();
+    await card(1).getByRole("button", { name: "Use theirs" }).click();
+    for (const side of ["mine", "theirs"]) await card(2).locator(`.${side} .conflict-line`).first().click();
     await settle(page);
     return page;
   },

@@ -1275,10 +1275,10 @@ export type ConflictSides = {
  */
 export type ConflictText = {
   /**
-   * None when it can't be resolved here, and why.
+   * None when it can't be fixed line by line, and why: one of its versions is taken whole.
    */
   text: string | null;
-  reason: string | null;
+  whole: WholeBecause | null;
   /**
    * Whether theirs comes before mine in each conflict: while rebasing, git writes the
    * branch being rebased onto first, and your own commit after it.
@@ -4682,6 +4682,16 @@ export type WebRemote = {
    */
   url: string;
 };
+
+/**
+ * Why a conflicted file can't be fixed line by line in the app.
+ */
+export type WholeBecause =
+  | "gone"
+  | "tooBig"
+  | "notText"
+  | "notUtf8"
+  | "notMerged";
 
 export type WorkCommit = {
   time: number;

@@ -1,7 +1,7 @@
 //! What's wrong in each conflicted file, how the fixed ones were fixed, who changed them on
 //! each side, and which commit a rebase stopped at.
 
-use tributary_lib::actions::{ConflictVersion, DiffSource, LineKind};
+use tributary_lib::actions::{ConflictVersion, DiffSource, LineKind, WholeBecause};
 use tributary_lib::repo::{ConflictKind, ConflictedFile, FixedWith, OperationProgress};
 
 use super::*;
@@ -237,6 +237,58 @@ fn shows_what_a_side_changed_in_a_conflicted_file() {
     let diff = actions::file_diff(repo.path(), source, "coin.bin", None, false).unwrap();
     assert!(diff.binary);
     assert_eq!((diff.size_before, diff.size_after), (Some(3), Some(3)));
+}
+
+/// Why a conflicted file is taken whole, or None when it's fixed line by line.
+fn whole(repo: &TempRepo, file: &str) -> Option<WholeBecause> {
+    let conflict = actions::conflict_text(repo.path(), file).unwrap();
+    assert_eq!(conflict.text.is_none(), conflict.whole.is_some());
+    conflict.whole
+}
+
+#[test]
+fn says_which_files_are_taken_whole_and_why() {
+    let repo = stopped_merge("conflict-whole");
+    assert_eq!(whole(&repo, "store.txt"), None);
+    assert_eq!(whole(&repo, "coin.bin"), Some(WholeBecause::NotText));
+    write(&repo, "store.txt", "one, fixed in an editor\n");
+    assert_eq!(whole(&repo, "store.txt"), None);
+    std::fs::write(repo.path().join("store.txt"), b"<<<<<<< caf\xe9\n").unwrap();
+    assert_eq!(whole(&repo, "store.txt"), Some(WholeBecause::NotUtf8));
+    write(&repo, "store.txt", &"long\n".repeat(1_100_000));
+    assert_eq!(whole(&repo, "store.txt"), Some(WholeBecause::TooBig));
+    std::fs::remove_file(repo.path().join("store.txt")).unwrap();
+    assert_eq!(whole(&repo, "store.txt"), Some(WholeBecause::Gone));
+}
+
+#[test]
+fn a_file_git_is_told_not_to_merge_is_taken_whole() {
+    let mut repo = TempRepo::new("conflict-not-merged");
+    with_identity(&repo);
+    repo.commit(".gitattributes", "*.lock -merge\n");
+    repo.commit("deps.lock", "one\ntwo\n");
+    repo.git(&["switch", "--quiet", "--create", "feature"]);
+    repo.commit("deps.lock", "one\ntwo theirs\n");
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.commit("deps.lock", "one mine\ntwo\n");
+    let merge = Action::Merge {
+        target: "feature".into(),
+        mode: MergeMode::Default,
+    };
+    run(&repo, merge).unwrap_err();
+    // It's as mine is, with nothing marked, which isn't the same as having no conflicts left.
+    let mine = std::fs::read_to_string(repo.path().join("deps.lock")).unwrap();
+    assert!(mine.starts_with("one mine"), "{mine}");
+    let both = ("deps.lock", ConflictKind::BothChanged, None, None);
+    assert_eq!(told(&conflicts(&repo)), [both]);
+    assert_eq!(whole(&repo, "deps.lock"), Some(WholeBecause::NotMerged));
+    // Checked out with the line endings of Windows, too.
+    write(&repo, "deps.lock", &mine.replace('\n', "\r\n"));
+    assert_eq!(told(&conflicts(&repo)), [both]);
+    // Edited since: it's as you want it.
+    write(&repo, "deps.lock", "one mine\ntwo theirs\n");
+    assert_eq!(conflicts(&repo)[0].conflicts, Some(0));
+    assert_eq!(whole(&repo, "deps.lock"), None);
 }
 
 #[test]

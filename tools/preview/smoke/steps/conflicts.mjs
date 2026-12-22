@@ -1,7 +1,8 @@
 // The smoke test: Fixing the conflicts a merge or a rebase stopped at.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { coin } from "../../demo/files.mjs";
 
 export default async function ({ page, demos, step, accessible, expect, dismissToast, openNotebook }) {
   const folder = demos.notebook;
@@ -15,18 +16,26 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     writeFileSync(join(folder, path), read(path).replace(from, to));
   };
 
-  // Before the app opens it: main and smoke/version both changed store.ts and filter.tsx, and
-  // smoke/version deleted note.ts, which main changed.
+  // Before the app opens it: main and smoke/version both changed store.ts and filter.tsx, each
+  // added its own coin.png, and smoke/version deleted note.ts, which main changed.
+  const picture = join(folder, "assets/coin.png");
+  const draw = (bytes) => {
+    mkdirSync(join(folder, "assets"), { recursive: true });
+    writeFileSync(picture, bytes);
+    git(["add", "assets/coin.png"]);
+  };
   git(["stash", "push", "-q", "--include-untracked"]);
   git(["switch", "-q", "-c", "smoke/version"]);
   edit("src/store.ts", "const VERSION = 2;", "const VERSION = 4;");
   git(["commit", "-q", "-am", "Version 4"], priya);
   writeFileSync(join(folder, "src/ui/filter.tsx"), "theirs\n");
+  draw(coin(true));
   git(["rm", "-q", "src/note.ts"]);
   git(["commit", "-q", "-am", "Move the note model"], priya);
   git(["switch", "-q", "main"]);
   edit("src/store.ts", "const VERSION = 2;", "const VERSION = 3;");
   writeFileSync(join(folder, "src/ui/filter.tsx"), "mine\n");
+  draw(coin(false));
   writeFileSync(join(folder, "src/note.ts"), `${read("src/note.ts")}// Pinned notes come first.\n`);
   git(["commit", "-q", "-am", "Version 3, with pinned notes"]);
   const stops = (...args) => {
@@ -49,11 +58,11 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
   const title = (name) => page.locator(".diff-title", { hasText: name }).waitFor({ timeout: 10_000 });
 
   await step("says what's wrong in each conflicted file, and holds the commit until they're fixed", async () => {
-    await bar.getByText("0 of 3 files fixed.").waitFor({ timeout: 10_000 });
+    await bar.getByText("0 of 4 files fixed.").waitFor({ timeout: 10_000 });
     const said = (await bar.locator(".operation-text").innerText()).replace(/\s+/g, " ").trim();
-    expect(said === "Merging smoke/version into main. 0 of 3 files fixed.", `the bar says "${said}"`);
+    expect(said === "Merging smoke/version into main. 0 of 4 files fixed.", `the bar says "${said}"`);
     await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
-    for (const [name, note] of [["filter.tsx", "1 conflict"], ["note.ts", "They deleted it"], ["store.ts", "1 conflict"]]) {
+    for (const [name, note] of [["coin.png", "Both changed it"], ["filter.tsx", "1 conflict"], ["note.ts", "They deleted it"], ["store.ts", "1 conflict"]]) {
       const shown = await file(name).locator(".file-note").innerText();
       expect(shown === note, `${name}: "${shown}", not "${note}"`);
     }
@@ -96,8 +105,32 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     }
   });
 
+  await step("shows both versions of a picture, to take one", async () => {
+    // From the bar: the first file.
+    await bar.getByRole("button", { name: "Fix conflicts" }).click();
+    await title("coin.png");
+    const view = page.locator(".diff-view");
+    await view.getByText("Both sides changed this picture").waitFor({ timeout: 10_000 });
+    for (const [side, by] of [["mine", "Version 3, with pinned notes · Maya Chen"], ["theirs", "Move the note model · Priya Nair"]]) {
+      const card = view.locator(`.conflict-whole-side.${side}`);
+      await card.locator(".conflict-side-commit", { hasText: by }).waitFor({ timeout: 10_000 });
+      await card.locator(".conflict-side-facts", { hasText: /^96 × 96/ }).waitFor({ timeout: 10_000 });
+    }
+    await accessible("a picture both sides changed");
+    await view.getByRole("button", { name: "Swipe" }).click();
+    await view.getByRole("slider", { name: "How much of theirs shows" }).waitFor({ timeout: 10_000 });
+    await accessible("a picture's two sides, wiped over each other");
+    await view.getByRole("button", { name: "Side by side" }).click();
+    // 2 takes theirs, and the next file is shown.
+    await page.keyboard.press("2");
+    await page.locator(".toast").waitFor({ timeout: 10_000 });
+    await title("note.ts");
+    expect(readFileSync(picture).equals(coin(true)), "theirs wasn't taken");
+    expect((await file("coin.png").locator(".file-note").innerText()) === "Took theirs", "it doesn't say theirs was taken");
+    await dismissToast();
+  });
+
   await step("asks whether to keep a file the other side deleted", async () => {
-    await file("note.ts").click();
     const view = page.locator(".diff-view");
     await view.getByText("You changed this file, and smoke/version deleted it").waitFor({ timeout: 10_000 });
     await view.locator(".diff-row.added", { hasText: "Pinned notes come first." }).waitFor({ timeout: 10_000 });
@@ -110,7 +143,7 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await page.keyboard.press("1");
     await page.locator(".toast", { hasText: "Kept note.ts" }).waitFor({ timeout: 10_000 });
     expect(existsSync(join(folder, "src/note.ts")), "the file was deleted");
-    await heading.getByText("1 of 3 fixed").waitFor({ timeout: 10_000 });
+    await heading.getByText("2 of 4 fixed").waitFor({ timeout: 10_000 });
     expect((await file("note.ts").locator(".file-note").innerText()) === "Kept the file", "it doesn't say the file was kept");
     // It's fixed, so the next file with conflicts is shown.
     await title("store.ts");
@@ -119,7 +152,7 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
 
   await step("puts a fixed file's conflict back, and deletes the file instead", async () => {
     await file("note.ts").getByRole("button", { name: /^Put the conflict back/ }).click();
-    await heading.getByText("0 of 3 fixed").waitFor({ timeout: 10_000 });
+    await heading.getByText("1 of 4 fixed").waitFor({ timeout: 10_000 });
     await dismissToast();
     await file("note.ts").click();
     await page.locator(".diff-view").getByRole("button", { name: "Delete it" }).click();
@@ -190,10 +223,10 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await page.locator(".conflict-card").first().waitFor({ timeout: 10_000 });
     await page.keyboard.press("1");
     await page.keyboard.press("Enter");
-    await allFixed.getByRole("heading", { name: "All 3 files are fixed" }).waitFor({ timeout: 10_000 });
+    await allFixed.getByRole("heading", { name: "All 4 files are fixed" }).waitFor({ timeout: 10_000 });
     expect(read("src/ui/filter.tsx") === "mine\n", "mine wasn't kept");
-    await heading.getByText("3 of 3 fixed").waitFor({ timeout: 10_000 });
-    await bar.getByText("All 3 files are fixed.").waitFor({ timeout: 10_000 });
+    await heading.getByText("4 of 4 fixed").waitFor({ timeout: 10_000 });
+    await bar.getByText("All 4 files are fixed.").waitFor({ timeout: 10_000 });
     await dismissToast();
     await accessible("every conflict fixed");
     // Putting a conflict back goes back to its file.
@@ -204,7 +237,9 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     await allFixed.waitFor({ timeout: 10_000 });
     await dismissToast();
     await allFixed.getByRole("button", { name: "Look over the changes" }).click();
-    // From the first of them: the file that was deleted, then store.ts.
+    // From the first of them: the picture, the file that was deleted, then store.ts.
+    await title("coin.png");
+    await page.getByRole("button", { name: "Next file" }).click();
     await title("note.ts");
     await page.getByRole("button", { name: "Next file" }).click();
     await page.locator(".diff-row.added", { hasText: "const VERSION = 4;" }).waitFor({ timeout: 10_000 });

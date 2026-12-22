@@ -13,6 +13,7 @@ import { ConflictBar } from "./ConflictBar";
 import { ConflictCard, startOfDraft } from "./ConflictCard";
 import { CleanText } from "./ConflictCode";
 import { useConflictCommits } from "./ConflictSide";
+import { WholeConflict } from "./WholeConflict";
 import { t } from "../../i18n";
 
 interface Props {
@@ -30,7 +31,8 @@ interface Props {
 
 /**
  * A conflicted text file, conflict by conflict: take a side, tick lines of both, or write it
- * here. Saving writes the file and stages it, which marks it resolved.
+ * here. Saving writes the file and stages it, which marks it resolved. One that can't be fixed
+ * that way is taken whole.
  */
 export function ConflictEditor(props: Props) {
   const { repoPath, path, version, run } = props;
@@ -40,7 +42,7 @@ export function ConflictEditor(props: Props) {
       whileCurrent(
         conflictText(repoPath, path),
         // The same text again (another reload) stays as it is.
-        (file) => setLoaded((was) => (was && "file" in was && was.path === path && was.file.text === file.text ? was : { path, file })),
+        (file) => setLoaded((was) => (was && "file" in was && was.path === path && was.file.text === file.text && was.file.whole === file.whole ? was : { path, file })),
         (e) => setLoaded({ path, error: String(e) }),
       ),
     [repoPath, path, version],
@@ -58,13 +60,8 @@ export function ConflictEditor(props: Props) {
   }
   if (!file) return <Loader size={88} title={t("conflictEditor.readingTheConflict")} />;
   if (file.text === null) {
-    return (
-      <div className="diff-message">
-        <strong>{t("conflictEditor.thisConflictCantBeResolvedHere")}</strong>
-        <span>{file.reason}</span>
-        <span className="muted">{t("conflictEditor.keepMineOrTakeTheirsFrom")}</span>
-      </div>
-    );
+    const { mine, theirs } = props;
+    return <WholeConflict key={path} repoPath={repoPath} path={path} because={file.whole ?? "notText"} mine={mine} theirs={theirs} version={version} run={run} />;
   }
   if (!segments) {
     return (

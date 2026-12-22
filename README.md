@@ -164,11 +164,11 @@ Every check a stream flowing into the verdict, and a timeline of each workflow r
 
 <br clear="all"><br>
 
-<img align="left" width="54%" src="docs/images/clips/conflicts.webp" alt="A merge conflict in store.ts resolved with Mine, then theirs">
+<img align="left" width="54%" src="docs/images/clips/conflicts.webp" alt="The conflicts of a merge fixed one after another: theirs, then both, then their version of a picture, until both files are fixed">
 
 ### Conflicts, resolved in the app
 
-Mine, theirs, both or your own edit for text; a whole version for assets.
+Take a side, both, or just the lines you want, and see what you'll get. Pictures show both versions, to pick one.
 
 <br clear="all"><br>
 
