@@ -1,8 +1,9 @@
 // What's new in 0.27.0, for What's New and the release page (see clips.mjs). The scenes are in
 // v0.27.0/; what they share is in v0.27.0/common.mjs.
+import codeberg from "./v0.27.0/codeberg.mjs";
 import conflicts from "./v0.27.0/conflicts.mjs";
 import files from "./v0.27.0/files.mjs";
 import history from "./v0.27.0/history.mjs";
 import portable from "./v0.27.0/portable.mjs";
 
-export default { ...files, ...conflicts, ...history, ...portable };
+export default { ...codeberg, ...files, ...conflicts, ...history, ...portable };
