@@ -5,7 +5,7 @@ import { isDark } from "./follow";
 import { MAIN_COLOURS, ROLES } from "./roles";
 import type { MainColour, OwnTheme } from "./types";
 
-/** As many themes of your own as are kept. */
+/** As many themes of your own as can be made here. Importing settings can add more, and every one is kept. */
 export const MAX_OWN_THEMES = 50;
 export const MAX_THEME_NAME = 40;
 
@@ -46,7 +46,24 @@ export function ownThemes(value: unknown): OwnTheme[] {
       aside: Array.isArray(given.aside) ? Object.keys(set).filter((role) => (given.aside as unknown[]).includes(role)) : [],
     });
   }
-  return themes.slice(0, MAX_OWN_THEMES);
+  return themes;
+}
+
+/** An id none of `themes` has. */
+export function freeId(themes: OwnTheme[]): string {
+  let number = themes.length + 1;
+  while (themes.some((theme) => theme.id === `own-${number}`)) number++;
+  return `own-${number}`;
+}
+
+/** `name`, or if one of `themes` has it, the first of "name 2", "name 3" that none has. */
+export function unusedName(name: string, themes: OwnTheme[]): string {
+  const taken = new Set(themes.map((theme) => theme.name));
+  // "My Mocha 2" is followed by "My Mocha 3".
+  const start = name.replace(/ \d{1,2}$/, "").slice(0, MAX_THEME_NAME - 4);
+  let next = name;
+  for (let count = 2; taken.has(next); count++) next = `${start} ${count}`;
+  return next;
 }
 
 /** Whether a theme of yours is a dark one: by its background, whatever it started as. */

@@ -270,9 +270,13 @@ exit 255
     }
   });
 
-  await step("exports the settings to a git repository, and imports them back", async () => {
+  await step("exports the settings to a git repository, and imports them back beside the themes made here", async () => {
     const remote = join(folder, "settings.git");
     execFileSync("git", ["init", "--quiet", "--bare", remote]);
+    // A theme made on the other computer, and one made on this one: each its computer's first.
+    const theme = (name, accent) => ({ id: "own-1", name, start: "catppuccin-mocha", main: { accent }, set: {}, aside: [] });
+    const made = (...own) => page.evaluate((appearance) => localStorage.setItem("tributary.appearance", appearance), JSON.stringify({ theme: "dark", darkTheme: "own-1", ownThemes: own }));
+    await made(theme("Made there", "#94e2d5"));
     await page.keyboard.press("Control+,");
     const settings = page.locator(".settings-window");
     await settings.locator(".settings-nav").getByText("Export and import").click();
@@ -285,10 +289,18 @@ exit 255
     expect(exported.app === "Tributary" && Object.keys(exported.settings).length > 3, "the settings weren't committed");
     await settings.getByRole("button", { name: "Import from a repository…" }).click();
     expect((await dialog.getByLabel("Repository").inputValue()) === remote, "the link wasn't remembered");
+    await made(theme("Made here", "#f5c2e7"));
     const reloaded = page.waitForEvent("load", { timeout: 15_000 });
     await dialog.getByRole("button", { name: "Import", exact: true }).click();
     await page.locator(".toast", { hasText: "Imported" }).waitFor({ timeout: 20_000 });
-    // Tributary starts again with them.
+    // Tributary starts again with them: the other computer's theme is in use, and this one's is still there.
     await reloaded;
+    await page.locator(".commit-row").first().waitFor({ timeout: 20_000 });
+    await page.keyboard.press("Control+,");
+    await settings.locator(".settings-nav").getByText("Appearance").click();
+    await settings.getByRole("radio", { name: "Made there", checked: true }).waitFor({ timeout: 10_000 });
+    await settings.getByRole("radio", { name: "Made here", checked: false }).waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await settings.waitFor({ state: "detached", timeout: 5000 });
   });
 }

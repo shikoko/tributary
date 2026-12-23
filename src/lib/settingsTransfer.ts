@@ -1,5 +1,8 @@
 import { t } from "../i18n";
+import { APPEARANCE_KEY } from "./appearance";
 import { CUSTOM_COMMANDS, moveCommands, readCommands } from "./customCommands";
+import { importAppearance } from "./themes/merge";
+
 // Moving Tributary's settings to another computer: everything kept in local storage,
 // except what only makes sense here (open tabs, places in lists, what you last saw of each
 // repository, folders, commit messages being written, notices dismissed, the accounts signed in to here). Repository settings (pins, protected and hidden branches, the issue tracker)
@@ -41,12 +44,21 @@ function repoKey(key: string): { name: string; path: string } | null {
   return /^([a-zA-Z]:)?[\\/]/.test(path) ? { name: key.slice(0, at), path } : null;
 }
 
+/** What the setting `key` is now, or null when there's none that can be read. */
+function stored(storage: Storage, key: string): unknown {
+  try {
+    return JSON.parse(storage.getItem(PREFIX + key) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
 const folderName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? path;
 
 /**
  * Put the settings of `file` in `storage`. Repository settings go to the repository with
  * the same folder name among `repositories` (the ones known here) when their folder isn't
- * there; those with no match are kept as they were saved.
+ * there; those with no match are kept as they were saved. Themes are added to the ones made here.
  */
 export function applySettings(file: unknown, storage: Storage, repositories: string[]): { settings: number; repositories: number } {
   const parsed = file as Partial<SettingsFile> | null;
@@ -70,6 +82,11 @@ export function applySettings(file: unknown, storage: Storage, repositories: str
       const commands = moveCommands(saved, repositories);
       commands.forEach((command, index) => command.repositories.forEach((path, at) => path !== saved[index].repositories[at] && moved.add(path)));
       storage.setItem(PREFIX + key, JSON.stringify(commands));
+      settings++;
+      continue;
+    }
+    if (key === APPEARANCE_KEY) {
+      storage.setItem(PREFIX + key, JSON.stringify(importAppearance(stored(storage, key), JSON.parse(value))));
       settings++;
       continue;
     }

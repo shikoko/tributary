@@ -97,6 +97,9 @@ export interface Appearance {
   shades: boolean;
 }
 
+/** The setting it's kept in. */
+export const APPEARANCE_KEY = "appearance";
+
 export const DEFAULT_APPEARANCE: Appearance = {
   theme: "dark",
   darkTheme: DEFAULT_THEMES.dark,

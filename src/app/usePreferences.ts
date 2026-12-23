@@ -1,13 +1,12 @@
 import { useMemo } from "react";
 import type { Tab } from "../components/TabBar";
 import { DEFAULT_COLUMNS, type ColumnOptions, type ColumnWidths } from "../components/CommitList";
-import type { Appearance } from "../lib/appearance";
+import { APPEARANCE_KEY, type Appearance } from "../lib/appearance";
 import type { ScheduleDays, ScheduledRun } from "../lib/schedule";
 import { fullForkKey, type ForkRun, type ForkSyncEvery } from "../lib/forks";
 import type { TourId } from "../lib/tours";
 import { useStoredState } from "../lib/settings";
 import { UPDATE_OTHERS_KEY } from "../lib/branchUpdate";
-import { APPEARANCE_KEY } from "./useAppearance";
 import { SKIP_INTRO_KEY } from "../components/IgnoreReasonDialog";
 import type { DetailsTab } from "../components/CommitDetails";
 import type { BranchDrops } from "../menus/dropChoice";

@@ -1,14 +1,12 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { DEFAULT_APPEARANCE, effectiveTheme, normalizeAppearance, type Appearance, type CiDots, type CurveStyle, type GraphNodes, type Theme } from "../lib/appearance";
+import { APPEARANCE_KEY, DEFAULT_APPEARANCE, effectiveTheme, normalizeAppearance, type Appearance, type CiDots, type CurveStyle, type GraphNodes, type Theme } from "../lib/appearance";
 import { applyAppearance, canvasColors, type CanvasColors } from "../lib/applyAppearance";
 import { chooseTheme } from "../lib/themes/change";
 import { lookFor } from "../lib/themes/look";
 import { setAppIcon } from "../api";
 import { branchScheme, type BranchScheme } from "../lib/branchColours";
 import { readSetting } from "../lib/settings";
-
-export const APPEARANCE_KEY = "appearance";
 
 const darkQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null);
 

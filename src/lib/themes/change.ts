@@ -6,7 +6,7 @@ import { accentOf, builtIn, DEFAULT_THEMES } from "./builtIn";
 import { readRole } from "./channels";
 import { lowest, madeReadable } from "./follow";
 import { chosenAccent, kindOf, lookOf, ownTheme, themeFor } from "./look";
-import { MAX_OWN_THEMES, MAX_THEME_NAME } from "./own";
+import { freeId, MAX_OWN_THEMES, MAX_THEME_NAME, unusedName } from "./own";
 import { READ_ON } from "./roles";
 import type { BuiltInId, MainColour, OwnTheme } from "./types";
 
@@ -65,30 +65,19 @@ export const pickDiffColours = (appearance: Appearance, theme: Theme, diffColors
 export const pickCheckColours = (appearance: Appearance, theme: Theme, checkColors: Appearance["checkColors"]): Appearance =>
   CHECK_STATES.reduce((next, state) => setAside(next, theme, new RegExp(`^--(on-)?check-${state}$`), Boolean(checkColors[state])), { ...appearance, checkColors });
 
-/** A name for a copy of `from` that no theme of yours has: "My Mocha", then "My Mocha 2". */
-function freeName(appearance: Appearance, from: string): string {
-  const name = t("themes.myName", { name: from }).slice(0, MAX_THEME_NAME - 3);
-  const taken = new Set(appearance.ownThemes.map((theme) => theme.name));
-  for (let count = 1; ; count++) {
-    const next = count === 1 ? name : `${name} ${count}`;
-    if (!taken.has(next)) return next;
-  }
-}
-
 export const canAdd = (appearance: Appearance) => appearance.ownThemes.length < MAX_OWN_THEMES;
 
 /** A copy of the theme with this id, to make your own, and use it. */
 export function copyTheme(appearance: Appearance, id: string): Changed {
   if (!canAdd(appearance)) return { appearance, id };
   const from = ownTheme(appearance, id);
-  let number = appearance.ownThemes.length + 1;
-  while (ownTheme(appearance, `own-${number}`)) number++;
   // The accent you chose for a built-in theme comes with it.
   const start = from?.start ?? (id as BuiltInId);
   const accent = from ? undefined : chosenAccent(appearance, start);
   const theme: OwnTheme = {
-    id: `own-${number}`,
-    name: freeName(appearance, builtIn(start).name),
+    id: freeId(appearance.ownThemes),
+    // "My Mocha", then "My Mocha 2".
+    name: unusedName(t("themes.myName", { name: builtIn(start).name }).slice(0, MAX_THEME_NAME), appearance.ownThemes),
     start,
     main: from ? { ...from.main } : accent && accent !== accentOf(start) ? { accent } : {},
     set: from ? { ...from.set } : {},

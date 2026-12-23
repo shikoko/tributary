@@ -110,4 +110,25 @@ describe("moving settings", () => {
       ["d", ["C:\\Projects\\feast", "C:\\Projects\\notes"]],
     ]);
   });
+
+  it("adds the themes in the file to the ones made here, instead of replacing them", () => {
+    const theme = (id: string, name: string, accent: string) => ({ id, name, start: "catppuccin-mocha", main: { accent }, set: {}, aside: [] });
+    const file = collectSettings(memory({ "tributary.appearance": JSON.stringify({ theme: "dark", darkTheme: "own-1", ownThemes: [theme("own-1", "Work", "#94e2d5")] }) }));
+    const storage = memory({ "tributary.appearance": JSON.stringify({ theme: "dark", darkTheme: "own-1", ownThemes: [theme("own-1", "My Mocha", "#f5c2e7")] }) });
+    const kept = () => JSON.parse(storage.getItem("tributary.appearance")!) as { darkTheme: string; ownThemes: { id: string; name: string }[] };
+    expect(applySettings(file, storage, [])).toEqual({ settings: 1, repositories: 0 });
+    expect(kept().ownThemes.map((one) => [one.id, one.name])).toEqual([["own-1", "My Mocha"], ["own-2", "Work"]]);
+    // The theme in use there is in use here.
+    expect(kept().darkTheme).toBe("own-2");
+    // Importing the file again adds nothing.
+    applySettings(file, storage, []);
+    expect(kept().ownThemes.length).toBe(2);
+    // Settings that can't be read are as good as none.
+    const broken = memory({ "tributary.appearance": "{" });
+    applySettings(file, broken, []);
+    expect(broken.getItem("tributary.appearance")).toBe(file.settings.appearance);
+    // A file without them leaves the ones here alone.
+    applySettings({ ...file, settings: { zoom: "1.1" } }, storage, []);
+    expect(kept().ownThemes.length).toBe(2);
+  });
 });
