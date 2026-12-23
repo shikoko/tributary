@@ -1,10 +1,12 @@
-import { useId, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useContext, useId, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { FileChange, Lock, Overlap } from "../api";
 import { describeActor, useActorName } from "../lib/actorNames";
 import { overlapTitle } from "../lib/elsewhere";
 import { lockOwner } from "../lib/locks";
-import { relativeTime } from "../lib/format";
+import { FileSizesShown } from "../lib/fileSizes";
+import { formatBytes, relativeTime } from "../lib/format";
 import { FileKindIcon } from "./FileKindIcon";
+import { ShownSize } from "./FileSizes";
 import { BranchIcon, CheckIcon, ChevronRightIcon, CommentIcon, FolderIcon, LockIcon } from "./Icons";
 import type { FolderRow } from "../lib/fileTree";
 import type { SelectHow } from "../lib/selection";
@@ -94,9 +96,34 @@ export function FileLine({ file, action, choices, lock, highlighted, onContextMe
   const dir = actor && actorName ? [actor.label && actor.class, actor.level].filter(Boolean).join(" · ") : slash >= 0 && !inTree ? path.slice(0, slash) : "";
   const title = `${file.oldPath ? `${status.label}: ${file.oldPath} → ${file.path}` : `${status.label}: ${file.path}`}${actor && actorName ? `\n${describeActor(actor)}` : ""}`;
   const open = onOpen && !isFolder ? () => onOpen(file) : undefined;
+  // With sizes, a second line: how big it is, then what's beside the name otherwise. The line's
+  // there while they're read, so the name doesn't move when they come.
+  const sizes = useContext(FileSizesShown);
+  const size = sizes?.of.get(file.path);
+  const marks = (
+    <>
+      <span className={`file-name${actorName ? " actor" : ""}`}>{name}</span>
+      {lock && (
+        <span className={`file-lock ${lock.mine ? "mine" : "theirs"}`}>
+          <LockIcon size={11} />
+          {!lock.mine && <span className="file-lock-owner">{lock.owner}</span>}
+        </span>
+      )}
+      {elsewhere && (
+        <span className={`file-elsewhere${elsewhere.unmergeable ? " assets" : ""}`} title={overlapTitle(elsewhere)}>
+          <BranchIcon size={11} />
+        </span>
+      )}
+    </>
+  );
+  const folder = dir && (!note || withFolder) && (
+    <span className={`file-dir${actorName ? " actor" : ""}`}>
+      <bdi>{dir}</bdi>
+    </span>
+  );
   return (
     <li
-      className={`file${highlighted ? " highlighted" : ""}${choices ? " with-choices" : ""}${open ? " openable" : ""}${shown ? " shown" : ""}${inTree ? " in-tree" : ""}${fixed ? " fixed" : ""}${chosen ? " chosen" : ""}`}
+      className={`file${highlighted ? " highlighted" : ""}${choices ? " with-choices" : ""}${open ? " openable" : ""}${shown ? " shown" : ""}${inTree ? " in-tree" : ""}${fixed ? " fixed" : ""}${chosen ? " chosen" : ""}${sizes ? " sized" : ""}`}
       style={inTree ? ({ "--depth": depth } as CSSProperties) : undefined}
       title={lock ? `${title}\n${lockTitle(lock)}` : title}
       tabIndex={open || onPick ? 0 : undefined}
@@ -131,28 +158,25 @@ export function FileLine({ file, action, choices, lock, highlighted, onContextMe
         {fixed ? <CheckIcon size={11} /> : <span className="chip-text">{status.letter}</span>}
       </span>
       <FileKindIcon path={file.path} />
-      <span className={`file-name${actorName ? " actor" : ""}`}>{name}</span>
-      {lock && (
-        <span className={`file-lock ${lock.mine ? "mine" : "theirs"}`}>
-          <LockIcon size={11} />
-          {!lock.mine && <span className="file-lock-owner">{lock.owner}</span>}
+      {sizes ? (
+        <span className="file-lines">
+          <span className="file-line">{marks}</span>
+          {(size || sizes.reading || folder) && (
+            <span className="file-line under">
+              {size && <ShownSize name={name} size={size} large={sizes.large} />}
+              {folder}
+            </span>
+          )}
         </span>
-      )}
-      {elsewhere && (
-        <span className={`file-elsewhere${elsewhere.unmergeable ? " assets" : ""}`} title={overlapTitle(elsewhere)}>
-          <BranchIcon size={11} />
-        </span>
+      ) : (
+        marks
       )}
       {note && (
         <span className="file-note" title={note}>
           {note}
         </span>
       )}
-      {dir && (!note || withFolder) && (
-        <span className={`file-dir${actorName ? " actor" : ""}`}>
-          <bdi>{dir}</bdi>
-        </span>
-      )}
+      {!sizes && folder}
       {comments ? (
         <span className="file-comments" title={t("fileLine.countCommentsOnItsLines", { count: comments })}>
           <CommentIcon size={12} />
@@ -201,13 +225,15 @@ interface FolderLineProps {
 
 /**
  * A folder in the changed files' tree: open or closed (a click), with how many of the files
- * in it were added, changed and deleted, and (when given) a button for everything in it, like
+ * in it were added, changed and deleted, how big they are together, and (when given) a button for everything in it, like
  * "Stage folder", shown on hover as a file's is. With Shift or Ctrl (⌘), a click selects what's in it.
  */
 export function FolderLine({ row, onToggle, action, chosen, onPick, onContextMenu }: FolderLineProps) {
   const { added, changed, deleted } = row.counts;
-  // Shown as "+2 −1", read out as words ("2 added, 1 deleted") after the folder's name.
-  const said = [added > 0 && t("fileLine.addedAdded", { added: added.toLocaleString(locale()) }), changed > 0 && t("fileLine.changedChanged", { changed: changed.toLocaleString(locale()) }), deleted > 0 && t("fileLine.deletedDeleted", { deleted: deleted.toLocaleString(locale()) })];
+  // A folder's only file says how big it is itself.
+  const total = added + changed + deleted > 1 && row.bytes > 0 ? formatBytes(row.bytes) : null;
+  // Shown as "+2 −1 27 MB", read out as words ("2 added, 1 deleted, 27 MB") after the folder's name.
+  const said = [added > 0 && t("fileLine.addedAdded", { added: added.toLocaleString(locale()) }), changed > 0 && t("fileLine.changedChanged", { changed: changed.toLocaleString(locale()) }), deleted > 0 && t("fileLine.deletedDeleted", { deleted: deleted.toLocaleString(locale()) }), total];
   const countsId = useId();
   return (
     <li
@@ -235,6 +261,7 @@ export function FolderLine({ row, onToggle, action, chosen, onPick, onContextMen
           {added > 0 && <span className="added">+{added.toLocaleString(locale())}</span>}
           {changed > 0 && <span className="changed">~{changed.toLocaleString(locale())}</span>}
           {deleted > 0 && <span className="deleted">−{deleted.toLocaleString(locale())}</span>}
+          {total && <span className="total">{total}</span>}
         </span>
       </button>
       {action && (

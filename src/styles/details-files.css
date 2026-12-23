@@ -31,6 +31,7 @@
 }
 
 .file-folder-name {
+  flex: 0 1 auto;
   min-width: 0;
   /* Trimmed to its capitals, so it sits in the middle (see .button-label), and clipped sideways
      only: the tails of letters like "p" reach below the trimmed box. */
@@ -61,10 +62,12 @@
   color: var(--text-muted);
 }
 
+/* Beside the folder's name: how many files in it changed, and how big they are together. */
 .file-folder-counts {
   display: inline-flex;
+  flex: none;
   gap: var(--space-6);
-  margin-left: auto;
+  margin-left: var(--space-2);
   font-family: var(--mono);
   font-size: var(--type-xs);
 }
@@ -79,6 +82,12 @@
 
 .file-folder-counts .deleted {
   color: var(--deleted-ink);
+}
+
+.file-folder-counts .total {
+  margin-left: var(--space-4);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* An Unreal actor's class and level: cut at the end instead. */

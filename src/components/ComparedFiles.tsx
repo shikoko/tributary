@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import type { ActorName, FileChange } from "../api";
 import { FILTER_FROM, filterFiles } from "../lib/fileFilter";
-import { fileTreeRows } from "../lib/fileTree";
+import { FileSizesShown } from "../lib/fileSizes";
+import { fileTreeRows, isFolderRow } from "../lib/fileTree";
 import { FileLine, FolderLine } from "./FileLine";
 import { FileFilter, FileList } from "./FileList";
 import { useFilesLayout } from "./FilesLayoutSwitch";
@@ -36,7 +37,8 @@ export function ComparedFiles({ files, actors, query, onQuery, onOpenFile, isSho
     });
   const long = files.length > FILTER_FROM;
   const shown = useMemo(() => (long && query.trim() ? filterFiles(files, query, actors) : files), [long, files, query, actors]);
-  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(shown, closed) : null), [layout, shown, closed]);
+  const sizes = useContext(FileSizesShown)?.of;
+  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(shown, closed, sizes) : null), [layout, shown, closed, sizes]);
   const keyOf = (file: FileChange) => `${file.status}:${file.oldPath ?? ""}:${file.path}`;
   const fileLine = (file: FileChange, depth?: number) => <FileLine file={file} depth={depth} onOpen={onOpenFile} shown={isShown(file.path)} comments={comments?.get(file.path)} />;
   return (
@@ -45,6 +47,7 @@ export function ComparedFiles({ files, actors, query, onQuery, onOpenFile, isSho
       {rows ? (
         <FileList
           items={rows}
+          isFolder={isFolderRow}
           keyOf={(row) => (row.kind === "folder" ? `folder:${row.path}` : keyOf(row.file))}
           render={(row) => (row.kind === "folder" ? <FolderLine row={row} onToggle={() => toggleFolder(row.path)} /> : fileLine(row.file, row.depth))}
         />

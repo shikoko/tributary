@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import type { Comparison, FileChange } from "../api";
 import type { Comparing } from "../app/useComparison";
 import { ActorNames, useActorNames } from "../lib/actorNames";
+import { FileSizesShown, useFileSizes } from "../lib/fileSizes";
 import { shortId } from "../lib/format";
 import { ComparedFiles } from "./ComparedFiles";
+import { FilesTotal } from "./FileSizes";
 import { FilesLayoutSwitch } from "./FilesLayoutSwitch";
 import { CloseIcon, CompareIcon } from "./Icons";
 import { Loader } from "./Loader";
@@ -33,6 +35,7 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
   const { request, comparison, error, close } = comparing;
   // Unreal actors among the files, named as they are in the editor.
   const actors = useActorNames(comparing.repoPath, request?.to.id ?? null, comparison?.base ?? request?.from.id ?? null, request ? comparison?.files : undefined);
+  const sizes = useFileSizes(comparing.repoPath, request && comparison?.base ? { kind: "range", from: comparison.base, to: request.to.id } : null, comparison?.files);
   const [query, setQuery] = useState("");
 
   // Esc closes the comparison: after a file's changes, menus and dialogs over it.
@@ -86,6 +89,7 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
           <section className="files">
             <div className="compare-files-head">
               <h3>{comparison ? t("count.differentFile", { count: comparison.files.length }) : t("comparePanel.differentFiles")}</h3>
+              {comparison && sizes && <span className="details-section-note"><FilesTotal files={comparison.files} sizes={sizes} alone /></span>}
               {comparison && comparison.files.length > 1 && <FilesLayoutSwitch />}
             </div>
             {error ? (
@@ -95,7 +99,9 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
             ) : comparison.files.length === 0 ? (
               <div className="muted">{split ? t("comparePanel.tolabelHasntChangedAnyFilesSince", { toLabel: to.label }) : t("comparePanel.theFilesAreTheSameIn")}</div>
             ) : (
-              <ComparedFiles key={comparing.key} files={comparison.files} actors={actors} query={query} onQuery={setQuery} onOpenFile={onOpenFile} isShown={isShown} />
+              <FileSizesShown.Provider value={sizes}>
+                <ComparedFiles key={comparing.key} files={comparison.files} actors={actors} query={query} onQuery={setQuery} onOpenFile={onOpenFile} isShown={isShown} />
+              </FileSizesShown.Provider>
             )}
           </section>
         </div>
