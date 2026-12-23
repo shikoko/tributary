@@ -338,6 +338,8 @@ The branch can be switched from the top, next to **Shelves** and **Local history
 
     ![The Themes window: the themes in a list, a preview of the app in Catppuccin Mocha, and its colours](images/themes.png)
 
+  - **Sharing a theme:** **Share**, by the name of a theme you made, copies it as text, to paste in a chat or an issue, or exports it to a `.tributary-theme` file. To get someone else's, double-click its file, drop it on the window, or use **Import…** under your themes, which takes pasted text too. The Themes window shows it in the preview first, and **Add** puts it with yours. The file is text that's easy to read (JSON), with the theme it started from and the colours that were changed. The portable Windows version and the AppImage aren't installed, so their files don't open with a double-click: drop them on the window, or import them.
+
   - **Accent colour:** for buttons, selections, links and the checked-out branch: one of nine (or the theme's own set), or any colour (picker or a hex code like `#e8702a`). Text on it is darkened or lightened until it's easy to read; notes and warnings keep their own colours.
   - **Checks' colours:** running, passed and failed, as pull requests' badges, the dots on commits and a commit's or pull request's checks show them: the theme's amber, green and red, or colours of your own (click one to pick another; **The theme's** goes back). Useful when one is too close to a branch's colour, like an amber branch whose pull request's checks are running. Text on them is dark or white, whichever reads better.
   - **Graph** (inside Appearance) has the graph's colours, its commits, their checks and its line bends.

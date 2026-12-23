@@ -60,7 +60,7 @@ export default {
         await point(page, CORNER, { pace: BRISK });
         await pause(page, 500);
       },
-      { width: 960 },
+      { width: 900 },
     );
     await page.close();
   },

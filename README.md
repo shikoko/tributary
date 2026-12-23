@@ -314,7 +314,7 @@ One line each here; the [feature guide](docs/features.md) has the details.
 - Workspaces for sets of tabs, with every open repository's branch and state at a glance.
 - A command palette and keyboard shortcuts for everything, and your own commands in the menus and the palette, like a script that deploys a branch.
 - A View panel over the commits for the theme, the graph's look, and the list's columns and rows, each seen straight away.
-- Dark and light themes, the four Catppuccin ones, and themes of your own with every colour to change; and colour-blind safe palettes.
+- Dark and light themes, the four Catppuccin ones, and themes of your own, with every colour to change, to share as a file or as text; and colour-blind safe palettes.
 - Open in your editor or terminal; export your settings and import them on another computer.
 - In English, Chinese (Simplified), French and Russian, following your computer's language.
 - Identities like Work and Personal, each with its own name, email, signing key and SSH key, and several accounts on the same site.

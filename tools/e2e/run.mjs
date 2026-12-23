@@ -311,6 +311,17 @@ try {
     await app.waitFor(".setup-item", { timeout: 20_000 });
   });
 
+  await step("shows a theme's file that's double-clicked, and adds it", async () => {
+    // The system starts Tributary again with the file: that copy hands it to this one, and quits.
+    const file = join(sandbox, "Paper Lantern.tributary-theme");
+    writeFileSync(file, JSON.stringify({ tributaryTheme: 1, name: "Paper Lantern", startedFrom: "tributary-light", main: { accent: "#a84a24" }, colours: {} }));
+    const [start, startArgs] = !windows && !process.env.DISPLAY ? ["xvfb-run", ["-a", binary, file]] : [binary, [file]];
+    execFileSync(start, startArgs, { env, timeout: 30_000, stdio: "ignore" });
+    await app.waitFor(".theme-question", { text: "Paper Lantern.tributary-theme" });
+    await app.click(".theme-question button", "Add");
+    await app.waitFor(".theme-item[aria-checked='true']", { text: "Paper Lantern" });
+  });
+
   // On Windows, a copy that wasn't installed, like the one these tests build, is the portable
   // version: it looks for a newer one (every release is newer than a build of the source), but
   // only says where to download it.

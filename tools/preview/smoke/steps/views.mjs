@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import sharing from "./views/sharing.mjs";
 import themes from "./views/themes.mjs";
 
 export default async function (context) {
@@ -120,6 +121,7 @@ export default async function (context) {
   });
 
   await themes(context);
+  await sharing(context);
 
   await step("shows the catalogue of the building blocks, in both themes", async () => {
     await page.goto(`${preview.url}?catalogue`);
