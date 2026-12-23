@@ -392,6 +392,7 @@
   "commitList.showingTheCommitcountMostRecentCommits": "Показаны последние коммиты ({commitCount}).",
   "commitList.loading": "Загрузка…",
   "commitList.loadPageSizeMore": "Загрузить ещё {PAGE_SIZE}",
+  "commitList.backToTop": "Наверх",
   "schedule.noRepositoriesWereOpenToFetch": "Нет открытых репозиториев для получения обновлений",
   "schedule.fetchedTheLatestOfName": "Получены обновления из {name}",
   "schedule.fetchedTheLatestOfTotalRepositories": "Получены обновления для репозиториев: {total}",

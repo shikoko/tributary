@@ -355,6 +355,7 @@
   "commitList.showingTheCommitcountMostRecentCommits": "Derniers commits affichés : {commitCount}.",
   "commitList.loading": "Chargement…",
   "commitList.loadPageSizeMore": "En charger {PAGE_SIZE} de plus",
+  "commitList.backToTop": "Retour en haut",
   "schedule.noRepositoriesWereOpenToFetch": "Aucun dépôt ouvert à mettre à jour",
   "schedule.fetchedTheLatestOfName": "Mises à jour de {name} récupérées",
   "schedule.fetchedTheLatestOfTotalRepositories": "Mises à jour de {total} dépôts récupérées",

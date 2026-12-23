@@ -281,6 +281,7 @@
   "commitList.showingTheCommitcountMostRecentCommits": "显示最近的 {commitCount} 个提交。",
   "commitList.loading": "正在加载…",
   "commitList.loadPageSizeMore": "再加载 {PAGE_SIZE} 个",
+  "commitList.backToTop": "返回顶部",
   "schedule.noRepositoriesWereOpenToFetch": "没有打开的仓库可供抓取",
   "schedule.fetchedTheLatestOfName": "已抓取 {name} 的最新内容",
   "schedule.fetchedTheLatestOfTotalRepositories": "已抓取 {total} 个仓库的最新内容",
