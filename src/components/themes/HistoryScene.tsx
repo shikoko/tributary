@@ -42,14 +42,16 @@ const BRANCHES: { lane: number; into: number | null; from: number }[] = [
 ];
 
 const ROW = 34;
+/** With compact rows. */
+const COMPACT_ROW = 25;
 const GRAPH_WIDTH = 96;
 const BEND = 11;
 const laneRole = (lane: number) => (lane === 0 ? "--lane-main" : `--lane-${lane - 1}`);
 
-function Graph() {
+function Graph({ rowHeight, dots }: { rowHeight: number; dots: boolean }) {
   const x = (lane: number) => 16 + lane * ((GRAPH_WIDTH - 32) / 3);
-  const y = (row: number) => row * ROW + ROW / 2;
-  const height = COMMITS.length * ROW;
+  const y = (row: number) => row * rowHeight + rowHeight / 2;
+  const height = COMMITS.length * rowHeight;
   return (
     <svg className="theme-scene-graph" width={GRAPH_WIDTH} height={height} viewBox={`0 0 ${GRAPH_WIDTH} ${height}`} fill="none" strokeWidth={2}>
       <path d={`M${x(0)} 0V${height}`} {...draw({ line: laneRole(0) })} />
@@ -59,9 +61,9 @@ function Graph() {
       })}
       {COMMITS.map((commit, row) => (
         <g key={commit.message}>
-          {row === SELECTED && <circle cx={x(commit.lane)} cy={y(row)} r={11.5} {...draw({ fill: "--graph-ring" })} />}
-          <circle cx={x(commit.lane)} cy={y(row)} r={commit.who ? 9 : 4.5} {...draw({ fill: laneRole(commit.lane) })} />
-          {commit.who && (
+          {row === SELECTED && <circle cx={x(commit.lane)} cy={y(row)} r={dots ? 8.5 : 11.5} {...draw({ fill: "--graph-ring" })} />}
+          <circle cx={x(commit.lane)} cy={y(row)} r={!commit.who ? 4.5 : dots ? 6 : 9} {...draw({ fill: laneRole(commit.lane) })} />
+          {commit.who && !dots && (
             <text x={x(commit.lane)} y={y(row) + 3.2} textAnchor="middle" {...draw({ ink: "--on-lane" })}>
               {commit.who}
             </text>
@@ -137,27 +139,69 @@ function CodeLine({ line: [change, number, ...pieces] }: { line: Line }) {
   );
 }
 
-export function HistoryScene() {
+/** The sidebar. */
+function Side() {
   const heading = (text: string) => <em {...paint({ ink: "--text-muted" })}>{text}</em>;
   return (
-    <div className="theme-scene-history">
-      <div className="theme-scene-side" {...paint({ fill: "--bg-panel", line: "--border" })}>
-        {heading(t("common.branches"))}
-        {["main", "search", "export", "sync"].map((name, lane) => (
-          <span key={name} {...paint(lane === 0 ? { ink: "--text", fill: "--bg-selected" } : { ink: "--text-secondary" })}>
-            <i {...paint({ fill: laneRole(lane) })} />
-            <SceneText>{name}</SceneText>
-          </span>
-        ))}
-        {heading(t("repoSettingsDialog.remotes"))}
-        <span {...paint({ ink: "--text-secondary" })}><SceneText>{"origin"}</SceneText></span>
-        {heading(t("common.stashes"))}
-        <span {...paint({ ink: "--text-secondary" })}><SceneText>{"Try a sidebar"}</SceneText></span>
+    <div className="theme-scene-side" {...paint({ fill: "--bg-panel", line: "--border" })}>
+      {heading(t("common.branches"))}
+      {["main", "search", "export", "sync"].map((name, lane) => (
+        <span key={name} {...paint(lane === 0 ? { ink: "--text", fill: "--bg-selected" } : { ink: "--text-secondary" })}>
+          <i {...paint({ fill: laneRole(lane) })} />
+          <SceneText>{name}</SceneText>
+        </span>
+      ))}
+      {heading(t("repoSettingsDialog.remotes"))}
+      <span {...paint({ ink: "--text-secondary" })}><SceneText>{"origin"}</SceneText></span>
+      {heading(t("common.stashes"))}
+      <span {...paint({ ink: "--text-secondary" })}><SceneText>{"Try a sidebar"}</SceneText></span>
+    </div>
+  );
+}
+
+/** A file's changes. */
+function Detail() {
+  return (
+    <div className="theme-scene-detail" {...paint({ fill: "--bg", line: "--border" })}>
+      <div className="theme-scene-file" {...paint({ fill: "--bg-panel", line: "--border" })}>
+        <b {...paint({ ink: "--added-ink" })}>+3</b>
+        <b {...paint({ ink: "--deleted-ink" })}>−1</b>
+        <span {...paint({ ink: "--text", fill: "--bg-selected" })}><SceneText>{"highlight.ts"}</SceneText></span>
       </div>
+      <div className="theme-scene-code">
+        {LINES.map((line) => (
+          <CodeLine key={`${line[0]}${line[1]}`} line={line} />
+        ))}
+      </div>
+      <div className="theme-scene-foot" {...paint({ fill: "--bg-panel", line: "--border" })}>
+        <span className="theme-scene-tag" {...paint({ ink: "--success-text", fill: "--success", tint: 0.14 })}>
+          <SceneText>{t("ciStates.checksPassed")}</SceneText>
+        </span>
+        <span {...paint({ ink: "--accent-text" })}>{t("themePreview.viewOnGithub")}</span>
+      </div>
+    </div>
+  );
+}
+
+/** How the scene is drawn, for settings that aren't colours, and for places with little room. */
+export interface HistoryLook {
+  /** Compact rows, as the commit list can have. */
+  compact?: boolean;
+  /** Commits are dots on the graph, rather than their authors' initials. */
+  dots?: boolean;
+  /** Only the commits, without the sidebar and the file. */
+  listOnly?: boolean;
+}
+
+export function HistoryScene({ compact = false, dots = false, listOnly = false }: HistoryLook) {
+  const rowHeight = compact ? COMPACT_ROW : ROW;
+  return (
+    <div className="theme-scene-history">
+      {!listOnly && <Side />}
       <div className="theme-scene-list" {...paint({ fill: "--bg" })}>
-        <Graph />
+        <Graph rowHeight={rowHeight} dots={dots} />
         {COMMITS.map((commit, row) => (
-          <div key={commit.message} className="theme-scene-row" {...(row === SELECTED ? paint({ fill: "--bg-selected" }) : {})}>
+          <div key={commit.message} className="theme-scene-row" {...paint(row === SELECTED ? { fill: "--bg-selected" } : {}, { height: rowHeight })}>
             {commit.label && <Label {...commit.label} lane={commit.lane} />}
             <span className="theme-scene-message" {...paint({ ink: "--text" })}>
               {commit.message}
@@ -166,24 +210,7 @@ export function HistoryScene() {
           </div>
         ))}
       </div>
-      <div className="theme-scene-detail" {...paint({ fill: "--bg", line: "--border" })}>
-        <div className="theme-scene-file" {...paint({ fill: "--bg-panel", line: "--border" })}>
-          <b {...paint({ ink: "--added-ink" })}>+3</b>
-          <b {...paint({ ink: "--deleted-ink" })}>−1</b>
-          <span {...paint({ ink: "--text", fill: "--bg-selected" })}><SceneText>{"highlight.ts"}</SceneText></span>
-        </div>
-        <div className="theme-scene-code">
-          {LINES.map((line) => (
-            <CodeLine key={`${line[0]}${line[1]}`} line={line} />
-          ))}
-        </div>
-        <div className="theme-scene-foot" {...paint({ fill: "--bg-panel", line: "--border" })}>
-          <span className="theme-scene-tag" {...paint({ ink: "--success-text", fill: "--success", tint: 0.14 })}>
-            <SceneText>{t("ciStates.checksPassed")}</SceneText>
-          </span>
-          <span {...paint({ ink: "--accent-text" })}>{t("themePreview.viewOnGithub")}</span>
-        </div>
-      </div>
+      {!listOnly && <Detail />}
     </div>
   );
 }

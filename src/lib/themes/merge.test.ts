@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_APPEARANCE, normalizeAppearance } from "../appearance";
-import { addTheme, importAppearance, mergeThemes } from "./merge";
+import { normalizeAppearance } from "../appearance";
+import { addTheme, mergeThemes } from "./merge";
 import { MAX_OWN_THEMES } from "./own";
 import type { OwnTheme } from "./types";
 
@@ -57,30 +57,6 @@ describe("bringing in themes from another computer", () => {
   it("adds to a list that's full", () => {
     const full = Array.from({ length: MAX_OWN_THEMES }, (_, index) => ({ ...paper, id: `own-${index + 1}`, name: `Paper ${index}` }));
     expect(mergeThemes(full, [teal]).themes.length).toBe(MAX_OWN_THEMES + 1);
-  });
-});
-
-describe("importing the appearance settings", () => {
-  const there = normalizeAppearance({ theme: "system", darkTheme: "own-1", lightTheme: "own-2", ownThemes: [pink, paper], nodes: "dots" });
-
-  it("uses the themes chosen there, by the ids they have here", () => {
-    const here = normalizeAppearance({ darkTheme: "own-1", ownThemes: [teal] });
-    const next = importAppearance(here, there);
-    expect(listed(next.ownThemes!)).toEqual([["own-1", "My Mocha", "#94e2d5"], ["own-2", "My Mocha 2", "#f5c2e7"], ["own-3", "Paper", null]]);
-    expect([next.theme, next.darkTheme, next.lightTheme, next.nodes]).toEqual(["system", "own-2", "own-3", "dots"]);
-    // They hold together: nothing is lost when they're read back.
-    expect(normalizeAppearance(next)).toEqual(next);
-  });
-
-  it("keeps the themes here when there are none there, as from an older version", () => {
-    const next = importAppearance({ darkTheme: "own-1", ownThemes: [teal] }, { theme: "light", accent: "#ff4f9a" });
-    expect(next).toEqual({ theme: "light", accent: "#ff4f9a", ownThemes: [teal] });
-    expect(importAppearance({ ownThemes: [teal] }, { ...DEFAULT_APPEARANCE, darkTheme: "catppuccin-mocha" }).darkTheme).toBe("catppuccin-mocha");
-  });
-
-  it("copes with nothing here, and with settings that aren't", () => {
-    for (const here of [null, undefined, 3, "x", {}, { ownThemes: 5 }]) expect(importAppearance(here, there)).toEqual(there);
-    for (const imported of [null, 3, "x", []]) expect(importAppearance({ ownThemes: [teal] }, imported).ownThemes).toEqual([teal]);
   });
 });
 

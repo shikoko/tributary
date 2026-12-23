@@ -153,7 +153,6 @@
   align-items: center;
   gap: var(--space-6);
   box-sizing: border-box;
-  height: 34px;
   /* Beside the graph (HistoryScene's GRAPH_WIDTH). */
   padding: 0 var(--space-8) 0 100px; /* the graph's width and a little */
 }

@@ -8,6 +8,8 @@ export interface ToastMessage {
   action?: { label: string; onClick: () => void };
   /** Instead of the check mark, like a bell for news. */
   icon?: ReactNode;
+  /** How long it stays, in milliseconds, when that isn't the usual. */
+  ms?: number;
 }
 
 /** A short confirmation at the bottom of the window that goes away by itself. */
@@ -16,7 +18,7 @@ export function Toast({ toast, onDone }: { toast: ToastMessage; onDone: () => vo
   useEffect(() => {
     if (hovered) return;
     // Leave more time when there's a button to press.
-    const timer = setTimeout(onDone, toast.action ? 8000 : 3500);
+    const timer = setTimeout(onDone, toast.ms ?? (toast.action ? 8000 : 3500));
     return () => clearTimeout(timer);
   }, [toast, onDone, hovered]);
 

@@ -40,6 +40,32 @@ export function blankIdentity(): Identity {
   return { id: newIdentityId(), label: "", name: "", email: "", signing: "usual", signingKey: null, sshKey: null, accounts: [] };
 }
 
+const SIGNING: readonly SigningMode[] = ["usual", "off", "gpg", "ssh"];
+
+/** Identities read from settings that came from elsewhere: what isn't one is left out, and what one lacks is as a new one has it. */
+export function readIdentities(value: unknown): Identity[] {
+  if (!Array.isArray(value)) return [];
+  const text = (given: unknown) => (typeof given === "string" && given ? given : null);
+  return (value as (Partial<Record<keyof Identity, unknown>> | null)[]).flatMap((item): Identity[] => {
+    if (typeof item !== "object" || item === null) return [];
+    const { id, label, name, email, signing } = item;
+    if (typeof id !== "string" || typeof label !== "string" || typeof name !== "string" || typeof email !== "string") return [];
+    const accounts = Array.isArray(item.accounts) ? (item.accounts as (Partial<IdentityAccount> | null)[]) : [];
+    return [
+      {
+        id,
+        label,
+        name,
+        email,
+        signing: SIGNING.includes(signing as SigningMode) ? (signing as SigningMode) : "usual",
+        signingKey: text(item.signingKey),
+        sshKey: text(item.sshKey),
+        accounts: accounts.filter((account): account is IdentityAccount => [account?.forge, account?.host, account?.user, account?.login].every((part) => typeof part === "string")),
+      },
+    ];
+  });
+}
+
 export function newIdentityId(): string {
   return `identity-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
