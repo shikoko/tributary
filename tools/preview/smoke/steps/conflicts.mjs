@@ -1,6 +1,6 @@
 // The smoke test: Fixing the conflicts a merge or a rebase stopped at.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { coin } from "../../demo/files.mjs";
 
@@ -68,6 +68,51 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     }
     expect((await commit.innerText()) === "Fix the conflicts first" && (await commit.isDisabled()), "it can be committed with conflicts");
     await accessible("your changes while a merge is stopped");
+  });
+
+  await step("stages and unstages everything without giving the merge up, or marking a conflict as fixed", async () => {
+    const notes = join(folder, "merge-notes.txt");
+    writeFileSync(notes, "Not part of the merge.\n");
+    const wip = page.locator(".commit-row", { has: page.locator(".summary.wip") });
+    const item = (name) => page.getByRole("menu").getByRole("menuitem", { name, exact: true });
+    const conflicts = git(["ls-files", "-u"]);
+    /** The notes are in this list of the panel. */
+    const listed = (list) => page.locator(".details .files", { has: page.locator("h3", { hasText: new RegExp(`^${list}`) }) }).locator(".file", { hasText: "merge-notes.txt" }).waitFor({ timeout: 10_000 });
+    const goesOn = async (after) => {
+      expect(existsSync(join(folder, ".git/MERGE_HEAD")), `${after} gave the merge up`);
+      expect(git(["ls-files", "-u"]) === conflicts, `${after} changed the conflicts`);
+      await bar.getByText("0 of 4 files fixed.").waitFor({ timeout: 5000 });
+      expect(await commit.isDisabled(), `it can be committed with conflicts after ${after}`);
+    };
+    try {
+      await page.keyboard.press("F5");
+      await listed("Unstaged");
+      await wip.click({ button: "right" });
+      await item("Stage all changes").click();
+      await listed("Staged");
+      await goesOn("staging everything");
+      await dismissToast();
+      // Only conflicts are left to stage.
+      await wip.click({ button: "right" });
+      await item("Unstage all changes").waitFor({ timeout: 5000 });
+      expect(await item("Stage all changes").isDisabled(), "it offers to stage everything with only conflicts left");
+      await item("Unstage all changes").click();
+      await listed("Unstaged");
+      await goesOn("unstaging everything");
+      await dismissToast();
+      // The panel's own do the same.
+      await page.locator(".details").getByRole("button", { name: "Stage all", exact: true }).click();
+      await listed("Staged");
+      await goesOn("the panel's Stage all");
+      await page.locator(".details").getByRole("button", { name: "Unstage all", exact: true }).click();
+      await listed("Unstaged");
+      await goesOn("the panel's Unstage all");
+    } finally {
+      git(["rm", "-q", "--cached", "--ignore-unmatch", "merge-notes.txt"]);
+      rmSync(notes, { force: true });
+    }
+    await page.keyboard.press("F5");
+    await page.locator(".details .file", { hasText: "merge-notes.txt" }).waitFor({ state: "detached", timeout: 10_000 });
   });
 
   await step("fits what it says about the conflicts in each language", async () => {

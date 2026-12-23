@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import everything from "./changes/everything.mjs";
 import outsideChanges from "./changes/outside.mjs";
 import selectedText from "./changes/selected-text.mjs";
 import severalFiles from "./changes/several-files.mjs";
@@ -152,6 +153,7 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
 
   await selectedText({ page, demos, step, accessible, expect, dismissToast });
   await severalFiles({ page, demos, step, accessible, expect, dismissToast });
+  await everything({ page, demos, step, accessible, expect, dismissToast });
   await outsideChanges({ page, demos, step, expect, dismissToast, reportChange });
 
   await step("keeps chosen lines while your changes are read again, and lets go of ones that changed", async () => {
