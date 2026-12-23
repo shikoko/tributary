@@ -1,31 +1,31 @@
 {
-  "version": "0.27.0-beta.99",
-  "notes": "A beta of what's coming, built from develop. Tributary offers it to people who get beta versions (About Tributary → Get beta versions). It may have rough edges: [tell us](https://github.com/shikoko/tributary/issues/new/choose) if something's wrong.\n## What's Changed\n* Record Codeberg's checks and pull requests for 0.27.0 by @shikoko in https://github.com/shikoko/tributary/pull/631\n* Put the portable version's data folder in its .zip by @shikoko in https://github.com/shikoko/tributary/pull/630\n\n\n**Full Changelog**: https://github.com/shikoko/tributary/compare/v0.27.0-beta.97...v0.27.0-beta.99",
-  "pub_date": "2026-12-23T03:20:22.579Z",
+  "version": "0.27.0-beta.100",
+  "notes": "A beta of what's coming, built from develop. Tributary offers it to people who get beta versions (About Tributary → Get beta versions). It may have rough edges: [tell us](https://github.com/shikoko/tributary/issues/new/choose) if something's wrong.\n## What's Changed\n* Show how big changed files are, and a folder's counts beside its name by @shikoko in https://github.com/shikoko/tributary/pull/629\n\n\n**Full Changelog**: https://github.com/shikoko/tributary/compare/v0.27.0-beta.99...v0.27.0-beta.100",
+  "pub_date": "2026-12-23T03:55:27.365Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.99/Tributary_0.27.0-beta.99_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SFJGdy9EQitUZ25Gbm03SmNRSG1LbkJoOTNrOHd0Mm5PSGQ2S1g1YTNWNVlRdGNvZHo0S0dyNVEvSlZqWmhvd0FDNHNmYWF1d1JDUUtYdEE0cFg2amdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk1OTg1CWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjk5X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjI3LjAtYmV0YS45OQpUSlBQU2diMGZSQ0MwN3lVY0tROElGYUZsckZpZFJRRllLZUxKOWdlQUJDeVdBeTMvRkZvWnowakJzclR5NE81cUJMMTQ4d2xhSGhxTzdIL1FPMnhEdz09Cg=="
+      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.100/Tributary_0.27.0-beta.100_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SGNTUFJsS1dDWVBnOFQyV1dHckJRcTZQUFliSFR0M2NuUHJZR211U09RQXhpS255K1BXODZGVDJnV1UyZ3RCZzQrV3VJN3VTUU8zTDQwTnJ3ZzZXeEF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk4MDkxCWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjEwMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4yNy4wLWJldGEuMTAwClFkWHNoclZiUWZxbEdyMy9seGR2c21qSnZ0VzMwTlNGc0h2VDJrRk8xcGdTbkF5K0twd1ZYMDVEWDJ4VVBuYXIxTE96TDJvYndKRzZzU0ZmL1Y4YUNBPT0K"
     },
     "windows-x86_64-nsis": {
-      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.99/Tributary_0.27.0-beta.99_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SFJGdy9EQitUZ25Gbm03SmNRSG1LbkJoOTNrOHd0Mm5PSGQ2S1g1YTNWNVlRdGNvZHo0S0dyNVEvSlZqWmhvd0FDNHNmYWF1d1JDUUtYdEE0cFg2amdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk1OTg1CWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjk5X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjI3LjAtYmV0YS45OQpUSlBQU2diMGZSQ0MwN3lVY0tROElGYUZsckZpZFJRRllLZUxKOWdlQUJDeVdBeTMvRkZvWnowakJzclR5NE81cUJMMTQ4d2xhSGhxTzdIL1FPMnhEdz09Cg=="
+      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.100/Tributary_0.27.0-beta.100_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SGNTUFJsS1dDWVBnOFQyV1dHckJRcTZQUFliSFR0M2NuUHJZR211U09RQXhpS255K1BXODZGVDJnV1UyZ3RCZzQrV3VJN3VTUU8zTDQwTnJ3ZzZXeEF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk4MDkxCWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjEwMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4yNy4wLWJldGEuMTAwClFkWHNoclZiUWZxbEdyMy9seGR2c21qSnZ0VzMwTlNGc0h2VDJrRk8xcGdTbkF5K0twd1ZYMDVEWDJ4VVBuYXIxTE96TDJvYndKRzZzU0ZmL1Y4YUNBPT0K"
     },
     "windows-aarch64": {
-      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.99/Tributary_0.27.0-beta.99_arm64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SFh1TGdycFpHMFJUd2lGSi9FQjBjeEZUcFo2RW14ckVpc1dHcTd2d2FtejJDL0YvYnpNMWNtZXdSUDFZOUNNaHByM0dtcjYwem1sdHg4WGVtcFlmM3dNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk1OTg1CWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjk5X2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMjcuMC1iZXRhLjk5Ck9mZ2FpN2NtRGVuVHRIdWZuV0ZWd1VpSHBLTUEwT3Bwc2l5dGVLb0VUMHBSNzRuVi80VU4yWnhTaWpTMExrdHBJcGRyWmtZdndVOFVVZ0dSQnlpYkR3PT0K"
+      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.100/Tributary_0.27.0-beta.100_arm64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SGRBaFJRa0J6MzIyb2VVRVZydHpaYmgyQkliZ3F2bmF0SjlNWGdENURXaWh1Zy9DVG9md3RITWhGbFlwQ3Q1VDl4d1JjUUIvVHRxNGo3Nnl1QysrQUFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk4MDkyCWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjEwMF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjI3LjAtYmV0YS4xMDAKSmtrcVRwQTJYVlJ0MWVCS3lDcEswS0pnaHRvWHBkUGV2c2MzNEIvMS9idDZkWjB2THJqRzhIYlBxMXI2MWJLbFFYTi85RXFWN090NllHRk1oK3pYQmc9PQo="
     },
     "windows-aarch64-nsis": {
-      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.99/Tributary_0.27.0-beta.99_arm64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SFh1TGdycFpHMFJUd2lGSi9FQjBjeEZUcFo2RW14ckVpc1dHcTd2d2FtejJDL0YvYnpNMWNtZXdSUDFZOUNNaHByM0dtcjYwem1sdHg4WGVtcFlmM3dNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk1OTg1CWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjk5X2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMjcuMC1iZXRhLjk5Ck9mZ2FpN2NtRGVuVHRIdWZuV0ZWd1VpSHBLTUEwT3Bwc2l5dGVLb0VUMHBSNzRuVi80VU4yWnhTaWpTMExrdHBJcGRyWmtZdndVOFVVZ0dSQnlpYkR3PT0K"
+      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.100/Tributary_0.27.0-beta.100_arm64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SGRBaFJRa0J6MzIyb2VVRVZydHpaYmgyQkliZ3F2bmF0SjlNWGdENURXaWh1Zy9DVG9md3RITWhGbFlwQ3Q1VDl4d1JjUUIvVHRxNGo3Nnl1QysrQUFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk4MDkyCWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjEwMF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjI3LjAtYmV0YS4xMDAKSmtrcVRwQTJYVlJ0MWVCS3lDcEswS0pnaHRvWHBkUGV2c2MzNEIvMS9idDZkWjB2THJqRzhIYlBxMXI2MWJLbFFYTi85RXFWN090NllHRk1oK3pYQmc9PQo="
     },
     "linux-x86_64": {
-      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.99/Tributary_0.27.0-beta.99_amd64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SFlsUWlYVFNKd1ZKeFF0RXc5bTJaUHpYTGo2OFA5UmcweXpxYlBHNFpSdFBVMXUvTU9scGhXNjdza0luSjBJUXpaTDhmOU5wbTA3WUt6S3g2WFNEUndnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk0NTYxCWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjk5X2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4yNy4wLWJldGEuOTkKMzRwcGFrTnpFUkhHVDVqNXpFS2tJMjJKSHdFdm10cXFERUpIOHNJRGl1bVdNZk42N2FDbmJtWmV6MGVZdTlpQ3hYb0R4R0dWT1RlMFBob3E1dk03Q3c9PQo="
+      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.100/Tributary_0.27.0-beta.100_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SFRJRjlyQUpjb0c0NFRnSmxneUNiTEp6eWk2dy9SL0hwSFhHNSt1elNNQldRb2NvZWd6WUtDMmFBUVNVekxoWnIwa2pmUWFOb1drU3BpUnl5K1I3SFFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk3MTk5CWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjEwMF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMjcuMC1iZXRhLjEwMApYNmRwdm5acDdpbmNNWGVwYmd4UTFmV2tQZVpQUXBVQzJvQ1NvSU9LNzRpVnMrSzVRdWRPR1A1RWZmYVFGSmpqTXl2UlJQS1dBbFROVktwR3JXbXREZz09Cg=="
     },
     "linux-aarch64": {
-      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.99/Tributary_0.27.0-beta.99_aarch64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SFhLZUExaU40ckxXM2ZBZWwwbWZqU0t4SHVoUE9CbkZDWElJdTh1ODEzWU8wbGFxNUpuQWFWN2tBQ0J4dDE0c2hmdFk1NmNxNmwwYU1UeUhWU2piNVFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk0NjQwCWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjk5X2FhcmNoNjQuQXBwSW1hZ2UJdmVyc2lvbjowLjI3LjAtYmV0YS45OQpaZmdvc1dRVjRRYURQN2lEZFFtYTlPaFFZT1BqSkViU3JKNSs5U3VjMXFEYVIxNU9uOWlUaVNOcXdQS015R253MkNMVlIrVTd1M29IN3pqUW91M2NDdz09Cg=="
+      "url": "https://github.com/shikoko/tributary/releases/download/v0.27.0-beta.100/Tributary_0.27.0-beta.100_aarch64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUelVzcUp1cE40SGFnU2I4eDdrS1k1UkR1YTY4NE1paG1EeTQyRlRnNURzTW5CVng2bWlYYXlLUGl3alBCdnk4WlE1RS9VRStPMWlaa0pHTGtLdHRxM2JOVGRJbXk4VndBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTk2OTgxCWZpbGU6VHJpYnV0YXJ5XzAuMjcuMC1iZXRhLjEwMF9hYXJjaDY0LkFwcEltYWdlCXZlcnNpb246MC4yNy4wLWJldGEuMTAwCkpmQisrQi9MV3Babk5KUDJxTnBaZVg5bEpvYTIwN1BicElOUTlVU2JhVnZTYWpTRG1JMEhXME9SblVidDM0RXU2NGtRNmxETVNleU92b2VvZ3JBQUN3PT0K"
     }
   }
 }
