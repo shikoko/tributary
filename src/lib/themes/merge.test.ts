@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_APPEARANCE, normalizeAppearance } from "../appearance";
-import { importAppearance, mergeThemes } from "./merge";
+import { addTheme, importAppearance, mergeThemes } from "./merge";
 import { MAX_OWN_THEMES } from "./own";
 import type { OwnTheme } from "./types";
 
@@ -81,5 +81,31 @@ describe("importing the appearance settings", () => {
   it("copes with nothing here, and with settings that aren't", () => {
     for (const here of [null, undefined, 3, "x", {}, { ownThemes: 5 }]) expect(importAppearance(here, there)).toEqual(there);
     for (const imported of [null, 3, "x", []]) expect(importAppearance({ ownThemes: [teal] }, imported).ownThemes).toEqual([teal]);
+  });
+});
+
+describe("adding a theme someone shared", () => {
+  const here = normalizeAppearance({ theme: "dark", darkTheme: "own-1", ownThemes: [teal] });
+  const shared = { ...paper, id: "shared" };
+
+  it("adds it with an id of its own, and uses it", () => {
+    const { appearance, id } = addTheme(here, shared);
+    expect(id).toBe("own-2");
+    expect(appearance.ownThemes).toEqual([teal, paper]);
+    expect([appearance.theme, appearance.lightTheme, appearance.darkTheme]).toEqual(["light", "own-2", "own-1"]);
+    expect(here.ownThemes).toEqual([teal]);
+  });
+
+  it("uses the one that's here already, as it is", () => {
+    const covered = { ...paper, name: "Mine", set: { "--lane-main": "#123456" }, aside: ["--lane-main"] };
+    const { appearance, id } = addTheme({ ...here, ownThemes: [teal, covered] }, { ...shared, set: covered.set });
+    expect(id).toBe("own-2");
+    expect(appearance.ownThemes).toEqual([teal, covered]);
+    expect(appearance.lightTheme).toBe("own-2");
+  });
+
+  it("keeps following the system", () => {
+    const { appearance } = addTheme({ ...here, theme: "system" }, shared);
+    expect([appearance.theme, appearance.lightTheme]).toEqual(["system", "own-2"]);
   });
 });

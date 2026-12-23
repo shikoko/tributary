@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { activityLog, onActivity, onOpenFolder, onRepoChanged, stopWatching, watchRepository, type LogEntry, type RepoChanged } from "../api";
 import { ACTIVITY_SIZE } from "./constants";
 import { keepFailure } from "../lib/problems";
+import { isThemeFile } from "../lib/themes/text";
 
 /** Call `listen` once, and its unlisten when the component goes away (even if that's before it resolved). */
 export function useSubscription(listen: () => Promise<() => void>) {
@@ -45,17 +46,22 @@ export function useActivityLog() {
   return { entries: shown, clear: () => setCleared(entries[entries.length - 1]?.id ?? 0) };
 }
 
-/** Folders dragged onto the window: `dropping` while one is over it, `onDrop` with its path. */
-export function useFolderDrop(onDrop: (path: string) => void) {
-  const [dropping, setDropping] = useState(false);
+/** What's dragged over the window: a theme's file, or anything else (a folder, a patch). */
+export type Dropping = "theme" | "folder";
+
+/** Files dragged onto the window: what's over it, if anything, and `onDrop` with the path of what's dropped. */
+export function useDrop(onDrop: (path: string) => void) {
+  const [dropping, setDropping] = useState<Dropping | null>(null);
   const handler = useRef(onDrop);
   handler.current = onDrop;
   useSubscription(() =>
     getCurrentWebview().onDragDropEvent(({ payload }) => {
-      if (payload.type === "enter" || payload.type === "over") setDropping(true);
-      else if (payload.type === "leave") setDropping(false);
+      if (payload.type === "enter") setDropping(payload.paths[0] && isThemeFile(payload.paths[0]) ? "theme" : "folder");
+      // It says what's over the window only as it comes in.
+      else if (payload.type === "over") setDropping((now) => now ?? "folder");
+      else if (payload.type === "leave") setDropping(null);
       else if (payload.type === "drop") {
-        setDropping(false);
+        setDropping(null);
         if (payload.paths[0]) handler.current(payload.paths[0]);
       }
     }),

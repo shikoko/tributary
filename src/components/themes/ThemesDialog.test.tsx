@@ -7,7 +7,13 @@ import type { Appearance, Theme } from "../../lib/appearance";
 import { effectiveTheme, normalizeAppearance } from "../../lib/appearance";
 import { copyTheme } from "../../lib/themes/change";
 import { lookFor } from "../../lib/themes/look";
+import { useSharedThemes } from "../../app/useSharedThemes";
 import { ThemesDialog } from "./ThemesDialog";
+
+vi.mock("../../api", async (original) => ({ ...(await original<object>()), themesToOpen: vi.fn(async () => []), onThemesToOpen: vi.fn(async () => () => {}) }));
+
+const noop = () => {};
+const notify = vi.fn();
 
 /** The settings as they are now. */
 let now: Appearance;
@@ -17,11 +23,14 @@ function open(appearance: Partial<Appearance> = {}, system: Theme = "dark") {
   now = normalizeAppearance(appearance);
   const onClose = vi.fn();
   function Settings() {
+    const shared = useSharedThemes(noop, notify);
     const [stored, setStored] = useState<Partial<Appearance>>(appearance);
     return (
       <ThemesDialog
         stored={stored}
         theme={effectiveTheme(normalizeAppearance(stored).theme, system === "dark")}
+        shared={shared}
+        notify={notify}
         onChange={(next) => {
           now = next;
           setStored(next);

@@ -21,6 +21,7 @@ export * from "./lfs";
 export * from "./repository";
 export * from "./shelves";
 export * from "./submodules";
+export * from "./themes";
 export * from "./engines";
 export * from "./window";
 export { AppError, asAppError, errorKind, type ErrorKind } from "./invoke";
