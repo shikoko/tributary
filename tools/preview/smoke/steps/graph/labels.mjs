@@ -148,7 +148,7 @@ export default async function ({ demos, page, step, accessible, expect, row }) {
       await page.setViewportSize(size);
       let back = await labels();
       // Once the sidebar, folded away in the narrow window, is back beside the list.
-      for (const until = Date.now() + 5000; back.shown !== wide.shown && Date.now() < until; back = await labels()) await page.waitForTimeout(100);
+      for (const until = Date.now() + 5000; (back.shown !== wide.shown || back.cut) && Date.now() < until; back = await labels()) await page.waitForTimeout(100);
       expect(back.shown === wide.shown && !back.cut, `back in the wider window, ${back.shown} labels, not ${wide.shown}`);
       // "+N" lists the others.
       await more.click();
