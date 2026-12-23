@@ -131,8 +131,10 @@ export default async function ({ page, step, accessible, still, restoreSize, exp
       await shows("--bg", "#eff1f5");
       await accessible("Settings → Appearance, in Latte");
       // The Themes window opens over Settings, and gives the focus back.
+      // From the keyboard: on a Mac, a click on the button wouldn't give it the focus.
       const open = settings.getByRole("button", { name: "Preview and change colours…" });
-      await open.click();
+      await open.focus();
+      await page.keyboard.press("Enter");
       await window_.getByText("When your system is light").waitFor({ timeout: 5000 });
       await accessible("the Themes window following the system, in Latte");
       await closeWindow();
