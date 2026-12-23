@@ -119,14 +119,17 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
    * Waits until nothing in `locator` (the whole page, when not given) is moving: no animation
    * with an end is running (one that goes on, like a spinner, doesn't count), for a few frames
    * in a row, as one can start when another ends, or a moment after what it moves is there.
+   * Nor is the commit list waiting for its new width to stay put (`list-resizing`, for 160 ms
+   * after the details have slid away): its columns ease to their places only after that.
    */
   session.still = async (locator = page.locator("html")) => {
     const moving = await locator.evaluate(async (element) => {
       const started = performance.now();
       const running = () => element.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().endTime !== Infinity);
+      const settling = () => document.body.classList.contains("list-resizing");
       for (let quiet = 0; quiet < 3; ) {
-        quiet = running().length > 0 ? 0 : quiet + 1;
-        if (performance.now() - started > 5000) return running().map((animation) => animation.animationName ?? animation.transitionProperty ?? "an animation");
+        quiet = running().length > 0 || settling() ? 0 : quiet + 1;
+        if (performance.now() - started > 5000) return [...running().map((animation) => animation.animationName ?? animation.transitionProperty ?? "an animation"), ...(settling() ? ["the commit list's width"] : [])];
         await new Promise((done) => requestAnimationFrame(done));
       }
       return [];
