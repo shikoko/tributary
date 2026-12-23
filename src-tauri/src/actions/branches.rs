@@ -8,12 +8,12 @@ use crate::error::Result;
 use crate::git::{Git, Progress};
 
 mod deleting;
+mod pruning;
 mod upstream;
 
 use crate::said::{Said, said};
-pub(super) use deleting::{
-    delete_branch, delete_branches, delete_remote_branch, restore_branches, restore_remote_branch,
-};
+pub(super) use deleting::{delete_branch, delete_remote_branch, restore_remote_branch};
+pub(super) use pruning::{delete_branches, restore_branches};
 pub(super) use upstream::set_upstream;
 pub use upstream::{RemoteBranchChoice, UpstreamChoices, upstream_choices};
 

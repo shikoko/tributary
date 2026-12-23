@@ -34,8 +34,8 @@ pub enum Side {
     Theirs,
 }
 
-/// A local branch, the commit it points to and, to restore it as it was, its upstream
-/// (`branch.<name>.remote` and `branch.<name>.merge`).
+/// A branch and the commit it points to: a local one with, to restore it as it was, its
+/// upstream (`branch.<name>.remote` and `branch.<name>.merge`), or a remote's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct BranchTip {
     pub name: String,
@@ -46,6 +46,10 @@ pub struct BranchTip {
     #[ts(optional = nullable)]
     #[serde(default)]
     pub merge: Option<String>,
+    /// The remote whose branch it is, like `origin`: none for a local branch.
+    #[ts(optional = nullable)]
+    #[serde(default, rename = "onRemote")]
+    pub on_remote: Option<String>,
 }
 
 /// One commit in an interactive rebase.

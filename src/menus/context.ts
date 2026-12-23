@@ -46,8 +46,8 @@ export type OpenDialog =
    */
   | { kind: "takeUpstream"; found: RebasedUpstream; checkout: boolean }
   | { kind: "clone" }
-  /** Clean up local branches that are gone from the remote or merged. */
-  | { kind: "prune" }
+  /** Clean up branches, here and on the remote: those merged `into` a branch (the main one when there's none), or gone from the remote. */
+  | { kind: "prune"; into?: string }
   /** Put back a branch from a backup. */
   | { kind: "restore" }
   /** A change to the protected, checked-out branch: type its name to go ahead. */

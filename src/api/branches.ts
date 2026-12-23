@@ -3,6 +3,7 @@ import { invoke } from "./invoke";
 import type {
   Backup,
   BackupEvent,
+  BranchCopy,
   BranchTip,
   BranchToPush,
   BranchesToPush,
@@ -27,6 +28,7 @@ import type {
 export type {
   Backup,
   BackupEvent,
+  BranchCopy,
   BranchTip,
   BranchToPush,
   BranchesToPush,
@@ -73,11 +75,17 @@ export function unseenCommits(path: string, reference: string, since: string | n
 }
 
 /**
- * Local branches that could be pruned: gone from the remote, merged, or with `idleDays`, with
- * no commits for that long. Changes nothing.
+ * Branches that could be pruned, here and on the default remote: merged into the branch
+ * `into` (the main one when there's none), gone from the remote, or with `idleDays`, with no
+ * commits for that long. Changes nothing.
  */
-export function pruneCandidates(path: string, idleDays: number | null = null): Promise<PruneInfo> {
-  return invoke("prune_candidates", { path, idleDays });
+export function pruneCandidates(path: string, idleDays: number | null = null, into: string | null = null): Promise<PruneInfo> {
+  return invoke("prune_candidates", { path, idleDays, into });
+}
+
+/** How many branches that could be pruned, other than `without`, are merged into each of `into`. */
+export function mergedCounts(path: string, into: string[], without: string[]): Promise<number[]> {
+  return invoke("merged_counts", { path, into, without });
 }
 
 /** What `branch`, whose remote branch is gone (renamed or deleted on the remote), could go with instead. */

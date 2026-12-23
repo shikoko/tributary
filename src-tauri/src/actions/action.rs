@@ -199,10 +199,10 @@ pub enum Action {
     DeleteBranch { name: String, force: bool },
     /// Delete a branch like `origin/feature` from its remote.
     DeleteRemoteBranch { name: String },
-    /// Delete several local branches (pruning), each only if it still points at the
-    /// commit given. The ones that can't be deleted are reported; the rest still go.
+    /// Delete several branches (pruning), here or on a remote, each only if it still points at
+    /// the commit given. The ones that can't be deleted are reported; the rest still go.
     DeleteBranches { branches: Vec<BranchTip> },
-    /// Put back deleted branches, with the upstream they had (undoing a prune).
+    /// Put back deleted branches, with the upstream they had, or on their remote (undo).
     RestoreBranches { branches: Vec<BranchTip> },
     /// Push a deleted remote branch like `origin/feature` back, at commit `id` (undo).
     RestoreRemoteBranch { name: String, id: String },

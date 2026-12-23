@@ -312,3 +312,29 @@ fn says_which_actions_change_only_what_is_uncommitted() {
         assert!(!action.info().changes_only, "{action:?}");
     }
 }
+
+#[test]
+fn deleting_branches_is_a_push_only_when_some_are_on_a_remote() {
+    let tip = |on_remote: Option<&str>| super::super::BranchTip {
+        name: "feat/x".into(),
+        id: "a".into(),
+        remote: None,
+        merge: None,
+        on_remote: on_remote.map(Into::into),
+    };
+    let here = Action::DeleteBranches {
+        branches: vec![tip(None)],
+    };
+    assert!(here.info().running.is_none() && !here.info().remote);
+    let both = Action::DeleteBranches {
+        branches: vec![tip(None), tip(Some("origin"))],
+    };
+    let info = both.info();
+    assert_eq!(info.running, Some(Running::Push));
+    assert_eq!(info.label.as_deref(), Some("Deleting branches"));
+    assert!(info.remote && info.cancellable && info.rewrites.is_none());
+    let back = Action::RestoreBranches {
+        branches: vec![tip(Some("origin"))],
+    };
+    assert_eq!(back.info().label.as_deref(), Some("Restoring branches"));
+}

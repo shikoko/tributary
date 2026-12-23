@@ -522,6 +522,40 @@ export type BranchActivity = {
 };
 
 /**
+ * A branch where it is: here, or on the remote.
+ */
+export type BranchCopy = {
+  id: string;
+  /**
+   * Its last commit's summary, commit time and author.
+   */
+  summary: string;
+  time: number;
+  author: string;
+  /**
+   * The last commit's author is who you commit as here.
+   */
+  mine: boolean;
+  /**
+   * All its commits are in the branch chosen. On the remote: in what the remote has of it,
+   * as what's only merged here is still nowhere else.
+   */
+  merged: boolean;
+  /**
+   * How many of its commits aren't (0 when merged).
+   */
+  unmerged: number;
+  /**
+   * It's at the chosen branch's own last commit: merged just now, or only just made.
+   */
+  atTip: boolean;
+  /**
+   * Its last commit is older than the time asked for: an old branch nobody works on.
+   */
+  idle: boolean;
+};
+
+/**
  * What moving a branch to a commit would do.
  */
 export type BranchMove = {
@@ -550,10 +584,19 @@ export type BranchMove = {
 export type BranchPerson = { name: string; email: string; commits: number };
 
 /**
- * A local branch, the commit it points to and, to restore it as it was, its upstream
- * (`branch.<name>.remote` and `branch.<name>.merge`).
+ * A branch and the commit it points to: a local one with, to restore it as it was, its
+ * upstream (`branch.<name>.remote` and `branch.<name>.merge`), or a remote's.
  */
-export type BranchTip = { name: string; id: string; remote?: string | null; merge?: string | null };
+export type BranchTip = {
+  name: string;
+  id: string;
+  remote?: string | null;
+  merge?: string | null;
+  /**
+   * The remote whose branch it is, like `origin`: none for a local branch.
+   */
+  onRemote?: string | null;
+};
 
 /**
  * A branch with commits the remote doesn't have (see [`branches_to_push`]).
@@ -796,7 +839,14 @@ export type Commands = {
     returns: { [key in string]: ActorName };
   };
   init_repository: { args: { path: string }; returns: string };
-  prune_candidates: { args: { path: string; idleDays?: number | null }; returns: PruneInfo };
+  prune_candidates: {
+    args: { path: string; idleDays?: number | null; into?: string | null };
+    returns: PruneInfo;
+  };
+  merged_counts: {
+    args: { path: string; into: Array<string>; without: Array<string> };
+    returns: Array<number>;
+  };
   branch_backups: { args: { path: string }; returns: Array<Backup> };
   lost_commits: { args: { path: string; reference: string }; returns: LostCommits };
   upstream_choices: { args: { path: string; branch: string }; returns: UpstreamChoices };
@@ -2914,39 +2964,24 @@ export type ProjectSetup = {
 };
 
 /**
- * A local branch that could be pruned: its remote branch is gone, it's merged, or (when
- * asked) nobody has committed to it for a while.
+ * A branch that could be pruned, here, on the remote, or in both places.
  */
 export type PruneCandidate = {
   name: string;
-  id: string;
   /**
-   * Its last commit's summary and commit time.
+   * The local branch, if there is one.
    */
-  summary: string;
-  time: number;
+  here: BranchCopy | null;
   /**
-   * The remote branch it tracked, like `origin/feat/x`.
+   * The remote's branch of the same name, if it has one.
    */
-  upstream: string | null;
+  there: BranchCopy | null;
   /**
-   * Its remote branch was deleted (usually: its pull request was merged).
+   * The local branch's remote branch was deleted (usually: its pull request was merged).
    */
   gone: boolean;
   /**
-   * All its commits are in the base branch (or the local branch of that name).
-   */
-  merged: boolean;
-  /**
-   * How many of its commits aren't in the base branch (0 when merged).
-   */
-  unmerged: number;
-  /**
-   * Its last commit is older than the time asked for: an old branch nobody works on.
-   */
-  idle: boolean;
-  /**
-   * Its upstream configuration, to put back if the prune is undone.
+   * The local branch's upstream configuration, to put back if the prune is undone.
    */
   remote: string | null;
   merge: string | null;
@@ -2957,9 +2992,22 @@ export type PruneCandidate = {
  */
 export type PruneInfo = {
   /**
-   * What "merged" is measured against, like `origin/main`.
+   * The branch "merged" is measured against, like `main`.
    */
-  base: string | null;
+  into: string | null;
+  /**
+   * The branches it could be measured against, by name: the usual ones first, then the
+   * others, the last worked on first.
+   */
+  choices: Array<string>;
+  /**
+   * The remote whose branches are listed too, like `origin`.
+   */
+  remote: string | null;
+  /**
+   * The remote has the branch chosen, so its branches can be measured against it.
+   */
+  shared: boolean;
   candidates: Array<PruneCandidate>;
 };
 

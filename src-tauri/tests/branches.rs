@@ -15,6 +15,8 @@ mod backups;
 mod checkouts;
 #[path = "branches/moving.rs"]
 mod moving;
+#[path = "branches/pruning.rs"]
+mod pruning;
 #[path = "branches/pushing.rs"]
 mod pushing;
 

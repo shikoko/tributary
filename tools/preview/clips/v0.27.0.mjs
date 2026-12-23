@@ -6,9 +6,10 @@ import files from "./v0.27.0/files.mjs";
 import history from "./v0.27.0/history.mjs";
 import importing from "./v0.27.0/import.mjs";
 import portable from "./v0.27.0/portable.mjs";
+import prune from "./v0.27.0/prune.mjs";
 import sharing from "./v0.27.0/sharing.mjs";
 import sizes from "./v0.27.0/sizes.mjs";
 import themes from "./v0.27.0/themes.mjs";
 import top from "./v0.27.0/top.mjs";
 
-export default { ...codeberg, ...files, ...conflicts, ...history, ...importing, ...portable, ...sharing, ...sizes, ...themes, ...top };
+export default { ...codeberg, ...files, ...conflicts, ...history, ...importing, ...portable, ...prune, ...sharing, ...sizes, ...themes, ...top };

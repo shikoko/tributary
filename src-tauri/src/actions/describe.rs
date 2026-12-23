@@ -85,6 +85,8 @@ impl Action {
                     format!("Updating {branch} to its rebased version")
                 }
                 (Action::MoveBranch { branch, .. }, _) => format!("Moving {branch} back"),
+                (Action::DeleteBranches { .. }, _) => "Deleting branches".into(),
+                (Action::RestoreBranches { .. }, _) => "Restoring branches".into(),
                 (_, Some(target)) if running == Running::Checkout => {
                     format!("Checking out {target}")
                 }
@@ -149,6 +151,11 @@ impl Action {
                 (*then == super::RememberedChoice::Copy).then_some(Running::Push)
             }
             Action::Sync => Some(Running::Sync),
+            // On a remote too, it's a push; otherwise it's over at once.
+            Action::DeleteBranches { branches } | Action::RestoreBranches { branches } => branches
+                .iter()
+                .any(|branch| branch.on_remote.is_some())
+                .then_some(Running::Push),
             // Pushed too, it goes to the remote; otherwise it's over at once.
             Action::MoveBranchTo { push, .. } => push.then_some(Running::Push),
             Action::OpenShelf { .. }
@@ -182,8 +189,6 @@ impl Action {
             | Action::ResetSoft { .. }
             | Action::DeleteBranch { .. }
             | Action::DeleteRemoteBranch { .. }
-            | Action::DeleteBranches { .. }
-            | Action::RestoreBranches { .. }
             | Action::RestoreRemoteBranch { .. }
             | Action::RestoreBackup { .. }
             | Action::RemoveBackup { .. }

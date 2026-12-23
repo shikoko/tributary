@@ -9,6 +9,7 @@ import type { MenuItem } from "../components/ContextMenu";
 import {
   BranchIcon,
   BranchPlusIcon,
+  BroomIcon,
   ShieldIcon,
   CloudIcon,
   EyeIcon,
@@ -268,10 +269,16 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
         onSelect: () => ctx.toggleProtected(pill.name),
       },
       {
+        label: t("labelMenus.deleteBranchesMergedIntoPillname", { pillName: pill.name }),
+        icon: <BroomIcon />,
+        separated: true,
+        disabled: !canChange,
+        onSelect: () => ctx.open({ kind: "prune", into: pill.name }),
+      },
+      {
         label: ctx.protectedBranches.includes(pill.name) ? t("labelMenus.deletePillnameProtected", { pillName: pill.name }) : t("labelMenus.deletePillname", { pillName: pill.name }),
         icon: <TrashIcon />,
         danger: true,
-        separated: true,
         disabled: !canChange || pill.current || ctx.protectedBranches.includes(pill.name),
         onSelect: () => ctx.open({ kind: "deleteBranch", branch: pill.name, commitId: commit.id }),
       },
