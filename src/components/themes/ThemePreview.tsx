@@ -7,6 +7,7 @@ import { t } from "../../i18n";
 import { HistoryScene } from "./HistoryScene";
 import { coloursAt, drawnIn, paint, partAt } from "./paint";
 import { PartsScene } from "./PartsScene";
+import { SceneText } from "./SceneText";
 
 export type SceneId = "history" | "parts";
 export const SCENES: { id: SceneId; name: string }[] = [
@@ -69,20 +70,20 @@ export function ThemePreview({ look, scene, lit, onPick }: Props) {
       <div ref={inside} className="theme-scene" style={style}>
         <div className="theme-scene-bar" {...paint({ fill: "--chrome", line: "--border" })}>
           <span className="theme-scene-tab" {...paint({ ink: "--text", fill: "--bg" })}>
-            {"notebook"}
+            <SceneText>{"notebook"}</SceneText>
           </span>
           <span className="theme-scene-tab" {...paint({ ink: "--text-muted", fill: "--chrome-raised" })}>
-            {"studio"}
+            <SceneText>{"studio"}</SceneText>
           </span>
           <span className="theme-scene-tab" {...paint({ ink: "--text-muted", fill: "--chrome-hover" })}>
-            {"website"}
+            <SceneText>{"website"}</SceneText>
           </span>
           <span className="theme-scene-grow" />
           <span className="theme-scene-button" {...paint({ ink: "--text-secondary", fill: "--bg-raised", line: "--border-strong" })}>
-            {t("toolbar.fetch")}
+            <SceneText>{t("toolbar.fetch")}</SceneText>
           </span>
           <span className="theme-scene-button" {...paint({ ink: "--on-accent-fill", fill: "--accent-fill", to: "--accent-fill-2", line: "--accent-fill" })}>
-            {t("common.push")} 2
+            <SceneText>{t("common.push")} 2</SceneText>
           </span>
         </div>
         {scene === "history" ? <HistoryScene /> : <PartsScene />}

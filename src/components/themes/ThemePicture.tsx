@@ -4,7 +4,7 @@ import type { Look } from "../../lib/themes/types";
 /** The picture beside a theme's name in the Themes window: its background, accent and three of the graph's colours. */
 export function ThemeChip({ look: { roles, lanes, branches } }: { look: Look }) {
   return (
-    <svg className="theme-chip" width={40} height={28} viewBox="0 0 40 28" aria-hidden>
+    <svg className="theme-swatches" width={40} height={28} viewBox="0 0 40 28" aria-hidden>
       <rect width={40} height={28} fill={roles["--bg"]} />
       <rect width={9} height={28} fill={roles["--bg-panel"]} />
       <path d="M9.5 0V28" stroke={roles["--border"]} />

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { t } from "../../i18n";
 import { draw, paint } from "./paint";
+import { SceneText } from "./SceneText";
 
 type Check = "success" | "pending" | "failure";
 interface Commit {
@@ -72,7 +73,7 @@ function Graph() {
 }
 
 function Label({ name, kind, lane }: { name: string; kind: "main" | "branch" | "tag"; lane: number }) {
-  if (kind === "main") return <span className="theme-scene-label" data-fill="--lane-main" style={{ background: "var(--lane-main)", borderColor: "var(--lane-main)", color: "var(--on-lane-main)" }}>{name}</span>;
+  if (kind === "main") return <span className="theme-scene-label" data-fill="--lane-main" style={{ background: "var(--lane-main)", borderColor: "var(--lane-main)", color: "var(--on-lane-main)" }}><SceneText>{name}</SceneText></span>;
   const role = kind === "tag" ? "--text-muted" : laneRole(lane);
   // A tint of its colour, as the labels in the list are.
   return (
@@ -82,7 +83,7 @@ function Label({ name, kind, lane }: { name: string; kind: "main" | "branch" | "
       data-fill={role}
       style={{ background: `color-mix(in srgb, var(${role}) 22%, transparent)`, borderColor: `color-mix(in srgb, var(${role}) 55%, transparent)`, color: "var(--text)" }}
     >
-      {name}
+      <SceneText>{name}</SceneText>
     </span>
   );
 }
@@ -119,7 +120,7 @@ const LINES: Line[] = [
 function CodeLine({ line: [change, number, ...pieces] }: { line: Line }) {
   const side = change === "+" ? "added" : change === "−" ? "removed" : null;
   return (
-    <div className="theme-scene-line" {...(side ? paint({ fill: `--${side}`, tint: 0.16 }) : {})}>
+    <div className="theme-scene-line" {...(side ? paint({ fill: `--${side}`, tint: 0.1 }) : {})}>
       <i {...paint({ ink: side ? `--${side}-number` : "--text-faint" })}>{number}</i>
       <b {...paint({ ink: side ? `--${side}-number` : "--text-faint" })}>{change}</b>
       <code {...paint({ ink: "--text" })}>
@@ -145,13 +146,13 @@ export function HistoryScene() {
         {["main", "search", "export", "sync"].map((name, lane) => (
           <span key={name} {...paint(lane === 0 ? { ink: "--text", fill: "--bg-selected" } : { ink: "--text-secondary" })}>
             <i {...paint({ fill: laneRole(lane) })} />
-            {name}
+            <SceneText>{name}</SceneText>
           </span>
         ))}
         {heading(t("repoSettingsDialog.remotes"))}
-        <span {...paint({ ink: "--text-secondary" })}>{"origin"}</span>
+        <span {...paint({ ink: "--text-secondary" })}><SceneText>{"origin"}</SceneText></span>
         {heading(t("common.stashes"))}
-        <span {...paint({ ink: "--text-secondary" })}>{"Try a sidebar"}</span>
+        <span {...paint({ ink: "--text-secondary" })}><SceneText>{"Try a sidebar"}</SceneText></span>
       </div>
       <div className="theme-scene-list" {...paint({ fill: "--bg" })}>
         <Graph />
@@ -169,7 +170,7 @@ export function HistoryScene() {
         <div className="theme-scene-file" {...paint({ fill: "--bg-panel", line: "--border" })}>
           <b {...paint({ ink: "--added-ink" })}>+3</b>
           <b {...paint({ ink: "--deleted-ink" })}>−1</b>
-          <span {...paint({ ink: "--text", fill: "--bg-selected" })}>{"highlight.ts"}</span>
+          <span {...paint({ ink: "--text", fill: "--bg-selected" })}><SceneText>{"highlight.ts"}</SceneText></span>
         </div>
         <div className="theme-scene-code">
           {LINES.map((line) => (
@@ -178,7 +179,7 @@ export function HistoryScene() {
         </div>
         <div className="theme-scene-foot" {...paint({ fill: "--bg-panel", line: "--border" })}>
           <span className="theme-scene-tag" {...paint({ ink: "--success-text", fill: "--success", tint: 0.14 })}>
-            {t("ciStates.checksPassed")}
+            <SceneText>{t("ciStates.checksPassed")}</SceneText>
           </span>
           <span {...paint({ ink: "--accent-text" })}>{t("themePreview.viewOnGithub")}</span>
         </div>

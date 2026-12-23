@@ -140,8 +140,8 @@ export function ThemeEditor({ appearance, edits, found, onCloseFound, onPoint, o
                   <div key={group.id} className={`colour-group${isOpen ? " open" : ""}`}>
                     <button className="colour-group-head" aria-expanded={isOpen} onClick={toggle}>
                       <ChevronRightIcon size={12} />
-                      <span className="colour-group-name">{GROUP_NAMES[group.id]}</span>
-                      {changed > 0 && <span className="colour-group-changed">{t("themes.countChanged", { count: changed })}</span>}
+                      <span className="button-label">{GROUP_NAMES[group.id]}</span>
+                      {changed > 0 && <span className="colour-group-changed button-label">{t("themes.countChanged", { count: changed })}</span>}
                       <span className="colour-strip" aria-hidden>
                         {group.roles.slice(0, STRIP).map((role) => (
                           <i key={role} style={{ background: colourOf(appearance, id, role) }} />

@@ -54,31 +54,27 @@
   color: var(--text-muted);
   font-size: var(--type-xs);
   font-weight: 600;
+  /* Whole pixels, so the themes under it start on one. */
+  line-height: 16px;
 }
 
 .themes-list h3 svg {
   flex: none;
 }
 
-/* A long name goes on to a second line ("Tributary Light", in the smallest window). */
-.themes-list h3 span,
-.theme-item-name > * {
-  display: -webkit-box;
-  overflow: hidden;
-  overflow-wrap: break-word;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.theme-item-name > * {
-  line-height: 1.25;
+.themes-list h3 span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .theme-item {
   display: flex;
   align-items: center;
   gap: var(--space-10);
+  box-sizing: border-box;
   width: 100%;
+  /* Odd, for its words: see --cap-pixels. */
+  min-height: 39px;
   padding: var(--space-4) var(--space-6);
   border: 1px solid transparent;
   border-radius: var(--radius-lg);
@@ -106,7 +102,7 @@
   color: var(--accent-ink);
 }
 
-.theme-chip {
+.theme-swatches {
   flex: none;
   border-radius: var(--radius-md);
   box-shadow: 0 0 0 1px var(--border-strong);
@@ -116,8 +112,18 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: var(--space-6);
   min-width: 0;
   line-height: 1.25;
+}
+
+/* Trimmed to its capitals, so it sits in the middle (see .button-label). A long name goes on to
+   a second line ("Tributary Light", in the smallest window). */
+.theme-item-name > * {
+  overflow-wrap: anywhere;
+  text-box: trim-both cap alphabetic;
+  min-height: var(--cap-pixels);
+  align-content: unsafe end;
 }
 
 .theme-item-name small {
@@ -179,7 +185,7 @@
 /* A small window: less for the list and the colours, so the preview keeps a third of it. */
 @media (max-width: 1080px) {
   .themes-list {
-    width: 168px;
+    width: 180px;
   }
 
   .themes-dialog .theme-editor {

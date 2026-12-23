@@ -63,8 +63,7 @@ export function coloursAt(element: Element): string[] {
   const part = partAt(element);
   if (!part) return [];
   const behind = part.closest("[data-fill]");
-  const words = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
-  const found = [...(words ? rolesIn(element.closest("[data-ink]"), "ink") : []), ...rolesIn(part, "line"), ...rolesIn(behind, "fill")];
+  const found = [...rolesIn(part, "ink"), ...rolesIn(part, "line"), ...rolesIn(behind, "fill")];
   return [...new Set(found)].slice(0, MOST);
 }
 

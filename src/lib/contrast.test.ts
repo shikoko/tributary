@@ -57,6 +57,17 @@ describe("the themes' text", () => {
       expect(weak).toEqual([]);
     });
 
+    it(`reads code on added and removed lines, in the ${name} theme`, () => {
+      // As diffs tint them (diff-threads.css).
+      const line = (colour: string) => parseHex(theme[colour])!.map((value, i) => value * 0.1 + parseHex(theme["--bg"])![i] * 0.9) as [number, number, number];
+      const code = Object.keys(theme).filter((role) => role.startsWith("--syntax-"));
+      const weak = (["--added", "--removed"] as const).flatMap((side) =>
+        ["--text", `${side}-number`, ...code].filter((ink) => contrast(parseHex(theme[ink])!, line(side)) < 4.5).map((ink) => `${ink} on ${side}`),
+      );
+      expect(code).toHaveLength(8);
+      expect(weak).toEqual([]);
+    });
+
     // WCAG 1.4.11: 3 to 1 for the parts of a control that say what it is.
     it(`shows a switch that's off, in the ${name} theme`, () => {
       expect(contrast(parseHex(theme["--knob"])!, parseHex(theme["--bg-raised"])!)).toBeGreaterThanOrEqual(3);

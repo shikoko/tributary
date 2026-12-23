@@ -4309,7 +4309,7 @@
   "themeColours.functions": "Functions",
   "themeColours.types": "Types",
   "themeColours.attributes": "Attributes",
-  "themeColours.codeTags": "Tags",
+  "themeColours.codeTags": "HTML tags",
   "themeColours.running": "Running",
   "themeColours.passed": "Passed",
   "themeColours.failed": "Failed",

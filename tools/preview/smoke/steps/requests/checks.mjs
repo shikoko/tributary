@@ -11,6 +11,7 @@ export default async function ({ page, errors, step, accessible, expect, dismiss
     const badge = page.locator(".commit-list .pr-badge.failure").first();
     const fill = () => badge.evaluate((element) => getComputedStyle(element).backgroundColor);
     const theirs = await fill();
+    const role = await page.evaluate(() => document.documentElement.style.getPropertyValue("--check-failure"));
     await page.keyboard.press("Control+,");
     const settings = page.locator(".dialog", { hasText: "Settings" }).first();
     await settings.locator(".settings-nav").getByText("Appearance").click();
@@ -20,7 +21,7 @@ export default async function ({ page, errors, step, accessible, expect, dismiss
     await settings.locator(".check-colors").scrollIntoViewIfNeeded();
     await accessible("the checks' colours in Settings");
     await settings.getByRole("button", { name: "The theme's", exact: true }).click();
-    await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--check-failure") === "", null, { timeout: 5000 });
+    await page.waitForFunction((role) => document.documentElement.style.getPropertyValue("--check-failure") === role, role, { timeout: 5000 });
     await page.keyboard.press("Escape");
     await settings.waitFor({ state: "detached", timeout: 5000 });
     expect((await fill()) === theirs, `the badge is ${await fill()}, not the theme's ${theirs}`);

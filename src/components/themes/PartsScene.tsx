@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { LANES } from "../../lib/themes/roles";
 import { t } from "../../i18n";
 import { paint, type Paint } from "./paint";
+import { SceneText } from "./SceneText";
 
 function Words({ children, ...paints }: Paint & { children: ReactNode }) {
   return <span {...paint(paints)}>{children}</span>;
@@ -12,7 +13,7 @@ function Words({ children, ...paints }: Paint & { children: ReactNode }) {
 function SceneButton({ children, ...paints }: Paint & { children: ReactNode }) {
   return (
     <span className="theme-scene-button" {...paint(paints)}>
-      {children}
+      <SceneText>{children}</SceneText>
     </span>
   );
 }
@@ -37,10 +38,11 @@ function Message({ kind, text, strong, says, action }: { kind: string; text: str
   );
 }
 
-function Tag({ children, ...paints }: Paint & { children: ReactNode }) {
+function Tag({ children, dot, ...paints }: Paint & { children: ReactNode; dot?: ReactNode }) {
   return (
     <span className="theme-scene-tag" {...paint(paints)}>
-      {children}
+      {dot}
+      <SceneText>{children}</SceneText>
     </span>
   );
 }
@@ -73,18 +75,18 @@ export function PartsScene() {
           </SceneButton>
         </div>
         <div className="theme-parts-field" {...paint({ ink: "--text-faint", fill: "--bg", line: "--accent" })}>
-          {t("toolbar.searchCommits")}
+          <SceneText>{t("toolbar.searchCommits")}</SceneText>
         </div>
         <div className="theme-parts-menu" {...paint({ fill: "--bg-raised", line: "--border-strong", shadow: "--shadow" })}>
-          <Words ink="--text-secondary">{t("themePreview.checkOut")}</Words>
+          <Words ink="--text-secondary"><SceneText>{t("themePreview.checkOut")}</SceneText></Words>
           <Words ink="--text" fill="--bg-selected">
-            {t("themePreview.mergeIntoMain")}
+            <SceneText>{t("themePreview.mergeIntoMain")}</SceneText>
           </Words>
           <Words ink="--text-secondary" fill="--bg-hover">
-            {t("themePreview.rename")}
+            <SceneText>{t("themePreview.rename")}</SceneText>
           </Words>
           <hr {...paint({ line: "--border" })} />
-          <Words ink="--danger-text">{t("themePreview.delete")}</Words>
+          <Words ink="--danger-text"><SceneText>{t("themePreview.delete")}</SceneText></Words>
         </div>
         <div className="theme-parts-progress" {...paint({ fill: "--bg-active" })}>
           <i style={{ ...paint({ fill: "--accent", to: "--accent-2" }).style, width: "62%" }} data-fill="--accent --accent-2" />
@@ -147,7 +149,7 @@ export function PartsScene() {
             <i key={lane} {...paint({ fill: `--lane-${lane}` })} />
           ))}
           <span className="theme-parts-person" {...paint({ ink: "--on-bright", fill: "--lane-main" })}>
-            {"MC"}
+            <SceneText>{"MC"}</SceneText>
           </span>
         </div>
         <div className="theme-parts-shares">
@@ -161,8 +163,7 @@ export function PartsScene() {
           <b className="theme-parts-match" {...paint({ ink: "--text", line: "--match" })}>
             {t("themeColours.searchMatches")}
           </b>
-          <Tag ink="--accent-strong-text" fill="--accent" tint={0.16}>
-            <i className="theme-parts-dot" {...paint({ fill: "--accent-ink" })} />
+          <Tag ink="--accent-strong-text" fill="--accent" tint={0.16} dot={<i className="theme-parts-dot" {...paint({ fill: "--accent-ink" })} />}>
             {t("themePreview.selected")}
           </Tag>
         </div>

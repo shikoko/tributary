@@ -51,8 +51,24 @@
   border-bottom: 1px solid;
 }
 
+/* Trimmed to its capitals, so it sits in the middle (see .button-label). */
+.theme-scene-text {
+  min-width: 0;
+  overflow-x: clip;
+  overflow-y: visible;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-box: trim-both cap alphabetic;
+  height: var(--cap-pixels);
+  align-content: unsafe end;
+}
+
+/* An odd height for words at --type-sm, and an even one at --type-xs: see --cap-pixels. */
 .theme-scene-tab {
-  padding: var(--space-4) var(--space-10);
+  display: flex;
+  align-items: center;
+  height: 25px;
+  padding: 0 var(--space-10);
   border-radius: var(--radius-md);
 }
 
@@ -61,11 +77,13 @@
 }
 
 .theme-scene-button {
-  padding: var(--space-4) var(--space-10);
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 25px;
+  padding: 0 var(--space-10);
   border: 1px solid;
   border-radius: var(--radius-md);
-  line-height: 1.2;
-  white-space: nowrap;
 }
 
 .theme-scene-history {
@@ -96,15 +114,13 @@
   text-transform: uppercase;
 }
 
-.theme-scene-side span {
+.theme-scene-side > span {
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  padding: var(--space-4) var(--space-6);
-  overflow: hidden;
+  height: 21px;
+  padding: 0 var(--space-6);
   border-radius: var(--radius-sm);
-  line-height: 1.1;
-  white-space: nowrap;
 }
 
 .theme-scene-side i {
@@ -150,13 +166,16 @@
 }
 
 .theme-scene-label {
+  display: flex;
   flex: none;
-  padding: var(--space-2) var(--space-6);
+  align-items: center;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 var(--space-6);
   border: 1px solid;
   border-radius: var(--radius-sm);
   font-family: var(--mono);
   font-size: var(--type-xs);
-  line-height: 1.2;
 }
 
 .theme-scene-message {
@@ -186,8 +205,11 @@
   font-size: var(--type-xs);
 }
 
-.theme-scene-file span {
-  padding: var(--space-2) var(--space-6);
+.theme-scene-file > span {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--space-6);
   border-radius: var(--radius-sm);
 }
 
@@ -240,12 +262,11 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-2) var(--space-8);
+  height: 20px;
+  padding: 0 var(--space-8);
   border-radius: var(--radius-pill);
   font-size: var(--type-xs);
   font-weight: 600;
-  line-height: 1.3;
-  white-space: nowrap;
 }
 
 /* The second scene: buttons and messages. */
@@ -298,7 +319,11 @@
 }
 
 .theme-parts-field {
-  padding: var(--space-8) var(--space-10);
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 33px;
+  padding: 0 var(--space-10);
   border: 1px solid;
   border-radius: var(--radius-md);
 }
@@ -311,8 +336,11 @@
   border-radius: var(--radius-lg);
 }
 
-.theme-parts-menu span {
-  padding: var(--space-6) var(--space-10);
+.theme-parts-menu > span {
+  display: flex;
+  align-items: center;
+  height: 27px;
+  padding: 0 var(--space-10);
   border-radius: var(--radius-sm);
 }
 
