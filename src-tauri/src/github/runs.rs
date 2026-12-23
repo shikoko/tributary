@@ -14,10 +14,10 @@ use serde::Deserialize;
 
 use super::pulls::{job_state, trigger};
 use super::{CheckState, api_request};
-use crate::ci::{Job, Run};
+use crate::ci::{Job, Run, sort_runs};
 use crate::conditional;
 
-pub(crate) use workflow_file::{FileJob, file_jobs, groups};
+pub(crate) use workflow_file::{FileJob, file_jobs, file_name, groups};
 
 /// At most this many runs of a commit are shown.
 const MOST_RUNS: usize = 20;
@@ -263,15 +263,6 @@ fn name_and_trigger(
     (named, started)
 }
 
-/// Running ones first, then failed ones, then the rest, each by name.
-fn order(state: Option<CheckState>) -> u8 {
-    match state {
-        Some(CheckState::Pending) => 0,
-        Some(CheckState::Failure) => 1,
-        _ => 2,
-    }
-}
-
 /// Commit `sha`'s workflow runs with their jobs, and the check suites they are (so the
 /// commit's other checks can be told from their jobs). Each run's list of jobs is asked for
 /// with its ETag, so asking again while nothing changed costs nothing (signed in).
@@ -361,11 +352,7 @@ pub(crate) async fn commit_runs(
             groups: groups(&file, jobs),
         });
     }
-    runs.sort_by(|a, b| {
-        order(a.state)
-            .cmp(&order(b.state))
-            .then(a.name.cmp(&b.name))
-    });
+    sort_runs(&mut runs);
     (runs, suites)
 }
 

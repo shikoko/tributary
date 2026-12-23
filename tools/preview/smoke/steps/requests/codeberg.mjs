@@ -87,11 +87,11 @@ export default async function ({ page, step, accessible, expect, dismissToast })
     await dismissToast();
   });
 
-  await step("says why a commit's check failed on Codeberg, runs it again, and what an older server can't do", async () => {
+  await step("says why a commit's check failed on Codeberg, runs it again, shows its run as a graph, and what an older server can't do", async () => {
     const job = (place, name, state) => ({ name, state, url: `https://codeberg.org/example/feast/actions/runs/7/jobs/${place}`, detail: null, startedAt: null, finishedAt: null, workflow: "Checks", trigger: "on push" });
     const was = await page.evaluate(
       (checks) => {
-        const was = { commitChecks: window.__PREVIEW__.commitChecks, checkLog: window.__PREVIEW__.checkLog };
+        const was = { commitChecks: window.__PREVIEW__.commitChecks, checkLog: window.__PREVIEW__.checkLog, commitRuns: window.__PREVIEW__.commitRuns };
         window.__PREVIEW__.commitChecks = checks;
         return was;
       },
@@ -120,6 +120,47 @@ export default async function ({ page, step, accessible, expect, dismissToast })
       await page.locator(".toast", { hasText: "Running the job again: test (mac)" }).waitFor({ timeout: 5000 });
       expect((await page.evaluate(() => window.__PREVIEW__.reranJobs)).at(-1).endsWith("/actions/runs/7/jobs/1"), "it didn't run the check's job again");
       await dismissToast();
+
+      // Its run as a graph: the tests after the build, and publishing, which waits for them.
+      const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+      const ran = (place, name, state, more = {}) => ({ name, state, url: `https://codeberg.org/example/feast/actions/runs/7/jobs/${place}`, startedAt: at(6), finishedAt: state === "pending" ? null : at(4), stepsDone: 0, steps: 0, step: null, why: null, ...more });
+      const group = (key, needs, jobs) => ({ key, name: key, needs, matrix: jobs.length > 1, jobs });
+      await page.evaluate((runs) => (window.__PREVIEW__.commitRuns = runs), {
+        runs: [
+          {
+            name: "Checks",
+            trigger: "on push to main",
+            url: "https://codeberg.org/example/feast/actions/runs/7",
+            state: "pending",
+            startedAt: at(8),
+            finishedAt: null,
+            groups: [
+              group("build", [], [ran(0, "build", "success")]),
+              group("test", ["build"], [ran(1, "test (mac)", "failure"), ran(2, "test (linux)", "pending", { stepsDone: 1, steps: 4, step: "Unit tests" })]),
+              group("publish", ["test"], []),
+            ],
+          },
+        ],
+        others: [],
+        canRerun: true,
+        signedIn: true,
+        site: "Codeberg",
+        forge: "forgejo",
+        url: "https://codeberg.org/example/feast/commit/main",
+      });
+      await checks.getByRole("button", { name: "Open", exact: true }).click();
+      const graphs = page.locator(".checks-view");
+      const run = graphs.locator(".run-card", { hasText: "on push to main" });
+      await run.locator(".run-job.running .run-step-name", { hasText: "Unit tests" }).waitFor({ timeout: 10_000 });
+      expect((await run.locator(".run-card-job.waiting").count()) === 1, "publishing isn't waiting for the tests");
+      await page.waitForFunction(() => document.querySelectorAll(".checks-view .run-edge path").length === 2, null, { timeout: 5000 });
+      await graphs.getByRole("button", { name: "Open on Codeberg" }).waitFor({ timeout: 5000 });
+      await graphs.getByRole("button", { name: "Re-run failed" }).waitFor({ timeout: 5000 });
+      const said = await github(graphs);
+      expect(said.length === 0, `a Codeberg run says ${JSON.stringify(said)}`);
+      await accessible("a Forgejo run as a graph");
+      await page.keyboard.press("Escape");
+      await graphs.waitFor({ state: "detached", timeout: 5000 });
 
       // A server too old to give its jobs' logs or run them again: the window says to do it there.
       await page.evaluate(() => (window.__PREVIEW__.checkLog = { steps: [], step: null, lines: [], cut: false, missing: "Its log is on Codeberg: open it there.", canRerun: false, signedIn: true }));

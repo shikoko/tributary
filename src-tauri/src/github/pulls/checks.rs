@@ -105,7 +105,7 @@ fn run_check(run: RawCheckRun) -> Check {
 }
 
 /// What started a workflow run, in words: "on push to develop", "on the pull request".
-pub(in crate::github) fn trigger(event: &str, branch: Option<&str>) -> String {
+pub(crate) fn trigger(event: &str, branch: Option<&str>) -> String {
     match (event, branch) {
         ("push", Some(branch)) => format!("on push to {branch}"),
         ("push", None) => "on push".into(),

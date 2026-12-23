@@ -12,7 +12,8 @@ use crate::requests::{
 use checks::name_workflows;
 
 pub(crate) use checks::commit_checks;
-pub(super) use checks::{job_state, trigger};
+pub(super) use checks::job_state;
+pub(crate) use checks::trigger;
 
 /// People and teams to ask for a review: `@user` are people; `@org/team` teams of the
 /// repository's own organization. Email addresses, and the request's author (who can't

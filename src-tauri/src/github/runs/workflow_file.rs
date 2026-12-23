@@ -22,6 +22,13 @@ pub(crate) struct FileJob {
     pub calls: bool,
 }
 
+/// A workflow file's `name:`, when it has one.
+pub(crate) fn file_name(text: &str) -> Option<String> {
+    let documents = YamlLoader::load_from_str(text).ok()?;
+    let name = documents.first()?["name"].as_str()?.trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
 /// The jobs of a workflow file, in its order (none when it can't be read).
 pub(crate) fn file_jobs(text: &str) -> Vec<FileJob> {
     let Ok(documents) = YamlLoader::load_from_str(text) else {
@@ -91,7 +98,14 @@ pub(super) fn fits(parts: &[&str], text: &str) -> bool {
     rest.len() > last.len() && rest.ends_with(last)
 }
 
-/// How closely GitHub's name for a job, `job`, matches a job of the workflow file (None: not
+/// Whether `rest` is a number after a dash, like "-1": Forgejo numbers a matrix's jobs after
+/// the first when their `name:` says nothing of the matrix.
+fn numbered(rest: &str) -> bool {
+    rest.strip_prefix('-')
+        .is_some_and(|number| !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// How closely the site's name for a job, `job`, matches a job of the workflow file (None: not
 /// at all). A name written out matches best, then one with more of its text written out:
 /// a name that's all expression ("${{ matrix.name }}") matches any job, so it's the last
 /// one asked.
@@ -103,9 +117,9 @@ fn matches(file: &FileJob, job: &str) -> Option<usize> {
     }
     let matrix = || {
         file.matrix
-            && job
-                .strip_prefix(written)
-                .is_some_and(|rest| rest.starts_with(" (") && rest.ends_with(')'))
+            && job.strip_prefix(written).is_some_and(|rest| {
+                (rest.starts_with(" (") && rest.ends_with(')')) || numbered(rest)
+            })
     };
     let called = || file.calls && job.starts_with(&format!("{written} / "));
     if job == written {

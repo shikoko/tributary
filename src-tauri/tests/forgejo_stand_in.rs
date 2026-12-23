@@ -9,6 +9,8 @@
 mod common;
 #[path = "forgejo_stand_in/lines.rs"]
 mod lines;
+#[path = "forgejo_stand_in/runs.rs"]
+mod runs;
 mod stand_in;
 
 use std::io::Write;

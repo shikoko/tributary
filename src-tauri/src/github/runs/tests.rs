@@ -284,3 +284,50 @@ fn keeps_each_workflows_latest_run() {
     .collect();
     assert_eq!(kept, [4, 3, 2]);
 }
+
+#[test]
+fn puts_a_matrixs_numbered_jobs_together() {
+    // Forgejo's names for a matrix whose `name:` says nothing of it; "test-2" is a job of
+    // its own.
+    let file = file_jobs(
+        "jobs:\n  tests:\n    name: Tests\n    strategy:\n      matrix:\n        os: [linux, mac, windows]\n  test:\n    strategy:\n      matrix:\n        os: [linux]\n  test-2:\n    needs: test\n  lint:\n    name: Lint\n",
+    );
+    let names = [
+        "Tests",
+        "Tests-1",
+        "Tests-2",
+        "test (linux)",
+        "test-2",
+        "Lint-1",
+    ];
+    let found: Vec<(String, Vec<String>)> = groups(&file, names.map(job).to_vec())
+        .into_iter()
+        .map(|group| {
+            let jobs = group.jobs.into_iter().map(|job| job.name).collect();
+            (group.key, jobs)
+        })
+        .collect();
+    let found: Vec<(&str, Vec<&str>)> = found
+        .iter()
+        .map(|(key, jobs)| (key.as_str(), jobs.iter().map(String::as_str).collect()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("tests", vec!["Tests", "Tests-1", "Tests-2"]),
+            ("test", vec!["test (linux)"]),
+            ("test-2", vec!["test-2"]),
+            ("lint", vec![]),
+            ("job:Lint-1", vec!["Lint-1"]),
+        ]
+    );
+}
+
+#[test]
+fn reads_a_workflows_name() {
+    assert_eq!(file_name(BUILD).as_deref(), Some("Build"));
+    assert_eq!(file_name("on: push\njobs: {}"), None);
+    assert_eq!(file_name("name: ''"), None);
+    assert_eq!(file_name(""), None);
+    assert_eq!(file_name("name: [broken"), None);
+}

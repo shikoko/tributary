@@ -7,7 +7,7 @@ use tributary_lib::requests::Check;
 use super::*;
 
 /// How long the runner may take for a commit's jobs.
-const PATIENCE: Duration = Duration::from_secs(90);
+pub(super) const PATIENCE: Duration = Duration::from_secs(90);
 
 /// A build, then tests on two systems, one of which breaks twice before it passes, and a
 /// job that waits for both.
@@ -56,7 +56,7 @@ jobs:
 "#;
 
 /// Push `workflow` to a branch of its own, and give the commit.
-fn push(server: &Server, repo: &mut TempRepo, branch: &str, workflow: &str) -> String {
+pub(super) fn push(server: &Server, repo: &mut TempRepo, branch: &str, workflow: &str) -> String {
     repo.git(&["switch", "--quiet", "--create", branch, "origin/main"]);
     let folder = repo.path().join(".forgejo/workflows");
     std::fs::create_dir_all(&folder).unwrap();
