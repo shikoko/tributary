@@ -164,7 +164,7 @@ describe("adding someone else's theme", () => {
     expect(pending()).toBeNull();
     expect(theme("Paper Lantern (Ana)").className).toContain("selected");
     expect(previewed("--bg")).toBe("#fbf3e4");
-    await press("Use it");
+    await press("Apply");
     expect(now.ownThemes).toHaveLength(2);
     expect([now.theme, now.lightTheme]).toEqual(["light", "own-2"]);
   });

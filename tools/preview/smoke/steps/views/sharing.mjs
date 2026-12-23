@@ -109,6 +109,8 @@ export default async function ({ page, folder, step, accessible, still, restoreS
       await text.fill("Have a look at my theme");
       await paste.getByText("That isn't a theme.").waitFor({ timeout: 5000 });
       await fits("the window to paste a theme in");
+      const [box, window] = [await text.boundingBox(), await paste.boundingBox()];
+      expect(box.width > window.width - 60, `the box for the text is ${box.width}px wide, in a window of ${window.width}px`);
       await accessible("the window to paste a theme in");
       await text.fill(`Have a look at my theme:\n${JSON.stringify(LANTERN, null, 2)}`);
       await question.getByText("From the text you pasted").waitFor({ timeout: 5000 });

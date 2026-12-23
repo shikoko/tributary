@@ -4601,7 +4601,7 @@
   "themes.fromTheFile": "Fichier : {file}",
   "themes.fromTheTextYouPasted": "Texte que vous avez collé",
   "themes.add": "Ajouter",
-  "themes.useIt": "Utiliser cette branche",
+  "themes.apply": "Appliquer",
   "themes.notAddedYet": "Pas encore ajouté",
   "themes.startedFromNameWithCountChanged_one": "Basé sur {name}, {count} couleur modifiée",
   "themes.startedFromNameWithCountChanged_many": "Basé sur {name}, {count} couleurs modifiées",

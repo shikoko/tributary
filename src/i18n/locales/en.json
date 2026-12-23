@@ -4445,7 +4445,7 @@
   "themes.fromTheFile": "From {file}",
   "themes.fromTheTextYouPasted": "From the text you pasted",
   "themes.add": "Add",
-  "themes.useIt": "Use it",
+  "themes.apply": "Apply",
   "themes.notAddedYet": "Not added yet",
   "themes.startedFromNameWithCountChanged_one": "Started from {name}, with {count} colour changed",
   "themes.startedFromNameWithCountChanged_other": "Started from {name}, with {count} colours changed",

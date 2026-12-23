@@ -4289,7 +4289,7 @@
   "themes.fromTheFile": "来自文件「{file}」",
   "themes.fromTheTextYouPasted": "来自粘贴的文本",
   "themes.add": "添加",
-  "themes.useIt": "使用此分支",
+  "themes.apply": "应用",
   "themes.notAddedYet": "尚未添加",
   "themes.startedFromNameWithCountChanged_other": "基于 {name}，修改了 {count} 种颜色",
   "appMenus.themes": "主题…",

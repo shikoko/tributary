@@ -119,7 +119,7 @@ export function AddQuestion({ shared, same, onAdd, onCancel }: QuestionProps) {
         {t("common.cancel")}
       </Button>
       <Button ref={add} kind="primary" onClick={onAdd}>
-        {same === null ? t("themes.add") : t("themes.useIt")}
+        {same === null ? t("themes.add") : t("themes.apply")}
       </Button>
     </div>
   );

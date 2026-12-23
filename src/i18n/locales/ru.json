@@ -4757,7 +4757,7 @@
   "themes.fromTheFile": "Из файла «{file}»",
   "themes.fromTheTextYouPasted": "Из вставленного текста",
   "themes.add": "Добавить",
-  "themes.useIt": "Использовать эту ветку",
+  "themes.apply": "Применить",
   "themes.notAddedYet": "Ещё не добавлена",
   "themes.startedFromNameWithCountChanged_one": "На основе темы {name}, изменён {count} цвет",
   "themes.startedFromNameWithCountChanged_few": "На основе темы {name}, изменено {count} цвета",
