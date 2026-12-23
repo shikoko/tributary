@@ -1,6 +1,7 @@
 // Right-click menus of commit rows: a commit, several selected commits, the uncommitted changes and a stash.
 import type { CommitRow } from "../api";
 import { copyText } from "../lib/clipboard";
+import { canStageAll, filesToUnstage } from "../lib/conflictedFiles";
 import { needsAllCommits } from "../lib/graph";
 import { copyPatch, savePatch } from "../lib/patches";
 import { labelledRows, stashIndexOf } from "../lib/refs";
@@ -360,11 +361,16 @@ function uncommittedMenu(ctx: MenuContext): MenuItem[] {
   const { snapshot, canChange } = ctx;
   const head = labelledRows(snapshot).find((commit) => commit.id === snapshot.headCommit);
   return [
-    { label: t("commitMenus.stageAllChanges"), icon: <PlusIcon />, disabled: !canChange, onSelect: () => ctx.run({ kind: "stageAll" }) },
+    {
+      label: t("commitMenus.stageAllChanges"),
+      icon: <PlusIcon />,
+      disabled: !canChange || !canStageAll(snapshot.worktree),
+      onSelect: () => ctx.run({ kind: "stageAll" }),
+    },
     {
       label: t("commitMenus.unstageAllChanges"),
       icon: <MinusIcon />,
-      disabled: !canChange || !snapshot.worktree?.staged.length,
+      disabled: !canChange || filesToUnstage(snapshot.worktree).length === 0,
       onSelect: () => ctx.run({ kind: "unstageAll" }),
     },
     {

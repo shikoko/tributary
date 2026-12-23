@@ -72,7 +72,7 @@ pub fn uncommitted_changes(path: &Path) -> Result<Option<WorktreeStatus>, Error>
 
 /// Staged and unstaged changes, like `git status`. `None` for a clean working
 /// tree, a bare repository, or when the status can't be read.
-pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> {
+pub(crate) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> {
     let listed = Git::inside_wsl(repo.workdir()?)
         .and_then(|git| from_git::changes(repo, &git.in_background()))
         .or_else(|| changes(repo))?;

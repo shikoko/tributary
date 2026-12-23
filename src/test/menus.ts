@@ -1,6 +1,6 @@
 // What the menu tests share: finding items in a menu, checking it's tidy, and the commits, branches and custom commands they're opened on.
 import { expect } from "vitest";
-import type { Action, CommitRow, RepoSnapshot, WebHost } from "../api";
+import type { Action, CommitRow, RepoSnapshot, WebHost, WorktreeStatus } from "../api";
 import type { MenuItem } from "../components/ContextMenu";
 import type { CommandTarget, CustomCommand } from "../lib/customCommands";
 import type { RefPill } from "../lib/refs";
@@ -59,7 +59,7 @@ const ORIGINS: Record<WebHost, string> = {
   other: "https://git.acme.example/acme-studio/notebook",
 };
 
-export function context(options: { canChange?: boolean; head?: string | null; bisect?: boolean; staged?: number; hasChecks?: boolean; webRemote?: boolean | WebHost; rewritable?: CommitRow[] | string } = {}) {
+export function context(options: { canChange?: boolean; head?: string | null; bisect?: boolean; staged?: number; hasChecks?: boolean; webRemote?: boolean | WebHost; rewritable?: CommitRow[] | string; worktree?: WorktreeStatus } = {}) {
   const ran: Action[] = [];
   const opened: OpenDialog[] = [];
   const calls: string[] = [];
@@ -71,7 +71,7 @@ export function context(options: { canChange?: boolean; head?: string | null; bi
     headBranch,
     headCommit: HEAD,
     operation: null,
-    worktree: options.staged ? { staged: Array.from({ length: options.staged }, (_, i) => ({ path: `f${i}` })), unstaged: [] } : null,
+    worktree: options.worktree ?? (options.staged ? { staged: Array.from({ length: options.staged }, (_, i) => ({ path: `f${i}` })), unstaged: [], conflicts: [] } : null),
     remotes: ["origin"],
     webRemotes: options.webRemote ? [{ name: "origin", host: webHost, url: ORIGINS[webHost] }] : [],
     upstream: null,

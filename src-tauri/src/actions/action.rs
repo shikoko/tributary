@@ -180,9 +180,9 @@ pub enum Action {
     StageIgnored { paths: Vec<String> },
     /// Unstage files, keeping their changes in the working tree.
     Unstage { paths: Vec<String> },
-    /// Stage every change, including untracked files.
+    /// Stage every change, including new files, but not files with conflicts to fix.
     StageAll,
-    /// Unstage everything.
+    /// Unstage everything. A merge under way stays, with the files that had conflicts.
     UnstageAll,
     /// Commit the staged changes, or amend the last commit. `no_verify` skips the
     /// pre-commit and commit-msg hooks.

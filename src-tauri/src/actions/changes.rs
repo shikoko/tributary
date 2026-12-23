@@ -1,5 +1,6 @@
 //! Staging, committing, discarding and ignoring changes in the working tree.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use super::Extra;
@@ -9,6 +10,7 @@ use super::support::{LITERAL, describe_files, in_batches, now_millis, ref_id};
 use super::validate::{check_file_paths, check_paths, check_patterns, commit_id, current_branch};
 use crate::error::{Error, Result};
 use crate::git::Git;
+use crate::repo::{FileChange, has_unfixed_conflicts, operation_under_way, worktree_status};
 use crate::said::{Said, said};
 
 /// Stage files (`git add`).
@@ -49,7 +51,24 @@ pub(super) fn unstage(repo: &gix::Repository, git: &Git, paths: Vec<String>) -> 
 /// Stage every change, including untracked files. While a commit is being edited,
 /// submodules only as they were before aren't staged
 /// ([`crate::repo::submodules_as_before_editing`]).
+///
+/// Files with conflicts still in them aren't staged either: that would mark them as fixed.
 pub(super) fn stage_all(repo: &gix::Repository, git: &Git) -> Result<Said> {
+    if has_unfixed_conflicts(repo) {
+        let changes = worktree_status(repo).unwrap_or_default();
+        // One with no conflicts left in its text was fixed in an editor.
+        let unfixed: HashSet<&str> = changes
+            .conflicts
+            .iter()
+            .filter(|file| file.fixed.is_none() && file.conflicts != Some(0))
+            .map(|file| file.path.as_str())
+            .collect();
+        let paths = paths_without(&changes.unstaged, &unfixed);
+        if paths.is_empty() {
+            return Ok(said!("done.stagedAllChanges"));
+        }
+        return stage(git, paths);
+    }
     let left = crate::repo::submodules_as_before_editing(repo);
     let excluded: Vec<String> = left
         .iter()
@@ -65,13 +84,41 @@ pub(super) fn stage_all(repo: &gix::Repository, git: &Git) -> Result<Said> {
 }
 
 /// Unstage everything.
+///
+/// `git reset` also gives up a merge (or the like) that's under way, and forgets which files
+/// had conflicts. So during one, only the staged files are unstaged, without those that had
+/// conflicts: they're fixed, or still to fix.
 pub(super) fn unstage_all(repo: &gix::Repository, git: &Git) -> Result<Said> {
+    if operation_under_way(repo) || has_unfixed_conflicts(repo) {
+        let changes = worktree_status(repo).unwrap_or_default();
+        let conflicted = changes
+            .conflicts
+            .iter()
+            .map(|file| file.path.as_str())
+            .collect();
+        let paths = paths_without(&changes.staged, &conflicted);
+        if paths.is_empty() {
+            return Ok(said!("done.unstagedAllChanges"));
+        }
+        return unstage(repo, git, paths);
+    }
     if repo.head_id().is_ok() {
         git.run(&["reset", "--quiet"])?;
     } else {
         git.run(&["rm", "--cached", "--quiet", "-r", "."])?;
     }
     Ok(said!("done.unstagedAllChanges"))
+}
+
+/// The paths of `files`, without those in `left_out`. A renamed file has its old path too, as
+/// both are staged or unstaged together.
+fn paths_without(files: &[FileChange], left_out: &HashSet<&str>) -> Vec<String> {
+    files
+        .iter()
+        .filter(|file| !left_out.contains(file.path.as_str()))
+        .flat_map(|file| file.old_path.iter().chain([&file.path]))
+        .cloned()
+        .collect()
 }
 
 /// Commit the staged changes, or amend the last commit.

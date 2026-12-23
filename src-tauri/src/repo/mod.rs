@@ -22,8 +22,11 @@ use crate::error::{Error, Result};
 pub use bisect::Bisect;
 pub use compare::{Comparison, MissingCommits, compare, missing};
 pub use conflicts::{ConflictKind, ConflictedFile, FixedWith, MAX_CONFLICT_BYTES};
-pub(crate) use conflicts::{count_marks, left_as_ours, mergeable_text, sides_swapped};
+pub(crate) use conflicts::{
+    count_marks, has_unfixed_conflicts, left_as_ours, mergeable_text, sides_swapped,
+};
 pub use details::{CommitDetails, CommitSignature, Person, SignatureStatus, details};
+pub(crate) use operation::operation_under_way;
 pub use operation::{
     EDITING_MARKER, EditingCommit, Operation, OperationKind, OperationProgress, editing,
 };
@@ -37,6 +40,7 @@ pub use snapshot::{
     CommitRow, Identity, LoadOptions, MAX_LIMIT, RepoSnapshot, RowKind, WORKTREE_ID, WslRepository,
     load, load_with,
 };
+pub(crate) use status::worktree_status;
 pub use status::{
     FileChange, FileStatus, NEW_FOLDER_FILES_LISTED, WorktreeStatus, submodules_as_before_editing,
     uncommitted_changes,

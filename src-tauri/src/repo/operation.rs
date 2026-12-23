@@ -70,6 +70,14 @@ pub enum OperationKind {
     Other,
 }
 
+/// Whether a merge, rebase, cherry-pick or revert is waiting to be continued or aborted. A
+/// bisect isn't stuck on anything: it has its own bar (see bisect.rs).
+pub(crate) fn operation_under_way(repo: &gix::Repository) -> bool {
+    use gix::state::InProgress;
+    repo.state()
+        .is_some_and(|state| !matches!(state, InProgress::Bisect))
+}
+
 /// A merge, rebase, cherry-pick or revert that is waiting to be continued or aborted.
 pub(crate) fn operation(repo: &gix::Repository) -> Option<Operation> {
     use gix::state::InProgress;

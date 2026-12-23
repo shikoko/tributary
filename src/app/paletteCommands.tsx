@@ -15,6 +15,7 @@ import {
   UserIcon,
   ViewIcon,
 } from "../components/Icons";
+import { canStageAll, filesToUnstage } from "../lib/conflictedFiles";
 import { labelledRows } from "../lib/refs";
 import { commandsFor, placeholdersOf, typedLine, type CustomCommand } from "../lib/customCommands";
 import { splitRemoteBranch } from "../menus";
@@ -78,8 +79,8 @@ export function paletteCommands(ctx: PaletteContext): Command[] {
     if (tab.path !== snapshot.path) add({ id: `tab:${tab.path}`, label: t("paletteCommands.switchToTabname", { tabName: tab.name }), group: t("paletteCommands.tab"), run: () => ctx.switchTab(tab.path) });
   }
   if (snapshot.worktree && canChange) {
-    add({ id: "stage-all", label: t("paletteCommands.stageAllChanges"), group: t("paletteCommands.changes"), run: () => run({ kind: "stageAll" }, { quiet: true }) });
-    add({ id: "unstage-all", label: t("paletteCommands.unstageAllChanges"), group: t("paletteCommands.changes"), run: () => run({ kind: "unstageAll" }, { quiet: true }) });
+    add({ id: "stage-all", label: t("paletteCommands.stageAllChanges"), group: t("paletteCommands.changes"), run: () => run({ kind: "stageAll" }, { quiet: true }) }, canStageAll(snapshot.worktree));
+    add({ id: "unstage-all", label: t("paletteCommands.unstageAllChanges"), group: t("paletteCommands.changes"), run: () => run({ kind: "unstageAll" }, { quiet: true }) }, filesToUnstage(snapshot.worktree).length > 0);
   }
   if (snapshot.operation && snapshot.operation.kind !== "other" && canChange) {
     add({ id: "continue", label: t("paletteCommands.continueTheKind", { kind: snapshot.operation.kind }), group: t("paletteCommands.inProgress"), run: () => run({ kind: "continueOperation" }) });

@@ -50,7 +50,7 @@ describe("what's loaded after an action", () => {
   it("is everything after any other", async () => {
     api.actionInfo.mockResolvedValue(info());
     const { run, load, loadChanges } = actions();
-    expect(await run({ kind: "unstageAll" })).toBe(true);
+    expect(await run({ kind: "discardAll" })).toBe(true);
     expect(load).toHaveBeenCalledExactlyOnceWith("/game", "refresh", 10_000);
     expect(loadChanges).not.toHaveBeenCalled();
   });

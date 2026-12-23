@@ -3,7 +3,7 @@ import type { ConflictedFile, FileChange, WorktreeStatus } from "../api";
 
 export const conflict = (path: string, more: Partial<ConflictedFile> = {}): ConflictedFile => ({ path, kind: "bothChanged", conflicts: null, fixed: null, ...more });
 
-const change = (path: string, status: FileChange["status"]): FileChange => ({ path, oldPath: null, status });
+export const change = (path: string, status: FileChange["status"]): FileChange => ({ path, oldPath: null, status });
 
 /**
  * Your changes while a merge is stopped: `conflicts`, and `staged` files that merged cleanly.

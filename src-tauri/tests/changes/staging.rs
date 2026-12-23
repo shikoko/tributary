@@ -6,6 +6,9 @@ use tributary_lib::repo;
 
 use crate::common::{TempRepo, run, with_identity};
 
+#[path = "staging/conflicts.rs"]
+mod conflicts;
+
 /// All of the repository as the app shows it: its uncommitted changes, and the rest.
 fn loaded(repo: &TempRepo) -> (serde_json::Value, serde_json::Value) {
     let snapshot = repo::load(repo.path(), 100, true).unwrap();

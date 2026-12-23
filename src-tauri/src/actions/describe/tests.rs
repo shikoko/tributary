@@ -295,7 +295,7 @@ fn says_which_actions_change_only_what_is_uncommitted() {
     for action in only {
         assert!(action.info().changes_only, "{action:?}");
     }
-    // Unstaging everything during a merge gives the merge up; discarding keeps a stash; a
+    // Unstaging everything forgets a squashed merge's message; discarding keeps a stash; a
     // commit is a new row.
     let more = [
         Action::UnstageAll,

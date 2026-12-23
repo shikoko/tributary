@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { RepoSnapshot } from "../api";
+import type { RepoSnapshot, WorktreeStatus } from "../api";
 import { DEFAULT_COLUMNS, type ColumnOptions } from "../components/commitList/layout";
 import type { CustomCommand } from "../lib/customCommands";
+import { change, conflict, mergeStatus } from "../test/conflicts";
 import { paletteCommands, type PaletteContext } from "./paletteCommands";
 import type { Preferences } from "./usePreferences";
 
@@ -19,14 +20,14 @@ const command = (more: Partial<CustomCommand>): CustomCommand => ({
   ...more,
 });
 
-function palette(list: CustomCommand[] | null, columnOptions: ColumnOptions = DEFAULT_COLUMNS) {
+function palette(list: CustomCommand[] | null, columnOptions: ColumnOptions = DEFAULT_COLUMNS, worktree: WorktreeStatus | null = null, canChange = true) {
   const calls: string[] = [];
   const saved: ColumnOptions[] = [];
   const ctx = {
     menus: [],
-    snapshot: { path: "/work/notebook", commits: [], unlisted: [], hiddenRefs: [], operation: null, worktree: null, user: null, remotes: ["origin"] } as unknown as RepoSnapshot,
+    snapshot: { path: "/work/notebook", commits: [], unlisted: [], hiddenRefs: [], operation: null, worktree, user: null, remotes: ["origin"] } as unknown as RepoSnapshot,
     tabs: [],
-    canChange: true,
+    canChange,
     localBranches: new Set<string>(),
     branchLabel: "main",
     focused: false,
@@ -97,5 +98,25 @@ describe("the branch labels' places in the command palette", () => {
     const { commands, saved } = palette(null, columns);
     commands.find((one) => one.label === "Branch labels under the message")!.run();
     expect(saved).toEqual([{ ...columns, labels: "under" }]);
+  });
+});
+
+describe("staging everything from the command palette", () => {
+  const offered = (worktree: WorktreeStatus | null, canChange = true) =>
+    palette(null, DEFAULT_COLUMNS, worktree, canChange).commands.filter((one) => one.group === "Changes").map((one) => one.label);
+  const staged = [change("a.ts", "modified")];
+  const unstaged = [change("b.ts", "untracked")];
+
+  it("is there only while something isn't staged, and unstaging only while something is", () => {
+    expect(offered({ staged, unstaged: [], conflicts: [] })).toEqual(["Unstage all changes"]);
+    expect(offered({ staged: [], unstaged, conflicts: [] })).toEqual(["Stage all changes"]);
+    expect(offered({ staged, unstaged, conflicts: [] })).toEqual(["Stage all changes", "Unstage all changes"]);
+    expect(offered(null)).toEqual([]);
+    expect(offered({ staged, unstaged, conflicts: [] }, false)).toEqual([]);
+  });
+
+  it("leaves conflicts out, fixed or not", () => {
+    expect(offered(mergeStatus([conflict("a.ts", { conflicts: 1 }), conflict("b.ts", { fixed: "theirs" })]))).toEqual([]);
+    expect(offered(mergeStatus([conflict("a.ts", { conflicts: 1 })], ["new.ts"]))).toEqual(["Unstage all changes"]);
   });
 });

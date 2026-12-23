@@ -10,6 +10,7 @@ use gix::state::InProgress;
 use serde::Serialize;
 use ts_rs::TS;
 
+use super::operation::operation_under_way;
 use crate::git::Git;
 
 /// Files bigger than this aren't fixed line by line in the app, or their conflicts counted.
@@ -74,6 +75,13 @@ pub(crate) fn sides_swapped(repo: &gix::Repository) -> bool {
     )
 }
 
+/// Whether `repo` has files with conflicts that aren't fixed yet, from a merge or the like, or
+/// from a stash.
+pub(crate) fn has_unfixed_conflicts(repo: &gix::Repository) -> bool {
+    repo.index_or_empty()
+        .is_ok_and(|index| index.entries().iter().any(|entry| entry.stage_raw() != 0))
+}
+
 /// The conflicted files of `repo`, whose index is `index`, and (while a merge or the like is
 /// going on) the ones already fixed, by their paths.
 pub(super) fn conflicted_files(
@@ -107,10 +115,9 @@ pub(super) fn conflicted_files(
         })
         .collect();
     // Asking git takes a moment, so only while there can be any.
-    let going_on = repo
-        .state()
-        .is_some_and(|state| !matches!(state, InProgress::Bisect));
-    if going_on && let Some(folder) = workdir {
+    if operation_under_way(repo)
+        && let Some(folder) = workdir
+    {
         for (path, stages) in fixed_stages(folder) {
             let Some(kind) = kind(&stages, swapped) else {
                 continue;
