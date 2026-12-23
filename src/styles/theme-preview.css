@@ -258,8 +258,14 @@
   white-space: nowrap;
 }
 
+.theme-scene-foot > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .theme-scene-tag {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--space-4);
   height: 20px;

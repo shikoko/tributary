@@ -189,6 +189,10 @@
   }
 
   .themes-dialog .theme-editor {
-    width: 304px;
+    width: 312px;
+  }
+
+  .themes-dialog .theme-editor-foot {
+    padding-inline: var(--space-12);
   }
 }

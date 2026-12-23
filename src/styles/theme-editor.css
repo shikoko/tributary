@@ -81,6 +81,12 @@
   font-weight: 600;
 }
 
+/* The note beside the heading goes under it where they don't fit on one line. */
+.theme-editor-colours h3:has(small) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
 .theme-editor-colours h3 small {
   color: var(--text-muted);
   font-size: var(--type-sm);
@@ -117,6 +123,7 @@
   font: inherit;
   font-size: var(--type-sm);
   font-weight: 400;
+  text-overflow: ellipsis;
 }
 
 /* One colour: its swatch, its name and its code. */
