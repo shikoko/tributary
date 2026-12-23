@@ -1,5 +1,5 @@
-// A stand-in for gh, for the tests of the scripts that publish betas (beta-channel.test.mjs,
-// betas.test.mjs): it keeps a repository's releases and its updates branch in a folder, and
+// A stand-in for gh, for the tests of the scripts that publish betas and releases
+// (beta-channel.test.mjs, betas.test.mjs, release.test.mjs): it keeps a repository's releases and its updates branch in a folder, and
 // answers as gh does, with GitHub's JSON on stdout, even for an error, which it then says on
 // stderr and fails.
 //
@@ -71,6 +71,7 @@ function api() {
   const release = (tag) => releases.find((other) => other.tag_name === tag && !other.draft) ?? fail(404, "Not Found");
 
   if (call === "GET releases") return answer([...releases].reverse(), jq);
+  if (call === "GET releases/latest") return answer(releases.filter((other) => !other.draft && !other.prerelease).at(-1) ?? fail(404, "Not Found"), jq);
   if (call.startsWith("GET releases/tags/")) return answer(release(path.slice("releases/tags/".length)), jq);
   if (call.startsWith("DELETE releases/")) {
     releases.splice(releases.findIndex((other) => String(other.id) === basename(path)), 1);
@@ -121,14 +122,14 @@ function api() {
 }
 
 function releaseCommand() {
-  const { flags, rest } = parse(args.slice(2), ["--repo", "--target", "--title", "--notes", "--notes-start-tag", "--pattern", "--dir"]);
+  const { flags, rest } = parse(args.slice(2), ["--repo", "--target", "--title", "--notes", "--notes-file", "--notes-start-tag", "--pattern", "--dir"]);
   const [tag, ...files] = rest;
   const release = releases.find((other) => other.tag_name === tag);
   const attach = (to) => {
     mkdirSync(at("files", tag), { recursive: true });
     for (const file of files) {
       const name = basename(file);
-      if (!to.assets.some((asset) => asset.name === name)) to.assets.push({ name });
+      if (!to.assets.some((asset) => asset.name === name)) to.assets.push({ name, browser_download_url: `https://github.com/o/r/releases/download/${tag}/${name}` });
       else if (!flags["--clobber"]) fail(422, `${name} already exists`);
       copyFileSync(file, at("files", tag, name));
     }
@@ -136,6 +137,7 @@ function releaseCommand() {
   };
   if (args[1] === "create") {
     const since = flags["--notes-start-tag"]?.[0];
+    const written = flags["--notes-file"] ? readFileSync(flags["--notes-file"][0], "utf8") : (flags["--notes"]?.[0] ?? "");
     const id = 1 + Math.max(0, ...releases.map((other) => other.id));
     const made = {
       id,
@@ -144,7 +146,7 @@ function releaseCommand() {
       draft: Boolean(flags["--draft"]),
       prerelease: Boolean(flags["--prerelease"]),
       created_at: createdAt(id),
-      body: `${flags["--notes"][0]}\n## What's Changed\n* since ${since}`,
+      body: flags["--generate-notes"] ? `${written}\n## What's Changed\n* since ${since}` : written,
       assets: [],
     };
     releases.push(made);

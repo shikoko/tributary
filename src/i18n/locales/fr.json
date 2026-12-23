@@ -1275,6 +1275,8 @@
   "updateDialog.downloadingPercent": "Téléchargement… {percent} %",
   "updateDialog.valueRestartingInstallsItAsSoon": "{value}Si vous redémarrez, la mise à jour s’installera dès la fin des commandes Git en cours. Vos onglets se rouvriront là où vous en étiez. Si vous choisissez « Plus tard », la mise à jour s’installera à la fermeture de Tributary.",
   "updateDialog.youHaveVersionCurrent": "Vous utilisez la version {current}. ",
+  "updateDialog.valueThePortableVersionDoesntUpdate": "{value}La version portable ne se met pas à jour automatiquement. Téléchargez la nouvelle version, fermez Tributary et remplacez les fichiers du programme par ceux de l’archive. Vos paramètres seront conservés.",
+  "updateDialog.download": "Télécharger",
   "aboutDialog.whatsNew": "Nouveautés",
   "aboutDialog.restartingWhenGitIsDone": "Redémarrage dès que Git aura terminé…",
   "aboutDialog.waitingForAGitCommandTo": "En attente de la fin d’une commande Git",

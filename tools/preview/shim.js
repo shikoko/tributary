@@ -10,7 +10,8 @@
 //                  number), their comments from conversations (by number), and the new
 //                  pull request dialog from newRequest; commenting, reviewing and merging
 //                  change those
-//   update         an update to offer, like { version: "0.2.0", notes: "…", date: null }
+//   update         an update to offer, like { version: "0.2.0", notes: "…", date: null };
+//                  with portable (its .zip's address), as the portable version is offered it
 //   updatedBy      how this copy gets new versions (an UpdatedBy): "itself", unless it's
 //                  "dnf", "dnfWithoutRepository" or "nothing", as About Tributary shows them
 //   github         a stand-in GitHub sign-in, like { account: null, browserSignIn: true },

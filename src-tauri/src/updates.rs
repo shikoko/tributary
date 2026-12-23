@@ -19,6 +19,11 @@
 //! the newest that's there for every system, which Macs read. Before there's a beta channel,
 //! the stable one is read instead. Turning betas off never goes back: an update is only ever
 //! newer than the version running.
+//!
+//! The portable version for Windows only says there's a newer one, and where to download it
+//! (`updates/portable.rs`).
+
+mod portable;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,9 +64,9 @@ fn endpoints(beta: bool, mac: bool) -> Option<Vec<tauri::Url>> {
     })
 }
 
-/// Whether this copy can install an update: on Linux, only an AppImage (which sets `APPIMAGE`
-/// to its own path) can.
-fn can_update() -> bool {
+/// Whether this copy looks for new versions: on Linux, only an AppImage (which sets `APPIMAGE`
+/// to its own path) does, as no other could install one.
+fn looks_for_updates() -> bool {
     !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some()
 }
 
@@ -69,7 +74,8 @@ fn can_update() -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum UpdatedBy {
-    /// Tributary itself: the Mac app, the Windows setup and the AppImage.
+    /// Tributary itself, which looks for them: the Mac app, the Windows setup and the AppImage
+    /// install them too, and the portable version says where to download them.
     Itself,
     /// dnf, from Tributary's COPR repository: installed from the .rpm, on a system with dnf,
     /// with the repository on.
@@ -86,7 +92,7 @@ const REPOSITORIES: &str = "/etc/yum.repos.d";
 
 /// How this copy gets new versions: see [`UpdatedBy`].
 pub fn updated_by() -> UpdatedBy {
-    if can_update() {
+    if looks_for_updates() {
         return UpdatedBy::Itself;
     }
     // The Flatpak is made from the .deb, and Flathub would update it, not dnf.
@@ -144,7 +150,7 @@ fn copr_repository_on(files: impl IntoIterator<Item = String>) -> bool {
     })
 }
 
-/// A newer version that can be installed.
+/// A newer version, to install or (for the portable version) to download.
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
@@ -157,6 +163,8 @@ pub struct UpdateInfo {
     pub date: Option<String>,
     /// Downloaded (and its signature checked), ready to install.
     pub ready: bool,
+    /// Where its .zip is, when this copy is the portable version: Tributary can't install it.
+    pub portable: Option<String>,
 }
 
 /// How far the download has got, sent as `update-progress` events.
@@ -191,14 +199,15 @@ fn found<R: Runtime>(app: &AppHandle<R>) -> std::sync::MutexGuard<'_, Found> {
 }
 
 /// Look for a newer version (a beta too, if `beta`). Remembers it for [`download`]; one
-/// already downloaded stays ready if it's still the newest.
+/// already downloaded stays ready if it's still the newest. The portable version is told where
+/// it is instead, and there's nothing to download here.
 pub async fn check<R: Runtime>(
     app: &AppHandle<R>,
     beta: bool,
 ) -> Result<Option<UpdateInfo>, Error> {
     // On Linux an update replaces the AppImage it runs from: a copy built from source, or
     // installed some other way, isn't offered one it couldn't install.
-    if !can_update() {
+    if !looks_for_updates() {
         return Ok(None);
     }
     let mut builder = app.updater_builder().timeout(Duration::from_secs(30));
@@ -221,6 +230,7 @@ pub async fn check<R: Runtime>(
         Err(tauri_plugin_updater::Error::ReleaseNotFound) => None,
         Err(e) => return Err(format!("Couldn't check for updates ({e})").into()),
     };
+    let portable = portable::is_portable();
     let mut found = found(app);
     let same = matches!((&found.update, &update), (Some(before), Some(now)) if before.version == now.version);
     if !same {
@@ -232,8 +242,9 @@ pub async fn check<R: Runtime>(
         notes: update.body.clone().filter(|notes| !notes.trim().is_empty()),
         date: update.date.map(|date| date.to_string()),
         ready: same && found.installer.is_some(),
+        portable: portable.then(|| portable::zip(update.download_url.as_str())),
     });
-    found.update = update;
+    found.update = update.filter(|_| !portable);
     Ok(info)
 }
 

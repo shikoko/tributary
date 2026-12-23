@@ -50,7 +50,7 @@ const signingJobs = Object.keys(jobs).filter((id) => steps(id).some((step) => st
 
 describe("the Windows jobs", () => {
   it("are the program, the installers and the setup, each signed before the next", () => {
-    expect(windowsJobs).toEqual(["windows", "windows-sign-program", "windows-installers", "windows-sign-installers", "windows-setup", "windows-sign-setup"]);
+    expect(windowsJobs.filter((id) => id !== "windows-portable")).toEqual(["windows", "windows-sign-program", "windows-installers", "windows-sign-installers", "windows-setup", "windows-sign-setup"]);
     expect(needs("windows-sign-program")).toContain("windows");
     expect(needs("windows-installers")).toContain("windows-sign-program");
     expect(needs("windows-sign-installers")).toContain("windows-installers");
@@ -67,7 +67,7 @@ describe("the Windows jobs", () => {
   it("are the only ones that build for Windows", () => {
     expect(jobs.mac.name).toBe("macOS");
     expect(jobs.linux.strategy.matrix.include.map((entry) => entry.name)).toEqual(["Linux", "Linux ARM"]);
-    for (const id of ["windows", "windows-installers", "windows-setup"]) {
+    for (const id of ["windows", "windows-portable", "windows-installers", "windows-setup"]) {
       expect(jobs[id].strategy.matrix.include.map(({ name, os, arch }) => [name, os, arch]), id).toEqual([
         ["Windows", "windows-latest", "x64"],
         ["Windows ARM", "windows-11-arm", "arm64"],
@@ -93,6 +93,8 @@ describe("the macOS and Linux jobs", () => {
 const WINDOWS_AND_LINUX = [
   "tributary-aarch64-pc-windows-msvc",
   "tributary-aarch64-unknown-linux-gnu",
+  "tributary-portable-arm64-windows-msvc",
+  "tributary-portable-x64-windows-msvc",
   "tributary-x86_64-pc-windows-msvc",
   "tributary-x86_64-unknown-linux-gnu",
 ];
@@ -249,6 +251,56 @@ describe("signing", () => {
     const setup = steps("windows-setup").find((step) => step.name === "Build the setup").run;
     expect(setup).toContain('"windows/setup/Tributary_${VERSION}_${{ matrix.arch }}-setup.exe"');
     expect(artifactConfiguration).toContain('path="*/Tributary_${version}_*-setup.exe"');
+  });
+});
+
+describe("the portable version for Windows", () => {
+  const job = jobs["windows-portable"];
+  const step = (name) => steps("windows-portable").find((step) => step.name === name);
+
+  it("is the program as it's signed, without a signing request of its own", () => {
+    expect(needs("windows-portable")).toContain("windows-sign-program");
+    expect(downloads("windows-portable")).toContainEqual({ name: "windows-program-signed", path: "windows/program" });
+    expect(step("Make the .zip").run).toContain("windows/program/${{ matrix.arch }}/tributary.exe $env:ZIP");
+    expect(signingJobs).not.toContain("windows-portable");
+    expect(artifactConfiguration).not.toContain("portable");
+  });
+
+  it("comes with the licences of what it's made with, as they were when it was built", () => {
+    expect(downloads("windows-portable").map(({ name }) => name)).toEqual(expect.arrayContaining(["windows-notices-x64", "windows-notices-arm64"]));
+    expect(read("portable-zip.ps1")).toContain("$Program, LICENSE, THIRD_PARTY_NOTICES.txt");
+  });
+
+  it("is named like the setup, which is how Tributary finds the newer one", () => {
+    const name = (text) => text.replaceAll("${{ needs.version.outputs.version }}", "V").replaceAll("${VERSION}", "V");
+    const setup = steps("windows-setup").find((step) => step.name === "Build the setup").run.match(/windows\/setup\/([^"]+-setup\.exe)/)[1];
+    const portable = read("../../src-tauri/src/updates/portable.rs");
+    const [, from] = portable.match(/strip_suffix\("([^"]+)"\)/);
+    const [, to] = portable.match(/format!\("\{start\}([^"]+)"\)/);
+    expect(name(setup).endsWith(from)).toBe(true);
+    expect(name(job.env.ZIP)).toBe(`windows/portable/${name(setup).replace(from, to)}`);
+  });
+
+  it("is started, unpacked, before it's kept", () => {
+    const names = steps("windows-portable").map((step) => step.name ?? step.uses);
+    expect(names.indexOf("Make the .zip")).toBeLessThan(names.indexOf("Unpacked, it starts"));
+    expect(names.indexOf("Unpacked, it starts")).toBeLessThan(names.indexOf("actions/upload-artifact@v7"));
+    expect(step("Unpacked, it starts").run).toBe(".github/scripts/portable-starts.ps1 $env:ZIP");
+    // By its own window's title: Tributary has an invisible one too, there before it.
+    const [{ title }] = JSON.parse(read("../../src-tauri/tauri.conf.json")).app.windows;
+    expect(read("portable-starts.ps1")).toContain(`Test-Window $tributary.Id "${title}"`);
+  });
+
+  it("is told from an installed copy by the uninstaller, which the installers' own check looks for", () => {
+    const [, uninstaller] = read("../../src-tauri/src/updates/portable.rs").match(/const UNINSTALLER: &str = "([^"]+)"/);
+    const check = steps("windows-installers").find((step) => step.name === "What it installs has its uninstaller beside it").run;
+    expect(check).toContain(`test -f "$RUNNER_TEMP/installed/${uninstaller}"`);
+    // And nothing puts it in the .zip.
+    expect(read("portable-zip.ps1")).not.toContain(uninstaller);
+  });
+
+  it("is in every beta and release, which wait for it", () => {
+    for (const id of ["beta", "release"]) expect(needs(id), id).toContain("windows-portable");
   });
 });
 

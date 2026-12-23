@@ -3,9 +3,12 @@ import type { Updates } from "../lib/updates";
 import { DownloadIcon } from "./Icons";
 import { t } from "../i18n";
 
-/** Once a new version is downloaded (or the download failed, to try again): opens the update window. */
+/**
+ * Once a new version is downloaded (or the download failed, to try again), or there's one for
+ * the portable version to download: opens the update window.
+ */
 export function UpdatePill({ updates, onShow }: { updates: Updates; onShow: () => void }) {
-  if (!updates.available || !(updates.ready || updates.error?.step === "download")) return null;
+  if (!updates.available || !(updates.ready || updates.available.portable || updates.error?.step === "download")) return null;
   return (
     <button
       className="update-pill"

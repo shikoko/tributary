@@ -1,7 +1,8 @@
 name: Build
 
 # The installers for macOS and Windows, and an AppImage for Linux, signed for automatic updates,
-# and an .rpm for Fedora, which dnf updates from Tributary's COPR repository (fedora/):
+# an .rpm for Fedora, which dnf updates from Tributary's COPR repository (fedora/), and a
+# portable version for Windows:
 # - on every merge into develop, as a beta of the next version, like 0.3.0-beta.4: published
 #   as a GitHub pre-release once the Windows and Linux files are built, and offered to the
 #   copies of Tributary that get betas (through the beta channels,
@@ -270,9 +271,9 @@ jobs:
 
   # On Windows, what people download is Tributary's own setup: a window in the app's style
   # that carries two installers for the app (just for you, and for everyone on the PC) and
-  # runs one silently. It's also what the automatic updates download, and it's the only Windows
-  # file in the release. It's made in three layers, each put inside the next, for x64 and for
-  # ARM:
+  # runs one silently. It's also what the automatic updates download. (The release's other
+  # Windows file is the portable version, a .zip of the program: Windows portable, below.)
+  # It's made in three layers, each put inside the next, for x64 and for ARM:
   #   1. the program and its uninstall window (Windows, Windows ARM: this job);
   #   2. the two installers made around them (Windows installers, Windows ARM installers);
   #   3. the setup that carries the installers (Windows setup, Windows ARM setup).
@@ -293,7 +294,8 @@ jobs:
       cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     # The program took 14 minutes at most; built without its cache it can take twice that.
     timeout-minutes: 45
-    strategy:
+    # The same for every Windows job with one for each processor.
+    strategy: &windows
       fail-fast: false
       matrix:
         include:
@@ -313,13 +315,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
+      - &node
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
 
       # The Rust in rust-toolchain.toml, and the target this build makes programs for.
-      - name: Rust
+      - &rust
+        name: Rust
         shell: bash
         run: |
           rustup toolchain install
@@ -432,6 +436,58 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The portable version, for people who can't install programs or would rather not: a .zip of
+  # the program the installers carry and the licences, to unpack and run from any folder. What's
+  # in it is signed already when this build signs, so it needs no signing request of its own.
+  # It's checked as someone gets it, on x64 and on ARM: unpacked, its window opens.
+  windows-portable:
+    name: ${{ matrix.name }} portable
+    needs: [version, windows-sign-program]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    # For the attestation (below), as for the other systems' installers.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    strategy: *windows
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      ZIP: windows/portable/Tributary_${{ needs.version.outputs.version }}_${{ matrix.arch }}-portable.zip
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-program-signed
+          path: windows/program
+
+      # In place of the copy in the repository.
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-notices-${{ matrix.arch }}
+
+      - name: Make the .zip
+        run: .github/scripts/portable-zip.ps1 windows/program/${{ matrix.arch }}/tributary.exe $env:ZIP
+
+      - name: Unpacked, it starts
+        run: .github/scripts/portable-starts.ps1 $env:ZIP
+
+      - name: Attest where it came from
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ env.ZIP }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tributary-portable-${{ matrix.arch }}-windows-msvc
+          path: ${{ env.ZIP }}
+          if-no-files-found: error
+
   # The two installers for the program: just for you (in your own folder), and for everyone on
   # the PC (in Program Files).
   windows-installers:
@@ -439,37 +495,17 @@ jobs:
     needs: [version, windows-sign-program]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    # The same as the program's (above).
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-            arch: x64
-          - name: Windows ARM
-            os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            arch: arm64
+    strategy: *windows
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
+      - *node
 
-      # Tauri's command line asks cargo where the program is: the Rust in rust-toolchain.toml,
-      # and the target this build makes programs for.
-      - name: Rust
-        shell: bash
-        run: |
-          rustup toolchain install
-          rustup target add ${{ matrix.target }}
+      # Tauri's command line asks cargo where the program is.
+      - *rust
 
       - name: Install dependencies
         run: npm ci
@@ -519,6 +555,16 @@ jobs:
             --config '{"bundle":{"createUpdaterArtifacts":false,"windows":{"nsis":{"installMode":"perMachine"}}}}'
           mv "$(ls "$bundle"/*-setup.exe)" "$work/everyone.exe"
           ls -l "$work"
+
+      # Tributary takes a copy without an uninstaller beside it for the portable version, which
+      # doesn't update itself (src-tauri/src/updates/portable.rs).
+      - name: What it installs has its uninstaller beside it
+        env:
+          MSYS_NO_PATHCONV: "1"
+        run: |
+          windows/installers/just-me.exe /S "/D=$(cygpath -w "$RUNNER_TEMP/installed")"
+          ls -l "$RUNNER_TEMP/installed"
+          test -f "$RUNNER_TEMP/installed/tributary.exe" && test -f "$RUNNER_TEMP/installed/uninstall.exe"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -577,36 +623,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     # The setup took 2 minutes; built without its cache, about 10.
     timeout-minutes: 30
-    # The same as the program's (above).
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-            arch: x64
-          - name: Windows ARM
-            os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            arch: arm64
+    strategy: *windows
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
+      - *node
 
-      # The Rust in rust-toolchain.toml, and the target this build makes programs for.
-      - name: Rust
-        shell: bash
-        run: |
-          rustup toolchain install
-          rustup target add ${{ matrix.target }}
+      - *rust
 
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -665,10 +691,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
+      - *node
 
       - name: Install dependencies
         run: npm ci
@@ -892,7 +915,7 @@ jobs:
   beta:
     name: Beta (Windows and Linux)
     if: github.ref == 'refs/heads/develop'
-    needs: [version, linux, windows-sign-setup]
+    needs: [version, linux, windows-portable, windows-sign-setup]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -968,7 +991,7 @@ jobs:
   # beta channels point at it too. It waits for every system, the Mac too.
   release:
     if: github.ref == 'refs/heads/main'
-    needs: [version, mac, linux, windows-sign-setup]
+    needs: [version, mac, linux, windows-portable, windows-sign-setup]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -985,52 +1008,18 @@ jobs:
       - name: Gather the installers
         run: .github/scripts/gather-installers.sh artifacts installers
 
-      # A draft left by an earlier try at this version is replaced (drafts aren't public and
-      # have no tag yet). A version that's already been published is left alone.
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.version.outputs.version }}
-        run: |
-          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$TAG\") | {id, draft}]")
-          if [ "$(jq '[.[] | select(.draft | not)] | length' <<<"$existing")" != 0 ]; then
-            echo "::error::$TAG has already been released."
-            exit 1
-          fi
-          for id in $(jq -r '.[].id' <<<"$existing"); do
-            echo "Replacing the earlier draft of $TAG"
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
-          done
-          # The notes written for this version (with their pictures), or else GitHub's list of
-          # what was merged.
-          notes=(--generate-notes)
-          if [ -f "docs/release-notes/$TAG.md" ]; then
-            node .github/scripts/release-notes.mjs "$GITHUB_REPOSITORY" "$GITHUB_SHA" "docs/release-notes/$TAG.md" release-notes.md
-            notes=(--notes-file release-notes.md)
-          fi
-          gh release create "$TAG" installers/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --draft \
-            "${notes[@]}" \
-            --title "Tributary $TAG"
+        run: .github/scripts/draft-release.sh "$TAG" installers
 
       # latest.json tells Tributary about the new version once the draft is published.
       - name: Add the update manifest
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.version.outputs.version }}
-        run: |
-          # The draft's notes and the names GitHub gave its files.
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
-            --jq "[.[] | select(.tag_name == \"$TAG\")][0] | {body, assets: [.assets[] | {name}]}" \
-            > release.json
-          node .github/scripts/latest-json.mjs "$GITHUB_REPOSITORY" "$TAG" release.json installers latest.json "docs/release-notes/$TAG.md"
-          if [ ! -f latest.json ]; then
-            echo "::error::No latest.json (the installers aren't signed for updates): $TAG is left as a draft."
-            exit 1
-          fi
-          gh release upload "$TAG" latest.json --repo "$GITHUB_REPOSITORY"
+        run: .github/scripts/add-latest-json.sh "$TAG" installers latest.json
 
       # Published with its latest.json in place: from now on, everyone is offered it.
       - name: Publish the release
