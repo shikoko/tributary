@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach } from "vitest";
 import type { CommitRow } from "../api";
 
-export { act, render, screen, waitFor, within } from "@testing-library/react";
+export { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 
 // Each test starts on an empty page.
 afterEach(cleanup);
