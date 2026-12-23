@@ -201,6 +201,14 @@ export const DownloadIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** An arrow up and out of a box: sharing something with other people. */
+export const ShareIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 10V2.25M4.75 5.5 8 2.25l3.25 3.25" />
+    <path d="M3 8.5v3.75a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5V8.5" />
+  </Icon>
+);
+
 /** A clock, for what happens at a set time (Fetch latest). */
 /** Three quarters of a circle: something running, turned by its CSS (a pull request's checks). */
 export const SpinnerIcon = (p: IconProps) => (

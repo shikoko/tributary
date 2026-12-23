@@ -18,7 +18,7 @@ import { GitHubSignInDialog } from "../components/GitHubSignInDialog";
 import { GitLabSignInDialog } from "../components/GitLabSignInDialog";
 import { ForgejoSignInDialog } from "../components/ForgejoSignInDialog";
 import { BitbucketSignInDialog } from "../components/BitbucketSignInDialog";
-import { FolderIcon } from "../components/Icons";
+import { FolderIcon, PaletteIcon } from "../components/Icons";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { ShortcutsDialog } from "../components/ShortcutsDialog";
 import { Toast, type ToastMessage } from "../components/Toast";
@@ -41,6 +41,8 @@ import type { ContextMenuState } from "./useMenus";
 import type { Overlays } from "./useOverlays";
 import type { Preferences } from "./usePreferences";
 import { ThemeContext } from "./useAppearance";
+import type { SharedThemes } from "./useSharedThemes";
+import type { Dropping } from "./useWindowEvents";
 import { t } from "../i18n";
 
 interface Props {
@@ -75,11 +77,13 @@ interface Props {
   commandRepository: CommandRepository | null;
   /** The open repository's website, like "GitHub", for the pictures of its menus. */
   commandSite: string;
+  /** Themes other people shared, waiting to be added. */
+  sharedThemes: SharedThemes;
   toast: ToastMessage | null;
   notify: (toast: ToastMessage) => void;
   hideToast: () => void;
-  /** A folder is being dragged over the window. */
-  dropping: boolean;
+  /** What's being dragged over the window, if anything is. */
+  dropping: Dropping | null;
 }
 
 /** An identity being made or changed, in its window. */
@@ -243,7 +247,19 @@ export function AppOverlays(props: Props) {
           }}
         />
       )}
-      {open.themes && <ThemesDialog stored={preferences.appearance} theme={theme} onChange={preferences.setAppearance} onClose={() => hide("themes")} />}
+      {open.themes && (
+        <ThemesDialog
+          stored={preferences.appearance}
+          theme={theme}
+          shared={props.sharedThemes}
+          onChange={preferences.setAppearance}
+          notify={notify}
+          onClose={() => {
+            hide("themes");
+            props.sharedThemes.clear();
+          }}
+        />
+      )}
       {props.identityEdit && (
         <IdentityDialog
           // A fresh window for each identity.
@@ -387,8 +403,8 @@ export function AppOverlays(props: Props) {
       )}
       {props.dropping && (
         <div className="drop-overlay">
-          <FolderIcon size={28} />
-          <span>{t("appOverlays.dropAFolderToOpenIt")}</span>
+          {props.dropping === "theme" ? <PaletteIcon size={28} /> : <FolderIcon size={28} />}
+          <span>{props.dropping === "theme" ? t("appOverlays.dropTheThemeToSeeIt") : t("appOverlays.dropAFolderToOpenIt")}</span>
         </div>
       )}
       {props.toast && <Toast toast={props.toast} onDone={props.hideToast} />}

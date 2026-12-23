@@ -1,10 +1,11 @@
 // What goes on without being asked, while the app is open: changes made elsewhere picked up
-// (the window coming back, the repository changing on disk), folders dropped on the window or
+// (the window coming back, the repository changing on disk), what's dropped on the window, folders
 // opened from Explorer, local history, the scheduled and background fetches, forks synced, and
 // the history loaded again when what's wanted of it changes. Called by App, with what it has made.
 import { useEffect, useRef } from "react";
 import type { RepoSnapshot } from "../api";
 import { isPatchFile } from "../lib/patches";
+import { isThemeFile } from "../lib/themes/text";
 import type { useLfsLocks } from "../lib/locks";
 import type { usePullRequests } from "../lib/pullRequests";
 import type { OpenDialog } from "../menus";
@@ -15,7 +16,7 @@ import { useBackgroundFetch } from "./useBackgroundFetch";
 import { useLocalHistory } from "./useLocalHistory";
 import { useScheduledFetch } from "./useScheduledFetch";
 import { useForkServers, useForkSync } from "./useForkSync";
-import { useActivityLog, useFolderDrop, useOpenFolder, useWindowFocus } from "./useWindowEvents";
+import { useActivityLog, useDrop, useOpenFolder, useWindowFocus } from "./useWindowEvents";
 import { useOutsideChanges } from "./useOutsideChanges";
 import type { useWorkspaces } from "./useWorkspaces";
 import type { Actions } from "./useActions";
@@ -46,13 +47,15 @@ interface Parts {
   setToast: (toast: ToastMessage) => void;
   /** Show your forks, over the commit list. */
   showForks: () => void;
+  /** Show the themes in these files, in the Themes window. */
+  openThemes: (files: string[]) => Promise<void>;
 }
 
 /**
- * The background work. Returns the Activity panel's log, whether a folder is being dragged over
+ * The background work. Returns the Activity panel's log, what's being dragged over
  * the window, Fetch latest now, the servers forks are synced on, and the tabs with news.
  */
-export function useBackgroundWork({ snapshot, repoPath, preferences, firstParentOnly, dialog, setDialog, running, act, repo, selection, highlight, lfs, prs, workspaces, wantedOnly, setToast, showForks }: Parts) {
+export function useBackgroundWork({ snapshot, repoPath, preferences, firstParentOnly, dialog, setDialog, running, act, repo, selection, highlight, lfs, prs, workspaces, wantedOnly, setToast, showForks, openThemes }: Parts) {
   // The latest state, for timers and window events that outlive a render.
   const latest = useRef({ snapshot, dialog, running, refresh: repo.refresh });
   latest.current = { snapshot, dialog, running, refresh: repo.refresh };
@@ -65,7 +68,9 @@ export function useBackgroundWork({ snapshot, repoPath, preferences, firstParent
   // A folder dropped onto the window opens; a patch file is offered to apply. Coming back to
   // the window picks up changes made elsewhere (a commit in the terminal, an edit in the editor).
   const activity = useActivityLog();
-  const dropping = useFolderDrop((path) => {
+  const dropping = useDrop((path) => {
+    // A theme is shown in the Themes window, over anything that's open.
+    if (isThemeFile(path)) return void openThemes([path]);
     if (latest.current.dialog) return;
     if (isPatchFile(path) && latest.current.snapshot && !latest.current.snapshot.bare) setDialog({ kind: "applyPatch", file: path });
     else repo.load(path, "open");

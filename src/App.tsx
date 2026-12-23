@@ -62,6 +62,7 @@ import { blankIdentity } from "./lib/identities";
 import { useLoadedAgain } from "./app/useLoadedAgain";
 import { useSearch } from "./app/useSearch";
 import { useSelection } from "./app/useSelection";
+import { useSharedThemes } from "./app/useSharedThemes";
 import { useTabs } from "./app/useTabs";
 import { useWorkspaces } from "./app/useWorkspaces";
 import { useWorktrees } from "./app/useWorktrees";
@@ -89,6 +90,7 @@ export default function App() {
   // Stable, so the message's timer doesn't start over when the app re-renders.
   const hideToast = useCallback(() => setToast(null), []);
   const showOverlay = overlays.show;
+  const sharedThemes = useSharedThemes(useCallback(() => showOverlay("themes"), [showOverlay]), setToast);
   const loadedAgain = useLoadedAgain(() => showOverlay("diagnostics"));
   /** The repository dialog that's open (the clone dialog shows on the start screen too). */
   const [dialog, setDialog] = useState<OpenDialog>(null);
@@ -301,7 +303,7 @@ export default function App() {
   // A new version: said once it's ready to install (or if it couldn't be downloaded).
   const showUpdate = useCallback(() => showOverlay("update"), [showOverlay]);
   useUpdateNotice(updates, setToast, showUpdate);
-  const { activity, dropping, fetchLatestNow, forkServers, tabNews } = useBackgroundWork({ snapshot, repoPath, preferences, firstParentOnly, dialog, setDialog, running, act, repo, selection, highlight, lfs, prs, workspaces, wantedOnly, setToast, showForks });
+  const { activity, dropping, fetchLatestNow, forkServers, tabNews } = useBackgroundWork({ snapshot, repoPath, preferences, firstParentOnly, dialog, setDialog, running, act, repo, selection, highlight, lfs, prs, workspaces, wantedOnly, setToast, showForks, openThemes: sharedThemes.openFiles });
   const zoomBy = useZoom(preferences.zoom, preferences.setZoom);
 
   // Each recent commit's CI, for the dots in the list.
@@ -460,6 +462,7 @@ export default function App() {
             customCommands={customCommands}
             commandRepository={snapshot ? commandRepository(snapshot) : null}
             commandSite={snapshot ? siteOf(snapshot) : "GitHub"}
+            sharedThemes={sharedThemes}
             toast={toast}
             notify={setToast}
             hideToast={hideToast}

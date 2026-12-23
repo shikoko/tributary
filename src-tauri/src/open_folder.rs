@@ -2,12 +2,14 @@
 //! `windows/hooks.nsh`), or `tributary <folder>` on a command line, start it with the folder.
 //! When Tributary is already running, the copy just started hands its folders to the running
 //! one, which opens them and comes to the front, and quits (the single-instance plugin, in
-//! `lib.rs`).
+//! `lib.rs`). A theme's file it's started with goes the same way (`theme_files`).
 
 use std::path::Path;
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager};
+
+use crate::theme_files;
 
 /// The folders this start was asked to open, until the window asks for them.
 static STARTED_WITH: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -36,11 +38,13 @@ pub fn folders_in(args: impl IntoIterator<Item = String>) -> Vec<String> {
         .collect()
 }
 
-/// Notes the folders this start of Tributary was asked to open, for the window to open once
-/// it's ready (`take`).
+/// Notes the folders and themes this start of Tributary was asked to open, for the window to
+/// open once it's ready (`take`).
 pub fn note_start() {
     let folders = folders_in(std::env::args());
     *STARTED_WITH.lock().unwrap_or_else(|e| e.into_inner()) = folders;
+    let cwd = std::env::current_dir().unwrap_or_default();
+    theme_files::ask(theme_files::in_args(std::env::args(), &cwd));
 }
 
 /// The folders this start was asked to open, once: the window asks as it opens.
@@ -48,12 +52,18 @@ pub fn take() -> Vec<String> {
     std::mem::take(&mut *STARTED_WITH.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-/// Tributary was started again with `args` while running: their folders open here, and the
-/// window comes to the front.
-pub fn another_start(app: &AppHandle, args: Vec<String>) {
+/// Tributary was started again with `args`, in `cwd`, while running: their folders and themes
+/// open here, and the window comes to the front.
+pub fn another_start(app: &AppHandle, args: Vec<String>, cwd: &str) {
+    theme_files::ask_now(app, theme_files::in_args(args.clone(), Path::new(cwd)));
     for folder in folders_in(args) {
         let _ = app.emit(EVENT, folder);
     }
+    come_forward(app);
+}
+
+/// Brings the window to the front.
+pub fn come_forward(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();

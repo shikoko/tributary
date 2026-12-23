@@ -2,8 +2,9 @@
 Type=Application
 Name=Tributary
 Comment=A fast, friendly git client, with first-class Git LFS, locks and art diffs
-Exec=tributary-flatpak
+Exec=tributary-flatpak %F
 Icon=io.github.shikoko.tributary
 Terminal=false
 Categories=Development;RevisionControl;
+MimeType=application/x-tributary-theme;
 Keywords=git;version control;lfs;

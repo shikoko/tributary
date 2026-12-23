@@ -849,6 +849,8 @@ export type Commands = {
   branch_move: { args: { path: string; branch: string; to: string }; returns: BranchMove };
   save_settings_file: { args: { file: string; text: string }; returns: void };
   read_settings_file: { args: { file: string }; returns: string };
+  save_theme_file: { args: { file: string; text: string }; returns: void };
+  read_theme_file: { args: { file: string }; returns: string };
   export_settings_to_repository: { args: { url: string; contents: string }; returns: string };
   import_settings_from_repository: { args: { url: string }; returns: string };
   change_request: {
@@ -1027,6 +1029,7 @@ export type Commands = {
   report_problem: { args: { what: string }; returns: string | null };
   take_loaded_again: { args: Record<string, never>; returns: boolean };
   startup_folders: { args: Record<string, never>; returns: Array<string> };
+  themes_to_open: { args: Record<string, never>; returns: Array<string> };
   action_info: { args: { action: Action }; returns: ActionInfo };
   cancel_action: { args: { path?: string | null }; returns: boolean };
   activity_log: { args: Record<string, never>; returns: Array<LogEntry> };

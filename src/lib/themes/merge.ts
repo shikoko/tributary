@@ -1,5 +1,6 @@
-// Bringing in themes made on another computer: they're added to the ones made on this one.
+// Bringing in themes made on another computer, or by someone else: they're added to the ones made on this one.
 import type { Appearance } from "../appearance";
+import { chooseTheme, type Changed } from "./change";
 import { freeId, ownThemes, unusedName } from "./own";
 import type { OwnTheme } from "./types";
 
@@ -52,4 +53,16 @@ export function importAppearance(here: unknown, imported: unknown): Partial<Appe
     if (id !== undefined) next[slot] = ids.get(id) ?? id;
   }
   return next;
+}
+
+/** The theme of yours with the same colours as `theme`, if there's one. */
+export const sameTheme = (appearance: Appearance, theme: OwnTheme) => appearance.ownThemes.find((own) => coloursOf(own) === coloursOf(theme));
+
+/** Add a theme someone shared to yours, and use it. One that's there already is used, not added again. */
+export function addTheme(appearance: Appearance, theme: OwnTheme): Changed {
+  const same = sameTheme(appearance, theme);
+  if (same) return { appearance: chooseTheme(appearance, same.id), id: same.id };
+  const { themes, ids } = mergeThemes(appearance.ownThemes, [theme]);
+  const id = ids.get(theme.id)!;
+  return { appearance: chooseTheme({ ...appearance, ownThemes: themes }, id), id };
 }

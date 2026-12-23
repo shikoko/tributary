@@ -63,6 +63,25 @@ pub async fn read_settings_file(file: String) -> Result<String> {
     .await
 }
 
+/// Save a theme's text to `file`, chosen by the user.
+#[tauri::command]
+pub async fn save_theme_file(file: String, text: String) -> Result<()> {
+    blocking(move || crate::theme_files::save(&file, &text)).await
+}
+
+/// Read a theme's text from `file`: chosen, dropped on the window or double-clicked.
+#[tauri::command]
+pub async fn read_theme_file(file: String) -> Result<String> {
+    blocking(move || crate::theme_files::read(&file)).await
+}
+
+/// The theme files Tributary was asked to open since the last time: the window asks as it
+/// starts, and when it hears `theme_files::EVENT`.
+#[tauri::command]
+pub fn themes_to_open() -> Vec<String> {
+    crate::theme_files::take()
+}
+
 /// Export the settings (their JSON) to a git repository of your own: committed and pushed.
 #[tauri::command]
 pub async fn export_settings_to_repository(url: String, contents: String) -> Result<String> {

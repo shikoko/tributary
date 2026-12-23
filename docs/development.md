@@ -303,6 +303,7 @@ The Website workflow (`.github/workflows/website.yml`) publishes it on GitHub Pa
 | `src-tauri/src/locks.rs` | Lists Git LFS file locks, telling yours from everyone else's |
 | `src-tauri/src/diagnostics.rs` | What **Copy Diagnostics** shows |
 | `src-tauri/src/data_folder.rs` | The portable version for Windows: keeps the settings, the window's place, the log and authors' pictures in the `data` folder beside it |
+| `src-tauri/src/theme_files.rs` | `.tributary-theme` files (a theme someone made, as text): saves and reads them, and opens the ones that are double-clicked. The installers give Tributary the ending: `fileAssociations` in `tauri.conf.json`, with the type's description for Linux in `src-tauri/linux/` and its icon for Windows in `windows/hooks.nsh`. What's in a file is written and read by `src/lib/themes/text.ts`; a theme that's opened waits in `src/app/useSharedThemes.tsx` until it's added |
 | `src-tauri/src/problems.rs` | The problems log (panics in the Rust side, the window's errors, its web content process stopping), and copies of macOS's crash reports. Work in the interface with nowhere on screen to say it failed (local history's snapshots, watching a repository, answering git, a cancel) keeps its error there too, with `keepFailure()` in `src/lib/problems.ts`, rather than dropping it |
 | `src-tauri/src/web_content.rs` | Loads the window again when its web content process stops (WebKit's on macOS and Linux, WebView2's on Windows), which empties it |
 | `src-tauri/src/links.rs` | Turns remote addresses into web pages (GitHub, GitLab, …) |
@@ -334,5 +335,7 @@ python3 tools/icons/draw.py
 ```bash
 node tools/icons/render.mjs
 ```
+
+A `.tributary-theme` file has an icon too, `src-tauri/icons/theme-file.svg`: Linux shows it as it is, and `node tools/icons/theme-file.mjs` makes the `.ico` Windows shows from it. A Mac puts the app's icon on a page by itself.
 
 The in-app logo (`Logo` in `src/components/iconSet/logo.tsx`, which the loading animation in `Loader.tsx` also draws from) is the same drawing, with or without its tile, and so are the Windows setup's (`src-tauri/setup/ui/art.ts`) and the website's (`site/assets/logo.svg`, and the marks in `site/index.html`); change them together.

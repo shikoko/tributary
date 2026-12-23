@@ -34,6 +34,11 @@
   !insertmacro TributaryExplorerMenu "Software\Classes\Directory\shell\Tributary"
   !insertmacro TributaryExplorerMenu "Software\Classes\Directory\Background\shell\Tributary"
 
+  ; The picture of a .tributary-theme file: a page with Tributary's mark (drawn as theme-file.svg).
+  ; The installer has just made the type, by the name tauri.conf.json's fileAssociations gives
+  ; it, with Tributary's own icon. Uninstalling removes it all.
+  WriteRegStr SHCTX "Software\Classes\Tributary theme\DefaultIcon" "" "$INSTDIR\theme-file.ico"
+
   ; Until 0.19 the installer named its publisher `github` (from Tributary's identifier), and
   ; kept the install folder under Software\github\Tributary. It's Software\Bogdan Roatis\Tributary
   ; now, so the old key goes. Only Tributary's own key: Software\github may hold other programs'.

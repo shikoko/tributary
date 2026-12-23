@@ -45,6 +45,7 @@ pub mod since;
 mod site;
 mod spelling;
 pub mod textures;
+pub mod theme_files;
 pub mod unreal;
 pub mod updates;
 pub mod watch;
@@ -70,8 +71,8 @@ pub fn run() {
     // the new copy hands its folders to the running one and quits. It's the first plugin, so
     // the new copy does nothing else first.
     let builder =
-        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            open_folder::another_start(app, args);
+        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            open_folder::another_start(app, args, &cwd);
         }));
     // The window is loaded again when its web content process stops, which empties it. On Linux
     // and Windows, `web_content::watch` listens for it, once there's a window.
@@ -140,6 +141,14 @@ pub fn run() {
             // A downloaded update that wasn't restarted for is installed as Tributary quits.
             if let tauri::RunEvent::Exit = event {
                 updates::install_on_quit(app);
+            }
+            // A Mac doesn't start the app with the file that was double-clicked: it tells it,
+            // as it starts or while it's running.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                let files = urls.iter().filter_map(|url| url.to_file_path().ok());
+                theme_files::ask_now(app, files.collect());
+                open_folder::come_forward(app);
             }
         }),
         // Nothing to show a window with: say why on the console, as the process ends.
