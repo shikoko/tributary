@@ -75,3 +75,42 @@ describe("the other labels", () => {
     expect(startsWithIcon(screen.getByText("main").closest(".ref-pill")!, tick)).toBe(true);
   });
 });
+
+describe("the label the pointer is on", () => {
+  const labels = (names: string[], onHoverPill: (pill: unknown) => void) => <RefPills refs={names.map((name) => ref("branch", name))} color="#ffad1f" onHoverPill={onHoverPill} />;
+  const said = (onHoverPill: ReturnType<typeof vi.fn>) => onHoverPill.mock.calls.map(([pill]) => (pill as { name: string } | null)?.name ?? null);
+
+  it("is said as the pointer reaches it, and as it leaves", async () => {
+    const onHoverPill = vi.fn();
+    render(labels(["develop"], onHoverPill));
+    const you = person();
+    await you.hover(screen.getByText("develop"));
+    expect(said(onHoverPill)).toEqual(["develop"]);
+    await you.unhover(screen.getByText("develop"));
+    expect(said(onHoverPill)).toEqual(["develop", null]);
+  });
+
+  it("is left when it goes from under the pointer, by whoever listens by then", async () => {
+    const before = vi.fn();
+    const after = vi.fn();
+    const { rerender } = render(labels(["develop", "feature/export"], before));
+    await person().hover(screen.getByText("develop"));
+    rerender(labels(["develop", "feature/export"], after));
+    expect(said(after)).toEqual([]);
+    rerender(labels(["feature/export"], after));
+    expect(said(before)).toEqual(["develop"]);
+    expect(said(after)).toEqual([null]);
+  });
+
+  it("isn't said to be left when a label the pointer isn't on goes", async () => {
+    const onHoverPill = vi.fn();
+    const { rerender, unmount } = render(labels(["develop", "feature/export"], onHoverPill));
+    const you = person();
+    await you.hover(screen.getByText("develop"));
+    rerender(labels(["develop"], onHoverPill));
+    expect(said(onHoverPill)).toEqual(["develop"]);
+    await you.unhover(screen.getByText("develop"));
+    unmount();
+    expect(said(onHoverPill)).toEqual(["develop", null]);
+  });
+});

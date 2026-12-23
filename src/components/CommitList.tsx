@@ -8,6 +8,7 @@ import type { SelectHow } from "../lib/selection";
 import { ThemeContext } from "../app/useAppearance";
 import { GraphColoursContext } from "../app/useGraphColours";
 import { lanesOf, laneTips, type LaneLabel } from "../lib/lanes";
+import { BackToTop } from "./commitList/BackToTop";
 import { useGraphCanvas } from "./commitList/canvases";
 import { FOOTER_HEIGHT, GRAPH_PADDING, labelsUnderMessage, laneWidthFor, rowHeightFor, useColumnLayout, type ColumnOptions, type ColumnWidths } from "./commitList/layout";
 import { ListHeader } from "./commitList/ListHeader";
@@ -370,6 +371,7 @@ export function CommitList(props: Props) {
             </div>
           )}
         </div>
+        <BackToTop scroller={scroller} scrollTop={scrollTop} height={viewport.height} scrollbar={viewport.scrollbar || 6} />
       </div>
       {preview && <CommitPreview commit={preview.commit} x={preview.x} y={preview.y} hint={preview.hint} loadDetails={props.loadDetails} />}
       {tipStrip &&

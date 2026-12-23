@@ -45,6 +45,13 @@ export const ChevronUpIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Up to the top: unlike PushIcon, with nothing over it. */
+export const ArrowUpIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 13V3.5M3.8 7.7L8 3.5l4.2 4.2" />
+  </Icon>
+);
+
 export const PlusIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M8 3v10M3 8h10" />

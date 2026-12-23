@@ -1,6 +1,7 @@
-// The smoke test: The sidebar, a new branch from a label, hiding branches, the scrollbar marks, hover cards, lanes, About and the View panel, and where the labels go (graph/labels.mjs).
+// The smoke test: The sidebar, a new branch from a label, hiding branches, the scrollbar marks, hover cards, lanes, About and the View panel, where the labels go (graph/labels.mjs), and the way back to the top (graph/top.mjs).
 import { execFileSync } from "node:child_process";
 import labels from "./graph/labels.mjs";
+import top from "./graph/top.mjs";
 
 export default async function (context) {
   const { demos, page, step, accessible, expect, row, openNotebook } = context;
@@ -413,6 +414,8 @@ export default async function (context) {
   });
 
   await labels(context);
+
+  await top(context);
 
   await step("shows a branch's whole name in the commit's details, as wide as the panel", async () => {
     const name = "feature/themes-high-contrast-for-the-night-shift";
