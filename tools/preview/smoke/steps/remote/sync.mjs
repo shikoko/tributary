@@ -290,9 +290,13 @@ exit 255
     await settings.getByRole("button", { name: "Import from a repository…" }).click();
     expect((await dialog.getByLabel("Repository").inputValue()) === remote, "the link wasn't remembered");
     await made(theme("Made here", "#f5c2e7"));
+    await dialog.getByRole("button", { name: "Next", exact: true }).click();
+    // What they'd change is shown first, with the theme to add.
+    await settings.getByRole("heading", { name: "What do you want to import?" }).waitFor({ timeout: 20_000 });
+    await settings.getByRole("region", { name: "Themes" }).getByText("Made there").waitFor({ timeout: 5000 });
     const reloaded = page.waitForEvent("load", { timeout: 15_000 });
-    await dialog.getByRole("button", { name: "Import", exact: true }).click();
-    await page.locator(".toast", { hasText: "Imported" }).waitFor({ timeout: 20_000 });
+    await settings.getByRole("button", { name: "Import", exact: true }).click();
+    await page.locator(".toast", { hasText: "Settings imported" }).waitFor({ timeout: 20_000 });
     // Tributary starts again with them: the other computer's theme is in use, and this one's is still there.
     await reloaded;
     await page.locator(".commit-row").first().waitFor({ timeout: 20_000 });

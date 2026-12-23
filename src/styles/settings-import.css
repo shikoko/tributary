@@ -1,0 +1,237 @@
+/* Settings → Export and import, before an import: what it would add and change, a row for each
+   kind of setting (components/settingsImport). */
+
+.import-rows {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--space-20);
+}
+
+.import-row {
+  /* Where the names start: after the checkbox and the icon. */
+  --names: 59px;
+  border-bottom: 1px solid var(--border);
+}
+
+.import-row-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-14);
+}
+
+.import-row-head input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* All of the row but its checkbox. */
+.import-row-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-14);
+  min-width: 0;
+  min-height: 64px;
+  padding: var(--space-12) 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.import-row-icon,
+.import-row-arrow {
+  display: flex;
+  flex: none;
+  color: var(--text-muted);
+}
+
+.import-row-open:hover .import-row-arrow {
+  color: var(--text);
+}
+
+.import-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.import-row-text small {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Left out: greyed, but as easy to read as any other small text, to change your mind by. */
+.import-row.off .import-row-open,
+.import-row.off :is(.import-added-text, .import-line) * {
+  color: var(--text-muted);
+}
+
+.import-row.off .import-chip {
+  background: rgb(var(--overlay-rgb) / 0.05);
+  color: var(--text-muted);
+}
+
+.import-row.off :is(.import-theme, .import-dot, .identity-badge) {
+  opacity: 0.5;
+}
+
+.import-row-themes {
+  display: flex;
+  flex: none;
+  gap: var(--space-8);
+}
+
+.import-theme {
+  flex: none;
+  width: 62px;
+  height: 32px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.import-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 22px;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-pill);
+  background: rgb(var(--overlay-rgb) / 0.07);
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+}
+
+.import-chip.new {
+  background: rgb(var(--added-rgb) / 0.14);
+  color: var(--added-ink);
+}
+
+/* An open row: what's added, and what changes from what to what, under its name. */
+.import-details {
+  padding: var(--space-4) 0 var(--space-20) var(--names);
+}
+
+.import-details ul,
+.import-details dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-details ul.import-themes {
+  flex-flow: row wrap;
+  gap: var(--space-14) var(--space-24);
+}
+
+.import-added {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.import-added-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.import-added-text code {
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  overflow-wrap: anywhere;
+}
+
+.import-added-text small {
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  line-height: 1.45;
+}
+
+.import-line {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: var(--space-16);
+  line-height: 1.45;
+}
+
+.import-line dt {
+  color: var(--text-secondary);
+}
+
+.import-line dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-8);
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.import-line .import-arrow {
+  color: var(--text-faint);
+}
+
+.import-line .import-to {
+  color: var(--text);
+}
+
+.import-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-6);
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+/* The window now, and after importing. */
+.import-pictures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-16);
+  margin-bottom: var(--space-20);
+}
+
+.import-pictures figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  height: 218px;
+  margin: 0;
+}
+
+.import-pictures figcaption {
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+}
+
+.import-stays {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  line-height: 1.55;
+}
+
+/* What was imported, with Undo, stays above what's said meanwhile. */
+.toast ~ .toast {
+  bottom: 76px;
+}

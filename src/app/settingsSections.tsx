@@ -70,8 +70,8 @@ export interface Options {
   ai: SettingRow[];
   /** The editor and terminal "Open in …" uses. */
   apps: SettingRow[];
-  /** Exporting the settings, and importing them back. */
-  transfer: SettingRow[];
+  /** Exporting the settings, and importing them back: the page that shows what an import changes, while there's one. */
+  transfer: { rows: SettingRow[]; page?: SettingsPage };
   /** The theme in use (for "Same as the system", the system's). */
   theme: Theme;
   /** Open the Themes window. */
@@ -440,7 +440,7 @@ export function settingsSections({ preferences, onFetchLatestNow, accounts, iden
       title: t("settingsSections.exportAndImport"),
       icon: <TransferIcon size={15} />,
       separated: true,
-      rows: transfer,
+      ...transfer,
     },
   ];
   return sections;

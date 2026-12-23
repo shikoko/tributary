@@ -1,7 +1,8 @@
-// The smoke test: Worktrees, shortcuts, menus, the smallest window, signing in, who you commit as, signing, identities, remotes, diagnostics, updates, WSL, the list of Settings sections and protected branches.
+// The smoke test: Worktrees, shortcuts, menus, the smallest window, signing in, who you commit as, signing, identities, remotes, diagnostics, updates, WSL, the list of Settings sections, protected branches and importing settings.
 import { crowded } from "../../fits.mjs";
 import accounts from "./app/accounts.mjs";
 import identities from "./app/identities.mjs";
+import importSettings from "./app/import.mjs";
 import protectedBranches from "./app/protected.mjs";
 import settingsList from "./app/settings-list.mjs";
 import updates from "./app/updates.mjs";
@@ -248,4 +249,5 @@ export default async function (context) {
   await updates(context);
   await settingsList(context);
   await protectedBranches(context);
+  await importSettings(context);
 }

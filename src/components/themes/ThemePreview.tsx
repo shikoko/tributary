@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { lookStyle } from "../../lib/themes/look";
 import type { Look } from "../../lib/themes/types";
 import { t } from "../../i18n";
-import { HistoryScene } from "./HistoryScene";
+import { HistoryScene, type HistoryLook } from "./HistoryScene";
 import { coloursAt, drawnIn, paint, partAt } from "./paint";
 import { PartsScene } from "./PartsScene";
 import { SceneText } from "./SceneText";
@@ -17,29 +17,33 @@ export const SCENES: { id: SceneId; name: string }[] = [
 
 /** The width it's laid out for: with less room, it's drawn smaller rather than cut off. */
 const WIDTH = 620;
+/** The same, for the commits alone. */
+const LIST_WIDTH = 380;
 
 interface Props {
   look: Look;
-  scene: SceneId;
+  scene?: SceneId;
   /** A colour to light up, wherever it's used. */
-  lit: string | null;
-  /** The colours of the part that was clicked. */
-  onPick: (roles: string[]) => void;
+  lit?: string | null;
+  /** The colours of the part that was clicked. Without it, it's only to look at. */
+  onPick?: (roles: string[]) => void;
+  history?: HistoryLook;
 }
 
-export function ThemePreview({ look, scene, lit, onPick }: Props) {
+export function ThemePreview({ look, scene = "history", lit = null, onPick, history }: Props) {
+  const width = history?.listOnly ? LIST_WIDTH : WIDTH;
   const frame = useRef<HTMLDivElement>(null);
   const inside = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   useLayoutEffect(() => {
     const element = frame.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const fit = () => setScale(Math.min(1, (element.clientWidth || WIDTH) / WIDTH));
+    const fit = () => setScale(Math.min(1, (element.clientWidth || width) / width));
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [width]);
   useEffect(() => {
     const parts = lit && inside.current ? drawnIn(inside.current, lit) : [];
     for (const part of parts) part.setAttribute("data-lit", "");
@@ -60,11 +64,11 @@ export function ThemePreview({ look, scene, lit, onPick }: Props) {
       ref={frame}
       className="theme-preview"
       aria-hidden
-      onPointerMove={(event: PointerEvent) => aim(partAt(event.target as Element))}
+      onPointerMove={(event: PointerEvent) => onPick && aim(partAt(event.target as Element))}
       onPointerLeave={() => aim(null)}
       onClick={(event) => {
         const roles = coloursAt(event.target as Element);
-        if (roles.length > 0) onPick(roles);
+        if (roles.length > 0) onPick?.(roles);
       }}
     >
       <div ref={inside} className="theme-scene" style={style}>
@@ -86,7 +90,7 @@ export function ThemePreview({ look, scene, lit, onPick }: Props) {
             <SceneText>{t("common.push")} 2</SceneText>
           </span>
         </div>
-        {scene === "history" ? <HistoryScene /> : <PartsScene />}
+        {scene === "history" ? <HistoryScene {...history} /> : <PartsScene />}
       </div>
     </div>
   );

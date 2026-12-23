@@ -1,7 +1,7 @@
 // Bringing in themes made on another computer, or by someone else: they're added to the ones made on this one.
 import type { Appearance } from "../appearance";
 import { chooseTheme, type Changed } from "./change";
-import { freeId, ownThemes, unusedName } from "./own";
+import { freeId, unusedName } from "./own";
 import type { OwnTheme } from "./types";
 
 const sorted = (colours: Record<string, string>) => Object.entries(colours).sort(([a], [b]) => (a < b ? -1 : 1));
@@ -41,18 +41,6 @@ export function mergeThemes(here: OwnTheme[], others: OwnTheme[]): Merged {
     ids.set(other.id, added.id);
   }
   return { themes, ids };
-}
-
-/** The appearance settings from another computer, with the themes made on this one (in `here`, its own settings) kept. */
-export function importAppearance(here: unknown, imported: unknown): Partial<Appearance> {
-  const from = (typeof imported === "object" && imported !== null ? imported : {}) as Partial<Appearance>;
-  const { themes, ids } = mergeThemes(ownThemes((here as Partial<Appearance> | null)?.ownThemes), ownThemes(from.ownThemes));
-  const next: Partial<Appearance> = { ...from, ownThemes: themes };
-  for (const slot of ["darkTheme", "lightTheme"] as const) {
-    const id = from[slot];
-    if (id !== undefined) next[slot] = ids.get(id) ?? id;
-  }
-  return next;
 }
 
 /** The theme of yours with the same colours as `theme`, if there's one. */

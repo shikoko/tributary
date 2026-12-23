@@ -13,8 +13,8 @@ interface Props {
   mode: "export" | "import";
   /** The settings to export, as JSON text. */
   contents: () => string;
-  /** Imported settings, as JSON text, to apply. */
-  onImported: (text: string) => void;
+  /** The settings that were read, as JSON text, and the repository's address: nothing is imported yet. */
+  onRead: (text: string, url: string) => void;
   onDone: (message: string) => void;
   onCancel: () => void;
 }
@@ -23,7 +23,7 @@ interface Props {
  * Export the settings to a git repository of your own, or import them from one: just its
  * link, any computer. Your git does the work, with its own sign-in.
  */
-export function SettingsRepositoryDialog({ mode, contents, onImported, onDone, onCancel }: Props) {
+export function SettingsRepositoryDialog({ mode, contents, onRead, onDone, onCancel }: Props) {
   const [saved, setSaved] = useStoredState(REPOSITORY_KEY, "");
   const [url, setUrl] = useState(saved);
   const [busy, setBusy] = useState(false);
@@ -42,7 +42,7 @@ export function SettingsRepositoryDialog({ mode, contents, onImported, onDone, o
       } else {
         const text = await importSettingsFromRepository(url.trim());
         setSaved(url.trim());
-        onImported(text);
+        onRead(text, url.trim());
       }
     } catch (e) {
       setError(String(e));
@@ -63,7 +63,7 @@ export function SettingsRepositoryDialog({ mode, contents, onImported, onDone, o
             {t("common.cancel")}
           </Button>
           <Button kind="primary" onClick={() => void go()} disabled={busy || !url.trim()}>
-            {busy ? (exporting ? t("settingsRepositoryDialog.exporting") : t("settingsRepositoryDialog.importing")) : exporting ? t("settingsRepositoryDialog.export") : t("settingsRepositoryDialog.import")}
+            {busy ? (exporting ? t("settingsRepositoryDialog.exporting") : t("recoverDialog.reading")) : exporting ? t("settingsRepositoryDialog.export") : t("commandSetup.next")}
           </Button>
         </>
       }
@@ -71,7 +71,7 @@ export function SettingsRepositoryDialog({ mode, contents, onImported, onDone, o
       <p className="settings-repository-lead">
         {exporting
           ? t("settingsRepositoryDialog.tributaryCommitsYourSettingsToThe")
-          : t("settingsRepositoryDialog.tributaryReadsTributarySettingsJson")}
+          : t("settingsRepositoryDialog.tributaryReadsAndShowsWhatChanges")}
       </p>
       <form
         className="dialog-form"

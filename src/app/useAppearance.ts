@@ -10,6 +10,9 @@ import { readSetting } from "../lib/settings";
 
 const darkQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null);
 
+/** Whether the system is in its dark mode (as far as the window can tell). */
+export const systemIsDark = () => darkQuery()?.matches ?? true;
+
 /** The theme in use and the colours canvases draw with. */
 export interface ThemeInfo {
   theme: Theme;
@@ -47,7 +50,7 @@ export function useThemeColors(): CanvasColors {
 /** Before the first render: the remembered colours, so the window doesn't start in the wrong ones. */
 export function applyStoredAppearance() {
   const appearance = normalizeAppearance(readSetting<Partial<Appearance> | null>(APPEARANCE_KEY, null));
-  applyAppearance(appearance, effectiveTheme(appearance.theme, darkQuery()?.matches ?? true));
+  applyAppearance(appearance, effectiveTheme(appearance.theme, systemIsDark()));
   // index.html starts dark, so the window isn't white while the app loads; the theme takes over now.
   document.body.style.removeProperty("background");
 }
@@ -71,7 +74,7 @@ function applyToWindow(choice: Appearance["theme"], background: string) {
 export function useAppearance(value: Partial<Appearance> | undefined): ThemeInfo {
   const [tried, tryOn] = useState<string | null>(null);
   const kept = useMemo(() => normalizeAppearance(value ?? DEFAULT_APPEARANCE), [value]);
-  const [systemDark, setSystemDark] = useState(() => darkQuery()?.matches ?? true);
+  const [systemDark, setSystemDark] = useState(systemIsDark);
   useEffect(() => {
     const query = darkQuery();
     if (!query) return;

@@ -25,6 +25,7 @@ import { Toast, type ToastMessage } from "../components/Toast";
 import { UpdateDialog } from "../components/UpdateDialog";
 import { AboutDialog } from "../components/AboutDialog";
 import { useAppRows } from "../components/AppRows";
+import { ImportedMessage } from "../components/settingsImport/ImportedMessage";
 import { settingsTransferRows } from "../components/SettingsTransferRow";
 import { useDiffToolRows } from "../components/DiffToolRows";
 import { useAiRows } from "../components/AiSettingsRows";
@@ -41,6 +42,7 @@ import type { ContextMenuState } from "./useMenus";
 import type { Overlays } from "./useOverlays";
 import type { Preferences } from "./usePreferences";
 import { ThemeContext } from "./useAppearance";
+import { useSettingsImport } from "./useSettingsImport";
 import type { SharedThemes } from "./useSharedThemes";
 import type { Dropping } from "./useWindowEvents";
 import { t } from "../i18n";
@@ -107,6 +109,7 @@ export function AppOverlays(props: Props) {
   const appRows = useAppRows();
   const diffTools = useDiffToolRows({ open: open.settings, repoPath: props.repoPath, notify: (text) => notify({ text }) });
   const aiRows = useAiRows(Boolean(open.settings));
+  const importing = useSettingsImport(notify);
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
     getVersion()
@@ -173,7 +176,7 @@ export function AppOverlays(props: Props) {
             diffTools,
             ai: aiRows,
             apps: appRows,
-            transfer: settingsTransferRows((text) => notify({ text })),
+            transfer: { rows: settingsTransferRows((text) => notify({ text }), importing.read), page: importing.page },
             theme,
             onThemes: () => show("themes"),
             preferences,
@@ -244,6 +247,7 @@ export function AppOverlays(props: Props) {
           onClose={() => {
             hide("settings");
             custom.closeEdit();
+            importing.cancel();
           }}
         />
       )}
@@ -408,6 +412,7 @@ export function AppOverlays(props: Props) {
         </div>
       )}
       {props.toast && <Toast toast={props.toast} onDone={props.hideToast} />}
+      <ImportedMessage />
     </>
   );
 }

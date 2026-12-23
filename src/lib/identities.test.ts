@@ -9,6 +9,7 @@ import {
   identityProblem,
   keyName,
   newIdentityId,
+  readIdentities,
   setupOf,
   stillUsing,
   usedIn,
@@ -195,5 +196,22 @@ describe("new identities", () => {
   it("get ids of their own", () => {
     expect(newIdentityId()).not.toBe(newIdentityId());
     expect(blankIdentity().signing).toBe("usual");
+  });
+});
+
+describe("identities from another computer's settings", () => {
+  it("are read as they were kept", () => {
+    expect(readIdentities(JSON.parse(JSON.stringify([WORK, PERSONAL])))).toEqual([WORK, PERSONAL]);
+  });
+
+  it("are made whole when they lack something, as from an older version", () => {
+    const { id, label, name, email } = WORK;
+    expect(readIdentities([{ id, label, name, email }])).toEqual([{ ...blankIdentity(), id, label, name, email }]);
+    expect(readIdentities([{ ...WORK, signing: "sealed", signingKey: 5, sshKey: "", accounts: [null, { forge: "github" }] }])).toEqual([{ ...WORK, signing: "usual", signingKey: null, sshKey: null, accounts: [] }]);
+  });
+
+  it("are left out when they aren't identities", () => {
+    for (const value of [undefined, null, 3, "x", {}]) expect(readIdentities(value)).toEqual([]);
+    expect(readIdentities([null, 3, { ...WORK, email: undefined }, { ...WORK, id: 1 }, PERSONAL])).toEqual([PERSONAL]);
   });
 });
