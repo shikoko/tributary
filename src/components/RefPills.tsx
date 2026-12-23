@@ -3,7 +3,7 @@ import type { PullRequest } from "../api";
 import { BranchSyncContext, describeRebased, describeSync } from "../lib/branchSync";
 import { describeChecks, PullRequestsContext, requestNumber } from "../lib/pullRequests";
 import type { RefLabel } from "../api";
-import { textOn } from "../lib/appearance";
+import { textOn } from "../lib/colourMath";
 import { withAlpha } from "../lib/colors";
 import { pressLabel } from "../lib/drag";
 import { describeProtected, ProtectedBranchesContext } from "../lib/protectedBranches";

@@ -1,7 +1,7 @@
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import type { Action, CommitRow, InstalledApp, RepoSnapshot } from "../api";
 import { WORKTREE_ID } from "../api";
-import { BranchIcon, BroomIcon, CheckIcon, CloneIcon, CloseIcon, CodeIcon, CommitIcon, CopyIcon, DownloadIcon, ExternalLinkIcon, FetchIcon, FileHistoryIcon, FolderIcon, GearIcon, HistoryIcon, IgnoreIcon, InfoIcon, KeyboardIcon, LockIcon, NewRepoIcon, NotesIcon, PlusIcon, PullIcon, PullRequestIcon, PushIcon, RecoverIcon, RefreshIcon, SearchIcon, ShelfIcon, StashIcon, SyncIcon, TagIcon, TargetIcon, TerminalIcon, ViewIcon } from "../components/Icons";
+import { BranchIcon, BroomIcon, CheckIcon, CloneIcon, CloseIcon, CodeIcon, CommitIcon, CopyIcon, DownloadIcon, ExternalLinkIcon, FetchIcon, FileHistoryIcon, FolderIcon, GearIcon, HistoryIcon, IgnoreIcon, InfoIcon, KeyboardIcon, LockIcon, NewRepoIcon, NotesIcon, PaletteIcon, PlusIcon, PullIcon, PullRequestIcon, PushIcon, RecoverIcon, RefreshIcon, SearchIcon, ShelfIcon, StashIcon, SyncIcon, TagIcon, TargetIcon, TerminalIcon, ViewIcon } from "../components/Icons";
 import { showsSome } from "../lib/graph";
 import type { NativeMenu } from "../lib/nativeMenu";
 import { isMac } from "../lib/platform";
@@ -82,6 +82,8 @@ export interface MenuBarContext {
     diagnostics: () => void;
     /** Opens the licences of the software Tributary is made with. */
     notices: () => void;
+    /** The Themes window: each theme with a preview, and its colours to change. */
+    themes: () => void;
     tours: () => void;
     /** The About window, which also checks for updates. */
     about: () => void;
@@ -148,12 +150,14 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
     { id: "auto-fetch", label: t("appMenus.fetchEveryCountMinutes", { count: fetchMinutes }), checked: autoFetch, run: () => setAutoFetch(!autoFetch) },
   ];
 
+  const themes: AppCommand = { id: "themes", label: t("appMenus.themes"), icon: <PaletteIcon />, keywords: t("appMenus.themesKeywords"), run: run.themes };
+
   /** The menu bar: on macOS the system's own, elsewhere one in the tab bar. */
   const menus = (): AppMenuDefinition[] => {
     if (!snapshot) {
       return [
         { id: "file", label: t("appMenus.file"), entries: [...fileCommands, reopenTabCommand(ctx), ...(isMac ? [] : ["-" as const, settings])] },
-        { id: "view", label: t("common.view"), entries: [...settingCommands, "-", ...zoomCommands] },
+        { id: "view", label: t("common.view"), entries: [themes, ...settingCommands, "-", ...zoomCommands] },
         { id: "help", label: t("appMenus.help"), entries: [...helpCommands, "-", ...aboutCommands] },
       ];
     }
@@ -196,6 +200,7 @@ export function appMenus(ctx: MenuBarContext): AppMenuDefinition[] {
           ...(run.forks ? [{ id: "forks", label: t("appMenus.yourForks"), checked: ctx.forksOpen, keywords: t("appMenus.forkSyncUpstreamOriginalGithub"), run: run.forks }] : []),
           "-",
           { id: "view-options", label: t("appMenus.viewOptions"), keys: "CmdOrCtrl+Shift+O", icon: <ViewIcon />, keywords: t("appMenus.themeAccentGraphColumnsRowsAppearance"), run: run.viewOptions },
+          themes,
           { id: "day-separators", label: t("appMenus.daySeparators"), checked: daySeparators, run: () => setDaySeparators(!daySeparators) },
           { id: "dense", label: t("appMenus.compactRows"), checked: dense, run: () => setDense(!dense) },
           ...settingCommands.slice(0, 2),

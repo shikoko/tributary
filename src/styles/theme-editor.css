@@ -1,0 +1,324 @@
+/* The Themes window's colours (themes/ThemeEditor.tsx). */
+
+.theme-editor {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 348px;
+  border-left: 1px solid var(--border);
+  font-size: var(--type-base);
+}
+
+.theme-editor-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-14) var(--space-16) var(--space-12);
+  border-bottom: 1px solid var(--border);
+}
+
+.theme-editor-head strong {
+  overflow: hidden;
+  font-size: var(--type-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-name {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-md);
+  font-weight: 600;
+}
+
+.theme-name:focus,
+.theme-find:focus-within {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.theme-editor-from {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-12);
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+.theme-editor-from .theme-delete {
+  flex: none;
+  color: var(--danger-text);
+  font-size: var(--type-sm);
+}
+
+.theme-editor-colours {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-4) var(--space-10) var(--space-14) var(--space-16);
+  overflow-y: auto;
+  border: none;
+  scrollbar-gutter: stable;
+}
+
+.theme-editor-colours h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 28px;
+  margin: var(--space-10) 0 var(--space-4);
+  font-size: var(--type-base);
+  font-weight: 600;
+}
+
+.theme-editor-colours h3 small {
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  font-weight: 400;
+}
+
+.theme-find {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  height: 26px;
+  margin-left: var(--space-6);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text-muted);
+}
+
+.theme-find svg {
+  flex: none;
+}
+
+.theme-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-sm);
+  font-weight: 400;
+}
+
+/* One colour: its swatch, its name and its code. */
+.colour-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  height: 32px;
+  margin: 0 calc(var(--space-6) * -1);
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+}
+
+.colour-row:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.colour-row .colour-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px rgb(var(--overlay-rgb) / 0.2), 0 0 0 1px var(--border-strong);
+}
+
+.colour-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.colour-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.colour-name small {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.colour-row.changed .colour-name > span {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Its code reads as text until it's pointed at or being typed in. */
+.colour-row .hex-field {
+  flex: none;
+  width: 66px;
+  height: 22px;
+  padding: 0 var(--space-4);
+  border-color: transparent;
+  background: none;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.colour-row:hover .hex-field {
+  border-color: var(--border-strong);
+}
+
+.colour-row .hex-field:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.colour-reset {
+  width: 20px;
+  height: 20px;
+  margin: 0 calc(var(--space-4) * -1);
+}
+
+.colour-fix {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  height: 20px;
+  padding: 0 var(--space-8);
+  border: 1px solid rgb(var(--warning-rgb) / 0.45);
+  border-radius: var(--radius-pill);
+  background: rgb(var(--warning-rgb) / 0.12);
+  color: var(--warning-text);
+  font: inherit;
+  font-size: var(--type-xs);
+  cursor: pointer;
+}
+
+/* The colours that are hard to read, together. */
+.theme-hard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: var(--space-10);
+  padding: var(--space-6) var(--space-8) var(--space-6) var(--space-10);
+  border-radius: var(--radius-lg);
+  background: rgb(var(--warning-rgb) / 0.12);
+  color: var(--warning-text);
+}
+
+.theme-hard > span {
+  flex: 1;
+}
+
+.theme-hard > svg {
+  flex: none;
+}
+
+/* What a click on the preview found. */
+.theme-found {
+  margin: var(--space-10) calc(var(--space-6) * -1) var(--space-4);
+  padding: var(--space-2) var(--space-12) var(--space-8);
+  border: 1px solid rgb(var(--accent-rgb) / 0.45);
+  border-radius: var(--radius-lg);
+  background: rgb(var(--accent-rgb) / 0.07);
+}
+
+.theme-found h3 {
+  margin: var(--space-2) 0 0;
+}
+
+.theme-found h3 > svg {
+  color: var(--accent-ink);
+}
+
+.theme-found h3 .icon-button {
+  margin-left: auto;
+}
+
+.theme-found .colour-row {
+  height: 38px;
+}
+
+.colour-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: calc(100% + 2 * var(--space-6));
+  height: 33px;
+  margin: 0 calc(var(--space-6) * -1);
+  padding: 0 var(--space-6);
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.colour-group-head:hover {
+  background: var(--bg-hover);
+}
+
+.colour-group-head > svg {
+  flex: none;
+  color: var(--text-muted);
+  transition: rotate 0.12s ease-out;
+}
+
+.colour-group.open .colour-group-head > svg {
+  rotate: 90deg;
+}
+
+.colour-group-changed {
+  color: var(--accent-text);
+  font-size: var(--type-xs);
+  white-space: nowrap;
+}
+
+.colour-strip {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.colour-strip i {
+  width: 11px;
+  height: 14px;
+}
+
+.colour-group-rows {
+  padding: 0 0 var(--space-6) var(--space-20);
+}
+
+.theme-none {
+  color: var(--text-muted);
+}
+
+.theme-editor-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-16);
+  border-top: 1px solid var(--border);
+}

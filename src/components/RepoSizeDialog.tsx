@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { repoSize, type Action, type RepoSize } from "../api";
 import { useThemeColors } from "../app/useAppearance";
-import { textOn } from "../lib/appearance";
+import { textOn } from "../lib/colourMath";
 import { formatBytes } from "../lib/format";
 import { kindOf, squarify } from "../lib/repoSize";
 import { Dialog } from "./Dialog";

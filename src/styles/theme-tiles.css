@@ -1,0 +1,120 @@
+/* Every theme as a tile with its picture: in the View panel and Settings → Appearance (ThemeTiles.tsx). */
+
+.theme-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-10) var(--space-10);
+}
+
+.theme-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-sm);
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.theme-tile:hover,
+.theme-tile.chosen {
+  color: var(--text);
+}
+
+.theme-tile-picture {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin-bottom: var(--space-4);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.theme-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.theme-tile:hover .theme-tile-picture {
+  border-color: var(--border-hover);
+}
+
+.theme-tile.chosen .theme-tile-picture {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.theme-tile:focus-visible {
+  outline: none;
+}
+
+.theme-tile:focus-visible .theme-tile-picture {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.theme-tile-tick {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.theme-tile-name,
+.theme-tile-by {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-tile-by {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+/* The switch that uses one theme when the system is light and another when it's dark. */
+.follow-system {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-10);
+  color: var(--text-secondary);
+  font-size: var(--type-base);
+  cursor: pointer;
+}
+
+/* In Settings, over the tiles: what they're for, and the switch. */
+.theme-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-10) 0 var(--space-12);
+}
+
+.settings-block .theme-tile-picture {
+  height: 72px;
+}
+
+.themes-open {
+  margin: var(--space-14) 0 var(--space-6);
+}
+
+/* A theme's name in the View panel's rows doesn't touch the button under it. */
+.view-panel .theme-tiles + .view-more {
+  margin: 0;
+}

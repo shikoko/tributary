@@ -303,7 +303,7 @@ export function useRepositoryView(props: RepositoryViewProps) {
   const [elsewhereAt, setElsewhereAt] = useState<HTMLElement | null>(null);
   // The View button at the end of the column headings, which the View panel opens under.
   const viewButton = useRef<HTMLButtonElement>(null);
-  const { theme } = useContext(ThemeContext);
+  const { using: theme, tryOn: tryTheme } = useContext(ThemeContext);
   // The branch or tag label the pointer is on: its lanes light up in the graph.
   const [laneLabel, hoverLane, putOutLanes] = useLaneHover();
   // A dialog (one a label's double-click opened, say) covers the label the pointer was on:
@@ -379,7 +379,7 @@ export function useRepositoryView(props: RepositoryViewProps) {
     setChecksOf, editingMessage, setEditingMessage, squashKey, squashing, setSquashing, squash, why, setWhy, requestKey, setRequestLoaded,
     requestDetails, requestFiles, requestFetch, setRequestTalk, requestConversation, requestComments, requestRange, views, comparing, compared,
     showChanges, shownDiff, showHistory, pulse, ctx, worktreeContext, submoduleContext, openMenu, fileMenu, lockMenu, checkout, sidebarMenu,
-    changesShown, panelWidth, panelResize, myLocks, sinceHere, notLoaded, goTo, elsewhereAt, setElsewhereAt, viewButton, theme, laneLabel, hoverLane,
+    changesShown, panelWidth, panelResize, myLocks, sinceHere, notLoaded, goTo, elsewhereAt, setElsewhereAt, viewButton, theme, tryTheme, laneLabel, hoverLane,
     showBranch, activityHere, lastHere, canFetch, sidebarShown, stashCount, locks, detailsOpen, repository, props,
   };
 }

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type { RepoSummary } from "../api";
 import type { Accounts, Forge } from "../app/useAccounts";
 import type { GitInstallState } from "../app/useGitInstall";
+import { ThemeContext } from "../app/useAppearance";
 import type { RecentRepo } from "../lib/recent";
 import { avatarColor } from "../lib/colors";
 import { relativeTime } from "../lib/format";
@@ -48,6 +49,7 @@ export function Welcome({ recent, summaries, opening, error, errorChoice, onPick
   const pinned = shown.filter((repo) => repo.pinned);
   const others = shown.filter((repo) => !repo.pinned);
 
+  const { avatars } = useContext(ThemeContext);
   const row = (repo: RecentRepo) => {
     const summary = summaries.get(repo.path);
     const missing = summary !== undefined && !summary.found;
@@ -61,7 +63,7 @@ export function Welcome({ recent, summaries, opening, error, errorChoice, onPick
         disabled={opening !== null}
         title={missing ? t("welcome.theFolderIsntThereAnyMore") : repo.path}
       >
-        <span className="recent-dot" style={{ background: avatarColor(repo.path) }} />
+        <span className="recent-dot" style={{ background: avatarColor(repo.path, avatars) }} />
         <span className="recent-text">
           <span className="recent-name">
             {repo.name}

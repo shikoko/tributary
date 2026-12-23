@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { AVATARS_CHANGED, avatarUrl, knownAvatar } from "../lib/avatars";
+import { ThemeContext } from "../app/useAppearance";
 import { avatarColor } from "../lib/colors";
 import { initials } from "../lib/format";
 
@@ -12,6 +13,7 @@ const INITIALS_AFTER = 400;
 /** `color` replaces the initials' usual colour (Team activity gives each person theirs). */
 export function Avatar({ name, email, size = 20, color }: { name: string; email: string; size?: number; color?: string }) {
   const repo = useContext(ProfilePictures);
+  const { avatars } = useContext(ThemeContext);
   // A picture already known shows at once.
   const known = repo && email ? knownAvatar(repo, email) : null;
   const [picture, setPicture] = useState<{ email: string; url: string | null } | null>(null);
@@ -39,7 +41,7 @@ export function Avatar({ name, email, size = 20, color }: { name: string; email:
   if (repo && url) {
     return <img className="avatar picture" src={url} alt="" style={{ width: size, height: size }} />;
   }
-  const style = { width: size, height: size, background: color ?? avatarColor(email || name), fontSize: Math.round(size * 0.42) };
+  const style = { width: size, height: size, background: color ?? avatarColor(email || name, avatars), fontSize: Math.round(size * 0.42) };
   // Asking for a picture: a plain circle for a moment, rather than initials that are about to change.
   const asking = Boolean(repo && email) && url === undefined && !waited;
   return (

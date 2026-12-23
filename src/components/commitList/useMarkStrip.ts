@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { CommitRow } from "../../api";
-import type { CanvasColors } from "../../lib/appearance";
+import type { CanvasColors } from "../../lib/applyAppearance";
 import { GraphColoursContext } from "../../app/useGraphColours";
 import { marksNear, scrollMarks, useScrollMarkers } from "./canvases";
 

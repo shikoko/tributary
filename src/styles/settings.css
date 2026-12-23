@@ -246,15 +246,13 @@
   gap: var(--space-14);
 }
 
-/* Appearance: theme, accent and graph colour pickers. */
+/* Appearance: the accent and graph colour pickers. */
 
-.theme-picker,
 .lane-picker {
   display: flex;
   gap: var(--space-8);
 }
 
-.theme-choice,
 .lane-choice {
   display: flex;
   flex-direction: column;
@@ -269,13 +267,11 @@
   transition: border-color 0.15s, color 0.15s;
 }
 
-.theme-choice:hover,
 .lane-choice:hover {
   border-color: var(--border-hover);
   color: var(--text);
 }
 
-.theme-choice.chosen,
 .lane-choice.chosen {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);

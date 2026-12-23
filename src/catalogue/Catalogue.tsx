@@ -4,7 +4,9 @@ import { BUTTON_SIZES, Button, type ButtonKind } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { Field } from "../components/ui/Field";
 import { Switch } from "../components/ui/Switch";
-import { DEFAULT_APPEARANCE, applyAppearance, lanePalette } from "../lib/appearance";
+import { DEFAULT_APPEARANCE } from "../lib/appearance";
+import { applyAppearance } from "../lib/applyAppearance";
+import { lanePalette } from "../lib/themes/look";
 import "./catalogue.css";
 
 /**

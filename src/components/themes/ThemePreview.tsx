@@ -1,0 +1,92 @@
+// The Themes window's preview: a small Tributary in the theme's colours. Every colour of a theme
+// is somewhere in its two scenes, and clicking a part of it finds the ones that part uses.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { lookStyle } from "../../lib/themes/look";
+import type { Look } from "../../lib/themes/types";
+import { t } from "../../i18n";
+import { HistoryScene } from "./HistoryScene";
+import { coloursAt, drawnIn, paint, partAt } from "./paint";
+import { PartsScene } from "./PartsScene";
+
+export type SceneId = "history" | "parts";
+export const SCENES: { id: SceneId; name: string }[] = [
+  { id: "history", name: t("themes.history") },
+  { id: "parts", name: t("themes.buttonsAndMessages") },
+];
+
+/** The width it's laid out for: with less room, it's drawn smaller rather than cut off. */
+const WIDTH = 620;
+
+interface Props {
+  look: Look;
+  scene: SceneId;
+  /** A colour to light up, wherever it's used. */
+  lit: string | null;
+  /** The colours of the part that was clicked. */
+  onPick: (roles: string[]) => void;
+}
+
+export function ThemePreview({ look, scene, lit, onPick }: Props) {
+  const frame = useRef<HTMLDivElement>(null);
+  const inside = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const element = frame.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const fit = () => setScale(Math.min(1, (element.clientWidth || WIDTH) / WIDTH));
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const parts = lit && inside.current ? drawnIn(inside.current, lit) : [];
+    for (const part of parts) part.setAttribute("data-lit", "");
+    return () => parts.forEach((part) => part.removeAttribute("data-lit"));
+  }, [lit, scene]);
+
+  // The part under the pointer has a line around it: that's what a click would find.
+  const aimed = useRef<Element | null>(null);
+  const aim = (part: Element | null) => {
+    if (aimed.current === part) return;
+    aimed.current?.removeAttribute("data-aim");
+    part?.setAttribute("data-aim", "");
+    aimed.current = part;
+  };
+  const style = useMemo(() => ({ ...lookStyle(look), ...(scale < 1 && { width: `${100 / scale}%`, height: `${100 / scale}%`, transform: `scale(${scale})` }) }) as CSSProperties, [look, scale]);
+  return (
+    <div
+      ref={frame}
+      className="theme-preview"
+      aria-hidden
+      onPointerMove={(event: PointerEvent) => aim(partAt(event.target as Element))}
+      onPointerLeave={() => aim(null)}
+      onClick={(event) => {
+        const roles = coloursAt(event.target as Element);
+        if (roles.length > 0) onPick(roles);
+      }}
+    >
+      <div ref={inside} className="theme-scene" style={style}>
+        <div className="theme-scene-bar" {...paint({ fill: "--chrome", line: "--border" })}>
+          <span className="theme-scene-tab" {...paint({ ink: "--text", fill: "--bg" })}>
+            {"notebook"}
+          </span>
+          <span className="theme-scene-tab" {...paint({ ink: "--text-muted", fill: "--chrome-raised" })}>
+            {"studio"}
+          </span>
+          <span className="theme-scene-tab" {...paint({ ink: "--text-muted", fill: "--chrome-hover" })}>
+            {"website"}
+          </span>
+          <span className="theme-scene-grow" />
+          <span className="theme-scene-button" {...paint({ ink: "--text-secondary", fill: "--bg-raised", line: "--border-strong" })}>
+            {t("toolbar.fetch")}
+          </span>
+          <span className="theme-scene-button" {...paint({ ink: "--on-accent-fill", fill: "--accent-fill", to: "--accent-fill-2", line: "--accent-fill" })}>
+            {t("common.push")} 2
+          </span>
+        </div>
+        {scene === "history" ? <HistoryScene /> : <PartsScene />}
+      </div>
+    </div>
+  );
+}

@@ -1,7 +1,8 @@
 import { useLayoutEffect, type RefObject } from "react";
 import type { CommitRow } from "../../api";
 import { laneColor } from "../../lib/colors";
-import type { CanvasColors, CurveStyle } from "../../lib/appearance";
+import type { CurveStyle } from "../../lib/appearance";
+import type { CanvasColors } from "../../lib/applyAppearance";
 import type { GraphColours } from "../../lib/branchColours";
 import type { Slot } from "../../lib/days";
 import type { Lane } from "../../lib/lanes";

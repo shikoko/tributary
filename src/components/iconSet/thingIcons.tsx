@@ -182,3 +182,34 @@ export const TransferIcon = (p: IconProps) => (
     <path d="M13 10.5H3.5M6 8l-2.5 2.5L6 13" />
   </Icon>
 );
+
+/** A painter's palette: the themes. */
+export const PaletteIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 2.25a5.75 5.75 0 1 0 0 11.5c.9 0 1.4-.6 1.4-1.3 0-.9-.7-1.1-.7-1.9 0-.7.5-1.2 1.3-1.2h1.5c1.3 0 2.25-.9 2.25-2.3 0-2.7-2.5-4.8-5.75-4.8Z" />
+    <circle cx="5.2" cy="8.2" r="0.6" fill="currentColor" />
+    <circle cx="6.8" cy="5.4" r="0.6" fill="currentColor" />
+    <circle cx="10" cy="5.6" r="0.6" fill="currentColor" />
+  </Icon>
+);
+
+/** The sun and the moon: light themes and dark ones. */
+export const SunIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="8" cy="8" r="2.6" />
+    <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1" />
+  </Icon>
+);
+
+export const MoonIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M13.25 9.6A5.6 5.6 0 0 1 6.4 2.75a5.5 5.5 0 1 0 6.85 6.85Z" />
+  </Icon>
+);
+
+/** The mouse's pointer: something to click. */
+export const PointerIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 3l8.5 5-3.7 1L7 12.8z" />
+  </Icon>
+);

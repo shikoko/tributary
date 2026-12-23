@@ -385,6 +385,7 @@ export default function App() {
               closeTab={tabbing.closeTab}
               lockFiles={lockFiles}
               openSettings={openSettings}
+              openThemes={() => overlays.show("themes")}
               notify={setToast}
               teamOpen={teamOpen}
               onCloseTeam={closeTeam}

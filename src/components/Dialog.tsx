@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { animate } from "../lib/motion";
 import { CloseIcon } from "./Icons";
 import { Button } from "./ui/Button";
@@ -7,8 +7,8 @@ import { t } from "../i18n";
 interface Props {
   title: string;
   children: ReactNode;
-  /** The buttons, right-aligned at the bottom. */
-  buttons: ReactNode;
+  /** The buttons, right-aligned at the bottom; none in a window whose changes apply right away. */
+  buttons?: ReactNode;
   error?: string | null;
   /** A button shown with the error, like "Stash changes and retry". */
   errorAction?: { label: string; onClick: () => void } | null;
@@ -18,6 +18,7 @@ interface Props {
   wide?: boolean;
   /** For a dialog laid out its own way. */
   className?: string;
+  style?: CSSProperties;
   /** A close button (×) in the corner, for a window that's read rather than filled in. */
   closable?: boolean;
   onCancel: () => void;
@@ -45,7 +46,7 @@ function keepFocusInside(event: KeyboardEvent<HTMLDivElement>) {
  * A modal dialog. Esc or a click outside cancels it. The keyboard stays inside it while
  * it's open, and goes back to where it was when it closes.
  */
-export function Dialog({ title, children, buttons, error, errorAction, busy, wide, className, closable, onCancel }: Props) {
+export function Dialog({ title, children, buttons, error, errorAction, busy, wide, className, style, closable, onCancel }: Props) {
   const box = useRef<HTMLDivElement>(null);
   // Closing, the dimmed background fades away instead of vanishing.
   useLayoutEffect(() => {
@@ -95,6 +96,7 @@ export function Dialog({ title, children, buttons, error, errorAction, busy, wid
       <div
         ref={box}
         className={`dialog${wide ? " wide" : ""}${className ? ` ${className}` : ""}`}
+        style={style}
         role="alertdialog"
         aria-modal="true"
         aria-label={title}
@@ -126,7 +128,7 @@ export function Dialog({ title, children, buttons, error, errorAction, busy, wid
             )}
           </div>
         )}
-        <div className="dialog-buttons">{buttons}</div>
+        {buttons !== undefined && <div className="dialog-buttons">{buttons}</div>}
       </div>
     </div>
   );

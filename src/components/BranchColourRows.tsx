@@ -2,8 +2,10 @@
 // between (each its own colour, or by kind of branch), which show your colours as you change
 // them, and under them the colours for the way chosen.
 import { useEffect, useRef, type KeyboardEvent } from "react";
-import { BLACK, LANE_PALETTES, MAX_KINDS, mix, parseHex, toHex, type Appearance, type BranchColouring, type BranchKind, type Theme } from "../lib/appearance";
+import { MAX_KINDS, type Appearance, type BranchColouring, type BranchKind, type Theme } from "../lib/appearance";
+import { BLACK, mix, parseHex, toHex } from "../lib/colourMath";
 import { branchScheme, fits, kindColour, mainColour, otherColour } from "../lib/branchColours";
+import { lookFor } from "../lib/themes/look";
 import { CloseIcon, PlusIcon } from "./Icons";
 import { NameList } from "./SettingsDialog";
 import { Button } from "./ui/Button";
@@ -124,11 +126,11 @@ export function ColourSwatch({ colour, label, onChange }: { colour: string; labe
   );
 }
 
-/** A colour for a new kind: one of the vivid ones nothing has yet. */
+/** A colour for a new kind: one of the theme's lane colours nothing has yet. */
 function freeColour(appearance: Appearance, theme: Theme): string {
-  const used = new Set([mainColour(appearance, theme), otherColour(appearance, theme), ...appearance.kinds.map((kind) => kindColour(kind, theme))]);
-  const vivid = LANE_PALETTES.vivid[theme];
-  return vivid.find((colour) => !used.has(colour)) ?? vivid[appearance.kinds.length % vivid.length];
+  const used = new Set([mainColour(appearance, theme), otherColour(appearance, theme), ...appearance.kinds.map((kind) => kindColour(appearance, kind, theme))]);
+  const { lanes } = lookFor({ ...appearance, lanes: "vivid" }, theme);
+  return lanes.find((colour) => !used.has(colour)) ?? lanes[appearance.kinds.length % lanes.length];
 }
 
 /**
@@ -156,7 +158,7 @@ export function KindsTable({ appearance, theme, change }: { appearance: Appearan
       </div>
       {kinds.map((kind, index) => (
         <div className="kinds-row" key={index}>
-          <ColourSwatch colour={kindColour(kind, theme)} label={t("branchColourRows.valueSColour", { value: kind.name || t("branchColourRows.thisKind") })} onChange={(colour) => setKind(index, { colour })} />
+          <ColourSwatch colour={kindColour(appearance, kind, theme)} label={t("branchColourRows.valueSColour", { value: kind.name || t("branchColourRows.thisKind") })} onChange={(colour) => setKind(index, { colour })} />
           <input
             className="kinds-name-input"
             value={kind.name}

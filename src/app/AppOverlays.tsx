@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import { WhatsNewDialog } from "../components/WhatsNew";
+import { ThemesDialog } from "../components/themes/ThemesDialog";
 import { ToursDialog } from "../components/ToursDialog";
 import { startTour } from "./useTours";
 import { forMenu, onStart, type Release } from "../lib/whatsNew";
@@ -170,6 +171,7 @@ export function AppOverlays(props: Props) {
             apps: appRows,
             transfer: settingsTransferRows((text) => notify({ text })),
             theme,
+            onThemes: () => show("themes"),
             preferences,
             onFetchLatestNow: () => {
               hide("settings");
@@ -241,6 +243,7 @@ export function AppOverlays(props: Props) {
           }}
         />
       )}
+      {open.themes && <ThemesDialog stored={preferences.appearance} theme={theme} onChange={preferences.setAppearance} onClose={() => hide("themes")} />}
       {props.identityEdit && (
         <IdentityDialog
           // A fresh window for each identity.

@@ -74,17 +74,19 @@ export interface Options {
   transfer: SettingRow[];
   /** The theme in use (for "Same as the system", the system's). */
   theme: Theme;
+  /** Open the Themes window. */
+  onThemes: () => void;
 }
 
 /** Everything in the Settings window: the app's own settings (each repository has its own window). */
-export function settingsSections({ preferences, onFetchLatestNow, accounts, identities, customCommands, diffTools, ai, apps, transfer, theme }: Options): SettingsSection[] {
+export function settingsSections({ preferences, onFetchLatestNow, accounts, identities, customCommands, diffTools, ai, apps, transfer, theme, onThemes }: Options): SettingsSection[] {
   const { reopenTabs, setReopenTabs, largeFileMB, setLargeFileMB, autoLock, setAutoLock, dense, setDense } = preferences;
   const { releaseLocks, setReleaseLocks, submoduleUpdates, setSubmoduleUpdates, branchDrops, setBranchDrops } = preferences;
   const { daySeparators, setDaySeparators, previews, setPreviews, profilePictures, setProfilePictures, prNumbers, setPrNumbers } = preferences;
   const { columnOptions, setColumnOptions, zoom, setZoom, hiddenSections, setHiddenSections } = preferences;
   const { historyMinutes, setHistoryMinutes, historyMaxMB, setHistoryMaxMB, historyDays, setHistoryDays } = preferences;
   const { forksShown, setForksShown, forksEvery, setForksEvery, forksRun } = preferences;
-  const looks = appearanceRows(preferences.appearance, preferences.setAppearance, theme);
+  const looks = appearanceRows(preferences.appearance, preferences.setAppearance, theme, onThemes);
   const zoomRow: SettingRow = {
     kind: "select",
     label: t("settingsSections.zoom"),

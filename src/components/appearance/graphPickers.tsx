@@ -4,7 +4,7 @@ import { CI_DOTS, CURVE_STYLES, type CiDots, type CurveStyle } from "../../lib/a
 import { canvasScale } from "../../lib/platform";
 import { turn } from "../graphPainter";
 import { t } from "../../i18n";
-import { arrowKeys } from "./colourPickers";
+import { arrowKeys } from "./arrowKeys";
 
 const CI_DOT_LABELS: Record<CiDots, string> = { beside: t("appearanceRows.beside"), ringed: t("appearanceRows.ringed"), halo: t("appearanceRows.halo"), filled: t("appearanceRows.filled") };
 
