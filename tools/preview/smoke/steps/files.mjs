@@ -1,6 +1,7 @@
 // The smoke test: Git LFS locks and big files, assets changed elsewhere, the team, and what files look like: pictures, textures, sounds, models, trees, huge commits and diff tools.
+import { changedSizes, manySizes } from "./files/sizes.mjs";
 
-export default async function ({ page, folder, locks, preview, step, accessible, expect, dismissToast, row, openNotebook, openStudio }) {
+export default async function ({ page, demos, folder, locks, preview, step, accessible, expect, dismissToast, row, openNotebook, openStudio }) {
   await openNotebook();
   await openStudio();
 
@@ -13,6 +14,8 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
     await page.locator(".file-warning.large").waitFor({ timeout: 10_000 });
   });
+
+  await changedSizes({ page, demos, step, accessible, expect });
 
   await step("warns about assets also changed on other branches", async () => {
     const warning = page.locator(".file-warning.elsewhere.assets");
@@ -318,6 +321,8 @@ export default async function ({ page, folder, locks, preview, step, accessible,
     await page.getByLabel("Filter files by name or folder").press("Escape");
     await files.locator(".file-filter-count").waitFor({ state: "detached", timeout: 5000 });
   });
+
+  await manySizes({ page, step, expect });
 
   await step("folds every file of a huge commit in the Changes tab, and draws them a few hundred at a time", async () => {
     // The huge commit, from the step before.
