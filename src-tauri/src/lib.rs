@@ -20,6 +20,7 @@ pub mod codeowners;
 pub mod commands;
 mod conditional;
 pub mod custom_commands;
+mod data_folder;
 pub mod diagnostics;
 pub mod error;
 pub mod forgejo;
@@ -56,6 +57,8 @@ use tauri::Emitter;
 pub fn run() {
     // A panic is noted in the problems log (once the app knows its log folder).
     problems::note_panics();
+    let mut context = tauri::generate_context!();
+    let data_folder = data_folder::use_if_there(context.config_mut());
     // The PATH for git and what it runs is worked out while the window opens: on a Mac it
     // asks the login shell, which can take a moment (see `host`).
     std::thread::spawn(|| {
@@ -84,7 +87,7 @@ pub fn run() {
         .plugin(window_place::plugin())
         .manage(updates::Pending::default())
         .manage(watch::Watching::default())
-        .setup(|app| {
+        .setup(move |app| {
             // The window goes back where it was (its display, place and size), and shows.
             window_place::restore(app.handle());
             let handle = app.handle().clone();
@@ -118,6 +121,9 @@ pub fn run() {
             // What goes wrong in the window is kept in a small log in the app's log folder.
             if let Ok(folder) = tauri::Manager::path(app).app_log_dir() {
                 problems::keep_in(folder);
+                if let Err(problem) = &data_folder {
+                    problems::note(problem);
+                }
                 // Crash reports from before this start (the window going blank last time).
                 std::thread::spawn(problems::save_crash_reports);
             }
@@ -128,7 +134,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(commands::handler())
-        .build(tauri::generate_context!());
+        .build(context);
     match app {
         Ok(app) => app.run(|app, event| {
             // A downloaded update that wasn't restarted for is installed as Tributary quits.

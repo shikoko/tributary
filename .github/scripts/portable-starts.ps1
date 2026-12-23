@@ -1,17 +1,14 @@
 # Checks the portable version for Windows as someone gets it: unpacked into a folder of their
 # own (with a space in its name), it's the program and the licences, and its window opens and
-# stays open.
+# stays open. With a data folder beside it, it keeps its settings in there and nothing in the
+# user's folder, and runs beside a copy without one.
 #
 #   .github/scripts/portable-starts.ps1 <the .zip>
 param([Parameter(Mandatory)][string]$Zip)
 $ErrorActionPreference = "Stop"
 
-$folder = Join-Path ([IO.Path]::GetTempPath()) "My programs\Tributary"
-Expand-Archive -LiteralPath $Zip -DestinationPath $folder
-$files = (Get-ChildItem $folder -Recurse | Sort-Object Name).Name -join ", "
-Write-Output "In it: $files"
-if ($files -ne "LICENSE, THIRD_PARTY_NOTICES.txt, tributary.exe") {
-  Write-Output "::error::That isn't the program and the licences."
+function Stop-Check([string]$Why) {
+  Write-Output "::error::$Why"
   exit 1
 }
 
@@ -37,25 +34,59 @@ function Test-Window([int]$Process, [string]$Title) {
   }
 }
 
-$tributary = Start-Process (Join-Path $folder "tributary.exe") -PassThru
-$until = (Get-Date).AddSeconds(60)
-while (-not $tributary.HasExited -and -not (Test-Window $tributary.Id "Tributary") -and (Get-Date) -lt $until) {
-  Start-Sleep -Milliseconds 500
+# Whether something becomes true within this many seconds.
+function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
+  $until = (Get-Date).AddSeconds($Seconds)
+  while (-not (& $Condition)) {
+    if ((Get-Date) -gt $until) { return $false }
+    Start-Sleep -Milliseconds 500
+  }
+  return $true
 }
-$opened = Test-Window $tributary.Id "Tributary"
+
+# Every copy's folder, before it's started: the program and the licences.
+$contents = "LICENSE, THIRD_PARTY_NOTICES.txt, tributary.exe"
+function Get-Contents([string]$Folder) { (Get-ChildItem $Folder | Sort-Object Name).Name -join ", " }
+
+# Where a copy keeps what it does: the icon's theme, once its page has loaded, in the app's
+# settings folder, and the page's own settings in WebView2's.
+$usual = @("$env:APPDATA\io.github.shikoko.tributary", "$env:LOCALAPPDATA\io.github.shikoko.tributary")
+$settings = @("$($usual[0])\icon-theme", "$($usual[1])\EBWebView")
+function Test-All([string[]]$Paths) { -not ($Paths | Where-Object { -not (Test-Path $_) }) }
+
+$folder = Join-Path ([IO.Path]::GetTempPath()) "My programs\Tributary"
+$carried = Join-Path ([IO.Path]::GetTempPath()) "USB stick\Tributary"
+foreach ($copy in $folder, $carried) {
+  Expand-Archive -LiteralPath $Zip -DestinationPath $copy
+  if ((Get-Contents $copy) -ne $contents) { Stop-Check "In it is $(Get-Contents $copy), not the program and the licences." }
+}
+Write-Output "In it: $contents"
+New-Item -ItemType Directory "$carried\data" | Out-Null
+if ($usual | Where-Object { Test-Path $_ }) { Stop-Check "Tributary has settings on this machine already, so there's no telling where these copies keep theirs." }
+
+# The one with a data folder first, while the user's folder has nothing of Tributary's.
+$with = Start-Process "$carried\tributary.exe" -PassThru
+if (-not (Wait-Until 60 { $with.HasExited -or (Test-Window $with.Id "Tributary") }) -or $with.HasExited) { Stop-Check "With a data folder, Tributary's window didn't open within a minute." }
+if (-not (Wait-Until 60 { Test-All "$carried\data\icon-theme", "$carried\data\EBWebView" })) { Stop-Check "Its settings aren't in the data folder, which has: $(Get-Contents "$carried\data")." }
+$elsewhere = $usual | Where-Object { Test-Path $_ }
+if ($elsewhere) { Stop-Check "With a data folder, it still made $elsewhere." }
+Write-Output "With a data folder: its window opened, and its settings are in there ($(Get-Contents "$carried\data")), with none in the user's folder."
+
+# The one without, while the other is open: a window of its own, and settings in the usual place.
+$without = Start-Process "$folder\tributary.exe" -PassThru
+if (-not (Wait-Until 60 { $without.HasExited -or (Test-Window $without.Id "Tributary") })) { Stop-Check "Tributary's window didn't open within a minute." }
+if ($without.HasExited) { Stop-Check "Tributary ended by itself (exit code $($without.ExitCode))." }
+if (-not (Wait-Until 60 { Test-All $settings })) { Stop-Check "Without a data folder, its settings aren't in the user's folder." }
+if ((Get-Contents $folder) -ne $contents) { Stop-Check "It left something beside the program: $(Get-Contents $folder)." }
+
+# Started again, a copy shows the window it has open, and ends.
+$again = Start-Process "$carried\tributary.exe" -PassThru
+if (-not (Wait-Until 30 { $again.HasExited })) { Stop-Check "Started twice from the same folder, it runs twice." }
+
 Start-Sleep -Seconds 10
-if ($tributary.HasExited) {
-  Write-Output "::error::Tributary ended by itself (exit code $($tributary.ExitCode))."
-  exit 1
+foreach ($tributary in $with, $without) {
+  if ($tributary.HasExited) { Stop-Check "Tributary ended by itself (exit code $($tributary.ExitCode))." }
+  if (-not (Test-Window $tributary.Id "Tributary")) { Stop-Check "Tributary's window opened, and was gone 10 seconds later." }
+  Stop-Process -Id $tributary.Id
 }
-$open = Test-Window $tributary.Id "Tributary"
-Stop-Process -Id $tributary.Id
-if (-not $opened) {
-  Write-Output "::error::Tributary's window didn't open within a minute."
-  exit 1
-}
-if (-not $open) {
-  Write-Output "::error::Tributary's window opened, and was gone 10 seconds later."
-  exit 1
-}
-Write-Output "Tributary's window opened, and was still open 10 seconds later."
+Write-Output "Tributary's window opened, and was still open 10 seconds later, with and without a data folder."
