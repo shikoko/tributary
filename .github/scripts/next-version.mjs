@@ -37,6 +37,8 @@ import { getFromGitHub } from "./github-api.mjs";
 const RELEASE = /^v(\d+)\.(\d+)\.(\d+)$/;
 const KINDS = ["fix", "feature", "breaking"];
 const MAIN = "refs/remotes/origin/main";
+/** How many pull requests to ask GitHub for at a time: the most it gives. */
+const PER_PAGE = 100;
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const gitSucceeds = (...args) => {
@@ -85,13 +87,29 @@ function mergedSince(since, until) {
   return [...new Set(numbers)];
 }
 
-/** A pull request's kind of change, from its labels. */
-async function kind(number) {
+/**
+ * The pull requests' kinds of change, from their labels. GitHub lists the pull requests 100 at
+ * a time, newest first, so this takes a request or two however many were merged: one for each
+ * would be over the 100 at a time that GitHub allows (github-api.mjs).
+ */
+async function kindsOf(numbers) {
+  if (!numbers.length) return [];
   const repository = process.env.GITHUB_REPOSITORY;
   const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
   if (!repository || !token) throw new Error("GITHUB_REPOSITORY and GH_TOKEN are needed to read the labels");
-  const labels = (await getFromGitHub(`/repos/${repository}/issues/${number}/labels?per_page=100`, { token })).map((label) => label.name);
-  return KINDS.findLast((name) => labels.includes(name)) ?? "fix";
+  const oldest = Math.min(...numbers);
+  const labels = new Map();
+  for (let page = 1; ; page++) {
+    const query = `state=all&sort=created&direction=desc&per_page=${PER_PAGE}&page=${page}`;
+    const listed = await getFromGitHub(`/repos/${repository}/pulls?${query}`, { token });
+    for (const pull of listed) labels.set(pull.number, pull.labels.map((label) => label.name));
+    if (listed.length < PER_PAGE || listed.at(-1).number <= oldest) break;
+  }
+  return numbers.map((number) => {
+    const names = labels.get(number);
+    if (!names) throw new Error(`GitHub doesn't list pull request #${number}, so its label isn't known`);
+    return KINDS.findLast((name) => names.includes(name)) ?? "fix";
+  });
 }
 
 /**
@@ -105,7 +123,7 @@ async function releaseOf(until, last) {
     const { version } = JSON.parse(readFileSync("package.json", "utf8"));
     return { version, merged, kinds: merged.map(() => "") };
   }
-  const kinds = await Promise.all(merged.map(kind));
+  const kinds = await kindsOf(merged);
   const [major, minor, patch] = last.version.split(".").map(Number);
   const biggest = Math.max(0, ...kinds.map((name) => KINDS.indexOf(name)));
   const version = [`${major}.${minor}.${patch + 1}`, `${major}.${minor + 1}.0`, `${major + 1}.0.0`][biggest];

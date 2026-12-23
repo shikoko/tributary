@@ -14,25 +14,32 @@ const script = join(dirname(fileURLToPath(import.meta.url)), "next-version.mjs")
 
 // Each pull request's labels, by number.
 let labels = {};
-// Pull requests whose labels GitHub answers with a 503 the first time.
-const busy = new Set();
+// The statuses GitHub answers the next requests with, before it gives any pull requests.
+let errors = [];
+// The page of pull requests each request asked for.
+let asked = [];
 let server;
 let api;
 const folders = [];
 
 beforeAll(async () => {
   server = createServer((request, response) => {
-    const number = request.url.match(/^\/repos\/o\/r\/issues\/(\d+)\/labels/)?.[1];
-    if (busy.delete(Number(number))) {
-      response.writeHead(503).end();
+    const { pathname, searchParams } = new URL(request.url, "http://github");
+    const [state, sort, direction] = ["state", "sort", "direction"].map((name) => searchParams.get(name));
+    const [size, page] = ["per_page", "page"].map((name) => Number(searchParams.get(name)));
+    asked.push(page);
+    if (errors.length) {
+      response.writeHead(errors.shift()).end();
       return;
     }
-    if (!number || !labels[number]) {
+    if (pathname !== "/repos/o/r/pulls" || state !== "all" || sort !== "created" || direction !== "desc" || size > 100) {
       response.writeHead(404).end();
       return;
     }
+    const newestFirst = Object.keys(labels).map(Number).sort((a, b) => b - a);
+    const pulls = newestFirst.slice((page - 1) * size, page * size);
     response.writeHead(200, { "Content-Type": "application/json" });
-    response.end(JSON.stringify(labels[number].map((name) => ({ name }))));
+    response.end(JSON.stringify(pulls.map((number) => ({ number, labels: labels[number].map((name) => ({ name })) }))));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   api = `http://127.0.0.1:${server.address().port}`;
@@ -42,6 +49,8 @@ afterAll(() => new Promise((resolve) => server.close(resolve)));
 
 afterEach(() => {
   labels = {};
+  errors = [];
+  asked = [];
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
@@ -171,16 +180,62 @@ describe("next-version.mjs", () => {
     repo.merge(1, "fix");
     repo.merge(2, "feature");
     repo.merge(3, "fix");
-    busy.add(1).add(2);
+    errors = [503];
     expect(await repo.version("--beta")).toBe("1.3.0-beta.3");
-    expect(busy.size).toBe(0);
+    expect(asked).toEqual([1, 1]);
   });
 
-  it("stops when GitHub doesn't have a pull request's labels", async () => {
+  it("asks for all the labels at once, however many pull requests were merged", async () => {
+    const repo = repository();
+    for (let number = 1; number <= 12; number++) repo.merge(number, number === 5 ? "feature" : "fix");
+    expect(await repo.version("--beta")).toBe("1.3.0-beta.12");
+    expect(asked).toEqual([1]);
+  });
+
+  it("goes back through GitHub's pages as far as the oldest one merged, and no further", async () => {
+    const repo = repository();
+    // Pull requests that aren't in develop, before and after.
+    for (let number = 1; number <= 450; number++) labels[number] = ["breaking"];
+    repo.merge(300, "fix");
+    repo.merge(180, "feature");
+    repo.merge(449, "fix");
+    expect(await repo.version("--beta")).toBe("1.3.0-beta.3");
+    expect(asked).toEqual([1, 2, 3]);
+  });
+
+  it("finds one that's the last on a full page", async () => {
+    const repo = repository();
+    for (let number = 1; number <= 200; number++) labels[number] = ["fix"];
+    repo.merge(1, "feature");
+    expect(await repo.version("--beta")).toBe("1.3.0-beta.1");
+    expect(asked).toEqual([1, 2]);
+  });
+
+  it("counts a pull request without a label as a fix", async () => {
+    const repo = repository();
+    repo.merge(1, "fix");
+    labels[1] = [];
+    expect(await repo.version("--beta")).toBe("1.2.4-beta.1");
+  });
+
+  it("asks GitHub nothing when nothing was merged", async () => {
+    const repo = repository();
+    expect(await repo.version("--beta")).toBe("1.2.4-beta.0");
+    expect(asked).toEqual([]);
+  });
+
+  it("stops when GitHub refuses", async () => {
+    const repo = repository();
+    repo.merge(1, "feature");
+    errors = [404];
+    await expect(repo.version("--beta")).rejects.toThrow("GitHub answered 404 for /repos/o/r/pulls?");
+  });
+
+  it("stops when GitHub doesn't list a pull request", async () => {
     const repo = repository();
     repo.merge(1, "feature");
     delete labels[1];
-    await expect(repo.version("--beta")).rejects.toThrow("GitHub answered 404 for /repos/o/r/issues/1/labels");
+    await expect(repo.version("--beta")).rejects.toThrow("GitHub doesn't list pull request #1");
   });
 
   it("stops a beta when main isn't fetched", async () => {
