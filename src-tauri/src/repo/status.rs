@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use gix::bstr::ByteSlice;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::conflicts::{ConflictedFile, conflicted_files};
@@ -24,7 +24,7 @@ pub struct WorktreeStatus {
     pub conflicts: Vec<ConflictedFile>,
 }
 
-#[derive(Debug, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChange {
     pub path: String,
@@ -33,7 +33,7 @@ pub struct FileChange {
     pub status: FileStatus,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum FileStatus {
     Added,

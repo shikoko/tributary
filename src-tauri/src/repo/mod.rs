@@ -12,6 +12,7 @@ mod remotes;
 mod snapshot;
 mod status;
 mod summary;
+mod versions;
 mod worktrees;
 
 use std::path::Path;
@@ -41,6 +42,7 @@ pub use status::{
     uncommitted_changes,
 };
 pub use summary::{RepoSummary, summary};
+pub(crate) use versions::{Versions, differences, versions_in};
 pub use worktrees::{Worktree, worktrees};
 
 /// The repository at `path`, or in a folder above it, as gix reads it. Everything that reads

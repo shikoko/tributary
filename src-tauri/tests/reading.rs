@@ -17,6 +17,8 @@ mod files;
 mod history;
 #[path = "reading/searching.rs"]
 mod searching;
+#[path = "reading/sizes.rs"]
+mod sizes;
 #[path = "reading/stashes.rs"]
 mod stashes;
 

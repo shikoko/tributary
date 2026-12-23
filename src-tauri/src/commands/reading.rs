@@ -149,6 +149,17 @@ pub async fn file_checks(
     blocking(move || actions::file_checks(&PathBuf::from(path), &files, &deleted, threshold)).await
 }
 
+/// How big the files a change is made of are, before it and after it. `files`: the ones to
+/// look at, for staged or unstaged changes; a commit's or a comparison's are found by themselves.
+#[tauri::command]
+pub async fn file_sizes(
+    path: String,
+    source: actions::DiffSource,
+    files: Vec<repo::FileChange>,
+) -> Result<std::collections::HashMap<String, actions::FileSize>> {
+    blocking(move || actions::file_sizes(&PathBuf::from(path), &source, &files)).await
+}
+
 /// Whether Git LFS works in the repository: installed, set up, files downloaded.
 #[tauri::command]
 pub async fn lfs_health(path: String) -> Result<Option<actions::LfsHealth>> {

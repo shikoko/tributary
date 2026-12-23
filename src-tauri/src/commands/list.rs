@@ -19,12 +19,10 @@ use ts_rs::{Config, TS, TypeVisitor};
 
 use super::*;
 use crate::actions::{self, Action};
-use crate::{forks, git, repo_account};
+use crate::{forks, git, repo, repo_account};
 // What only the commands' results name, for their TypeScript types.
 #[cfg(test)]
-use crate::{
-    accounts, actions::Outcome, bitbucket, diagnostics, forgejo, github, locks, repo, updates,
-};
+use crate::{accounts, actions::Outcome, bitbucket, diagnostics, forgejo, github, locks, updates};
 
 /// A command's arguments and result, in TypeScript, for `Commands` in `src/api/generated.ts`.
 #[cfg(test)]
@@ -163,6 +161,7 @@ commands! {
         lfs_locks(path: String) -> locks::Locks;
         file_history(path: String, file: String) -> actions::FileHistory;
         file_checks(path: String, files: Vec<String>, deleted: Option<Vec<String>>, threshold: u64) -> actions::FileChecks;
+        file_sizes(path: String, source: actions::DiffSource, files: Vec<repo::FileChange>) -> std::collections::HashMap<String, actions::FileSize>;
         lfs_health(path: String) -> Option<actions::LfsHealth>;
         changed_elsewhere(path: String, changed: Vec<String>) -> Vec<actions::Overlap>;
         diff_tool_settings(path: Option<String>, list: bool) -> actions::DiffToolSettings;
