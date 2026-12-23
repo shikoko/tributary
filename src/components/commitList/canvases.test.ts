@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CommitRow } from "../../api";
-import type { CanvasColors } from "../../lib/appearance";
+import type { CanvasColors } from "../../lib/applyAppearance";
 import { markRect, marksNear, scrollMarks } from "./canvases";
 
 const commit = (id: string, column: number, branches: string[] = []) =>

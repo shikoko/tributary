@@ -1,20 +1,9 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import {
-  applyAppearance,
-  DEFAULT_APPEARANCE,
-  effectiveTheme,
-  LANE_PALETTES,
-  lanePalette,
-  normalizeAppearance,
-  readCanvasColors,
-  type Appearance,
-  type CanvasColors,
-  type CurveStyle,
-  type CiDots,
-  type GraphNodes,
-  type Theme,
-} from "../lib/appearance";
+import { DEFAULT_APPEARANCE, effectiveTheme, normalizeAppearance, type Appearance, type CiDots, type CurveStyle, type GraphNodes, type Theme } from "../lib/appearance";
+import { applyAppearance, canvasColors, type CanvasColors } from "../lib/applyAppearance";
+import { chooseTheme } from "../lib/themes/change";
+import { lookFor } from "../lib/themes/look";
 import { setAppIcon } from "../api";
 import { branchScheme, type BranchScheme } from "../lib/branchColours";
 import { readSetting } from "../lib/settings";
@@ -32,28 +21,25 @@ export interface ThemeInfo {
   ciDots: CiDots;
   /** How the graph colours its branches. */
   branches: BranchScheme;
+  /** What the circles with people's initials are filled with. */
+  avatars: string[];
+  /** Whether the theme in use is dark or light: `theme`, unless another is being tried on. */
+  using: Theme;
+  /** Try a theme on: the page shows it, without it being chosen, until this is given null. */
+  tryOn: (id: string | null) => void;
 }
 
-const FALLBACK: ThemeInfo = {
-  theme: "dark",
-  curves: "mixed",
-  nodes: "authors",
-  ciDots: "ringed",
-  branches: branchScheme(DEFAULT_APPEARANCE, "dark"),
-  colors: {
-    background: "#14161b",
-    selectedBackground: "#252b38",
-    accent: "#1fb5ff",
-    ring: "#ffffff",
-    match: "#ffd23f",
-    faint: "#8b92a3",
-    border: "#282d38",
-    borderStrong: "#353b48",
-    lanes: LANE_PALETTES.vivid.dark,
-  },
-};
+const themeInfo = (appearance: Appearance, theme: Theme): Omit<ThemeInfo, "using" | "tryOn"> => ({
+  theme,
+  colors: canvasColors(appearance, theme),
+  curves: appearance.curves,
+  nodes: appearance.nodes,
+  ciDots: appearance.ciDots,
+  branches: branchScheme(appearance, theme),
+  avatars: lookFor(appearance, theme).avatars,
+});
 
-export const ThemeContext = createContext<ThemeInfo>(FALLBACK);
+export const ThemeContext = createContext<ThemeInfo>({ ...themeInfo(DEFAULT_APPEARANCE, "dark"), using: "dark", tryOn: () => {} });
 
 /** The colours canvases (the graph, waveforms, 3D views) draw with. */
 export function useThemeColors(): CanvasColors {
@@ -79,9 +65,14 @@ function applyToWindow(choice: Appearance["theme"], background: string) {
   }
 }
 
-/** Apply `value` (stored settings, possibly old or partial) and follow the system's theme when asked. */
+/**
+ * Apply `value` (stored settings, possibly old or partial) and follow the system's theme when
+ * asked. While a theme is tried on, the page shows it, and the window's own parts (its title
+ * bar and icon) stay with the theme in use.
+ */
 export function useAppearance(value: Partial<Appearance> | undefined): ThemeInfo {
-  const appearance = useMemo(() => normalizeAppearance(value ?? DEFAULT_APPEARANCE), [value]);
+  const [tried, tryOn] = useState<string | null>(null);
+  const kept = useMemo(() => normalizeAppearance(value ?? DEFAULT_APPEARANCE), [value]);
   const [systemDark, setSystemDark] = useState(() => darkQuery()?.matches ?? true);
   useEffect(() => {
     const query = darkQuery();
@@ -92,14 +83,18 @@ export function useAppearance(value: Partial<Appearance> | undefined): ThemeInfo
     return () => query.removeEventListener("change", onChange);
   }, []);
 
-  const theme = effectiveTheme(appearance.theme, systemDark);
-  const [info, setInfo] = useState<ThemeInfo>(FALLBACK);
-  useLayoutEffect(() => {
-    applyAppearance(appearance, theme);
-    const colors = readCanvasColors(lanePalette(appearance, theme));
-    setInfo({ theme, colors, curves: appearance.curves, nodes: appearance.nodes, ciDots: appearance.ciDots, branches: branchScheme(appearance, theme) });
-    applyToWindow(appearance.theme, colors.background);
-  }, [appearance, theme]);
+  const shown = useMemo(() => {
+    if (!tried) return { appearance: kept, theme: effectiveTheme(kept.theme, systemDark) };
+    // Tried on, a light theme shows even when the system is dark.
+    const appearance = chooseTheme({ ...kept, theme: "dark" }, tried);
+    return { appearance, theme: effectiveTheme(appearance.theme, systemDark) };
+  }, [kept, tried, systemDark]);
+  useLayoutEffect(() => applyAppearance(shown.appearance, shown.theme), [shown]);
+
+  const theme = effectiveTheme(kept.theme, systemDark);
+  const info = useMemo(() => ({ ...themeInfo(shown.appearance, shown.theme), using: theme, tryOn }), [shown, theme]);
+  const background = canvasColors(kept, theme).background;
+  useEffect(() => applyToWindow(kept.theme, background), [kept.theme, background]);
   // The app's icon follows the theme too (the light one when it's light, the dark one when dark).
   useEffect(() => {
     setAppIcon(theme === "dark").catch(() => {});

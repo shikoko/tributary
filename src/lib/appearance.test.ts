@@ -1,24 +1,8 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error type error without @types/node package
-import { readFileSync } from "node:fs";
-import {
-  accentRoles,
-  ACCENTS,
-  BRANCH_COLOURS,
-  CHECK_DEFAULTS,
-  checkRoles,
-  contrast,
-  DEFAULT_APPEARANCE,
-  DEFAULT_KINDS,
-  FILL_CONTRAST,
-  effectiveTheme,
-  LANE_PALETTES,
-  lanePalette,
-  MAX_KINDS,
-  normalizeAppearance,
-  parseHex,
-  textOn,
-} from "./appearance";
+import { DEFAULT_APPEARANCE, DEFAULT_KINDS, effectiveTheme, MAX_KINDS, normalizeAppearance } from "./appearance";
+import { contrast, parseHex, textOn } from "./colourMath";
+import { accentRoles, ACCENTS, BRANCH_COLOURS, FILL_CONTRAST, LANE_PALETTES } from "./palettes";
+import { lanePalette, lookFor } from "./themes/look";
 
 const rgb = (hex: string) => parseHex(hex)!;
 
@@ -44,23 +28,15 @@ describe("appearance", () => {
   });
 
   it("makes the checks' CSS colours from yours, with text that reads on each", () => {
-    const roles = checkRoles({ pending: "#cc00ff", success: "#e8f0a0" });
+    const theme = lookFor(normalizeAppearance({}), "dark").roles;
+    const roles = lookFor(normalizeAppearance({ checkColors: { pending: "#cc00ff", success: "#e8f0a0" } }), "dark").roles;
     expect(roles["--check-pending"]).toBe("#cc00ff");
     expect(roles["--check-pending-rgb"]).toBe("204 0 255");
     expect(roles["--on-check-pending"]).toBe(textOn("#cc00ff"));
     expect(roles["--on-check-success"]).toBe("#0d0f13");
-    // The theme's (theme.css) where you chose none: the page's own are taken off.
-    expect(roles["--check-failure"]).toBeNull();
-    expect(roles["--on-check-failure"]).toBeNull();
-  });
-
-  it("shows the theme's colours for checks as theme.css has them", () => {
-    const css: string = readFileSync(new URL("../styles/theme.css", import.meta.url), "utf8");
-    const light = css.indexOf(':root[data-theme="light"]');
-    const value = (name: string, from: number) => new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`, "i").exec(css.slice(from))![1].toLowerCase();
-    for (const [theme, from] of [["dark", 0], ["light", light]] as const) {
-      expect(CHECK_DEFAULTS[theme]).toEqual({ pending: value("warning", from), success: value("success", from), failure: value("danger", from) });
-    }
+    // The theme's where you chose none.
+    expect(roles["--check-failure"]).toBe(theme["--danger"]);
+    expect(roles["--on-check-failure"]).toBe(theme["--on-check-failure"]);
   });
 
   it("follows the system only when asked", () => {

@@ -103,6 +103,8 @@ export interface RepositoryViewProps {
   lockFiles: () => void;
   /** Open Settings, at a section (like "Diff and merge"). */
   openSettings: (section?: string) => void;
+  /** Open the Themes window. */
+  openThemes: () => void;
   notify: (toast: ToastMessage) => void;
   /** The team activity view (from the View menu). */
   teamOpen: boolean;
@@ -134,7 +136,7 @@ export function RepositoryView(props: RepositoryViewProps) {
     byId, selectedIds, selectedCommits, sidebarOpen, setSidebarOpen, sidebarWidth, activityOpen, setActivityOpen, customCommands, centerPane,
     historyLeft, strip, canChange, run, identitySaysAccount, graphColours, tours, issueTracker, rewrite, setRewrite, checksOf, setChecksOf, why,
     setWhy, requestKey, setRequestLoaded, setRequestTalk, requestConversation, views, comparing, showHistory, pulse, ctx, openMenu, checkout,
-    changesShown, panelWidth, panelResize, sinceHere, notLoaded, goTo, elsewhereAt, setElsewhereAt, viewButton, theme, laneLabel, hoverLane,
+    changesShown, panelWidth, panelResize, sinceHere, notLoaded, goTo, elsewhereAt, setElsewhereAt, viewButton, theme, tryTheme, laneLabel, hoverLane,
     showBranch, activityHere, lastHere, canFetch, sidebarShown, repository, detailsOpen
   } = here;
   const carryOn = useCarryOn(snapshot, props.draft, act);
@@ -452,6 +454,8 @@ export function RepositoryView(props: RepositoryViewProps) {
           theme={theme}
           appearance={preferences.appearance}
           setAppearance={preferences.setAppearance}
+          onTryTheme={tryTheme}
+          onThemes={props.openThemes}
           columns={preferences.columnOptions}
           setColumns={preferences.setColumnOptions}
           dense={preferences.dense}

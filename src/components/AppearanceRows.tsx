@@ -1,14 +1,19 @@
 // Settings → Appearance: its rows (the theme, the accent, the graph's colours and lines, and the
 // checks' colours). Their pickers are in appearance/.
 import { mainColour } from "../lib/branchColours";
-import { DEFAULT_APPEARANCE, lanePalette, normalizeAppearance, type Appearance, type Theme } from "../lib/appearance";
+import { DEFAULT_APPEARANCE, normalizeAppearance, type Appearance, type Theme } from "../lib/appearance";
+import { accentsOf } from "../lib/themes/builtIn";
+import { accentIn, pickAccent, pickCheckColours, pickDiffColours, pickLanes, pickMainColour } from "../lib/themes/change";
+import { lanePalette, startOf } from "../lib/themes/look";
 import { BlockHeading, BranchWays, ColourSwatch, KindsTable } from "./BranchColourRows";
 import { NameList, type SettingRow } from "./SettingsDialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
-import { AccentPicker, CheckColorsPicker, LanePicker, ThemePicker } from "./appearance/colourPickers";
+import { AccentPicker, CheckColorsPicker, LanePicker } from "./appearance/colourPickers";
 import { LaneEditor } from "./appearance/LaneEditor";
 import { BendPicker, CiDotPicker } from "./appearance/graphPickers";
+import { PaletteIcon } from "./Icons";
+import { FollowSystem, ThemeTiles } from "./themes/ThemeTiles";
 
 /** Appearance's rows, in groups: the look (theme and colours), the graph, and starting over. */
 export interface AppearanceRows {
@@ -17,23 +22,39 @@ export interface AppearanceRows {
   reset: SettingRow;
 }
 
-/** The rows for Appearance and its Graph section. */
-export function appearanceRows(stored: Partial<Appearance>, set: (value: Partial<Appearance>) => void, theme: Theme): AppearanceRows {
+/** The rows for Appearance and its Graph section. `onThemes` opens the Themes window. */
+export function appearanceRows(stored: Partial<Appearance>, set: (value: Partial<Appearance>) => void, theme: Theme, onThemes: () => void): AppearanceRows {
   const appearance = normalizeAppearance(stored);
   const change = (patch: Partial<Appearance>) => set({ ...appearance, ...patch });
-  const changed = JSON.stringify(appearance) !== JSON.stringify(DEFAULT_APPEARANCE);
+  // Your own themes stay: starting over only stops using them.
+  const { ownThemes } = appearance;
+  const changed = JSON.stringify({ ...appearance, ownThemes: [] }) !== JSON.stringify(DEFAULT_APPEARANCE);
   const rows: SettingRow[] = [
     {
-      kind: "custom",
+      kind: "block",
       label: t("appearanceRows.theme"),
-      hint: appearance.theme === "system" ? t("appearanceRows.lightOrDarkWithYourSystem", { theme }) : undefined,
-      content: <ThemePicker value={appearance.theme} onChange={(value) => change({ theme: value })} />,
+      content: (
+        <>
+          <div className="theme-heading">
+            <span className="settings-label">
+              <span>{t("appearanceRows.theme")}</span>
+              {appearance.theme === "system" && <span className="settings-hint">{t("appearanceRows.lightOrDarkWithYourSystem", { theme })}</span>}
+            </span>
+            <FollowSystem appearance={appearance} theme={theme} onChange={set} />
+          </div>
+          <ThemeTiles appearance={appearance} theme={theme} onChange={set} />
+          <Button kind="outline" size="small" className="themes-open" onClick={onThemes}>
+            <PaletteIcon size={13} />
+            {t("themes.previewAndChangeColours")}
+          </Button>
+        </>
+      ),
     },
     {
       kind: "custom",
       label: t("appearanceRows.accentColour"),
       hint: t("appearanceRows.buttonsSelectionsLinksFocusAndThe"),
-      content: <AccentPicker value={appearance.accent} onChange={(value) => change({ accent: value })} />,
+      content: <AccentPicker value={accentIn(appearance, theme)} accents={accentsOf(startOf(appearance, theme))} onChange={(value) => set(pickAccent(appearance, theme, value))} />,
     },
     {
       kind: "block",
@@ -54,7 +75,7 @@ export function appearanceRows(stored: Partial<Appearance>, set: (value: Partial
             content: (
               <div className="branch-main">
                 <NameList names={appearance.mainNames} onChange={(mainNames) => change({ mainNames })} placeholder={t("appearanceRows.addAName")} />
-                <ColourSwatch colour={mainColour(appearance, theme)} label={t("appearanceRows.mainsColour")} onChange={(mainColour) => change({ mainColour })} />
+                <ColourSwatch colour={mainColour(appearance, theme)} label={t("appearanceRows.mainsColour")} onChange={(colour) => set(pickMainColour(appearance, theme, colour))} />
               </div>
             ),
           },
@@ -64,15 +85,18 @@ export function appearanceRows(stored: Partial<Appearance>, set: (value: Partial
             hint: t("appearanceRows.eachTakesOneOfTheseNot"),
             content: (
               <LanePicker
-                value={appearance.lanes}
-                custom={appearance.customLanes}
+                appearance={appearance}
                 theme={theme}
                 onChange={(value) =>
-                  change(
-                    value === "custom" && appearance.customLanes.length < 2
-                      ? // Start your own from the colours you're looking at.
-                        { lanes: "custom", customLanes: [...lanePalette(appearance, theme)] }
-                      : { lanes: value },
+                  set(
+                    pickLanes(
+                      appearance,
+                      theme,
+                      value === "custom" && appearance.customLanes.length < 2
+                        ? // Start your own from the colours you're looking at.
+                          { lanes: "custom", customLanes: [...lanePalette(appearance, theme)] }
+                        : { lanes: value },
+                    ),
                   )
                 }
               />
@@ -140,20 +164,20 @@ export function appearanceRows(stored: Partial<Appearance>, set: (value: Partial
         { value: "green-red", label: t("appearanceRows.greenAndRed") },
         { value: "blue-orange", label: t("appearanceRows.blueAndOrange") },
       ],
-      set: (value) => change({ diffColors: value as Appearance["diffColors"] }),
+      set: (value) => set(pickDiffColours(appearance, theme, value as Appearance["diffColors"])),
     },
     {
       kind: "custom",
       label: t("appearanceRows.checksColours"),
       hint: t("appearanceRows.pullRequestsBadgesTheDotsOn"),
-      content: <CheckColorsPicker value={appearance.checkColors} theme={theme} onChange={(checkColors) => change({ checkColors })} />,
+      content: <CheckColorsPicker appearance={appearance} theme={theme} onChange={(checkColors) => set(pickCheckColours(appearance, theme, checkColors))} />,
     },
     {
       kind: "custom",
       label: t("appearanceRows.startOver"),
       hint: t("appearanceRows.darkWithTheAzureAccentAnd"),
       content: (
-        <Button kind="outline" onClick={() => set({})} disabled={!changed}>
+        <Button kind="outline" onClick={() => set({ ownThemes })} disabled={!changed}>
           <span className="button-label">{t("appearanceRows.resetAppearance")}</span>
         </Button>
       ),

@@ -1,9 +1,11 @@
-// The smoke test: Going to a commit, pruning branches, the light theme and the catalogue.
+// The smoke test: Going to a commit, pruning branches, the light theme, the Themes window and the catalogue.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import themes from "./views/themes.mjs";
 
-export default async function ({ page, demos, folder, preview, step, accessible, expect, dismissToast, row, openNotebook, openStudio }) {
+export default async function (context) {
+  const { page, demos, folder, preview, step, accessible, expect, dismissToast, row, openNotebook, openStudio } = context;
   await openNotebook();
   await openStudio();
   // Back on the notebook, which the steps start from (prune goes to the studio and back).
@@ -103,7 +105,7 @@ export default async function ({ page, demos, folder, preview, step, accessible,
     await page.keyboard.press("Control+,");
     const settings = page.locator(".settings-window");
     await settings.locator(".settings-nav").getByText("Appearance").click();
-    await settings.locator(".theme-choice", { hasText: "Light" }).click();
+    await settings.getByRole("radio", { name: "Tributary Light" }).click();
     await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
     await accessible("the light theme's Settings");
     await page.keyboard.press("Escape");
@@ -112,10 +114,12 @@ export default async function ({ page, demos, folder, preview, step, accessible,
     await accessible("the repository in the light theme");
     await page.keyboard.press("Control+,");
     await settings.locator(".settings-nav").getByText("Appearance").click();
-    await settings.locator(".theme-choice", { hasText: "Dark" }).click();
+    await settings.getByRole("radio", { name: "Tributary Dark" }).click();
     await page.keyboard.press("Escape");
     await settings.waitFor({ state: "detached", timeout: 5000 });
   });
+
+  await themes(context);
 
   await step("shows the catalogue of the building blocks, in both themes", async () => {
     await page.goto(`${preview.url}?catalogue`);

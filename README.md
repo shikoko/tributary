@@ -314,7 +314,7 @@ One line each here; the [feature guide](docs/features.md) has the details.
 - Workspaces for sets of tabs, with every open repository's branch and state at a glance.
 - A command palette and keyboard shortcuts for everything, and your own commands in the menus and the palette, like a script that deploys a branch.
 - A View panel over the commits for the theme, the graph's look, and the list's columns and rows, each seen straight away.
-- Dark and light themes, your own accent and graph colours, and colour-blind safe palettes.
+- Dark and light themes, the four Catppuccin ones, and themes of your own with every colour to change; and colour-blind safe palettes.
 - Open in your editor or terminal; export your settings and import them on another computer.
 - In English, Chinese (Simplified), French and Russian, following your computer's language.
 - Identities like Work and Personal, each with its own name, email, signing key and SSH key, and several accounts on the same site.
@@ -388,6 +388,6 @@ Tributary is made by one person in their spare time, and stays free, with no ads
 
 **No warranty.** Tributary is provided as is, without any warranty, as the licence says. It takes care with your work: changes go through your own git, branches are backed up before they're rewritten or deleted, and most things can be undone. But any program can have bugs, so keep your work pushed to a remote, and keep backups of anything you can't afford to lose. If commits do go missing, **Repository → History → Recover Commits** (or `git reflog`) can usually bring them back.
 
-The interface uses [Google Sans](https://fonts.google.com/specimen/Google+Sans) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the [SIL Open Font License 1.1](https://openfontlicense.org). 3D models are shown with [three.js](https://threejs.org) (MIT), and code is coloured with [highlight.js](https://highlightjs.org) (BSD-3-Clause). [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) has the licences of everything Tributary is made with.
+The interface uses [Google Sans](https://fonts.google.com/specimen/Google+Sans) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the [SIL Open Font License 1.1](https://openfontlicense.org). 3D models are shown with [three.js](https://threejs.org) (MIT), code is coloured with [highlight.js](https://highlightjs.org) (BSD-3-Clause), and four of the themes are [Catppuccin](https://catppuccin.com)'s (MIT). [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) has the licences of everything Tributary is made with.
 
 [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Privacy](PRIVACY.md) · [Code signing policy](https://shikoko.github.io/tributary/code-signing.html)

@@ -1,97 +1,21 @@
-// Appearance's pickers for the theme, the accent colour, the checks' colours and the graph's lane colours.
-import { useEffect, useState, type KeyboardEvent } from "react";
-import { ACCENTS, CHECK_DEFAULTS, CHECK_STATES, LANE_PALETTE_LABELS, LANE_PALETTES, parseHex, toHex, type CheckState, type LaneChoice, type LanePaletteName, type Theme, type ThemeChoice } from "../../lib/appearance";
+// Appearance's pickers for the accent colour, the checks' colours and the graph's lane colours.
+import { CHECK_STATES, type Appearance, type CheckState, type LaneChoice, type LanePaletteName, type Theme } from "../../lib/appearance";
+import { LANE_PALETTE_LABELS, LANE_PALETTES } from "../../lib/palettes";
+import { lookFor, ownTheme, themeFor } from "../../lib/themes/look";
+import type { AccentChoice } from "../../lib/themes/types";
 import { CheckIcon, PlusIcon } from "../Icons";
 import { Button } from "../ui/Button";
 import { t } from "../../i18n";
+import { arrowKeys } from "./arrowKeys";
+import { HexField } from "./HexField";
 
-const THEMES: { value: ThemeChoice; label: string }[] = [
-  { value: "dark", label: t("appearanceRows.dark") },
-  { value: "light", label: t("appearanceRows.light") },
-  { value: "system", label: t("appearanceRows.sameAsTheSystem") },
-];
-
-/** Arrow keys move between a radio group's buttons, as in any radio group. */
-export function arrowKeys(event: KeyboardEvent<HTMLElement>) {
-  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
-  if (!step) return;
-  const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-  const next = buttons[(index + step + buttons.length) % buttons.length];
-  if (!next) return;
-  event.preventDefault();
-  next.focus();
-  next.click();
-}
-
-/** Dark, light or the system's, each with a small picture of the window in it. */
-export function ThemePicker({ value, onChange }: { value: ThemeChoice; onChange: (value: ThemeChoice) => void }) {
-  return (
-    <div className="theme-picker" role="radiogroup" aria-label={t("appearanceRows.theme")} onKeyDown={arrowKeys}>
-      {THEMES.map((theme) => (
-        <button
-          key={theme.value}
-          role="radio"
-          aria-checked={value === theme.value}
-          tabIndex={value === theme.value ? 0 : -1}
-          className={`theme-choice${value === theme.value ? " chosen" : ""}`}
-          onClick={() => onChange(theme.value)}
-        >
-          <span className={`theme-sample ${theme.value}`} aria-hidden>
-            <span className="theme-sample-sidebar" />
-            <span className="theme-sample-rows">
-              <span />
-              <span />
-              <span />
-            </span>
-          </span>
-          <span className="theme-choice-label">{theme.value === "system" ? t("appearanceRows.system") : theme.label}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** A colour typed as `#rrggbb` (or `rrggbb`, or `#rgb`): applied once it's a whole colour. */
-function HexField({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const commit = (text: string) => {
-    const rgb = parseHex(text);
-    if (rgb) onChange(toHex(rgb));
-    else setDraft(value);
-  };
-  return (
-    <input
-      className="hex-field mono"
-      value={draft}
-      spellCheck={false}
-      maxLength={7}
-      aria-label={label}
-      onChange={(event) => {
-        setDraft(event.target.value);
-        // Applied as soon as it's six digits, without waiting for Enter.
-        if (/^#?[0-9a-f]{6}$/i.test(event.target.value.trim())) commit(event.target.value);
-      }}
-      onBlur={() => commit(draft)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") commit(draft);
-        if (event.key === "Escape" && draft !== value) {
-          event.stopPropagation();
-          setDraft(value);
-        }
-      }}
-    />
-  );
-}
-
-/** The accent colours, and any colour you like (from the picker, or typed). */
-export function AccentPicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const custom = !ACCENTS.some((accent) => accent.color === value);
+/** The accents that go with the theme, and any colour you like (from the picker, or typed). */
+export function AccentPicker({ value, accents, onChange }: { value: string; accents: AccentChoice[]; onChange: (value: string) => void }) {
+  const custom = !accents.some((accent) => accent.color === value);
   return (
     <div className="accent-row">
       <div className="accent-picker" role="radiogroup" aria-label={t("appearanceRows.accentColour")} onKeyDown={arrowKeys}>
-        {ACCENTS.map((accent) => {
+        {accents.map((accent) => {
           const chosen = accent.color === value;
           return (
             <button
@@ -100,7 +24,7 @@ export function AccentPicker({ value, onChange }: { value: string; onChange: (va
               aria-checked={chosen}
               aria-label={accent.name}
               title={accent.name}
-              tabIndex={chosen || (custom && accent === ACCENTS[0]) ? 0 : -1}
+              tabIndex={chosen || (custom && accent === accents[0]) ? 0 : -1}
               className={`accent-swatch${chosen ? " chosen" : ""}`}
               style={{ background: t("appearanceRows.linearGradient135degColorEnd", { color: accent.color, end: accent.end }) }}
               onClick={() => onChange(accent.color)}
@@ -125,20 +49,14 @@ const CHECK_NAMES: Record<CheckState, string> = { pending: t("common.running"), 
  * The checks' colours, running, passed and failed: the theme's, or yours. Click one to pick
  * another; "The theme's" goes back to the theme's three.
  */
-export function CheckColorsPicker({
-  value,
-  theme,
-  onChange,
-}: {
-  value: Partial<Record<CheckState, string>>;
-  theme: Theme;
-  onChange: (value: Partial<Record<CheckState, string>>) => void;
-}) {
+export function CheckColorsPicker({ appearance, theme, onChange }: { appearance: Appearance; theme: Theme; onChange: (value: Appearance["checkColors"]) => void }) {
+  const value = appearance.checkColors;
+  const { roles } = lookFor(appearance, theme);
   const own = CHECK_STATES.some((state) => value[state]);
   return (
     <div className="check-colors">
       {CHECK_STATES.map((state) => {
-        const color = value[state] ?? CHECK_DEFAULTS[theme][state];
+        const color = roles[`--check-${state}`];
         return (
           <label key={state} className="check-color" title={t("appearanceRows.checkNamesColorValueClickTo", { CHECK_NAMES: CHECK_NAMES[state], color, value: value[state] ? "" : t("appearanceRows.theThemes") })}>
             <span className="check-color-swatch" style={{ background: color }}>
@@ -160,13 +78,30 @@ export function CheckColorsPicker({
   );
 }
 
+/** The graph colours a theme comes with: Tributary's two have the vivid ones. */
+function themesLanes(appearance: Appearance, theme: Theme) {
+  const own = ownTheme(appearance, themeFor(appearance, theme));
+  const ownThemes = own ? appearance.ownThemes.map((one) => (one === own ? { ...own, aside: [] } : one)) : appearance.ownThemes;
+  return lookFor({ ...appearance, lanes: "vivid", ownThemes }, theme).lanes;
+}
+
+/** Each palette's colours, with the theme's own first. */
+export const palettesFor = (appearance: Appearance, theme: Theme): { name: LanePaletteName; label: string; colors: string[] }[] => {
+  const ofTributary = themeFor(appearance, theme).startsWith("tributary-");
+  return (Object.keys(LANE_PALETTES) as LanePaletteName[]).map((name) => ({
+    name,
+    label: name === "vivid" && !ofTributary ? t("appearanceRows.theThemes2") : LANE_PALETTE_LABELS[name],
+    colors: name === "vivid" ? themesLanes(appearance, theme) : LANE_PALETTES[name][theme],
+  }));
+};
+
 /** A row of the lane colours, for each choice, and yours. */
-export function LanePicker({ value, custom, theme, onChange }: { value: LaneChoice; custom: string[]; theme: Theme; onChange: (value: LaneChoice) => void }) {
-  const choices: LaneChoice[] = [...(Object.keys(LANE_PALETTES) as LanePaletteName[]), "custom"];
+export function LanePicker({ appearance, theme, onChange }: { appearance: Appearance; theme: Theme; onChange: (value: LaneChoice) => void }) {
+  const value = appearance.lanes;
+  const choices: { name: LaneChoice; label: string; colors: string[] }[] = [...palettesFor(appearance, theme), { name: "custom", label: t("appearanceRows.yourOwn"), colors: appearance.customLanes }];
   return (
     <div className="lane-picker" role="radiogroup" aria-label={t("appearanceRows.graphColours")} onKeyDown={arrowKeys}>
-      {choices.map((name) => {
-        const colors = name === "custom" ? custom : LANE_PALETTES[name][theme];
+      {choices.map(({ name, label, colors }) => {
         return (
           <button
             key={name}
@@ -181,7 +116,7 @@ export function LanePicker({ value, custom, theme, onChange }: { value: LaneChoi
                   <PlusIcon size={12} />
                 </span>}
             </span>
-            <span>{name === "custom" ? t("appearanceRows.yourOwn") : LANE_PALETTE_LABELS[name]}</span>
+            <span>{label}</span>
           </button>
         );
       })}

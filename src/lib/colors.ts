@@ -1,8 +1,3 @@
-import { LANE_PALETTES } from "./appearance";
-
-/** Avatars keep the vivid colours in both themes: their initials are dark. */
-const AVATAR_COLORS = LANE_PALETTES.vivid.dark;
-
 /** A lane's colour, from the graph colours in use (ThemeContext). */
 export function laneColor(column: number, lanes: string[]): string {
   return lanes[column % lanes.length];
@@ -14,11 +9,11 @@ export function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
 }
 
-/** A stable colour for an author, based on their email. */
-export function avatarColor(key: string): string {
+/** A stable colour for an author, based on their email, from the theme's for avatars (ThemeContext). */
+export function avatarColor(key: string, colours: string[]): string {
   let hash = 0;
   for (let i = 0; i < key.length; i++) {
     hash = (hash * 31 + key.charCodeAt(i)) | 0;
   }
-  return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+  return colours[Math.abs(hash) % colours.length];
 }

@@ -39,6 +39,10 @@
 @import "./styles/settings-colours.css";
 @import "./styles/settings-subsections.css";
 @import "./styles/branch-colours.css";
+@import "./styles/theme-tiles.css";
+@import "./styles/themes.css";
+@import "./styles/theme-editor.css";
+@import "./styles/theme-preview.css";
 @import "./styles/notices.css";
 @import "./styles/notices-more.css";
 @import "./styles/shelves.css";

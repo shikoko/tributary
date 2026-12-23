@@ -14,7 +14,6 @@
     "not signed": null,
     "People": null,
     "Rebased": null,
-    "Same as the system": null,
     "Signed in to Bitbucket as {value}": null,
     "Staged": null,
     "Stash": null,
@@ -39,6 +38,7 @@
   "zh-CN": {
     "a commit": "The history message refers to an unspecified commit, while the push warning counts exactly one.",
     "Always": "Each button names the action it will repeat automatically: releasing locks or updating submodules.",
-    "Next": "The release notes advance to another item, while the tour and command setup advance to another step."
+    "Next": "The release notes advance to another item, while the tour and command setup advance to another step.",
+    "Messages": "The theme group covers interface messages, while the search filter refers to commit messages."
   }
 }
