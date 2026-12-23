@@ -99,6 +99,29 @@ interface PillProps {
   draggable?: boolean;
 }
 
+/**
+ * Says when the pointer is on `pill`, and when it has left it: also when the label goes while
+ * the pointer is on it, as when the list jumps to another part of the history. The browser
+ * then has no label left to say it on, if it looks at what's under the pointer only later, as
+ * WebKit does: its lane stayed lit, with the rest of the graph faded.
+ */
+function usePointedAt(pill: RefPill, onHoverPill: PillProps["onHoverPill"]) {
+  const on = useRef(false);
+  const latest = useRef(onHoverPill);
+  latest.current = onHoverPill;
+  useEffect(
+    () => () => {
+      if (on.current) latest.current?.(null);
+    },
+    [],
+  );
+  const point = (at: boolean) => {
+    on.current = at;
+    onHoverPill?.(at ? pill : null);
+  };
+  return { onMouseEnter: () => point(true), onMouseLeave: () => point(false) };
+}
+
 function Pill({ pill, color, onActivate, onContextMenu, onFocusPill, onHoverPill, draggable }: PillProps) {
   const revision = revisionOf(pill);
   const pullRequests = useContext(PullRequestsContext);
@@ -110,6 +133,7 @@ function Pill({ pill, color, onActivate, onContextMenu, onFocusPill, onHoverPill
   const rebasedText = sync ? describeRebased(sync) : null;
   const protectedBranch = useContext(ProtectedBranchesContext)(pill);
   const hint = useHint();
+  const pointedAt = usePointedAt(pill, onHoverPill);
   const style: React.CSSProperties = pill.current
     ? // --pill-glow: the glow it gets in the commit list.
       ({
@@ -139,8 +163,7 @@ function Pill({ pill, color, onActivate, onContextMenu, onFocusPill, onHoverPill
           (rebasedText ? `\n${rebasedText}` : syncText ? `\n${syncText}` : "") +
           (onActivate && pill.kind === "branch" && !pill.current ? t("refPills.doubleClickToCheckOut") : ""),
       )}
-      onMouseEnter={() => onHoverPill?.(pill)}
-      onMouseLeave={() => onHoverPill?.(null)}
+      {...pointedAt}
       onDoubleClick={(event) => {
         if (!onActivate) return;
         event.stopPropagation();

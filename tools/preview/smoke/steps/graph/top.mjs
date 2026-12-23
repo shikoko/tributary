@@ -29,7 +29,13 @@ export default async function ({ demos, page, step, accessible, expect, still, r
       await scrollTo(1);
       await still();
       expect((await button.count()) === 0, "the button is there a screen down, where scrolling back is as quick");
+      // The pointer rests on a label as the list jumps: with the label gone, its lane goes out.
+      await scrollTo(0);
+      await page.locator(".commit-row .ref-pill", { hasText: "feature/themes" }).first().hover();
+      const lit = page.locator(".commit-list.lane-lit");
+      await lit.waitFor({ timeout: 5000 });
       await scrollTo(4);
+      await lit.waitFor({ state: "detached", timeout: 5000 });
       await button.waitFor({ timeout: 5000 });
       // A commit down here, selected: its details stay open at the top.
       const box = await list.boundingBox();
