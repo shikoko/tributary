@@ -43,6 +43,7 @@ Everything Tributary does, in detail. For a quick look, see the [README](../READ
 - **Highlight a branch's history or an author's commits:** <kbd>Alt</kbd>+click a branch label (or right-click it and choose **Highlight**) to fade every commit that isn't part of its history. Right-click a commit to highlight everything its author committed, or turn on **Highlight My Commits** in the View menu. Press <kbd>Esc</kbd> to stop.
 - **Only this branch:** in the View menu, **Only *branch*'s own history** hides merged-in side branches and shows just the commits made on the checked-out branch, following first parents.
 - **Hover previews:** rest the mouse on a commit for a moment to see its full message and changed files without opening it. You can turn this off in the View menu.
+- **Back to the top:** once you've scrolled more than two screens down, a round button with an arrow in the bottom right corner of the graph takes you back to the newest commits. The commit you selected stays selected.
 - **Large repositories:** the 10,000 most recent commits load at once, and a button at the end of the list loads more. Only the visible rows are drawn, so scrolling stays smooth.
 
 <sub>[↑ Contents](#contents)</sub>

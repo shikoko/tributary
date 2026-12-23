@@ -318,6 +318,7 @@
   "commitList.showingTheCommitcountMostRecentCommits": "Showing the {commitCount} most recent commits.",
   "commitList.loading": "Loading…",
   "commitList.loadPageSizeMore": "Load {PAGE_SIZE} more",
+  "commitList.backToTop": "Back to top",
   "schedule.noRepositoriesWereOpenToFetch": "No repositories were open to fetch the latest of",
   "schedule.fetchedTheLatestOfName": "Fetched the latest of {name}",
   "schedule.fetchedTheLatestOfTotalRepositories": "Fetched the latest of {total} repositories",
