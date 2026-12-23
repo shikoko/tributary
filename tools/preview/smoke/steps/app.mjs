@@ -7,7 +7,7 @@ import settingsList from "./app/settings-list.mjs";
 import updates from "./app/updates.mjs";
 
 export default async function (context) {
-  const { page, step, restoreSize, accessible, expect, dismissToast, openNotebook } = context;
+  const { page, step, still, restoreSize, accessible, expect, dismissToast, openNotebook } = context;
   await openNotebook();
 
   await step("opens a branch in a new worktree", async () => {
@@ -121,7 +121,7 @@ export default async function (context) {
     const size = page.viewportSize();
     await page.setViewportSize({ width: 900, height: 560 });
     const fits = async (where) => {
-      await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 5000 });
+      await still();
       const found = await page.evaluate(`(${crowded})()`);
       expect(found.length === 0, `${where}, in the smallest window: ${found.slice(0, 4).join("; ")}`);
     };
@@ -215,7 +215,11 @@ export default async function (context) {
       await panel.waitFor({ timeout: 5000 });
       await fits("the View panel");
       expect(await panel.evaluate((element) => element.scrollHeight > element.clientHeight), "the View panel doesn't scroll in the smallest window");
+      // Esc closes it, and nothing behind it: the commit stays selected, with its details open.
+      const selected = page.locator(".commit-row.selected");
+      expect((await selected.count()) === 1, "no commit was selected behind the View panel");
       await closeAll();
+      expect((await selected.count()) === 1, "Esc in the View panel let go of the selected commit too");
       // The menu bar's View menu, taller than the window: its last item is in reach.
       await page.locator("body").press("F10");
       await page.locator(".context-menu").waitFor({ timeout: 5000 });
@@ -227,6 +231,13 @@ export default async function (context) {
       const last = await page.evaluate(() => document.activeElement?.getBoundingClientRect().bottom ?? 0);
       expect(last > 0 && last <= 560, `the View menu's last item ends ${Math.round(last)}px down, below the window`);
       await closeAll();
+      // Esc on the list lets go of the commit: the details slide away, and the list has room
+      // for the commits' ids again, in a column that opens once the list's width stays put.
+      await page.locator(".commit-list").focus();
+      await page.keyboard.press("Escape");
+      await page.locator(".details-frame").waitFor({ state: "detached", timeout: 5000 });
+      await fits("the repository without the details");
+      expect((await page.locator(".cell.sha").count()) > 0, "no commit ids without the details, in the smallest window");
     } finally {
       await restoreSize(size);
     }

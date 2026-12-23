@@ -99,13 +99,17 @@ export function ViewPanel(props: Props) {
     return () => before?.focus();
   }, [anchor]);
   // A click outside, or Esc, closes it. (A click on its button closes it too, as the button's own.)
+  // Esc goes no further: the commit list or the app would let go of the selected commit with it.
   useEffect(() => {
     const onDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (!panel.current?.contains(target) && !anchor.current?.contains(target)) onClose();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
     };
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey, true);
