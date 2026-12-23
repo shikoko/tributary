@@ -359,6 +359,7 @@ The branch can be switched from the top, next to **Shelves** and **Local history
   - Replacing Tributary's files with a new version's leaves the `data` folder as it is.
   - It runs beside a Tributary installed on the computer, each with its own settings.
   - Passwords and tokens stay on each computer, in git's credential helper: sign in once on each.
+  - Repositories are remembered by their full path: if the drive gets another letter on another computer, open the ones on it again there.
   - If the folder can't be written to (on a write-protected stick, say), settings are kept in your Windows user folder instead.
 - **Keyboard and accessibility:** menus, tabs and the sidebar work with the arrow keys, dialogs keep the keyboard inside them and give it back when they close, every button has a name for screen readers, and animations (the side panels sliding open and closed, the progress bar sliding down, windows and menus fading in) stop when your system asks for reduced motion.
 
