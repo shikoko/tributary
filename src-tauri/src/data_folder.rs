@@ -1,7 +1,7 @@
-//! The portable version for Windows keeps everything in a folder named `data` beside the
-//! program, once someone makes one: settings, the window's place, the log and authors'
-//! pictures. It can then go from computer to computer, on a USB stick say. Without the folder
-//! they're in the person's own folder, as an installed copy's are. Passwords and tokens are
+//! The portable version for Windows keeps everything in the folder named `data` beside the
+//! program, which comes in its .zip: settings, the window's place, the log and authors'
+//! pictures. It can go from computer to computer, on a USB stick say. Someone who'd rather have
+//! them in their own folder, where an installed copy's are, deletes it. Passwords and tokens are
 //! never among them: git's credential helper keeps those, on each computer.
 
 use std::hash::{DefaultHasher, Hash, Hasher};

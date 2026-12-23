@@ -1149,7 +1149,7 @@
   "updateDialog.downloadingPercent": "正在下载… {percent}%",
   "updateDialog.valueRestartingInstallsItAsSoon": "{value}选择重启后，应用会等所有 Git 命令执行完毕再安装更新，并在重启后恢复标签页和之前的位置。选择“稍后”则会在退出 Tributary 时安装。",
   "updateDialog.youHaveVersionCurrent": "当前版本为 {current}。",
-  "updateDialog.valueThePortableVersionDoesntUpdate": "{value}便携版不会自动更新。请下载新版本，关闭 Tributary，再用新压缩包中的文件替换原有的程序文件。你的设置会保留。",
+  "updateDialog.valueThePortableVersionDoesntUpdate": "{value}便携版不会自动更新。请下载新版本，关闭 Tributary，然后将压缩包解压到原文件夹，覆盖旧文件。解压前不要清空文件夹，否则会丢失保存在里面的设置。",
   "updateDialog.download": "下载",
   "aboutDialog.whatsNew": "新功能",
   "aboutDialog.restartingWhenGitIsDone": "Git 完成后将重启…",
