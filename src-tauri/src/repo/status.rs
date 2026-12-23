@@ -1,7 +1,6 @@
 //! Uncommitted changes, like `git status`.
 
 use std::path::Path;
-use std::time::SystemTime;
 
 use gix::bstr::ByteSlice;
 use serde::{Deserialize, Serialize};
@@ -12,6 +11,9 @@ use crate::error::{Error, Result};
 use crate::git::Git;
 
 mod from_git;
+mod refresh;
+
+use refresh::{refresh_index, written};
 
 #[derive(Debug, Default, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -403,47 +405,4 @@ fn files_in_new_folder(
         .ok()?;
     // An empty folder, or one gix couldn't read: leave it as git listed it.
     (!files.too_many && !files.paths.is_empty()).then_some(files.paths)
-}
-
-/// Files whose timestamps changed but whose content didn't (after a tool touched them, or
-/// a copy) have to be read again on every status, which takes seconds for big assets.
-/// `git status` stores their new timestamps in the index, like it does on the command
-/// line, so that only happens once. It runs in the background, and only takes the
-/// index's lock if nobody else holds it; git commands someone asks for meanwhile wait for
-/// it, instead of finding the index locked.
-///
-/// `read`: when the index the status was made from was written. If it's still that one, the
-/// refresh brings nothing new, and whoever watches the repository is told so
-/// ([`crate::watch`]), or the whole repository would be loaded again for it.
-fn refresh_index(repo: &gix::Repository, read: Option<SystemTime>) {
-    let Some(workdir) = repo.workdir().map(Path::to_owned) else {
-        return;
-    };
-    let index = repo.index_path();
-    let Some(refreshing) = crate::git::refreshing_index(&workdir) else {
-        return;
-    };
-    std::thread::spawn(move || {
-        if let Ok(git) = crate::git::Git::find(workdir).map(|git| git.in_background()) {
-            let as_read = read.is_some() && written(&index) == read;
-            let _ = git.run(&[
-                "status",
-                "--porcelain",
-                "--untracked-files=no",
-                "--ignore-submodules",
-            ]);
-            if as_read
-                && let Some(now) = written(&index)
-                && Some(now) != read
-            {
-                refreshing.wrote(now);
-            }
-        }
-        drop(refreshing);
-    });
-}
-
-/// When the file at `path` was last written.
-fn written(path: &Path) -> Option<SystemTime> {
-    path.metadata().and_then(|file| file.modified()).ok()
 }

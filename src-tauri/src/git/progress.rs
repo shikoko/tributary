@@ -213,7 +213,7 @@ impl Git {
         use std::sync::mpsc::{RecvTimeoutError, channel};
         use std::time::Duration;
 
-        self.wait_for_index();
+        let _index = self.use_index();
         let (started, took) = (SystemTime::now(), Instant::now());
         // Git LFS keeps quiet about its transfers unless it's writing to a terminal. Ask it
         // to log them to a file instead (byte by byte), and to print its own summary lines

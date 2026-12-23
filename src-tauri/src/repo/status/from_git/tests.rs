@@ -20,10 +20,10 @@ impl Folder {
     }
 
     /// git in the folder, without this computer's own settings. Whether it worked. Listing the
-    /// changes can leave the index being refreshed in the background, with its lock held: this
-    /// waits for that, as Tributary's own commands do.
+    /// changes can have the index refreshed in the background, with its lock held: this waits
+    /// for that, as Tributary's own commands do.
     fn git_in(folder: &Path, args: &[&str]) -> bool {
-        Git::find(folder.to_owned()).unwrap().wait_for_index();
+        let _index = crate::git::use_index(folder);
         let output = Command::new("git")
             .arg("-C")
             .arg(folder)
