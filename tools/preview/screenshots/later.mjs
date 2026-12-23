@@ -67,6 +67,17 @@ export default {
     return page;
   },
 
+  /** The Themes window, in Catppuccin Mocha. */
+  async themes() {
+    const page = await open(demos.studio, { storage: { "tributary.appearance": { theme: "dark", darkTheme: "catppuccin-mocha" } } });
+    await page.keyboard.press("Control+k");
+    await page.getByRole("dialog", { name: "Commands" }).locator("input").fill("themes");
+    await page.keyboard.press("Enter");
+    await page.locator(".themes-dialog").waitFor();
+    await settle(page);
+    return page;
+  },
+
   /** The issue's key in front of the summary, and the team's template. */
   async "commit-template"() {
     const page = await issueBranch();

@@ -1,8 +1,8 @@
 // Writes THIRD_PARTY_NOTICES.txt: the licences of everything that goes into the app, for
 // shipping with it. That's the Rust crates it's built from for macOS and Windows (from
 // `cargo metadata`, which downloads them if needed) and the npm packages in the interface
-// (package.json's dependencies, and theirs). Dev tools, tests and build scripts aren't
-// included, since they don't ship.
+// (package.json's dependencies, and theirs), and what's copied into the app's own code. Dev
+// tools, tests and build scripts aren't included, since they don't ship.
 //
 //   node tools/notices.mjs           writes THIRD_PARTY_NOTICES.txt
 //   node tools/notices.mjs --check   fails if the file is out of date
@@ -112,6 +112,17 @@ function npmPackages() {
   return [...found.values()];
 }
 
+/** What the app's own code has from others, copied: no package brings its licence. */
+const copied = () => [
+  {
+    name: "@catppuccin/palette",
+    version: "1.8.0",
+    license: "MIT",
+    home: "https://github.com/catppuccin/palette",
+    texts: [readFileSync(join(root, "src", "lib", "themes", "catppuccin-LICENSE.txt"), "utf8").replace(/\r\n/g, "\n").trim()],
+  },
+];
+
 const RULE = "=".repeat(78);
 const byName = (a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version, undefined, { numeric: true });
 
@@ -142,7 +153,7 @@ function render(packages) {
     "Each licence text appears once, after the packages it covers. Tributary itself is",
     "under the MIT License (the LICENSE file).",
     "",
-    `${packages.length} packages: ${packages.filter((pkg) => pkg.source === "crate").length} Rust crates and ${packages.filter((pkg) => pkg.source === "npm").length} npm packages.`,
+    `${packages.length} packages: ${packages.filter((pkg) => pkg.source === "crate").length} Rust crates, ${packages.filter((pkg) => pkg.source === "npm").length} npm packages and the Catppuccin themes' colours.`,
     "This file is made by tools/notices.mjs.",
     "",
   ];
@@ -159,7 +170,7 @@ function render(packages) {
   return lines.join("\n");
 }
 
-const packages = [...crates().map((pkg) => ({ ...pkg, source: "crate" })), ...npmPackages().map((pkg) => ({ ...pkg, source: "npm" }))];
+const packages = [...crates().map((pkg) => ({ ...pkg, source: "crate" })), ...npmPackages().map((pkg) => ({ ...pkg, source: "npm" })), ...copied()];
 const text = render(packages);
 if (process.argv.includes("--check")) {
   const now = existsSync(out) ? readFileSync(out, "utf8").replace(/\r\n/g, "\n") : "";
