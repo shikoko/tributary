@@ -128,6 +128,52 @@ export default async function (context) {
     await page.locator(".commit-row.selected").waitFor({ state: "detached", timeout: 5000 });
   });
 
+  await step("keeps a menu's highlight where the arrow keys put it, when the app refreshes behind it", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" });
+    const menu = page.locator(".context-menu").first();
+    const focused = () => page.evaluate(() => document.activeElement?.closest(".menu-item")?.querySelector(".menu-label")?.textContent ?? "nothing");
+    const made = page.locator(".sidebar .sidebar-name", { hasText: /^made-elsewhere$/ });
+    /** Reads the repository again, as when the window gets the focus, until the new branch is there (or gone). */
+    const refreshed = async (count) => {
+      for (let tries = 0; tries < 30 && (await made.count()) !== count; tries++) {
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await page.waitForTimeout(500);
+      }
+      expect((await made.count()) === count, `the sidebar shows ${await made.count()} of the branch made outside, not ${count}`);
+    };
+    await page.locator(".commit-row .ref-pill", { hasText: "feature/themes" }).first().click({ button: "right" });
+    await menu.waitFor({ timeout: 5000 });
+    try {
+      // Down to a group, and the app reads a branch made outside it.
+      await page.keyboard.press("ArrowDown");
+      const first = await focused();
+      await page.keyboard.press("s");
+      expect((await focused()) === "Show and hide" && first !== "Show and hide", `"s" went from "${first}" to "${await focused()}"`);
+      git("branch", "made-elsewhere");
+      await refreshed(1);
+      expect((await focused()) === "Show and hide", `a refresh moved the highlight to "${await focused()}"`);
+      // The same inside the group's own menu.
+      await page.keyboard.press("ArrowRight");
+      const top = await focused();
+      await page.keyboard.press("ArrowDown");
+      const inside = await focused();
+      expect(top !== inside && inside !== "nothing", `↓ in the group went from "${top}" to "${inside}"`);
+      git("branch", "-D", "made-elsewhere");
+      await refreshed(0);
+      expect((await focused()) === inside, `a refresh moved the highlight from "${inside}" to "${await focused()}"`);
+      await page.keyboard.press("ArrowLeft");
+      expect((await focused()) === "Show and hide", `← put the focus on "${await focused()}"`);
+    } finally {
+      if (git("branch", "--list", "made-elsewhere")) git("branch", "-D", "made-elsewhere");
+      for (let tries = 0; tries < 3 && (await menu.count()) > 0; tries++) await page.keyboard.press("Escape");
+    }
+    await menu.waitFor({ state: "detached", timeout: 5000 });
+    await page.mouse.move(10, 10);
+    const close = page.getByRole("button", { name: "Close details" });
+    if (await close.count()) await close.click();
+    await page.locator(".commit-row.selected").waitFor({ state: "detached", timeout: 5000 });
+  });
+
   await step("marks a protected branch with a shield wherever it's shown, until it isn't protected", async () => {
     const says = (name) => `${name} is protected: it can't be deleted, and rewriting it needs its name typed`;
     const menu = page.locator(".context-menu").first();
