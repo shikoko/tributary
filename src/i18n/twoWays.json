@@ -10,7 +10,6 @@
     "Highlight {branch}'s history": null,
     "Lock files": null,
     "Make a token on {value}": null,
-    "merged": null,
     "not signed": null,
     "People": null,
     "Rebased": null,
@@ -27,7 +26,6 @@
   "ru": {
     "a commit": "History describes checking out a commit directly, while the push warning counts one unseen commit.",
     "Clone": "The dialog button is a verb, while the recovery list names the operation.",
-    "merged": "The team statistic counts merged requests, while the prune badge describes one branch.",
     "Rebased": "The rewrite list names an operation, while the restore badge describes what happened to a branch.",
     "Stash": "The commit label names the saved changes, while the dialog button performs the action.",
     "Stored with Git LFS": "The diff describes one file, while the settings row describes several files.",

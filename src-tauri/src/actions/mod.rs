@@ -112,7 +112,8 @@ pub use move_branch::{BranchMove, MovePush, branch_move};
 pub use partial::LineMode;
 pub use patches::{PatchCommit, PatchFile, PatchInfo, patch_info, patch_text};
 pub use prune::{
-    CommitBrief, LostCommits, PruneCandidate, PruneInfo, lost_commits, prune_candidates,
+    BranchCopy, CommitBrief, LostCommits, PruneCandidate, PruneInfo, lost_commits, merged_counts,
+    prune_candidates,
 };
 pub use push_branches::{BranchToPush, BranchesToPush, PushReason, branches_to_push};
 pub use rebased::{RebasedCommit, RebasedUpstream, rebased_upstream};

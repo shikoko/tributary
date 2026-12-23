@@ -148,7 +148,8 @@ commands! {
         missing_commits(path: String, from: String, from_branch: Option<String>, to: String, to_branch: Option<String>) -> repo::MissingCommits;
         actor_names(path: String, at: Option<String>, fallback: Option<String>, files: Vec<String>) -> std::collections::HashMap<String, crate::unreal::ActorName>;
         init_repository(path: String) -> String;
-        prune_candidates(path: String, idle_days: Option<u32>) -> actions::PruneInfo;
+        prune_candidates(path: String, idle_days: Option<u32>, into: Option<String>) -> actions::PruneInfo;
+        merged_counts(path: String, into: Vec<String>, without: Vec<String>) -> Vec<u32>;
         branch_backups(path: String) -> Vec<actions::Backup>;
         lost_commits(path: String, reference: String) -> actions::LostCommits;
         upstream_choices(path: String, branch: String) -> actions::UpstreamChoices;

@@ -133,12 +133,28 @@ describe("a branch's menu, grouped", () => {
     expect(linesAbove(show)).toEqual(["Show only feature/export"]);
   });
 
-  it("puts deleting it here and on its remote after a line, under Rename, protect or delete", () => {
+  it("puts deleting it, or the branches merged into it, after a line, under Rename, protect or delete", () => {
     const { ctx } = context();
     const manage = inside(pillMenu(ctx, branch("feature/export", true), exported), "Rename, protect or delete");
-    expect(labels(manage)).toEqual(["Rename feature/export…", "Protect feature/export", "Delete feature/export…", "Delete feature/export from origin…"]);
-    expect(linesAbove(manage)).toEqual(["Delete feature/export…"]);
-    expect(manage.slice(2).every((entry) => entry.danger)).toBe(true);
+    expect(labels(manage)).toEqual(["Rename feature/export…", "Protect feature/export", "Delete branches merged into feature/export…", "Delete feature/export…", "Delete feature/export from origin…"]);
+    expect(linesAbove(manage)).toEqual(["Delete branches merged into feature/export…"]);
+    // The first opens a window to choose them in; the others delete it.
+    expect(manage.slice(2).map((entry) => entry.danger ?? false)).toEqual([false, true, true]);
+  });
+
+  it("opens Prune branches with that branch chosen, also for one that's checked out or protected", () => {
+    const { ctx, opened } = context();
+    const main = commit(HEAD, { refs: [{ kind: "branch", name: "main", current: true }] as CommitRow["refs"] });
+    find(inside(pillMenu(ctx, branch("feature/export", true), exported), "Rename, protect or delete"), "Delete branches merged into feature/export…").onSelect();
+    find(inside(pillMenu(ctx, branch("main", true, { current: true }), main), "Rename, protect or delete"), "Delete branches merged into main…").onSelect();
+    expect(opened).toEqual([
+      { kind: "prune", into: "feature/export" },
+      { kind: "prune", into: "main" },
+    ]);
+    const busy = inside(pillMenu(context({ canChange: false }).ctx, branch("main", true, { current: true }), main), "Rename, protect or delete");
+    expect(find(busy, "Delete branches merged into main…").disabled).toBe(true);
+    // A branch that's only on the remote keeps its one item, Delete, without a submenu.
+    expect(labels(flatItems(pillMenu(ctx, branch("origin/feature/export", false), exported))).some((label) => label.startsWith("Delete branches merged"))).toBe(false);
   });
 
   it("loses nothing: every item of the long menu is still in it", () => {
@@ -151,6 +167,7 @@ describe("a branch's menu, grouped", () => {
         "New branch from feature/export…",
         "Rename feature/export…",
         "Protect feature/export",
+        "Delete branches merged into feature/export…",
         "Delete feature/export…",
         "Merge feature/export into main",
         "Merge feature/export with a merge commit",
@@ -175,8 +192,9 @@ describe("a branch's menu, grouped", () => {
     const items = pillMenu(ctx, branch("main", true, { current: true }), main);
     expect(labels(items)).toEqual(["main is checked out", "New branch from main…", "Show and hide", "Rename, protect or delete", "Copy branch name"]);
     const manage = inside(items, "Rename, protect or delete");
-    expect(labels(manage)).toEqual(["Rename main…", "Unprotect main", "Delete main (protected)", "Delete main from origin (protected)"]);
-    expect(manage.slice(2).every((entry) => entry.disabled)).toBe(true);
+    expect(labels(manage)).toEqual(["Rename main…", "Unprotect main", "Delete branches merged into main…", "Delete main (protected)", "Delete main from origin (protected)"]);
+    expect(manage.slice(3).every((entry) => entry.disabled)).toBe(true);
+    expect(manage[2].disabled).toBeFalsy();
     expect(find(inside(items, "Show and hide"), "Hide main").disabled).toBe(true);
     expectTidy(items);
   });

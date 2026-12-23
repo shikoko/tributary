@@ -32,6 +32,8 @@ interface Props {
   onPick: (key: string) => void;
   /** Under the list, like "Another folder…"; `close` puts the list away. */
   footer?: (close: () => void) => ReactNode;
+  /** Told what's typed, when what the options say takes finding out. */
+  onFind?: (words: string) => void;
   /** The button, to give the focus to. */
   button?: RefObject<HTMLButtonElement | null>;
 }
@@ -76,16 +78,18 @@ export function AddPicker({ name, children, size, button, onPick, ...list }: Pro
   );
 }
 
-function PickerList({
+/** The list itself, for a button of another kind. `onClose` says whether the focus goes back to the button. */
+export function PickerList({
   name,
   find,
   listName,
   options,
   none,
   footer,
+  onFind,
   onPick,
   onClose,
-}: Pick<Props, "name" | "find" | "listName" | "options" | "none" | "footer" | "onPick"> & { onClose: (focus: boolean) => void }) {
+}: Pick<Props, "name" | "find" | "listName" | "options" | "none" | "footer" | "onFind" | "onPick"> & { onClose: (focus: boolean) => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const id = useId();
@@ -130,6 +134,7 @@ function PickerList({
           onChange={(event) => {
             setQuery(event.target.value);
             setActive(0);
+            onFind?.(event.target.value.trim());
           }}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {

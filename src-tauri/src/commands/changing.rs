@@ -64,11 +64,26 @@ pub async fn init_repository(path: String) -> Result<String> {
     blocking(move || actions::init_repository(&PathBuf::from(path))).await
 }
 
-/// Local branches that could be pruned (gone from the remote, merged, or with no commits for
-/// `idle_days`).
+/// Branches that could be pruned, here and on the remote (gone from the remote, merged into
+/// `into`, or with no commits for `idle_days`).
 #[tauri::command]
-pub async fn prune_candidates(path: String, idle_days: Option<u32>) -> Result<actions::PruneInfo> {
-    blocking(move || actions::prune_candidates(&PathBuf::from(path), idle_days)).await
+pub async fn prune_candidates(
+    path: String,
+    idle_days: Option<u32>,
+    into: Option<String>,
+) -> Result<actions::PruneInfo> {
+    blocking(move || actions::prune_candidates(&PathBuf::from(path), idle_days, into.as_deref()))
+        .await
+}
+
+/// How many branches that could be pruned, other than `without`, are merged into each of `into`.
+#[tauri::command]
+pub async fn merged_counts(
+    path: String,
+    into: Vec<String>,
+    without: Vec<String>,
+) -> Result<Vec<u32>> {
+    blocking(move || actions::merged_counts(&PathBuf::from(path), &into, &without)).await
 }
 
 /// Where branches were before Tributary deleted, reset, rebased or force-pushed them.

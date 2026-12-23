@@ -205,8 +205,14 @@ pub(super) fn perform(
         Action::DeleteRemoteBranch { name } => {
             branches::delete_remote_branch(&repo, &git, name).map(|said| extra.say(said))
         }
-        Action::DeleteBranches { branches } => branches::delete_branches(&repo, &git, branches),
-        Action::RestoreBranches { branches } => branches::restore_branches(&repo, &git, branches),
+        Action::DeleteBranches { branches } => {
+            branches::delete_branches(&repo, &git, branches, on_progress)
+                .map(|said| extra.say(said))
+        }
+        Action::RestoreBranches { branches } => {
+            branches::restore_branches(&repo, &git, branches, on_progress)
+                .map(|said| extra.say(said))
+        }
         Action::RestoreRemoteBranch { name, id } => {
             branches::restore_remote_branch(&repo, &git, name, id, on_progress)
                 .map(|said| extra.say(said))

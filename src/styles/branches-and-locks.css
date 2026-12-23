@@ -1,4 +1,5 @@
-/* Prune branches */
+/* Branches in a list, to tick or read (Push branches, Remembered branches…). The Prune
+   branches window's table is in prune.css. */
 
 .prune-list {
   max-height: min(52vh, 460px);
@@ -208,16 +209,6 @@
 .prune-tag.unmerged {
   background: rgb(var(--danger-rgb) / 0.12);
   color: var(--danger-strong-text);
-}
-
-/* Whether old branches are offered too, and how old. */
-.prune-idle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  margin-bottom: var(--space-8);
-  color: var(--text-secondary);
-  font-size: var(--type-sm);
 }
 
 .prune-summary {

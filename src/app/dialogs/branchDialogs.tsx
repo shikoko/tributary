@@ -46,12 +46,14 @@ export function Tag({ dialog }: Shown<"tag">) {
   );
 }
 
-export function Prune(_: Shown<"prune">) {
+export function Prune({ dialog }: Shown<"prune">) {
   const { act, closeDialog, pins, protectedBranches, snapshot } = useOpenRepository();
   return (
     <PruneDialog
       repoPath={snapshot.path}
       fetchFirst={snapshot.remotes.length > 0}
+      into={dialog.into}
+      remotes={snapshot.remotes}
       pinned={pins}
       protectedNames={protectedBranches}
       onCancel={() => closeDialog()}

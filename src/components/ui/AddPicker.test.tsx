@@ -131,6 +131,15 @@ describe("an Add button with a list to pick from", () => {
     expect(document.activeElement).toBe(add);
   });
 
+  it("tells what's typed, for options that take finding out", async () => {
+    const you = person();
+    const onFind = vi.fn();
+    await you.click(draw({ onFind }));
+    expect(onFind).not.toHaveBeenCalled();
+    await you.keyboard("an ");
+    expect(onFind.mock.calls).toEqual([["a"], ["an"], ["an"]]);
+  });
+
   it("gives its button to what it's in", () => {
     let given: HTMLButtonElement | null = null;
     function Holder() {
