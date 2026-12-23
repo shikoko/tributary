@@ -16,6 +16,8 @@ use tributary_lib::{actions, locks};
 mod downloads;
 #[path = "lfs/locking.rs"]
 mod locking;
+#[path = "lfs/sizes.rs"]
+mod sizes;
 #[path = "lfs/storage.rs"]
 mod storage;
 #[path = "lfs/transfers.rs"]

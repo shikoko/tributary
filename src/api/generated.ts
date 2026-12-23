@@ -820,6 +820,10 @@ export type Commands = {
     };
     returns: FileChecks;
   };
+  file_sizes: {
+    args: { path: string; source: DiffSource; files: Array<FileChange> };
+    returns: { [key in string]: FileSize };
+  };
   lfs_health: { args: { path: string }; returns: LfsHealth | null };
   changed_elsewhere: { args: { path: string; changed: Array<string> }; returns: Array<Overlap> };
   diff_tool_settings: { args: { path?: string | null; list: boolean }; returns: DiffToolSettings };
@@ -1559,6 +1563,25 @@ export type FileMatch = { path: string; commits: number };
  * A file and who owns it.
  */
 export type FileOwners = { path: string; owners: Array<string> };
+
+/**
+ * A changed file's size, in bytes, before the change and after it.
+ */
+export type FileSize = {
+  /**
+   * None for a new file, or when it isn't known.
+   */
+  before: number | null;
+  /**
+   * None for a deleted file, or when it isn't known.
+   */
+  after: number | null;
+  /**
+   * Git LFS stores it (its newest version), or will once it's staged. Never for a file under
+   * 1 MB that isn't staged: it isn't looked up.
+   */
+  lfs: boolean;
+};
 
 export type FileStatus =
   | "added"

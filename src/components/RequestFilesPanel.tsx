@@ -2,8 +2,10 @@ import { useState } from "react";
 import type { FileChange, PullRequest, RequestDetails } from "../api";
 import type { RequestFiles } from "../app/useRequestFiles";
 import { ActorNames, useActorNames } from "../lib/actorNames";
+import { FileSizesShown, useFileSizes } from "../lib/fileSizes";
 import { forgeSite, requestNoun, requestNumber } from "../lib/pullRequests";
 import { ComparedFiles } from "./ComparedFiles";
+import { FilesTotal } from "./FileSizes";
 import { FilesLayoutSwitch } from "./FilesLayoutSwitch";
 import { CloseIcon } from "./Icons";
 import { Loader } from "./Loader";
@@ -39,6 +41,7 @@ export function RequestFilesPanel({ repoPath, request, details, files, onOpenFil
   const site = forgeSite(request.forge, request.url);
   // Unreal actors among the files, named as they are in the editor.
   const actors = useActorNames(repoPath, details?.headSha ?? null, comparison?.base ?? null, comparison?.files);
+  const sizes = useFileSizes(repoPath, comparison?.base && details?.headSha ? { kind: "range", from: comparison.base, to: details.headSha } : null, comparison?.files);
   // A long list can be narrowed down; another pull request starts unfiltered.
   const [filter, setFilter] = useState({ key: files.key, query: "" });
   const query = filter.key === files.key ? filter.query : "";
@@ -73,7 +76,12 @@ export function RequestFilesPanel({ repoPath, request, details, files, onOpenFil
           <section className="details-section files">
             <div className="details-section-head">
               <h3>{t("requestFilesPanel.changedFiles")}</h3>
-              {all && <span className="details-section-note">{all.length.toLocaleString(locale())}</span>}
+              {all && (
+                <span className="details-section-note">
+                  {all.length.toLocaleString(locale())}
+                  <FilesTotal files={all} sizes={sizes} />
+                </span>
+              )}
               {all && all.length > 1 && <FilesLayoutSwitch />}
             </div>
             {error ? (
@@ -94,16 +102,18 @@ export function RequestFilesPanel({ repoPath, request, details, files, onOpenFil
             ) : comparison.files.length === 0 ? (
               <div className="muted">{t("requestFilesPanel.itDoesntChangeAnyFiles")}</div>
             ) : (
-              <ComparedFiles
-                key={files.key}
-                files={comparison.files}
-                actors={actors}
-                query={query}
-                onQuery={(value) => setFilter({ key: files.key, query: value })}
-                onOpenFile={onOpenFile}
-                isShown={isShown}
-                comments={comments}
-              />
+              <FileSizesShown.Provider value={sizes}>
+                <ComparedFiles
+                  key={files.key}
+                  files={comparison.files}
+                  actors={actors}
+                  query={query}
+                  onQuery={(value) => setFilter({ key: files.key, query: value })}
+                  onOpenFile={onOpenFile}
+                  isShown={isShown}
+                  comments={comments}
+                />
+              </FileSizesShown.Provider>
             )}
           </section>
         </div>

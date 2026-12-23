@@ -21,6 +21,7 @@ mod diff;
 mod diff_tools;
 mod elsewhere;
 mod file_names;
+mod file_sizes;
 mod files;
 mod goto;
 mod history;
@@ -96,6 +97,7 @@ pub use diff::{
 pub use diff_tools::{DiffToolSettings, Scope, ToolChoice, diff_tool_settings, set_diff_tool};
 pub use elsewhere::{OtherChange, Overlap, changed_elsewhere};
 pub use file_names::{LONG_PATH, NameProblem, Problem};
+pub use file_sizes::{FileSize, file_sizes};
 pub use files::{FileHistory, file_history};
 pub use goto::find_commit;
 pub use identity::{CommitTemplate, IdentitySetup, RepoIdentity, commit_template, repo_identity};

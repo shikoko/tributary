@@ -15,9 +15,11 @@ import { refPills } from "../lib/refs";
 import { MessageText } from "./MessageText";
 import { RefPills } from "./RefPills";
 import { FileLine, FolderLine } from "./FileLine";
-import { fileTreeRows } from "../lib/fileTree";
+import { FileSizesShown, useFileSizes } from "../lib/fileSizes";
+import { fileTreeRows, isFolderRow } from "../lib/fileTree";
 import { FilesLayoutSwitch, useFilesLayout } from "./FilesLayoutSwitch";
 import { FileFilter, FileList } from "./FileList";
+import { FilesTotal } from "./FileSizes";
 import { ActorNames, useActorNames } from "../lib/actorNames";
 import { FILTER_FROM, filterFiles } from "../lib/fileFilter";
 import { highlightedFirst } from "../lib/diffTargets";
@@ -144,7 +146,8 @@ export function CommitDetailsPanel(props: Props) {
     else next.add(path);
     setClosedFolders({ id: commit.id, paths: next });
   };
-  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(files, closed) : null), [layout, files, closed]);
+  const sizes = useFileSizes(repoPath, useMemo(() => ({ kind: "commit", id: commit.id }), [commit.id]), details?.files);
+  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(files, closed, sizes?.of) : null), [layout, files, closed, sizes?.of]);
   const fileLine = (file: FileChange, depth?: number) => (
     <FileLine
       file={file}
@@ -319,7 +322,7 @@ export function CommitDetailsPanel(props: Props) {
             <section className="details-section files">
               <div className="details-section-head">
                 <h3>{t("commitDetails.changedFiles")}</h3>
-                {details && <span className="details-section-note">{details.files.length.toLocaleString(locale())}</span>}
+                {details && <span className="details-section-note">{details.files.length.toLocaleString(locale())}<FilesTotal files={details.files} sizes={sizes} /></span>}
                 {commit.parents.length > 1 && <span className="details-section-note">{t("commitDetails.comparedToTheFirstParent")}</span>}
                 {details && details.files.length > 1 && (
                   <FilesLayoutSwitch />
@@ -332,11 +335,12 @@ export function CommitDetailsPanel(props: Props) {
               ) : details.files.length === 0 ? (
                 <div className="muted">{t("commitDetails.noFileChanges")}</div>
               ) : (
-                <>
+                <FileSizesShown.Provider value={sizes}>
                   {details.files.length > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={files.length} total={details.files.length} />}
                   {rows ? (
                     <FileList
                       items={rows}
+                      isFolder={isFolderRow}
                       keyOf={(row) => (row.kind === "folder" ? `folder:${row.path}` : `${row.file.status}:${row.file.oldPath ?? ""}:${row.file.path}`)}
                       render={(row) => (row.kind === "folder" ? <FolderLine row={row} onToggle={() => toggleFolder(row.path)} /> : fileLine(row.file, row.depth))}
                     />
@@ -344,7 +348,7 @@ export function CommitDetailsPanel(props: Props) {
                     <FileList items={files} keyOf={(file) => `${file.status}:${file.oldPath ?? ""}:${file.path}`} render={(file) => fileLine(file)} />
                   )}
                   {files.length === 0 && <div className="muted">{t("common.noFilesMatchQuery", { query: query.trim() })}</div>}
-                </>
+                </FileSizesShown.Provider>
               )}
             </section>
           </div>

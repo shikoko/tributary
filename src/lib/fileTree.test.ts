@@ -35,4 +35,15 @@ describe("the changed files as a tree", () => {
     const rows = fileTreeRows([file("level10.umap"), file("level2.umap"), file("Notes/", "untracked")]);
     expect(text(rows)).toEqual(["level2.umap", "level10.umap", "Notes"]);
   });
+
+  it("adds up how big each folder's files are, all the way down, closed or not", () => {
+    const files = [file("Art/Rocks/a.umap"), file("Art/Rocks/b.umap", "added"), file("Art/c.umap", "deleted"), file("Art/Trees/d.umap")];
+    const size = (before: number | null, after: number | null) => ({ before, after, lfs: false });
+    // What a deleted file was isn't there now, and one that isn't known counts for nothing.
+    const sizes = new Map([["Art/Rocks/a.umap", size(5, 10)], ["Art/Rocks/b.umap", size(null, 3)], ["Art/c.umap", size(100, null)]]);
+    const bytes = (rows: TreeRow[]) => rows.flatMap((row) => (row.kind === "folder" ? [[row.path, row.bytes]] : []));
+    expect(bytes(fileTreeRows(files, new Set(), sizes))).toEqual([["Art", 13], ["Art/Rocks", 13], ["Art/Trees", 0]]);
+    expect(bytes(fileTreeRows(files, new Set(["Art"]), sizes))).toEqual([["Art", 13]]);
+    expect(bytes(fileTreeRows(files))).toEqual([["Art", 0], ["Art/Rocks", 0], ["Art/Trees", 0]]);
+  });
 });

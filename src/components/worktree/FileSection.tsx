@@ -1,12 +1,14 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useContext, useMemo, useState, type ReactNode } from "react";
 import type { DiffSource, FileChange, Lock, Overlap } from "../../api";
 import { folderKey, inFolder, placesOf } from "../../lib/fileSelection";
-import { fileTreeRows } from "../../lib/fileTree";
+import { FileSizesShown } from "../../lib/fileSizes";
+import { fileTreeRows, isFolderRow } from "../../lib/fileTree";
 import { keyLetter } from "../../lib/keyLetter";
 import type { SelectHow } from "../../lib/selection";
 import { useFilesLayout } from "../FilesLayoutSwitch";
 import { FileLine, FolderLine } from "../FileLine";
 import { FileList } from "../FileList";
+import { FilesTotal } from "../FileSizes";
 import { Button } from "../ui/Button";
 import type { FilePicking } from "./useFileChoice";
 import { t } from "../../i18n";
@@ -48,7 +50,8 @@ export function FileSection({ title, files, empty, bulk, fileAction, folderActio
       else next.add(path);
       return next;
     });
-  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(files, closed) : null), [layout, files, closed]);
+  const sizes = useContext(FileSizesShown);
+  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(files, closed, sizes?.of) : null), [layout, files, closed, sizes?.of]);
   const inside = (folder: string) => inFolder(files, folder);
   const { chosen } = picking;
   const pick = (key: string) => (how: SelectHow) => picking.onPick(placesOf(files, rows), key, how);
@@ -85,7 +88,10 @@ export function FileSection({ title, files, empty, bulk, fileAction, folderActio
     >
       <h3>
         {title}
-        <span className="hint">{t("count.file", { count: files.length })}</span>
+        <span className="hint">
+          {t("count.file", { count: files.length })}
+          <FilesTotal files={files} sizes={sizes} />
+        </span>
         <span className="spacer" />
         {files.length > 0 && (
           <Button kind="link" onClick={bulk.onClick} disabled={busy}>
@@ -98,6 +104,7 @@ export function FileSection({ title, files, empty, bulk, fileAction, folderActio
       ) : rows ? (
         <FileList
           items={rows}
+          isFolder={isFolderRow}
           keyOf={(row) => (row.kind === "folder" ? `folder:${row.path}` : `${row.file.status}:${row.file.oldPath ?? ""}:${row.file.path}`)}
           render={(row) =>
             row.kind === "folder" ? (

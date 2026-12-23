@@ -1,0 +1,58 @@
+/* How big the files in a list are (components/FileSizes.tsx): below their names. */
+
+/* As high as FileList.tsx's SIZED_ROW: the name's line, the size's, and a little around them. */
+.file.sized {
+  height: 42px;
+}
+
+.file-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+}
+
+.file-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  height: 18px;
+}
+
+.file-line.under {
+  height: 16px;
+}
+
+/* On a line of its own, with only a lock or a branch's mark beside it. */
+.file-line .file-name {
+  flex: 0 1 auto;
+  max-width: none;
+}
+
+.file-line.under .file-dir {
+  font-size: var(--type-xs);
+}
+
+.file-size {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.file-size .was,
+.file-size s {
+  color: var(--text-faint);
+}
+
+.file-size.heavy,
+.file-size.heavy .was {
+  color: var(--notice-text);
+}

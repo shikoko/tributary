@@ -20,6 +20,8 @@ use tributary_lib::{diagnostics, repo};
 mod changes;
 #[path = "wsl/links.rs"]
 mod links;
+#[path = "wsl/sizes.rs"]
+mod sizes;
 
 /// The distribution named by `variable`, when there is one.
 fn named(variable: &str) -> Option<String> {

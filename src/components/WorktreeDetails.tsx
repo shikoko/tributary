@@ -1,10 +1,11 @@
 import { stagedMetaWarnings } from "../lib/unityMeta";
 import { useState, type ReactNode } from "react";
-import type { Action, DiffSource, FileChange, FileChecks, Lock, Overlap, RepoSnapshot } from "../api";
+import type { Action, DiffSource, FileChange, FileChecks, Lock, Overlap, RepoSnapshot, WorktreeStatus } from "../api";
 import { ActorNames, useActorNames } from "../lib/actorNames";
 import { useUnitySetup } from "./UnitySettingsRows";
 import { conflictRows } from "../lib/conflictedFiles";
 import { FILTER_FROM, filterFiles } from "../lib/fileFilter";
+import { FileSizesShown, useFileSizes } from "../lib/fileSizes";
 import type { FilesMode, Side } from "../lib/fileSelection";
 import { FileFilter } from "./FileList";
 import { FilesLayoutSwitch } from "./FilesLayoutSwitch";
@@ -56,6 +57,10 @@ interface Props {
   onShowCommit: (id: string) => void;
 }
 
+const NO_CHANGES: WorktreeStatus = { staged: [], unstaged: [], conflicts: [] };
+const STAGED: DiffSource = { kind: "staged" };
+const UNSTAGED: DiffSource = { kind: "unstaged" };
+
 /** What the two sides of a conflict are called, for buttons like "Keep main's version". */
 export function conflictSides(snapshot: RepoSnapshot): { mine: string; theirs: string } {
   const operation = snapshot.operation;
@@ -69,13 +74,15 @@ export function conflictSides(snapshot: RepoSnapshot): { mine: string; theirs: s
 export function WorktreeDetailsPanel(props: Props) {
   const { snapshot, run, busy, lockOf, checks } = props;
   const opening = { onOpen: props.onOpenFile, isShown: props.isShown };
-  const status = snapshot.worktree ?? { staged: [], unstaged: [], conflicts: [] };
+  const status = snapshot.worktree ?? NO_CHANGES;
   // Many changes can be narrowed down (and then staged or unstaged a folder at a time).
   const [query, setQuery] = useState("");
   const total = status.staged.length + status.unstaged.length;
   const filtering = query.trim() !== "" && total > FILTER_FROM;
   // Unreal actors among the files, named as they are in the editor.
   const actors = useActorNames(snapshot.path, null, null, [...status.staged, ...status.unstaged]);
+  const stagedSizes = useFileSizes(snapshot.path, STAGED, status.staged);
+  const unstagedSizes = useFileSizes(snapshot.path, UNSTAGED, status.unstaged);
   // In a Unity project, conflicted scenes and prefabs can be merged with Smart Merge.
   const [unity] = useUnitySetup(snapshot.path);
   const found = <T extends Pick<FileChange, "path" | "oldPath">>(files: T[]) => (filtering ? filterFiles(files, query, actors) : files);
@@ -158,48 +165,52 @@ export function WorktreeDetailsPanel(props: Props) {
               {...opening}
             />
           )}
-          <FileSection
-            title={t("worktreeDetails.staged")}
-            files={staged}
-            source={{ kind: "staged" }}
-            {...opening}
-            empty={filtering ? t("worktreeDetails.noStagedFilesMatch") : t("worktreeDetails.nothingStagedYetStageTheFiles")}
-            bulk={
-              filtering
-                ? { label: t("worktreeDetails.unstageTheseStagedcount", { stagedCount: staged.length.toLocaleString(locale()) }), onClick: () => quietly({ kind: "unstage", paths: staged.flatMap(paths) }) }
-                : {
-                    label: t("worktreeDetails.unstageAll"),
-                    // While merging, only the files listed here: unstaging everything would call off the merge.
-                    onClick: () => quietly(snapshot.operation ? { kind: "unstage", paths: staged.flatMap(paths) } : { kind: "unstageAll" }),
-                  }
-            }
-            lockOf={lockOf}
-            onFileMenu={onFileMenu}
-            elsewhereOf={elsewhereOf}
-            fileAction={(file) => moveFrom(file, "staged")}
-            picking={choice.picking("staged")}
-            folderAction={(files) => ({ label: t("worktreeDetails.unstageFolder"), icon: <MinusIcon size={13} />, onClick: () => quietly({ kind: "unstage", paths: files.flatMap(paths) }) })}
-            busy={busy}
-          />
-          <FileSection
-            title={t("worktreeDetails.unstaged")}
-            files={unstaged}
-            source={{ kind: "unstaged" }}
-            {...opening}
-            empty={filtering ? t("worktreeDetails.noOtherChangesMatch") : t("worktreeDetails.noOtherChanges")}
-            bulk={
-              filtering
-                ? { label: t("worktreeDetails.stageTheseUnstagedcount", { unstagedCount: unstaged.length.toLocaleString(locale()) }), onClick: () => quietly({ kind: "stage", paths: unstaged.flatMap(paths) }) }
-                : { label: t("worktreeDetails.stageAll"), onClick: () => quietly({ kind: "stageAll" }) }
-            }
-            lockOf={lockOf}
-            onFileMenu={onFileMenu}
-            elsewhereOf={elsewhereOf}
-            fileAction={(file) => moveFrom(file, "unstaged")}
-            picking={choice.picking("unstaged")}
-            folderAction={(files) => ({ label: t("worktreeDetails.stageFolder"), icon: <PlusIcon size={13} />, onClick: () => quietly({ kind: "stage", paths: files.flatMap(paths) }) })}
-            busy={busy}
-          />
+          <FileSizesShown.Provider value={stagedSizes}>
+            <FileSection
+              title={t("worktreeDetails.staged")}
+              files={staged}
+              source={STAGED}
+              {...opening}
+              empty={filtering ? t("worktreeDetails.noStagedFilesMatch") : t("worktreeDetails.nothingStagedYetStageTheFiles")}
+              bulk={
+                filtering
+                  ? { label: t("worktreeDetails.unstageTheseStagedcount", { stagedCount: staged.length.toLocaleString(locale()) }), onClick: () => quietly({ kind: "unstage", paths: staged.flatMap(paths) }) }
+                  : {
+                      label: t("worktreeDetails.unstageAll"),
+                      // While merging, only the files listed here: unstaging everything would call off the merge.
+                      onClick: () => quietly(snapshot.operation ? { kind: "unstage", paths: staged.flatMap(paths) } : { kind: "unstageAll" }),
+                    }
+              }
+              lockOf={lockOf}
+              onFileMenu={onFileMenu}
+              elsewhereOf={elsewhereOf}
+              fileAction={(file) => moveFrom(file, "staged")}
+              picking={choice.picking("staged")}
+              folderAction={(files) => ({ label: t("worktreeDetails.unstageFolder"), icon: <MinusIcon size={13} />, onClick: () => quietly({ kind: "unstage", paths: files.flatMap(paths) }) })}
+              busy={busy}
+            />
+          </FileSizesShown.Provider>
+          <FileSizesShown.Provider value={unstagedSizes}>
+            <FileSection
+              title={t("worktreeDetails.unstaged")}
+              files={unstaged}
+              source={UNSTAGED}
+              {...opening}
+              empty={filtering ? t("worktreeDetails.noOtherChangesMatch") : t("worktreeDetails.noOtherChanges")}
+              bulk={
+                filtering
+                  ? { label: t("worktreeDetails.stageTheseUnstagedcount", { unstagedCount: unstaged.length.toLocaleString(locale()) }), onClick: () => quietly({ kind: "stage", paths: unstaged.flatMap(paths) }) }
+                  : { label: t("worktreeDetails.stageAll"), onClick: () => quietly({ kind: "stageAll" }) }
+              }
+              lockOf={lockOf}
+              onFileMenu={onFileMenu}
+              elsewhereOf={elsewhereOf}
+              fileAction={(file) => moveFrom(file, "unstaged")}
+              picking={choice.picking("unstaged")}
+              folderAction={(files) => ({ label: t("worktreeDetails.stageFolder"), icon: <PlusIcon size={13} />, onClick: () => quietly({ kind: "stage", paths: files.flatMap(paths) }) })}
+              busy={busy}
+            />
+          </FileSizesShown.Provider>
         </div>
         {choice.files.length > 1 && (
           <FilesBar
