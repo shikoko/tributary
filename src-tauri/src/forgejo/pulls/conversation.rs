@@ -1,11 +1,12 @@
-//! A pull request's conversation on a Forgejo server: its comments and reviews, and
-//! commenting on and reviewing it.
+//! A pull request's conversation on a Forgejo server: its comments (those on lines of its
+//! changes are in `lines`) and reviews, and commenting on and reviewing it.
 
 use serde::Deserialize;
 use serde_json::json;
 
 use super::super::{RawUser, Repo, get, get_json, request, send, unreachable};
 use super::details::{RawReview, reviews_of, verdict};
+use super::lines::{on_lines, reply};
 use super::merging::{RawMergeSettings, merge_methods};
 use crate::error::Result;
 use crate::git::Credential;
@@ -22,10 +23,12 @@ pub(super) struct RawComment {
     created_at: String,
 }
 
-/// The conversation's comments, and the reviews that say something, oldest first.
+/// The conversation's comments, the reviews that say something, and the comments on `lines`
+/// with their answers, oldest first.
 pub(super) fn conversation_comments(
     comments: Vec<RawComment>,
     reviews: Vec<RawReview>,
+    lines: Vec<Comment>,
 ) -> Vec<Comment> {
     let comment = |id: String, author: Option<RawUser>, body: String, created: String| Comment {
         id,
@@ -38,7 +41,7 @@ pub(super) fn conversation_comments(
         side: None,
         outdated: false,
         hunk: None,
-        // Forgejo's conversation has no threads: an answer is a comment of its own.
+        // Only comments on lines have threads: an answer to another is a comment of its own.
         thread: None,
         reply: false,
     };
@@ -64,6 +67,7 @@ pub(super) fn conversation_comments(
         entry.review = Some(state);
         all.push(entry);
     }
+    all.extend(lines);
     in_threads(all)
 }
 
@@ -91,6 +95,7 @@ pub(crate) async fn conversation(
     }
     let comments: Vec<RawComment> = response.json().await.unwrap_or_default();
     let reviews = reviews_of(&client, repo, sign_in, number).await;
+    let lines = on_lines(&client, repo, sign_in, number, &reviews).await?;
     let you = match sign_in {
         Some(sign_in) => request(
             &client,
@@ -111,7 +116,7 @@ pub(crate) async fn conversation(
         .await
         .unwrap_or_default();
     Ok(Conversation {
-        comments: conversation_comments(comments, reviews),
+        comments: conversation_comments(comments, reviews, lines),
         you,
         merge_methods: merge_methods(&settings),
         can_request_changes: true,
@@ -119,13 +124,17 @@ pub(crate) async fn conversation(
     })
 }
 
-/// Comment on pull request `number`.
+/// Comment on pull request `number`, or answer a comment on its lines (`thread`).
 pub(crate) async fn comment(
     repo: &Repo,
     sign_in: &Credential,
     number: u64,
     body: &str,
+    thread: Option<&str>,
 ) -> Result<String> {
+    if let Some(thread) = thread {
+        return reply(repo, sign_in, number, body, thread).await;
+    }
     send(
         repo,
         sign_in,

@@ -1,4 +1,5 @@
-//! Forgejo's Actions on servers of every age, and drafts on one that marks them its own way, against stand-ins for them on this computer
+//! Forgejo's Actions on servers of every age, drafts on one that marks them its own way, and
+//! answering comments on lines on Gitea, against stand-ins for them on this computer
 //! (`stand_in`): what's asked of each, and what's said when an old one, or Gitea, can't.
 //! What a real server does is in `forgejo.rs`.
 
@@ -6,6 +7,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
+#[path = "forgejo_stand_in/lines.rs"]
+mod lines;
 mod stand_in;
 
 use std::io::Write;

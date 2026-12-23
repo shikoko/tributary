@@ -237,7 +237,7 @@ pub(crate) fn stored_sign_in(path: &Path, repo: &Repo) -> Option<Credential> {
     crate::accounts::repo_sign_in(path, &repo.remote, &repo.host)
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct RawUser {
     pub(crate) login: String,
 }

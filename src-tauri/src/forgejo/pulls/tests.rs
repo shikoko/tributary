@@ -98,10 +98,11 @@ fn puts_reviews_that_say_something_in_the_conversation() {
         { "id": 3, "user": { "login": "sam" }, "state": "REQUEST_CHANGES", "body": "Rename it.", "submitted_at": "2026-12-01T11:00:00Z" },
         { "id": 4, "user": { "login": "rosa" }, "state": "REQUEST_REVIEW" }
     ]));
-    let found: Vec<(String, Option<ReviewState>)> = conversation_comments(comments, raw)
-        .into_iter()
-        .map(|comment| (comment.id, comment.review))
-        .collect();
+    let found: Vec<(String, Option<ReviewState>)> =
+        conversation_comments(comments, raw, Vec::new())
+            .into_iter()
+            .map(|comment| (comment.id, comment.review))
+            .collect();
     assert_eq!(
         found,
         [

@@ -7,7 +7,8 @@ use super::{api_request, client};
 use crate::error::Result;
 use crate::requests::{ReviewState, error_message};
 use crate::reviews::{
-    Comment, Conversation, LineSide, MergeMethod, MergeRequestOptions, ReviewVerdict, in_threads,
+    Comment, Conversation, LineSide, MergeMethod, MergeRequestOptions, ReviewVerdict, hunk_tail,
+    in_threads,
 };
 use crate::said::said;
 
@@ -66,15 +67,6 @@ struct RawRepository {
 
 fn yes() -> bool {
     true
-}
-
-/// The last few lines of a diff hunk: the line commented on, and some before it.
-fn hunk_tail(hunk: &str) -> String {
-    let lines: Vec<&str> = hunk
-        .lines()
-        .filter(|line| !line.starts_with("@@"))
-        .collect();
-    lines[lines.len().saturating_sub(4)..].join("\n")
 }
 
 /// Pull request `number`'s conversation: its comments, reviews (with what they said), and

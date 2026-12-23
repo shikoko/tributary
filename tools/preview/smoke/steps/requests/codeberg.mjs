@@ -4,7 +4,7 @@ import { github } from "./kit.mjs";
 
 /** Runs after `requests/sites.mjs`, on the same window and demos. */
 export default async function ({ page, step, accessible, expect, dismissToast }) {
-  await step("changes a pull request on Codeberg: a draft, reviewers and merging by itself, and merges it with Codeberg's own summary", async () => {
+  await step("changes a pull request on Codeberg: a draft, reviewers, an answer on a line and merging by itself, and merges it with Codeberg's own summary", async () => {
     const there = (url) => url?.replace("https://github.com/example/feast/pull/", "https://codeberg.org/example/feast/pulls/").replace("https://github.com/", "https://codeberg.org/") ?? null;
     const onCodeberg = (pr) => ({
       ...pr,
@@ -44,6 +44,15 @@ export default async function ({ page, step, accessible, expect, dismissToast })
     await view.getByRole("button", { name: "Ask", exact: true }).click();
     await page.locator(".toast", { hasText: "Asked theo, @studio/artists to review #12" }).waitFor({ timeout: 5000 });
     await who.waitFor({ state: "detached", timeout: 5000 });
+    await dismissToast();
+    // An answer to a comment on a line goes into its thread.
+    const lines = view.locator(".request-comment");
+    await lines.filter({ hasText: "DefaultGame.ini:3" }).first().waitFor({ timeout: 5000 });
+    await view.locator(".request-reply").first().click();
+    await view.getByLabel("Your reply").fill("It's in the notes on Codeberg.");
+    await view.locator(".comment-box").getByRole("button", { name: "Reply" }).click();
+    await page.locator(".toast", { hasText: "Replied" }).waitFor({ timeout: 5000 });
+    await lines.and(page.locator(".reply")).filter({ hasText: "It's in the notes on Codeberg." }).waitFor({ timeout: 5000 });
     await dismissToast();
     // Merging by itself once its checks pass, and not any more.
     const waiting = page.getByRole("menuitemcheckbox", { name: "Merge when checks pass" });
