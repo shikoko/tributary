@@ -361,13 +361,15 @@ impl Branches {
             let mut args = vec![
                 "for-each-ref".to_owned(),
                 format!("--merged={target}"),
-                "--format=%(refname)".to_owned(),
+                "--format=%(symref)%00%(refname)".to_owned(),
                 "refs/heads/".to_owned(),
             ];
             let shared = targets.shared.contains(target);
             args.extend(there.clone().filter(|_| shared));
             let args: Vec<&str> = args.iter().map(String::as_str).collect();
-            for name in self.git.run(&args)?.lines() {
+            // One with a symref, like origin/HEAD, only points at another.
+            let listing = self.git.run(&args)?;
+            for name in listing.lines().filter_map(|line| line.strip_prefix('\0')) {
                 if let Some(name) = name.strip_prefix("refs/heads/") {
                     merged.here.insert(name.to_owned());
                 } else if let Some(name) = there.as_ref().and_then(|there| name.strip_prefix(there))

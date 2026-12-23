@@ -8,7 +8,8 @@ mod deleting;
 #[path = "pruning/listing.rs"]
 mod listing;
 
-/// Alice, with a commit on main, pushed to a remote of her own.
+/// Alice, with a commit on main, pushed to a remote of her own. As in a clone, origin/HEAD
+/// points at its main.
 fn alice_and_origin(name: &str) -> (TempRepo, TempRepo) {
     let remote = TempRepo::bare(&format!("{name}-remote.git"));
     let mut alice = TempRepo::new(&format!("{name}-alice"));
@@ -17,6 +18,7 @@ fn alice_and_origin(name: &str) -> (TempRepo, TempRepo) {
     alice.git(&["remote", "add", "origin", remote.url()]);
     alice.commit("a.txt", "First");
     alice.git(&["push", "--quiet", "-u", "origin", "main"]);
+    alice.git(&["remote", "set-head", "origin", "main"]);
     (alice, remote)
 }
 
