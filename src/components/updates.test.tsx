@@ -86,7 +86,8 @@ describe("a new version, in the portable version", () => {
     await user.click(screen.getByRole("button", { name: "Update" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog.textContent).toContain("You have version 0.27.0. The portable version doesn't update itself.");
-    expect(dialog.textContent).toContain("Your settings stay as they are.");
+    // Emptying the folder first would take the settings with it.
+    expect(dialog.textContent).toContain("Don't empty the folder first: your settings are in it.");
     expect(dialog.textContent).toContain("Something");
     expect(screen.queryByRole("button", { name: /Restart|Downloading/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Download" }));

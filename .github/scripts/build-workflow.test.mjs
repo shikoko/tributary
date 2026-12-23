@@ -2,7 +2,7 @@
 // layers, each in jobs of its own, signed for both processors at once, apart from the macOS
 // and Linux builds. And what a beta and a release wait for. Most of it only runs in full on a
 // release, so it's checked here.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
@@ -291,15 +291,17 @@ describe("the portable version for Windows", () => {
     expect(read("portable-starts.ps1")).toContain(`Test-Window $tributary.Id "${title}"`);
   });
 
-  it("is started with the data folder Tributary looks for, and the guide says how to make", () => {
+  it("comes with the data folder Tributary looks for, and is started with it and without", () => {
     const [, name] = read("../../src-tauri/src/data_folder.rs").match(/const NAME: &str = "([^"]+)"/);
     const { identifier } = JSON.parse(read("../../src-tauri/tauri.conf.json"));
     const script = read("portable-starts.ps1");
-    expect(script).toContain(`New-Item -ItemType Directory "$carried\\${name}"`);
+    expect(script).toContain(`Remove-Item -Recurse "$folder\\${name}"`);
     expect(script).toContain(`"$env:APPDATA\\${identifier}", "$env:LOCALAPPDATA\\${identifier}"`);
-    expect(read("../../docs/features.md")).toContain(`make a folder named \`${name}\` beside \`tributary.exe\``);
-    // Nor is one in the .zip: it's for whoever wants it.
-    expect(read("portable-zip.ps1")).not.toMatch(new RegExp(`\\b${name}\\b`));
+    expect(read("../../docs/features.md")).toContain(`in the \`${name}\` folder beside \`tributary.exe\``);
+    // Unpacked over an older version's, it replaces nothing but what says what it's for.
+    const folder = `src-tauri/windows/portable/${name}`;
+    expect(read("portable-zip.ps1")).toContain(`THIRD_PARTY_NOTICES.txt, ${folder} -DestinationPath`);
+    expect(readdirSync(new URL(`../../${folder}`, import.meta.url))).toEqual(["README.txt"]);
   });
 
   it("is told from an installed copy by the uninstaller, which the installers' own check looks for", () => {
