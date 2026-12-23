@@ -291,6 +291,17 @@ describe("the portable version for Windows", () => {
     expect(read("portable-starts.ps1")).toContain(`Test-Window $tributary.Id "${title}"`);
   });
 
+  it("is started with the data folder Tributary looks for, and the guide says how to make", () => {
+    const [, name] = read("../../src-tauri/src/data_folder.rs").match(/const NAME: &str = "([^"]+)"/);
+    const { identifier } = JSON.parse(read("../../src-tauri/tauri.conf.json"));
+    const script = read("portable-starts.ps1");
+    expect(script).toContain(`New-Item -ItemType Directory "$carried\\${name}"`);
+    expect(script).toContain(`"$env:APPDATA\\${identifier}", "$env:LOCALAPPDATA\\${identifier}"`);
+    expect(read("../../docs/features.md")).toContain(`make a folder named \`${name}\` beside \`tributary.exe\``);
+    // Nor is one in the .zip: it's for whoever wants it.
+    expect(read("portable-zip.ps1")).not.toMatch(new RegExp(`\\b${name}\\b`));
+  });
+
   it("is told from an installed copy by the uninstaller, which the installers' own check looks for", () => {
     const [, uninstaller] = read("../../src-tauri/src/updates/portable.rs").match(/const UNINSTALLER: &str = "([^"]+)"/);
     const check = steps("windows-installers").find((step) => step.name === "What it installs has its uninstaller beside it").run;

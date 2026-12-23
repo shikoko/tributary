@@ -23,7 +23,7 @@
 //! The portable version for Windows only says there's a newer one, and where to download it
 //! (`updates/portable.rs`).
 
-mod portable;
+pub(crate) mod portable;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
