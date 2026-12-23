@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import type { Action, DiffSource, FileChange, FileChecks, Lock, Overlap, RepoSnapshot, WorktreeStatus } from "../api";
 import { ActorNames, useActorNames } from "../lib/actorNames";
 import { useUnitySetup } from "./UnitySettingsRows";
-import { conflictRows } from "../lib/conflictedFiles";
+import { conflictRows, filesToStage, filesToUnstage } from "../lib/conflictedFiles";
 import { FILTER_FROM, filterFiles } from "../lib/fileFilter";
 import { FileSizesShown, useFileSizes } from "../lib/fileSizes";
 import type { FilesMode, Side } from "../lib/fileSelection";
@@ -88,11 +88,10 @@ export function WorktreeDetailsPanel(props: Props) {
   const found = <T extends Pick<FileChange, "path" | "oldPath">>(files: T[]) => (filtering ? filterFiles(files, query, actors) : files);
   // Conflicted files have a list of their own, where the fixed ones stay until it's committed.
   const allConflicts = conflictRows(status);
-  const conflicting = new Set(allConflicts.map((row) => row.file.path));
   const foundConflicts = new Set(found(allConflicts.map((row) => row.file)));
   const conflicts = allConflicts.filter((row) => foundConflicts.has(row.file));
-  const staged = found(status.staged.filter((file) => !conflicting.has(file.path)));
-  const unstaged = found(status.unstaged.filter((file) => file.status !== "conflicted"));
+  const staged = found(filesToUnstage(status));
+  const unstaged = found(filesToStage(status));
   const stagedPaths = new Set(status.staged.map((file) => file.path));
   const quietly = (action: Action) => run(action, { quiet: true });
   const elsewhere = new Map(props.overlaps.map((overlap) => [overlap.path, overlap]));
@@ -175,11 +174,7 @@ export function WorktreeDetailsPanel(props: Props) {
               bulk={
                 filtering
                   ? { label: t("worktreeDetails.unstageTheseStagedcount", { stagedCount: staged.length.toLocaleString(locale()) }), onClick: () => quietly({ kind: "unstage", paths: staged.flatMap(paths) }) }
-                  : {
-                      label: t("worktreeDetails.unstageAll"),
-                      // While merging, only the files listed here: unstaging everything would call off the merge.
-                      onClick: () => quietly(snapshot.operation ? { kind: "unstage", paths: staged.flatMap(paths) } : { kind: "unstageAll" }),
-                    }
+                  : { label: t("worktreeDetails.unstageAll"), onClick: () => quietly({ kind: "unstageAll" }) }
               }
               lockOf={lockOf}
               onFileMenu={onFileMenu}

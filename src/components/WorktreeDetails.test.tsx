@@ -93,16 +93,16 @@ describe("your changes while a merge is stopped", () => {
     expect(commit().disabled).toBe(false);
   });
 
-  it("unstages only the files listed while merging, which keeps the merge going", async () => {
+  it("unstages everything, while merging too", async () => {
     const { section, ran, user } = show([conflict("a.ts", { fixed: "theirs" })], { staged: ["new.ts"] });
     await user.click(section("Staged").getByRole("button", { name: "Unstage all" }));
-    expect(ran).toEqual([{ kind: "unstage", paths: ["new.ts"] }]);
+    expect(ran).toEqual([{ kind: "unstageAll" }]);
   });
 
-  it("unstages everything when there's no merge", async () => {
-    const { section, ran, user } = show([], { operation: null, staged: ["new.ts"] });
-    await user.click(section("Staged").getByRole("button", { name: "Unstage all" }));
-    expect(ran).toEqual([{ kind: "unstageAll" }]);
+  it("doesn't offer to stage or unstage everything when only conflicts, fixed or not, are left", () => {
+    show([conflict("a.ts"), conflict("b.ts", { fixed: "theirs" })]);
+    expect(screen.queryByRole("button", { name: "Stage all" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unstage all" })).toBeNull();
   });
 
   it("says other branches changed your files only when you're not merging them", () => {

@@ -118,7 +118,8 @@ impl Action {
                     | Action::BisectMark { .. }
             ),
             rewrites: self.rewrites(),
-            // Not unstaging or discarding everything, which gives up a merge under way too.
+            // Not unstaging everything, which forgets a squashed merge's message too, or
+            // discarding everything, which gives up a merge under way.
             changes_only: matches!(
                 self,
                 Action::Stage { .. }

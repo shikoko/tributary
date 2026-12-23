@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ConflictedFile } from "../api";
-import { conflict, mergeStatus } from "../test/conflicts";
-import { conflictRows, countConflicts, describeConflict, isKeptOrDeleted, sharedNames, sideHasIt } from "./conflictedFiles";
+import { change, conflict, mergeStatus } from "../test/conflicts";
+import { canStageAll, conflictRows, countConflicts, describeConflict, filesToStage, filesToUnstage, isKeptOrDeleted, sharedNames, sideHasIt } from "./conflictedFiles";
 
 describe("conflictRows", () => {
   it("lists the files to fix first, then the fixed ones, each with its change", () => {
@@ -18,6 +18,25 @@ describe("conflictRows", () => {
   it("is empty without a merge", () => {
     expect(conflictRows(null)).toEqual([]);
     expect(conflictRows(mergeStatus([], ["new.ts"]))).toEqual([]);
+  });
+});
+
+describe("what staging or unstaging everything takes", () => {
+  const merging = mergeStatus([conflict("a.ts", { conflicts: 1 }), conflict("b.ts", { fixed: "theirs" }), conflict("c.ts", { fixed: "mine" })], ["new.ts"]);
+  const paths = (files: { path: string }[]) => files.map((file) => file.path);
+
+  it("is every file but those that had conflicts", () => {
+    expect(paths(filesToUnstage(merging))).toEqual(["new.ts"]);
+    expect(paths(filesToStage(merging))).toEqual([]);
+    expect(paths(filesToStage({ ...merging, unstaged: [...merging.unstaged, change("notes.md", "untracked")] }))).toEqual(["notes.md"]);
+    expect([filesToStage(null), filesToUnstage(undefined)]).toEqual([[], []]);
+  });
+
+  it("has a conflict fixed in an editor too, but not one that can't be told to be", () => {
+    expect(canStageAll(merging)).toBe(false);
+    expect(canStageAll(mergeStatus([conflict("a.ts", { conflicts: 0 })]))).toBe(true);
+    expect(canStageAll(mergeStatus([conflict("a.png")]))).toBe(false);
+    expect(canStageAll(null)).toBe(false);
   });
 });
 

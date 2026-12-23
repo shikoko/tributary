@@ -23,6 +23,23 @@ export function conflictRows(status: WorktreeStatus | null | undefined): Conflic
   return [...rows.filter((row) => !row.conflict.fixed), ...rows.filter((row) => row.conflict.fixed)];
 }
 
+/** The staged files, without the ones that had conflicts: what "Unstage all" unstages. */
+export function filesToUnstage(status: WorktreeStatus | null | undefined): FileChange[] {
+  if (!status) return [];
+  const conflicted = new Set(status.conflicts.map((conflict) => conflict.path));
+  return status.staged.filter((file) => !conflicted.has(file.path));
+}
+
+/** The unstaged files, without the ones with conflicts, which stay as they are with "Stage all". */
+export function filesToStage(status: WorktreeStatus | null | undefined): FileChange[] {
+  return status?.unstaged.filter((file) => file.status !== "conflicted") ?? [];
+}
+
+/** Whether "Stage all" has anything to stage. A file whose conflicts were fixed in an editor counts too. */
+export function canStageAll(status: WorktreeStatus | null | undefined): boolean {
+  return filesToStage(status).length > 0 || Boolean(status?.conflicts.some((conflict) => !conflict.fixed && conflict.conflicts === 0));
+}
+
 /** How many files had conflicts, and how many of them are still to fix. */
 export function countConflicts(status: WorktreeStatus | null | undefined): { total: number; left: number } {
   const conflicts = status?.conflicts ?? [];
