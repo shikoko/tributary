@@ -181,6 +181,8 @@ commands! {
         branch_move(path: String, branch: String, to: String) -> actions::BranchMove;
         save_settings_file(file: String, text: String) -> ();
         read_settings_file(file: String) -> String;
+        save_theme_file(file: String, text: String) -> ();
+        read_theme_file(file: String) -> String;
         export_settings_to_repository(url: String, contents: String) -> String;
         import_settings_from_repository(url: String) -> String;
         change_request(path: String, number: u64, change: crate::requests::RequestChange) -> String;
@@ -290,6 +292,7 @@ commands! {
         report_problem(what: String) -> Option<String>;
         take_loaded_again() -> bool;
         startup_folders() -> Vec<String>;
+        themes_to_open() -> Vec<String>;
         action_info(action: Action) -> actions::ActionInfo;
         cancel_action(path: Option<String>) -> bool;
         activity_log() -> Vec<git::LogEntry>;
