@@ -15,6 +15,8 @@ use tributary_lib::{actions, repo};
 mod files;
 #[path = "reading/history.rs"]
 mod history;
+#[path = "reading/refreshing.rs"]
+mod refreshing;
 #[path = "reading/searching.rs"]
 mod searching;
 #[path = "reading/sizes.rs"]

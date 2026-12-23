@@ -166,19 +166,56 @@ fn waits_for_a_background_refresh_of_the_index() {
         std::thread::sleep(Duration::from_millis(300));
         drop(refreshing);
     });
-    git.wait_for_index();
+    drop(git.use_index());
     assert!(started.elapsed() >= Duration::from_millis(250));
     release.join().unwrap();
 
     // Background work doesn't wait, and neither does another repository.
     let _refreshing = refreshing_index(&folder).unwrap();
     let started = Instant::now();
-    git.in_background().wait_for_index();
-    Git {
+    assert!(git.in_background().use_index().is_none());
+    let elsewhere = Git {
         workdir: folder.join("elsewhere"),
         ..git.clone()
-    }
-    .wait_for_index();
+    };
+    drop(elsewhere.use_index());
     assert!(started.elapsed() < Duration::from_millis(200));
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn the_index_isnt_refreshed_while_a_command_runs() {
+    let folder = std::env::temp_dir().join(format!("tributary-in-use-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    // A rebase, say, and something else asked for meanwhile.
+    let rebase = use_index(&folder);
+    let other = use_index(&folder);
+    assert!(refreshing_index(&folder).is_none());
+    drop(other);
+    assert!(refreshing_index(&folder).is_none(), "the rebase still runs");
+    assert!(refreshing_index(&folder.join("elsewhere")).is_some());
+    drop(rebase);
+    assert!(refreshing_index(&folder).is_some());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn background_work_leaves_the_index_unlocked() {
+    let git = Git {
+        executable: PathBuf::from("git"),
+        wsl: None,
+        workdir: std::env::temp_dir(),
+        background: false,
+    };
+    let locks = |git: &Git, env: &[(&str, &str)]| {
+        git.command(&["status"], env)
+            .get_envs()
+            .find(|(name, _)| *name == "GIT_OPTIONAL_LOCKS")
+            .and_then(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()))
+    };
+    assert_eq!(locks(&git, &[]), None);
+    assert_eq!(locks(&git.in_background(), &[]).as_deref(), Some("0"));
+    // Refreshing the index is what the lock is for.
+    let refresh = [("GIT_OPTIONAL_LOCKS", "1")];
+    assert_eq!(locks(&git.in_background(), &refresh).as_deref(), Some("1"));
 }

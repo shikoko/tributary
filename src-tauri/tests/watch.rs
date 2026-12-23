@@ -228,6 +228,11 @@ fn refreshing_the_index_in_the_background_isnt_reported() {
     let written = || index.metadata().unwrap().modified().unwrap();
     let before = written();
     repo::uncommitted_changes(watched.repo.path()).unwrap();
-    assert_eq!(watched.reported(), Burst::default());
+    // A moment later: see `repo::status::refresh`.
+    let asked = Instant::now();
+    while written() == before && asked.elapsed() < Duration::from_secs(15) {
+        std::thread::sleep(Duration::from_millis(25));
+    }
     assert!(written() > before, "the index wasn't refreshed");
+    assert_eq!(watched.reported(), Burst::default());
 }

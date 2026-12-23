@@ -23,7 +23,7 @@ use crate::error::{Error, Result};
 pub(crate) use activity::without_credentials;
 pub use activity::{LogEntry, activity, on_activity};
 pub use busy::working;
-pub(crate) use busy::{Working, refreshed_index, refreshing_index};
+pub(crate) use busy::{Working, refreshed_index, refreshing_index, use_index};
 pub(crate) use credentials::Credential;
 pub use progress::{ExpectedFiles, FileCount, NamedSize, Progress, parse_progress};
 pub use running::cancel;
@@ -111,6 +111,11 @@ impl Git {
     /// git with `args`, in the working tree, with `env` set.
     fn command(&self, args: &[&str], env: &[(&str, &str)]) -> Command {
         let mut git = command(&self.executable);
+        if self.background {
+            // `git status` and `git diff` write a fresher index when they can, and hold its
+            // lock meanwhile: a git someone runs at that moment would fail.
+            git.env("GIT_OPTIONAL_LOCKS", "0");
+        }
         git.arg("-C");
         match &self.wsl {
             Some(inside) => git.arg(&inside.location.path),
@@ -195,7 +200,7 @@ impl Git {
     /// `git merge-tree`, where 1 means "it conflicts"): the code and what it printed.
     /// Only failing to run git at all is an error.
     pub(crate) fn run_status(&self, args: &[&str]) -> Result<(Option<i32>, String)> {
-        self.wait_for_index();
+        let _index = self.use_index();
         let _working = Working::start();
         let (started, took) = (SystemTime::now(), Instant::now());
         let env: Vec<(&str, &str)> = [("GIT_TERMINAL_PROMPT", "0")]
@@ -227,7 +232,7 @@ impl Git {
 
     /// [`Git::run_with_env`], once its turn has come.
     fn run_once(&self, args: &[&str], env: &[(&str, &str)]) -> Result<String, Error> {
-        self.wait_for_index();
+        let _index = self.use_index();
         let (started, took) = (SystemTime::now(), Instant::now());
         // What someone asked for may ask them for a password (`env` can say otherwise).
         let prompts = askpass::Prompts::start(self, args);

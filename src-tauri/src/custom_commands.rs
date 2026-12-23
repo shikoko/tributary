@@ -212,6 +212,9 @@ fn run_with(
     )?;
     let mut command = command(&resolved, args, folder);
     command.stdin(Stdio::null());
+    // It may run git, or be git. An app stays open for hours: only its start waits.
+    let index = crate::git::use_index(folder);
+    let _index = (!app).then_some(index);
     // An app prints to a file (both its output and its errors); anything else, to Tributary.
     let output = app.then(|| app_output(id));
     let ended = Arc::new(AtomicBool::new(false));

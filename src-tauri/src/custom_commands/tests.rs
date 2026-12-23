@@ -310,3 +310,24 @@ fn tells_a_program_with_a_window_of_its_own() {
         None
     ));
 }
+
+#[test]
+fn the_index_isnt_refreshed_while_a_command_runs() {
+    let folder = Scratch::new("index");
+    let args = ["--version".to_owned()];
+    let refreshes = std::cell::RefCell::new(Vec::new());
+    let print = |_| {
+        let refresh = crate::git::refreshing_index(folder.path());
+        refreshes.borrow_mut().push(refresh.is_some());
+    };
+    let id = 900_629;
+    run(id, folder.path(), "git", &args, &print).unwrap();
+    assert!(!refreshes.borrow().is_empty(), "git printed nothing");
+    assert!(!refreshes.borrow().contains(&true));
+    // An app can stay open for hours.
+    refreshes.borrow_mut().clear();
+    run_app(id, folder.path(), "git", &args, &print).unwrap();
+    assert!(refreshes.borrow().contains(&true));
+    // It's done.
+    assert!(crate::git::refreshing_index(folder.path()).is_some());
+}
