@@ -183,7 +183,7 @@ export default async function ({ page, demos, step, accessible, expect, toast, d
 
   await step("offers a hard reset from a branch label, and uses your own colours", async () => {
     await page.locator(".commit-list .ref-pill:is([title^='Branch feature/export (local'], [data-hint^='Branch feature/export (local'])").first().click({ button: "right" });
-    await page.locator(".menu-item", { hasText: /^Merge into main/ }).click();
+    await page.locator(".menu-item", { hasText: /^Merge or rebase/ }).click();
     await page.locator(".menu-item", { hasText: "Hard reset main to feature/export…" }).waitFor({ timeout: 5000 });
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+,");

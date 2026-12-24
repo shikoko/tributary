@@ -163,8 +163,8 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
           },
         ]
       : [];
-  /** Merging it into the checked-out branch, or moving that branch to it. */
-  const mergeInto = (items: MenuItem[]) => group(t("labelMenus.mergeIntoValue", { value: snapshot.headBranch ?? "HEAD" }), <MergeIcon />, items);
+  /** Merging it into the checked-out branch, rebasing that branch onto it, or moving that branch to it. */
+  const mergeOrRebase = (items: MenuItem[]) => group(t("common.mergeOrRebase"), <MergeIcon />, items);
   /** Highlighting it, and showing, hiding or pinning it. */
   const showAndHide = (items: MenuItem[]) => group(t("labelMenus.showAndHide"), <EyeIcon />, items);
   if (pill.kind === "tag") {
@@ -181,7 +181,7 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
         newBranch,
       ],
       [
-        ...mergeInto([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset]),
+        ...mergeOrRebase([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset]),
         ...compare,
         {
           label: t("labelMenus.releaseNotesForPillname", { pillName: pill.name }),
@@ -327,7 +327,7 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
   });
   const items = sections(
     top,
-    [...(pill.current ? [] : mergeInto([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset])), ...compare],
+    [...(pill.current ? [] : mergeOrRebase([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset])), ...compare],
     [...showAndHide([highlight, ...rewritten, ...visibilityItems(ctx, pill)]), ...group(t("labelMenus.renameProtectOrDelete"), <PencilIcon />, manage)],
     webItems(ctx, pill),
     [

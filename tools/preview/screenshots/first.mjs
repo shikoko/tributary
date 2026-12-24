@@ -125,6 +125,7 @@ export default {
   async "merge-check"() {
     const page = await open(fresh().studio);
     await page.locator(".commit-list .ref-pill:is([title*='art/barber-v2'], [data-hint*='art/barber-v2'])").first().click({ button: "right" });
+    await page.locator(".menu-item", { hasText: /^Merge or rebase/ }).click();
     await page.locator(".menu-detail", { hasText: "Conflicts in" }).first().waitFor({ timeout: 20_000 });
     await settle(page);
     return page;

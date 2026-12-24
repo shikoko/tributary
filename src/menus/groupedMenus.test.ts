@@ -68,19 +68,19 @@ describe("a branch's menu, grouped", () => {
       "Check out feature/export",
       "Open in a new worktree…",
       "New branch from feature/export…",
-      "Merge into main",
+      "Merge or rebase",
       "Compare with main",
       "Show and hide",
       "Rename, protect or delete",
       "Copy branch name",
     ]);
-    expect(linesAbove(items)).toEqual(["Merge into main", "Show and hide", "Copy branch name"]);
+    expect(linesAbove(items)).toEqual(["Merge or rebase", "Show and hide", "Copy branch name"]);
     expectTidy(items);
   });
 
-  it("has every merge, and moving main to it, under Merge into main", () => {
+  it("has every merge, and moving main to it, under Merge or rebase", () => {
     const { ctx } = context();
-    const merge = inside(pillMenu(ctx, branch("feature/export", true), exported), "Merge into main");
+    const merge = inside(pillMenu(ctx, branch("feature/export", true), exported), "Merge or rebase");
     expect(labels(merge)).toEqual([
       "Merge feature/export into main",
       "Merge feature/export with a merge commit",
@@ -95,15 +95,15 @@ describe("a branch's menu, grouped", () => {
   it("does what it did before from inside the submenus", () => {
     const { ctx, ran, opened, calls } = context();
     const items = pillMenu(ctx, branch("feature/export", true), exported);
-    find(inside(items, "Merge into main"), "Merge feature/export into main").onSelect();
-    find(inside(items, "Merge into main"), "Squash feature/export into main").onSelect();
-    find(inside(items, "Merge into main"), "Rebase main onto feature/export").onSelect();
+    find(inside(items, "Merge or rebase"), "Merge feature/export into main").onSelect();
+    find(inside(items, "Merge or rebase"), "Squash feature/export into main").onSelect();
+    find(inside(items, "Merge or rebase"), "Rebase main onto feature/export").onSelect();
     expect(ran).toEqual([
       { kind: "merge", target: "feature/export" },
       { kind: "merge", target: "feature/export", mode: "squash" },
       { kind: "rebase", onto: "feature/export" },
     ]);
-    find(inside(items, "Merge into main"), "Hard reset main to feature/export…").onSelect();
+    find(inside(items, "Merge or rebase"), "Hard reset main to feature/export…").onSelect();
     find(inside(items, "Rename, protect or delete"), "Rename feature/export…").onSelect();
     find(inside(items, "Rename, protect or delete"), "Delete feature/export…").onSelect();
     find(inside(items, "Rename, protect or delete"), "Delete feature/export from origin…").onSelect();
@@ -199,14 +199,15 @@ describe("a branch's menu, grouped", () => {
     expectTidy(items);
   });
 
-  it("names the branch it merges into, or HEAD when none is checked out", () => {
-    expect(labels(pillMenu(context({ head: "develop" }).ctx, branch("feature/export", true), exported))).toContain("Merge into develop");
-    expect(labels(pillMenu(context({ head: null }).ctx, branch("feature/export", true), exported))).toContain("Merge into HEAD");
+  it("names the branch it merges into and rebases, and can't open when none is checked out", () => {
+    const onDevelop = inside(pillMenu(context({ head: "develop" }).ctx, branch("feature/export", true), exported), "Merge or rebase");
+    expect(labels(onDevelop)).toEqual(expect.arrayContaining(["Merge feature/export into develop", "Rebase develop onto feature/export"]));
+    expect(find(pillMenu(context({ head: null }).ctx, branch("feature/export", true), exported), "Merge or rebase").disabled).toBe(true);
   });
 
   it("can't merge while something runs, but can still show and hide", () => {
     const items = pillMenu(context({ canChange: false }).ctx, branch("feature/export", true), exported);
-    expect(find(items, "Merge into main").disabled).toBe(true);
+    expect(find(items, "Merge or rebase").disabled).toBe(true);
     expect(find(items, "Show and hide").disabled).toBe(false);
     expect(find(items, "Rename, protect or delete").disabled).toBe(false);
   });
@@ -218,7 +219,7 @@ describe("a branch's menu, grouped", () => {
     expect(labels(items)).toEqual([
       "Check out feature/sync",
       "New branch from origin/feature/sync…",
-      "Merge into main",
+      "Merge or rebase",
       "Compare with main",
       "Show and hide",
       "Delete feature/sync from origin…",
@@ -269,7 +270,7 @@ describe("a tag's menu, grouped", () => {
     expect(labels(items)).toEqual([
       "Check out v0.2.0 (detached)",
       "New branch from v0.2.0…",
-      "Merge into main",
+      "Merge or rebase",
       "What's changed in main since v0.2.0",
       "Release notes for v0.2.0…",
       "Show and hide",
@@ -278,7 +279,7 @@ describe("a tag's menu, grouped", () => {
       "Delete v0.2.0 from origin…",
       "Copy tag name",
     ]);
-    expect(labels(inside(items, "Merge into main"))).toEqual([
+    expect(labels(inside(items, "Merge or rebase"))).toEqual([
       "Merge v0.2.0 into main",
       "Merge v0.2.0 with a merge commit",
       "Squash v0.2.0 into main",
