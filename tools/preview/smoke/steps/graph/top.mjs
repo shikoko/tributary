@@ -1,13 +1,12 @@
 // The smoke test's graph steps, continued: the button back to the top, from far down a long history.
-import { execFileSync } from "node:child_process";
-import { addOlderHistory, OLDER_BRANCH } from "../../../demo/older.mjs";
+import { withOlderHistory } from "./older.mjs";
 
 /** Runs among `graph.mjs`'s steps, on the same window and demos. */
-export default async function ({ demos, page, step, accessible, expect, still, restoreSize, scrollList }) {
+export default async function (context) {
+  const { page, step, accessible, expect, still, restoreSize, scrollList } = context;
   const list = page.locator(".list-scroller");
   // By its name: hidden, it isn't there for a screen reader, nor for this.
   const button = page.getByRole("button", { name: "Back to top" });
-  const older = page.locator(".sidebar .sidebar-name", { hasText: /first-version$/ });
   const scrolled = () => list.evaluate((element) => element.scrollTop);
   /** Scrolls to `screens` of the list from its top. */
   const scrollTo = (screens) => list.evaluate((element, screens) => element.scrollTo(0, screens * element.clientHeight), screens);
@@ -19,11 +18,7 @@ export default async function ({ demos, page, step, accessible, expect, still, r
     expect(focused === "list-scroller", `${how}, the focus is on "${focused}", not the list`);
   };
 
-  addOlderHistory(demos.notebook, 150);
-  try {
-    await page.keyboard.press("F5");
-    await older.waitFor({ timeout: 15_000 });
-
+  await withOlderHistory(context, async () => {
     await step("goes back to the top of a long history, and leaves the selected commit selected", async () => {
       expect((await button.count()) === 0, "the button is there at the top");
       await scrollTo(1);
@@ -107,10 +102,5 @@ export default async function ({ demos, page, step, accessible, expect, still, r
         await restoreSize(size);
       }
     });
-  } finally {
-    execFileSync("git", ["-C", demos.notebook, "branch", "-D", OLDER_BRANCH]);
-    await scrollList("start");
-    await page.keyboard.press("F5");
-    await older.waitFor({ state: "detached", timeout: 15_000 });
-  }
+  });
 }
