@@ -99,7 +99,7 @@ export default async function (context) {
     await page.locator(".commit-row .ref-pill", { hasText: "feature/themes" }).first().click({ button: "right" });
     await menu.waitFor({ timeout: 5000 });
     const branchTop = await labels(menu);
-    for (const label of ["Merge into main", "Show and hide", "Rename, protect or delete"]) {
+    for (const label of ["Merge or rebase", "Show and hide", "Rename, protect or delete"]) {
       expect(branchTop.includes(label), `the branch's menu has no "${label}": ${branchTop.join(", ")}`);
     }
     for (const label of ["Rename feature/themes…", "Delete feature/themes…", "Hide feature/themes"]) {

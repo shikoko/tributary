@@ -84,7 +84,7 @@ const GROUPS: Group[] = [
     items: [
       { keys: [["Double-click"]], on: t("shortcutsDialog.aBranchLabel"), what: t("shortcutsDialog.checkOutTheBranch") },
       { keys: [[ALT, "click"]], on: t("shortcutsDialog.aBranchLabel"), what: t("shortcutsDialog.highlightTheBranchsHistory") },
-      { keys: [["Drag"]], on: t("shortcutsDialog.aBranchLabelOntoACommit"), what: t("shortcutsDialog.mergeOrRebase") },
+      { keys: [["Drag"]], on: t("shortcutsDialog.aBranchLabelOntoACommit"), what: t("common.mergeOrRebase") },
       { keys: [["Drag"]], on: t("shortcutsDialog.aCommitOntoABranchLabel"), what: t("shortcutsDialog.cherryPickItOntoThatBranch") },
       { keys: [["Click"]], on: t("shortcutsDialog.aCommitsCiDot"), what: t("shortcutsDialog.itsChecksEachRunAsA") },
       { keys: [["Right-click"]], on: t("shortcutsDialog.theColumnHeadings"), what: t("shortcutsDialog.chooseTheColumnsAndHowDates") },

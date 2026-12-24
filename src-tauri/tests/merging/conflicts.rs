@@ -68,6 +68,57 @@ fn rebases_and_handles_conflicts() {
 }
 
 #[test]
+fn rebases_onto_a_commit_no_branch_is_at() {
+    use tributary_lib::actions::MergeOutcome;
+    let mut repo = TempRepo::new("rebase-onto-commit");
+    with_identity(&repo);
+    let base = repo.commit("a.txt", "base");
+    repo.git(&["switch", "--quiet", "--create", "feature"]);
+    let own = repo.commit("b.txt", "feature work");
+    repo.git(&["switch", "--quiet", "main"]);
+    let first = repo.commit("c.txt", "main work");
+    let second = repo.commit("d.txt", "more main work");
+    let newest = repo.commit("b.txt", "main's own b");
+    repo.git(&["switch", "--quiet", "feature"]);
+
+    // main's newest commit would conflict, and the one before it wouldn't.
+    let check = |onto: &str| actions::merge_check(repo.path(), onto, None).unwrap();
+    assert_eq!(check(&newest).outcome, MergeOutcome::Conflicts);
+    assert_eq!(check(&second).outcome, MergeOutcome::Clean);
+    assert_eq!((check(&second).incoming, check(&second).outgoing), (2, 1));
+    assert_eq!(check(&base).outcome, MergeOutcome::UpToDate);
+
+    let done = outcome(
+        &repo,
+        Action::Rebase {
+            onto: second.clone(),
+        },
+    );
+    assert_eq!(
+        done.message,
+        format!("Rebased feature onto {}", &second[..7])
+    );
+    assert_eq!(repo.git(&["branch", "--show-current"]), "feature");
+    assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), second);
+    assert_eq!(repo.git(&["rev-parse", "HEAD~2"]), first);
+    assert_eq!(read(&repo, "b.txt"), "feature work");
+    assert_eq!(repo.git(&["rev-parse", "main"]), newest, "main stays put");
+
+    // Undo puts the branch back where it was, files and all.
+    run(&repo, done.undo.expect("it can be undone")).unwrap();
+    assert_eq!(head(&repo), own);
+    assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), base);
+    assert!(!repo.path().join("d.txt").exists());
+
+    // Onto the one that conflicts, it stops for the conflict, and aborting goes back.
+    run(&repo, Action::Rebase { onto: newest }).unwrap_err();
+    let operation = repo::load(repo.path(), 100, false).unwrap().operation;
+    assert_eq!(operation.unwrap().kind, OperationKind::Rebase);
+    run(&repo, Action::AbortOperation).unwrap();
+    assert_eq!(head(&repo), own);
+}
+
+#[test]
 fn resolves_conflicts_by_keeping_one_side() {
     let mut repo = TempRepo::new("resolve");
     with_identity(&repo);

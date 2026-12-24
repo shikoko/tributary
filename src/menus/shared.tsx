@@ -106,24 +106,32 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
   return items;
 }
 
+/** Whether anything can be merged into the checked-out branch now, or that branch rebased. */
+function canMerge({ canChange, snapshot }: MenuContext): boolean {
+  return canChange && snapshot.headBranch !== null && snapshot.operation === null;
+}
+
+/** Whether merging `revision`, or rebasing onto it, would conflict: checked only where it could be done. */
+function mergeHint(ctx: MenuContext, kind: "merge" | "rebase", revision: string, targetId = ""): MenuItem["detail"] {
+  const { headCommit, path } = ctx.snapshot;
+  if (!canMerge(ctx) || !headCommit) return undefined;
+  return <MergeHint repo={path} from={revision} at={`${headCommit}:${targetId}`} kind={kind} />;
+}
+
 /**
  * Merge and rebase entries for a branch, tag or commit, relative to the checked-out branch,
  * saying whether they'd conflict. `targetId`: the commit `revision` is at, when known.
  */
 export function mergeItems(ctx: MenuContext, revision: string, label: string, targetId?: string): MenuItem[] {
-  const { snapshot } = ctx;
-  const branch = snapshot.headBranch;
-  const disabled = !ctx.canChange || !branch || snapshot.operation !== null;
-  // Checked only where it could be done.
-  const at = `${snapshot.headCommit}:${targetId ?? ""}`;
-  const hint = (kind: "merge" | "rebase") => (disabled || !snapshot.headCommit ? undefined : <MergeHint repo={snapshot.path} from={revision} at={at} kind={kind} />);
+  const branch = ctx.snapshot.headBranch;
+  const disabled = !canMerge(ctx);
   return [
     {
       label: t("shared.mergeLabelIntoValue", { label, value: branch ?? "HEAD" }),
       icon: <MergeIcon />,
       separated: true,
       disabled,
-      detail: hint("merge"),
+      detail: mergeHint(ctx, "merge", revision, targetId),
       onSelect: () => ctx.run({ kind: "merge", target: revision }),
     },
     {
@@ -138,13 +146,21 @@ export function mergeItems(ctx: MenuContext, revision: string, label: string, ta
       disabled,
       onSelect: () => ctx.run({ kind: "merge", target: revision, mode: "squash" }),
     },
-    {
-      label: t("shared.rebaseValueOntoLabel", { value: branch ?? "HEAD", label }),
-      icon: <RebaseIcon />,
-      disabled,
-      detail: hint("rebase"),
-      onSelect: () => ctx.run({ kind: "rebase", onto: revision }),
-    },
+    rebaseItem(ctx, t("shared.rebaseValueOntoLabel", { value: branch ?? "HEAD", label }), revision, targetId),
   ];
+}
+
+/**
+ * Rebasing the checked-out branch onto a branch, tag or commit, called `label`, saying whether
+ * it would conflict. `targetId`: the commit `revision` is at, when known.
+ */
+export function rebaseItem(ctx: MenuContext, label: string, revision: string, targetId?: string): MenuItem {
+  return {
+    label,
+    icon: <RebaseIcon />,
+    disabled: !canMerge(ctx),
+    detail: mergeHint(ctx, "rebase", revision, targetId),
+    onSelect: () => ctx.run({ kind: "rebase", onto: revision }),
+  };
 }
 

@@ -85,7 +85,7 @@ describe("a label's New branch item", () => {
     const labels = pillMenu(ctx, pill("main", "branch", true, ["origin"]), commit).map((item) => item.label);
     const at = labels.indexOf("New branch from main…");
     expect(at).toBeGreaterThan(labels.indexOf("Check out main"));
-    expect(at).toBeLessThan(labels.indexOf("Merge into feature/offline-mode"));
+    expect(at).toBeLessThan(labels.indexOf("Merge or rebase"));
   });
 
   it("starts a branch from a remote branch, named as it is there", () => {

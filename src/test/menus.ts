@@ -59,7 +59,7 @@ const ORIGINS: Record<WebHost, string> = {
   other: "https://git.acme.example/acme-studio/notebook",
 };
 
-export function context(options: { canChange?: boolean; head?: string | null; bisect?: boolean; staged?: number; hasChecks?: boolean; webRemote?: boolean | WebHost; rewritable?: CommitRow[] | string; worktree?: WorktreeStatus } = {}) {
+export function context(options: { canChange?: boolean; head?: string | null; bisect?: boolean; staged?: number; hasChecks?: boolean; webRemote?: boolean | WebHost; rewritable?: CommitRow[] | string; worktree?: WorktreeStatus; beforeHead?: boolean } = {}) {
   const ran: Action[] = [];
   const opened: OpenDialog[] = [];
   const calls: string[] = [];
@@ -107,7 +107,7 @@ export function context(options: { canChange?: boolean; head?: string | null; bi
     rewritable: () => options.rewritable ?? [],
     squashable: () => "not here",
     squash: () => {},
-    beforeHead: () => true,
+    beforeHead: () => options.beforeHead ?? true,
     reaches: () => undefined,
     moveBranch: () => {},
     openUrl: () => calls.push("openUrl"),

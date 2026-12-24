@@ -42,6 +42,7 @@ import { worktreeOf, canResetTo, splitRemoteBranch, commitLabel, headSide, type 
 import { customCommandItems } from "./customCommandItems";
 import { group, sections } from "./groups";
 import { moveHereItem } from "./moveItems";
+import { rebaseItem } from "./shared";
 import { t } from "../i18n";
 
 /** Right-click while several commits are selected. */
@@ -105,6 +106,18 @@ export function selectionMenu(ctx: MenuContext, commits: CommitRow[]): MenuItem[
       onSelect: () => copyText(commits.map((commit) => commit.id).join("\n")),
     },
   ];
+}
+
+/**
+ * "Rebase feature/sync onto this commit": the checked-out branch, onto any commit it doesn't
+ * have yet. With one it's already on top of, that's said without asking git.
+ */
+function rebaseHereItem(ctx: MenuContext, commit: CommitRow): MenuItem {
+  const { headBranch, headCommit } = ctx.snapshot;
+  const item = rebaseItem(ctx, t("commitMenus.rebaseValueOntoThisCommit", { value: headBranch ?? "HEAD" }), commit.id, commit.id);
+  if (commit.id === headCommit) return { ...item, disabled: true, detail: undefined };
+  if (headBranch && ctx.beforeHead(commit)) return { ...item, disabled: true, detail: t("mergeChecks.alreadyOnTopOfItNothing") };
+  return item;
 }
 
 /** Right-click on a commit row. */
@@ -189,6 +202,7 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
       disabled: busy || isHead,
       onSelect: () => ctx.run({ kind: "cherryPick", id: commit.id }),
     },
+    rebaseHereItem(ctx, commit),
     {
       label: t("commitMenus.revertThisCommit"),
       icon: <RevertIcon />,
