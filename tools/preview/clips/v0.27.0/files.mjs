@@ -10,6 +10,10 @@ const WINDOW = { width: 960, height: 684, storage: { "tributary.sidebar.open": f
 /** The bottom right corner of the window: where the pointer waits. */
 const CORNER = { x: WINDOW.width - 1, y: WINDOW.height - 1 };
 
+/** A taller one, for a list of files that needs the room: each has its size under its name. */
+const TALLER = { ...WINDOW, width: 1200, height: 834 };
+const TALLER_CORNER = { x: TALLER.width - 1, y: TALLER.height - 1 };
+
 export default {
   /**
    * A changed file with a few changes: text dragged over in two of its lines brings up the
@@ -81,17 +85,17 @@ export default {
     git("stash", "drop", "--quiet");
     const touched = ["docs/sync.md", "src/sync/client.ts", "src/sync/conflicts.ts", "src/sync/deletes.ts", "src/sync/retry.ts", "src/ui/filter.tsx", "src/ui/note.tsx"];
     for (const path of touched) writeFileSync(join(demos.notebook, path), readFileSync(join(demos.notebook, path), "utf8").replace(/\n+$/, "\n\n"));
-    const page = await open(demos.notebook, { ...WINDOW, storage: { ...WINDOW.storage, "tributary.files.layout": "list" } });
+    const page = await open(demos.notebook, { ...TALLER, storage: { ...TALLER.storage, "tributary.files.layout": "list" } });
     try {
       await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
       const file = (name) => page.locator(".details .file", { hasText: name });
       const bar = page.locator(".files-bar");
       await file("client.ts").waitFor({ timeout: 10_000 });
       await page.waitForTimeout(900);
-      await rest(page, CORNER);
+      await rest(page, TALLER_CORNER);
       await record(
         page,
-        { x: 0, y: 84, width: 960, height: 600 },
+        { x: 0, y: 84, width: 1200, height: 750 },
         async () => {
           await pause(page, 700);
           await press(page, point, pause, file("client.ts"), 700);
@@ -103,7 +107,7 @@ export default {
           await pause(page, 1500);
           await press(page, point, pause, page.locator(".toast").getByRole("button", { name: "Undo" }), 0);
           await file("client.ts").waitFor({ timeout: 10_000 });
-          await point(page, CORNER, { pace: BRISK });
+          await point(page, TALLER_CORNER, { pace: BRISK });
           await pause(page, 1500);
         },
       );
