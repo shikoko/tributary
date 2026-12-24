@@ -87,7 +87,7 @@ export default {
         await point(page, CORNER, { pace: BRISK });
         await pause(page, 1600);
       },
-      { width: 960 },
+      { width: 880, fadeBack: true },
     );
     await page.close();
   },

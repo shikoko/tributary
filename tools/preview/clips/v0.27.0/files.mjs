@@ -108,7 +108,9 @@ export default {
           await press(page, point, pause, page.locator(".toast").getByRole("button", { name: "Undo" }), 0);
           await file("client.ts").waitFor({ timeout: 10_000 });
           await point(page, TALLER_CORNER, { pace: BRISK });
-          await pause(page, 1500);
+          await pause(page, 1100);
+          await page.locator(".toast").evaluate((toast) => toast.click());
+          await pause(page, 700);
         },
       );
     } finally {
