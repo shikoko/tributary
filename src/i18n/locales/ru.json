@@ -812,6 +812,7 @@
   "commitMenus.checkOutThisCommitDetached": "Переключиться на этот коммит (отсоединённый HEAD)",
   "commitMenus.newWorktreeHere": "Создать здесь рабочее дерево…",
   "commitMenus.cherryPickOntoValue": "Перенести коммит в {value}",
+  "commitMenus.rebaseValueOntoThisCommit": "Перебазировать {value} на этот коммит",
   "commitMenus.revertThisCommit": "Отменить этот коммит",
   "commitMenus.highlightHistoryUpToHere": "Подсветить историю до этого места",
   "commitMenus.compareWithHeadlabel": "Сравнить с {headLabel}",

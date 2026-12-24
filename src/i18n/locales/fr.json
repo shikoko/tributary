@@ -761,6 +761,7 @@
   "commitMenus.checkOutThisCommitDetached": "Basculer sur ce commit (HEAD détachée)",
   "commitMenus.newWorktreeHere": "Nouvel arbre de travail ici…",
   "commitMenus.cherryPickOntoValue": "Picorer sur {value}",
+  "commitMenus.rebaseValueOntoThisCommit": "Rebaser {value} sur ce commit",
   "commitMenus.revertThisCommit": "Annuler ce commit",
   "commitMenus.highlightHistoryUpToHere": "Surligner l’historique jusqu’ici",
   "commitMenus.compareWithHeadlabel": "Comparer avec {headLabel}",

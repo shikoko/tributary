@@ -659,6 +659,7 @@
   "commitMenus.checkOutThisCommitDetached": "检出此提交（HEAD 分离）",
   "commitMenus.newWorktreeHere": "在此新建工作树…",
   "commitMenus.cherryPickOntoValue": "拣选到 {value}",
+  "commitMenus.rebaseValueOntoThisCommit": "将 {value} 变基到此提交",
   "commitMenus.revertThisCommit": "还原此提交",
   "commitMenus.highlightHistoryUpToHere": "高亮显示截至此处的历史",
   "commitMenus.compareWithHeadlabel": "与 {headLabel} 比较",
