@@ -10,11 +10,11 @@
 
 /* ---------- Narrower screens ---------- */
 /* The navigation: closer together, then without the newest sections, then gone. */
-@media (max-width: 1560px) {
+@media (max-width: 1640px) {
   .nav .links { gap: 0; font-size: 13.5px; }
-  .nav .links a { padding: 7px 7px; gap: 6px; }
+  .nav .links a { padding: 7px 6px; gap: 5px; }
 }
-@media (max-width: 1380px) {
+@media (max-width: 1420px) {
   .nav .links { gap: 2px; font-size: 14px; }
   .nav .links a { padding: 7px 11px; gap: 7px; }
   .nav .links a.more { display: none; }
@@ -26,11 +26,7 @@
   .works-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .works-in > div:first-child { grid-column: 1 / -1; border-bottom: 1px solid var(--border); }
   .works-in > div:nth-child(2) { border-left: 0; }
-  .lately-head { grid-template-columns: minmax(0, 1fr) auto; row-gap: 16px; column-gap: 24px; }
-  .lately-head > div:first-child { grid-column: 1 / -1; }
-  .lately-head p { grid-column: 1; grid-row: 2; }
-  .lately-head .nl-nav { grid-column: 2; grid-row: 2; }
-  .nl-row { grid-auto-columns: calc((100% - 20px) / 2.2); }
+  .nv { grid-template-columns: 290px minmax(0, 1fr); }
   .fedora { grid-template-columns: auto minmax(0, 1fr); }
   .fedora .cmd { grid-column: 1 / -1; }
 }
@@ -50,6 +46,13 @@
   .md-side { border-left: 0; border-top: 1px solid var(--border); }
 }
 @media (max-width: 860px) {
+  .lately-head { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
+  /* What's new: each one's clip goes under it. */
+  .nv { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+  .nv-list { display: contents; }
+  .nv-it { order: calc(var(--i, 0) * 2); }
+  .nv-pic { order: calc(var(--on, 0) * 2 + 1); margin: 6px 0 12px; }
+  .nv-p { transition: none; }
   .tribs { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .tl { grid-template-columns: minmax(0, 1fr); }
   .bf-grid, .wide-support { grid-template-columns: minmax(0, 1fr); }
@@ -145,7 +148,6 @@
   .lately { padding-top: 100px; }
   .lately-head h2 { font-size: 34px; letter-spacing: -.03em; }
   .lately-head p { font-size: 16.5px; }
-  .nl-row { grid-auto-columns: 82%; }
   .mini-row { --mini-cols: 112px 40px minmax(0, 1fr) 0; padding: 0 10px; }
   .mini-rows { --lane-x: 141px; }
   .mini-pill { font-size: 11px; padding: 4px 7px; }
@@ -167,6 +169,7 @@
   .fedora { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .fedora .plat-ic { display: none; }
   .cmd { flex-direction: column; align-items: stretch; }
+  .cmd .btn-s { align-self: flex-start; }
   .cmd code { overflow-x: auto; }
 }
 

@@ -19,7 +19,7 @@ export const LIMIT = 500;
 /** What counts as code. */
 const CODE = /\.(rs|ts|tsx|js|mjs|cjs|css|html|py|sh|ya?ml|toml)$/;
 /** Written by a tool, not by hand: their own length doesn't matter. */
-const GENERATED = ["src/api/generated.ts", "src-tauri/gen/", "src-tauri/setup/gen/"];
+const GENERATED = ["src/api/generated.ts", "site/js/app-themes.js", "src-tauri/gen/", "src-tauri/setup/gen/"];
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");

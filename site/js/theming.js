@@ -169,7 +169,7 @@ export function initTheming() {
     const b = el("button", null, `${ic}${name}`, themeBox);
     b.type = "button"; b.dataset.v = v; b.setAttribute("role", "radio");
   });
-  row("Theme", "The app in light or dark. This page stays dark.", themeBox);
+  row("Theme", "The app in light or dark.", themeBox);
 
   function drawIcons() {
     const pal = LANE_PALETTES[st.lanes][st.theme];

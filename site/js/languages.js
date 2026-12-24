@@ -3,6 +3,7 @@
    with the app's own words (src/i18n/locales).
    ========================================================= */
 import { RM, $, esc, el, autoplay, wait } from "./common.js";
+import { miniRow, pill } from "./rows.js";
 
 export function initLanguages() {
   const lg = $("#lg"), pick = $("#lg-pick"), app = $("#lg-app");
@@ -31,13 +32,12 @@ export function initLanguages() {
   });
   function html(L) {
     const when = (w) => (w === "day" ? day(L.id) : L[w]);
-    const pill = (name, c, head) => (name ? `<span class="mini-pill${head ? " head" : ""}" style="--c: var(${c})">${esc(name)}</span>` : "");
     return `<div>
           <div class="lg-tools"><span class="tb"><span class="t">${esc(L.fetch)}</span></span><span class="tb"><span class="t">${esc(L.pull)}</span></span><span class="tb"><span class="t">${esc(L.push)}</span> <b>1</b></span></div>
           <div class="lg-head"><span>${esc(L.bt)}</span><span>${esc(L.graph)}</span><span>${esc(L.msg)}</span><span>${esc(L.date)}</span></div>
           <div class="mini-rows">
-            <div class="mini-row" style="--c: var(--l3)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg"><i>${esc(L.wip)}</i></span><span class="mini-when"></span></div>
-            ${ROWS.map(([name, c, head, m, w], r) => `<div class="mini-row${r === 0 ? " sel" : ""}" style="--c: var(${name === "feature/sync" ? "--l2" : "--l1"})"><span class="mini-lbl">${pill(name, c, head)}</span><span class="mini-dot"></span><span class="mini-msg">${esc(m)}</span><span class="mini-when">${esc(when(w))}</span></div>`).join("")}
+            ${miniRow({ lane: "--l3", words: `<i>${esc(L.wip)}</i>` })}
+            ${ROWS.map(([name, c, head, m, w], r) => miniRow({ lane: name === "feature/sync" ? "--l2" : "--l1", sel: r === 0, label: name ? pill(name, c, head) : "", words: esc(m), when: when(w) })).join("")}
           </div>
         </div>
         <div class="lg-side">
