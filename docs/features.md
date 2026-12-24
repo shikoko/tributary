@@ -44,6 +44,7 @@ Everything Tributary does, in detail. For a quick look, see the [README](../READ
 - **Only this branch:** in the View menu, **Only *branch*'s own history** hides merged-in side branches and shows just the commits made on the checked-out branch, following first parents.
 - **Hover previews:** rest the mouse on a commit for a moment to see its full message and changed files without opening it. You can turn this off in the View menu.
 - **Back to the top:** once you've scrolled more than two screens down, a round button with an arrow in the bottom right corner of the graph takes you back to the newest commits. The commit you selected stays selected.
+- **Stays where you are:** the commits on screen don't move when others come or go above them: when you delete a branch (or undo that), fetch, or change a file. If the commit you selected goes with its branch, the next one in the list is selected. Coming back to a repository's tab, the graph is where you left it. Only picking a commit scrolls to it.
 - **Large repositories:** the 10,000 most recent commits load at once, and a button at the end of the list loads more. Only the visible rows are drawn, so scrolling stays smooth.
 
 <sub>[↑ Contents](#contents)</sub>
