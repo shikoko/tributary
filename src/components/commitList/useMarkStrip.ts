@@ -12,6 +12,15 @@ export interface Strip {
   width: number;
 }
 
+/** Where the pointer is on the strip. */
+export interface MarkAt {
+  /** How far down it, in pixels. */
+  y: number;
+  /** On the scrollbar itself, not on the sliver of the rows beside it that counts as the strip too. */
+  onBar: boolean;
+  strip: Strip;
+}
+
 interface Input {
   commits: CommitRow[];
   /** The list row of each commit. */
@@ -34,9 +43,9 @@ interface Input {
 
 /**
  * The marks beside the scrollbar (branch tips, search matches, the checked-out commit and
- * the selection), drawn on `canvas`. The pointer on them (`markAt`, from the list's pointer
- * events) makes the ones near it stand out, and a card say what they are; a lit branch's
- * tips light up too, over the strip by `body` (the list's body).
+ * the selection), drawn on `canvas`. The pointer on them (`markAt`, which useMarkJump sets
+ * from the list's pointer events) makes the ones near it stand out, and a card say what they
+ * are; a lit branch's tips light up too, over the strip by `body` (the list's body).
  */
 export function useMarkStrip(canvas: RefObject<HTMLCanvasElement | null>, input: Input) {
   const { commits, slotOf, indexById, rowHeight, contentHeight, viewport, matchIds, headId, marked, leftOffId, colors, tipIds } = input;
@@ -45,7 +54,7 @@ export function useMarkStrip(canvas: RefObject<HTMLCanvasElement | null>, input:
     () => scrollMarks({ commits, slotOf, indexById, rowHeight, contentHeight, height: viewport.height, matchIds, headId, selectedIds: marked, leftOffId, colors, graphColours }),
     [commits, slotOf, indexById, rowHeight, contentHeight, viewport.height, matchIds, headId, marked, leftOffId, colors, graphColours],
   );
-  const [markAt, setMarkAt] = useState<{ y: number; strip: Strip } | null>(null);
+  const [markAt, setMarkAt] = useState<MarkAt | null>(null);
   const near = useMemo(() => (markAt ? marksNear(marks, markAt.y) : []), [marks, markAt]);
   // The lit branch's tips (not those the pointer is on, which MarkHover lights).
   const tipMarks = useMemo(() => {

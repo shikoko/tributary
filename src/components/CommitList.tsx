@@ -14,6 +14,7 @@ import { FOOTER_HEIGHT, GRAPH_PADDING, labelsUnderMessage, laneWidthFor, rowHeig
 import { ListHeader } from "./commitList/ListHeader";
 import { DaySeparator, ListRow, type RowHandlers } from "./commitList/ListRow";
 import { glowRect, MarkGlow, MarkHover } from "./commitList/MarkHover";
+import { useMarkJump } from "./commitList/useMarkJump";
 import { useMarkStrip } from "./commitList/useMarkStrip";
 import { useRevealSelected } from "./commitList/useReveal";
 import { CommitPreview } from "./CommitPreview";
@@ -205,7 +206,9 @@ export function CommitList(props: Props) {
   const marked = useMemo(() => selectedIds ?? new Set(selectedId ? [selectedId] : []), [selectedIds, selectedId]);
   // The marks beside the scrollbar, and the card for those the pointer is on.
   const { markAt, setMarkAt, near, tipMarks, tipStrip, body } = useMarkStrip(markerCanvas, { commits, slotOf, indexById, rowHeight, contentHeight, viewport, matchIds, headId: headCommit, marked, leftOffId: props.leftOffId, colors, tipIds });
-  const { arrival, pickedHere } = useRevealSelected(scroller, selectedId, selectedIndex, slotOf, rowHeight);
+  const { arrival, outline, pickedHere } = useRevealSelected(scroller, selectedId, selectedIndex, slotOf, rowHeight);
+  // A click on a mark goes to its commit.
+  const markJump = useMarkJump({ scroller, markAt, setMarkAt, near, scrollTop, contentHeight, viewport, slotOf, rowHeight, onStrip: hidePreview, onJump: (index) => outline(commits[index].id) });
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (commits.length === 0) return;
@@ -318,20 +321,7 @@ export function CommitList(props: Props) {
         viewButton={props.viewButton}
         onViewMenu={props.onViewMenu}
       />
-      <div
-        ref={body}
-        className="list-body"
-        onPointerMove={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          const width = viewport.scrollbar || 6;
-          if (event.buttons === 0 && commits.length > 0 && event.clientX >= rect.right - width - 2) {
-            hidePreview();
-            const strip = { top: rect.top, right: rect.right, bottom: rect.top + viewport.height, width };
-            setMarkAt({ y: Math.min(Math.max(event.clientY - rect.top, 0), viewport.height), strip });
-          } else if (markAt) setMarkAt(null);
-        }}
-        onPointerLeave={() => setMarkAt(null)}
-      >
+      <div ref={body} className="list-body" {...markJump.body}>
         <canvas ref={markerCanvas} className="list-markers" aria-hidden />
         <div
           ref={scroller}
@@ -371,6 +361,7 @@ export function CommitList(props: Props) {
             </div>
           )}
         </div>
+        {markJump.target && <div className="mark-target" aria-hidden {...markJump.target} />}
         <BackToTop scroller={scroller} scrollTop={scrollTop} height={viewport.height} scrollbar={viewport.scrollbar || 6} />
       </div>
       {preview && <CommitPreview commit={preview.commit} x={preview.x} y={preview.y} hint={preview.hint} loadDetails={props.loadDetails} />}

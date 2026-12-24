@@ -1,6 +1,7 @@
-// The smoke test: The sidebar, a new branch from a label, hiding branches, the scrollbar marks, hover cards, lanes, About and the View panel, where the labels go (graph/labels.mjs), and the way back to the top (graph/top.mjs).
+// The smoke test: The sidebar, a new branch from a label, hiding branches, hover cards, lanes, About and the View panel, the marks beside the scrollbar (graph/marks.mjs), where the labels go (graph/labels.mjs), and the way back to the top (graph/top.mjs).
 import { execFileSync } from "node:child_process";
 import labels from "./graph/labels.mjs";
+import marks from "./graph/marks.mjs";
 import top from "./graph/top.mjs";
 
 export default async function (context) {
@@ -252,46 +253,7 @@ export default async function (context) {
     await page.locator(".ref-pill", { hasText: "feature/themes" }).first().waitFor({ timeout: 10_000 });
   });
 
-  await step("says what a mark beside the scrollbar is, and lights it up", async () => {
-    // The marks, from their canvas: the middle of each run of painted rows.
-    const read = () => page.evaluate(() => {
-      const canvas = document.querySelector(".list-markers");
-      const box = canvas.getBoundingClientRect();
-      const data = canvas.getContext("2d").getImageData(Math.floor(canvas.width / 2), 0, 1, canvas.height).data;
-      const marks = [];
-      for (let y = 0, start = -1; y <= canvas.height; y++) {
-        const painted = y < canvas.height && data[y * 4 + 3] > 0;
-        if (painted && start < 0) start = y;
-        if (!painted && start >= 0) {
-          marks.push(((start + y) / 2) * (box.height / canvas.height));
-          start = -1;
-        }
-      }
-      return { x: box.left + box.width / 2, top: box.top, marks };
-    });
-    // Once they've stopped moving: the list draws them again a moment after showing the
-    // hidden branch (the last step), and a pointer put on a mark's old place finds nothing.
-    let strip = await read();
-    for (let tries = 0; tries < 30; tries++) {
-      await page.waitForTimeout(100);
-      const again = await read();
-      const same = JSON.stringify(again) === JSON.stringify(strip);
-      strip = again;
-      if (same && strip.marks.length > 0) break;
-    }
-    expect(strip.marks.length > 0, "no marks beside the scrollbar");
-    await page.mouse.move(strip.x, strip.top + strip.marks[0]);
-    const card = page.locator(".mark-card");
-    await card.locator(".mark-entry-name").first().waitFor({ timeout: 5000 });
-    expect((await page.locator(".mark-glow").count()) > 0, "the mark doesn't light up");
-    expect((await card.locator(".mark-entry-summary").count()) > 0, "the card doesn't say which commit");
-    // The row under the pointer doesn't show its preview over the card.
-    await page.mouse.move(strip.x, strip.top + strip.marks[0] + 1);
-    await page.waitForTimeout(900);
-    expect((await page.locator(".commit-preview").count()) === 0, "a row's preview opened over the mark's card");
-    await page.mouse.move(strip.x - 300, strip.top + 200);
-    await card.waitFor({ state: "detached", timeout: 5000 });
-  });
+  await marks(context);
 
   await step("says what a branch's label is in the row's hover card, not in a tooltip as well", async () => {
     const label = page.locator(".commit-row .ref-pill.branch").first();

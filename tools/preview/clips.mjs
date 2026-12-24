@@ -49,6 +49,8 @@ const locks = await startLockServer({ port: 0 });
 const demos = buildDemos(projects, { lockServer: locks.url });
 const preview = await startPreview({ port: 0, quiet: true, env: demoEnv(demos) });
 const browser = await chromium.launch();
+// Without a window, the browser hides its scrollbars: a scene that shows one opens in this one, which doesn't.
+let withScrollbars = null;
 
 /** The pointer, drawn where the mouse is (a recording has none of its own). */
 const POINTER = () => {
@@ -72,9 +74,10 @@ const POINTER = () => {
   else addEventListener("DOMContentLoaded", draw);
 };
 
-/** A new window on the preview (`width` by `height`, as `version` if given), opening `repo` (or the start screen without one). */
-async function open(repo, { theme = "dark", storage = {}, fakes = {}, width = 1280, height = 780, version } = {}) {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
+/** A new window on the preview (`width` by `height`, as `version` if given, with `scrollbars` or without), opening `repo` (or the start screen without one). */
+async function open(repo, { theme = "dark", storage = {}, fakes = {}, width = 1280, height = 780, version, scrollbars = false } = {}) {
+  if (scrollbars) withScrollbars ??= await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  const page = await (scrollbars ? withScrollbars : browser).newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
   page.on("pageerror", (error) => console.error("  page error:", String(error)));
   // The version the app says it is (the preview's own otherwise): set first, so the preview's stays out.
   if (version) {
@@ -196,6 +199,7 @@ try {
   }
 } finally {
   await browser.close();
+  await withScrollbars?.close();
   await preview.close?.();
   locks.close?.();
 }

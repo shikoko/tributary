@@ -132,10 +132,18 @@ export function scrollMarks(input: MarkInput): ScrollMark[] {
 
 /** How close to a mark the pointer has to be to point at it, in pixels. */
 const NEAR = 4;
+/** How close when no mark is that near: marks are 2 pixels tall, which is little to hit. */
+export const REACH = 7;
 
-/** The marks the pointer is on, at `y` down the strip, nearest first. */
+/**
+ * The marks the pointer is on, at `y` down the strip, nearest first: those within a few
+ * pixels, or else the nearest commit's a little further away.
+ */
 export function marksNear(marks: ScrollMark[], y: number): ScrollMark[] {
-  return marks.filter((mark) => Math.abs(mark.y - y) <= NEAR).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y));
+  const away = (mark: ScrollMark) => Math.abs(mark.y - y);
+  const reached = marks.filter((mark) => away(mark) <= REACH).sort((a, b) => away(a) - away(b));
+  const near = reached.filter((mark) => away(mark) <= NEAR);
+  return near.length > 0 ? near : reached.filter((mark) => mark.index === reached[0].index);
 }
 
 /** How thick each kind of mark is, and how far in from the strip's edges. */
