@@ -5,10 +5,11 @@ name: Re-run jobs that got no runner
 # not acquired by Runner of type hosted even after multiple attempts". Its check shows as
 # cancelled or failed, and a build makes no release, or no Mac version of its beta. When a
 # Checks or Build run finishes like that, this runs its failed jobs again, up to three times
-# (.github/scripts/rerun-without-runner.mjs says when it doesn't). The newest beta's Mac
-# version is retried for longer: whenever a build of develop ends, this starts it again if
-# Macs aren't offered it yet, every half hour for about 20 hours (retry-mac-beta.mjs). Only
-# GitHub's API is used, never a pull request's code, so runs from forks are handled safely.
+# (.github/scripts/rerun-without-runner.mjs says when it doesn't). The WSL tests are run again
+# the same way when their machine freezes. The newest beta's Mac version is retried for longer:
+# whenever a build of develop ends, this starts it again if Macs aren't offered it yet, every
+# half hour for about 20 hours (retry-mac-beta.mjs). Only GitHub's API is used, never a pull
+# request's code, so runs from forks are handled safely.
 on:
   workflow_run:
     workflows: [Checks, Build]
