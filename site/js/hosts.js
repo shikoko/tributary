@@ -19,7 +19,7 @@ export function initHosts() {
     { ic: ICON.info, t: "Open commits, branches and tags on the website", on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
     { ic: ICON.user, t: "Sign in, and clone from your list of repositories", on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
     { ic: ICON.merge, t: (h) => (h === "gl" ? "Merge requests" : "Pull requests") + (h === "bb" ? ", tasks and merging" : ", reviews and merging"), on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
-    { ic: ICON.check, t: (h) => (h === "gl" || h === "bb" ? "Pipelines" : "Checks") + " on every commit" + (h === "fj" ? "" : ", and why one failed"), on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
+    { ic: ICON.check, t: (h) => (h === "gl" || h === "bb" ? "Pipelines" : "Checks") + " on every commit, and why one failed", on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
     { ic: ICON.file, t: (h) => (h === "gh" || h === "gl" || h === "fj" ? "Its issues, or Jira and Linear" : "Jira and Linear issues"), on: { gh: 1, gl: 1, fj: 1, bb: 1, any: 1 } },
     { ic: ICON.refresh, t: "Your forks, synced with their originals", on: { gh: 1, gl: 1, fj: 1, bb: 1 } },
   ];

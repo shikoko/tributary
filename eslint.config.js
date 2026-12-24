@@ -13,7 +13,7 @@ const listed = JSON.parse(readFileSync(new URL("./.github/scripts/long-files.jso
 const longFiles = Object.keys(listed).filter((path) => /^src\/.*\.tsx?$/.test(path));
 
 export default tseslint.config(
-  { ignores: ["dist", "src-tauri", "node_modules", "docs", "tools/preview/out", "site/assets"] },
+  { ignores: ["dist", "src-tauri", "node_modules", "docs", "tools/preview/out", "site/assets", "site/js/app-themes.js"] },
   {
     files: ["src/**/*.{ts,tsx}"],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

@@ -6,6 +6,7 @@ import { hero, frame, HG, buildHero, updateHero } from "./js/hero.js";
 import { dlMark, buildJourney, updateJourney } from "./js/journey.js";
 import { initGraph } from "./js/graph.js";
 import { initTheming } from "./js/theming.js";
+import { initThemes } from "./js/themes.js";
 import { initUndo } from "./js/undo.js";
 import { initArt } from "./js/art.js";
 import { initModel } from "./js/model.js";
@@ -23,7 +24,7 @@ import { initFedora } from "./js/fedora.js";
 
 /* ---- Start ---- */
 function safe(fn) { try { fn(); } catch (e) { console.error(e); } }
-safe(initGraph); safe(initTheming); safe(initUndo); safe(initArt); safe(initModel); safe(initBigFiles); safe(initPR); safe(initHosts); safe(initForks); safe(initCommands); safe(initIdentities); safe(initSearch); safe(initSimple); safe(initLanguages); safe(initLately); safe(initFedora);
+safe(initGraph); safe(initTheming); safe(initThemes); safe(initUndo); safe(initArt); safe(initModel); safe(initBigFiles); safe(initPR); safe(initHosts); safe(initForks); safe(initCommands); safe(initIdentities); safe(initSearch); safe(initSimple); safe(initLanguages); safe(initLately); safe(initFedora);
 
 let raf = 0;
 addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateHero(); updateJourney(); spy(); }); }, { passive: true });

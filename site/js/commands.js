@@ -3,11 +3,25 @@
    command that asks first, and what it prints in Activity.
    ========================================================= */
 import { RM, $, $$, esc, el, autoplay, wait, ICON } from "./common.js";
+import { miniRow, pill } from "./rows.js";
+
+/** The commits, and the branch whose label opens the menu. */
+const ROWS = [
+  { lane: "--l1", label: pill("main", "--l1", true), words: "Prepare the 0.3 release notes", when: "2 days ago" },
+  { lane: "--l2", sel: true, label: '<button type="button" class="mini-pill" id="cc-label" style="--c: var(--l2)" aria-haspopup="menu" aria-expanded="false" aria-controls="cc-menu">feature/sync</button>', words: "Sync notebooks between devices", when: "2 days ago" },
+  { lane: "--l2", words: "Keep the sync running in the background", when: "3 days ago" },
+  { lane: "--l3", label: pill("feature/themes", "--l3"), words: "High-contrast theme", when: "3 days ago" },
+  { lane: "--l1", words: "Fix the note counter in the sidebar", when: "4 days ago" },
+  { lane: "--l1", words: "Add a theme picker", when: "4 days ago" },
+  { lane: "--l1", label: pill("v0.2.8", "--l5"), words: "Speed up opening large notebooks", when: "5 days ago" },
+];
 
 export function initCommands() {
-  const cc = $("#cc"), label = $("#cc-label"), menu = $("#cc-menu"), group = $("#cc-group"), sub = $("#cc-sub");
-  const ask = $("#cc-ask"), runBtn = $("#cc-run"), cancel = $("#cc-cancel"), last = $("#cc-last"), log = $("#cc-log"), tryBtn = $("#cc-try");
+  const cc = $("#cc");
   if (!cc) return;
+  $("#cc-rows").innerHTML = ROWS.map(miniRow).join("");
+  const label = $("#cc-label"), menu = $("#cc-menu"), group = $("#cc-group"), sub = $("#cc-sub");
+  const ask = $("#cc-ask"), runBtn = $("#cc-run"), cancel = $("#cc-cancel"), last = $("#cc-last"), log = $("#cc-log"), tryBtn = $("#cc-try");
   const CMDS = {
     deploy: {
       name: "Deploy to staging", line: "./tools/deploy.sh staging feature/sync", asks: true,

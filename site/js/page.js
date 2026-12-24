@@ -27,6 +27,8 @@ const FILES = {
   win: { x64: /_x64-setup\.exe$/, arm: /_arm64-setup\.exe$/ },
   linux: { x64: /_amd64\.AppImage$/, arm: /_aarch64\.AppImage$/ },
 };
+/** Windows' portable version, once a release has it. */
+const ZIPS = { x64: /_x64-portable\.zip$/, arm: /_arm64-portable\.zip$/ };
 const ARCH_NAME = { x64: "x64", arm: "ARM" };
 // The processor: Chromium browsers say when asked; Linux on ARM says so in its user agent.
 const archGuess = /aarch64|arm64|armv8/i.test(ua) ? "arm" : "x64";
@@ -59,6 +61,10 @@ Promise.all([latest, archOf])
       const name = link.querySelector(".f");
       if (name) name.textContent = found.name;
     });
+    $$("[data-zip]").forEach((link) => {
+      const zip = release.assets.find((a) => ZIPS[link.dataset.zip].test(a.name));
+      if (zip) { link.href = zip.url; link.title = zip.name; }
+    });
     // The other processor's files, for Windows and Linux, and the release's page.
     const other = arch === "arm" ? "x64" : "arm";
     const also = $("[data-also]");
@@ -81,8 +87,8 @@ Promise.all([latest, archOf])
     also.hidden = false;
   })
   .catch(() => { /* the buttons keep the release's page */ });
-// What's new since the latest release says so ("0.26 beta"), and words about a release
-// still to come ("From 0.26.0 on") go once it's out.
+// What's new since the latest release says so ("0.27 beta"), and words about a release
+// still to come ("It's in the beta now") go once it's out.
 const versionOf = (tag) => String(tag || "").replace(/^v/, "").split("-")[0].split(".").map((n) => parseInt(n, 10) || 0);
 const atLeast = (a, b) => { for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return true; };
 latest

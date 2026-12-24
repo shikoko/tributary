@@ -4,10 +4,20 @@
    says which one a repository uses, and switches it.
    ========================================================= */
 import { RM, $, esc, el, autoplay, wait } from "./common.js";
+import { miniRow, pill } from "./rows.js";
+
+const ROWS = [
+  { lane: "--l1", sel: true, label: pill("main", "--l1", true), words: "Prepare the 0.3 release notes" },
+  { lane: "--l1", words: "Use the editor kit's faster rendering" },
+  { lane: "--l5", label: pill("…/themes", "--l5"), words: "High-contrast theme" },
+  { lane: "--l1", words: "Fix the note counter in the sidebar" },
+  { lane: "--l5", words: "Add a theme picker" },
+];
 
 export function initIdentities() {
   const idd = $("#idd"), card = $("#id-card"), menu = $("#id-menu"), chip = $("#id-chip");
   if (!idd) return;
+  $("#id-rows").innerHTML = ROWS.map(miniRow).join("");
   const IDS = [
     {
       name: "Work", ini: "W", color: "var(--l4)",

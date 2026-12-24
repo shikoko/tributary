@@ -12,7 +12,7 @@ import { frame, HG, stemPath } from "./hero.js";
 export const jsvg = $("#journey"), dlMark = $("#dl-mark");
 /** Where the download mark's commit is, in its own pixels (index.html draws the same, for no script). */
 const MARK = { cx: 100, cy: 36 };
-const JOURNEY = ["new", "graph", "theming", "undo", "art", "big-files", "reviews", "hosts", "forks", "commands", "identities", "search", "simple", "languages"];
+const JOURNEY = ["new", "graph", "theming", "themes", "undo", "art", "big-files", "reviews", "hosts", "forks", "commands", "identities", "search", "simple", "languages"];
 let JY = null;
 /** A polyline with each corner rounded by its own radius (radii[i] for pts[i + 1]). */
 function roundedEach(pts, radii) {
@@ -102,7 +102,7 @@ export function buildJourney() {
     const head = $(".kicker", sec) || $("h2", sec);
     const hb = at(head);
     const ny = Y(head) + hb.h / 2;
-    const color = getComputedStyle(sec).getPropertyValue("--c").trim() || "var(--l1)";
+    const color = sec.style.getPropertyValue("--c").trim() || "var(--l1)";
     const headSide = hb.x + hb.w / 2 - at(main).x < W / 2 ? -1 : 1;
     const tr = trunks.find((t) => t.s === headSide) || trunks[0];
     let nx = tr.x, owner = tr.t;
