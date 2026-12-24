@@ -65,6 +65,8 @@ describe("a protected branch in the sidebar", () => {
     expect(handlers.onActivate).toHaveBeenCalledTimes(1);
     await you.pointer({ keys: "[MouseRight]", target: icon });
     expect(handlers.onContextMenu).toHaveBeenCalledTimes(1);
+    // One click and the two of the double-click: opening the menu leaves the graph where it is.
+    expect(handlers.onSelect).toHaveBeenCalledTimes(3);
     await you.click(screen.getByRole("button", { name: "Hide develop" }));
     expect(handlers.onToggleVisible).toHaveBeenCalledTimes(1);
   });

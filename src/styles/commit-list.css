@@ -66,6 +66,8 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  /* The app keeps the commits on screen in place itself (useKeepPlace): with the browser doing it too, they'd move twice as far. */
+  overflow-anchor: none;
 }
 
 .list-scroller:focus-visible {

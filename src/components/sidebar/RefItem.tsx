@@ -87,9 +87,9 @@ export function RefItem({ entry, label, icon, depth = 0, selected, visibility, c
         onClick={(event) => (event.altKey && entry.kind !== "stash" ? handlers.onFocus(entry) : handlers.onSelect(entry.commitId))}
         onKeyDown={(event) => event.key === "Enter" && handlers.onSelect(entry.commitId)}
         onDoubleClick={() => !entry.hidden && handlers.onActivate(entry)}
+        // Only its menu: going to its commit too would scroll the graph away from where you are.
         onContextMenu={(event: MouseEvent) => {
           event.preventDefault();
-          handlers.onSelect(entry.commitId);
           handlers.onContextMenu(entry, event.clientX, event.clientY);
         }}
         title={entry.kind === "stash" ? `${entry.name}: ${entry.summary}` : entry.hidden ? t("refItem.entrynameHidden", { entryName: entry.name }) : entry.name}

@@ -3,6 +3,7 @@ import { PAGE_SIZE, type CommitDetails, type CommitRow, type RepoSnapshot } from
 import { countChanges } from "../lib/changes";
 import { slotsFor } from "../lib/days";
 import { onLabelDrop } from "../lib/drag";
+import type { ListPlace } from "../lib/place";
 import type { RefPill } from "../lib/refs";
 import type { SelectHow } from "../lib/selection";
 import { ThemeContext } from "../app/useAppearance";
@@ -16,6 +17,7 @@ import { DaySeparator, ListRow, type RowHandlers } from "./commitList/ListRow";
 import { glowRect, MarkGlow, MarkHover } from "./commitList/MarkHover";
 import { useMarkJump } from "./commitList/useMarkJump";
 import { useMarkStrip } from "./commitList/useMarkStrip";
+import { placeAt, scrollTopFor, useKeepPlace } from "./commitList/useKeepPlace";
 import { useRevealSelected } from "./commitList/useReveal";
 import { CommitPreview } from "./CommitPreview";
 import { hintAt, HintsInCardContext } from "./hints";
@@ -35,6 +37,8 @@ interface Props {
   selectedId: string | null;
   /** When several commits are selected: all of them, including `selectedId`. */
   selectedIds: Set<string> | null;
+  /** Goes up each time a commit is picked, which brings it into view; not when a refresh selects another. */
+  picks: number;
   onSelect: (id: string | null, how?: SelectHow) => void;
   /** While searching: the ids of the matching commits. Other rows are dimmed. */
   matchIds: Set<string> | null;
@@ -75,9 +79,9 @@ interface Props {
   onDropRef: (revision: string, commit: CommitRow, x: number, y: number, local: boolean, shift: boolean) => void;
   /** What dropping a label on a commit's row does without a menu ("Move testing here"), said while it's dragged; null for the menu. */
   sayDrop?: (revision: string, commit: CommitRow, local: boolean) => string | null;
-  /** Where to scroll to when the list first appears. */
-  initialScrollTop: number;
-  onScrollChange: (scrollTop: number) => void;
+  /** Where the list was left, to start there; null the first time: the selected commit comes into view. */
+  initialPlace: ListPlace | null;
+  onPlaceChange: (place: ListPlace) => void;
   onLoadMore: () => void;
   loadingMore: boolean;
   /** The pointer is on this branch or tag label, in the sidebar or the graph: its lanes light up. */
@@ -97,7 +101,6 @@ export function CommitList(props: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const markerCanvas = useRef<HTMLCanvasElement>(null);
-  const [scrollTop, setScrollTop] = useState(props.initialScrollTop);
   const [viewport, setViewport] = useState({ width: 0, height: 0, scrollbar: 0 });
   // The hover card: the commit, where the pointer is, and what's under it says (hints.ts).
   const [preview, setPreview] = useState<{ commit: CommitRow; x: number; y: number; hint: string | null } | null>(null);
@@ -118,6 +121,11 @@ export function CommitList(props: Props) {
     });
     return result;
   }, [slots, commits.length]);
+  const rowOf = (id: string) => {
+    const index = indexById.get(id);
+    return index === undefined ? undefined : slotOf[index];
+  };
+  const [scrollTop, setScrollTop] = useState(() => scrollTopFor(props.initialPlace, rowOf, rowHeight));
   const changeCounts = useMemo(() => (snapshot.worktree ? countChanges(snapshot.worktree) : undefined), [snapshot.worktree]);
   const selectedIndex = selectedId ? (indexById.get(selectedId) ?? -1) : -1;
   const contentHeight = slots.length * rowHeight + (snapshot.truncated ? FOOTER_HEIGHT : 0);
@@ -154,7 +162,7 @@ export function CommitList(props: Props) {
       setViewport(next);
     };
     measure();
-    element.scrollTop = props.initialScrollTop;
+    element.scrollTop = scrollTop;
     // Focus the list so the arrow keys work straight away.
     element.focus({ preventScroll: true });
     const observer = new ResizeObserver(measure);
@@ -206,7 +214,12 @@ export function CommitList(props: Props) {
   const marked = useMemo(() => selectedIds ?? new Set(selectedId ? [selectedId] : []), [selectedIds, selectedId]);
   // The marks beside the scrollbar, and the card for those the pointer is on.
   const { markAt, setMarkAt, near, tipMarks, tipStrip, body } = useMarkStrip(markerCanvas, { commits, slotOf, indexById, rowHeight, contentHeight, viewport, matchIds, headId: headCommit, marked, leftOffId: props.leftOffId, colors, tipIds });
-  const { arrival, outline, pickedHere } = useRevealSelected(scroller, selectedId, selectedIndex, slotOf, rowHeight);
+  const scrolledTo = (top: number) => {
+    setScrollTop(top);
+    props.onPlaceChange(placeAt({ commits, slots }, rowHeight, top));
+  };
+  useKeepPlace(scroller, { commits, slots }, rowOf, rowHeight, scrollTop, scrolledTo);
+  const { arrival, outline, pickedHere } = useRevealSelected(scroller, { selectedId, selectedIndex, picks: props.picks, restored: props.initialPlace !== null }, slotOf, rowHeight);
   // A click on a mark goes to its commit.
   const markJump = useMarkJump({ scroller, markAt, setMarkAt, near, scrollTop, contentHeight, viewport, slotOf, rowHeight, onStrip: hidePreview, onJump: (index) => outline(commits[index].id) });
 
@@ -329,8 +342,7 @@ export function CommitList(props: Props) {
           tabIndex={0}
           onScroll={(event) => {
             hidePreview();
-            setScrollTop(event.currentTarget.scrollTop);
-            props.onScrollChange(event.currentTarget.scrollTop);
+            scrolledTo(event.currentTarget.scrollTop);
           }}
           onKeyDown={onKeyDown}
           role="listbox"

@@ -1,7 +1,16 @@
-/** Where you were in each repository: the selected commit and how far the list was scrolled. */
-export interface Place {
-  selectedId: string | null;
+/** How far down a repository's history the list is. */
+export interface ListPlace {
   scrollTop: number;
+  /**
+   * The commit in the first row on screen, and how far past its top the list is scrolled: what
+   * it goes back to, as commits come and go above it. None at the top, where the newest show.
+   */
+  row?: { id: string; past: number };
+}
+
+/** Where you were in each repository: the selected commit and how far the list was scrolled. */
+export interface Place extends ListPlace {
+  selectedId: string | null;
 }
 
 const key = (path: string) => `tributary.place.${path}`;
