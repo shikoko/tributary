@@ -460,6 +460,16 @@ button:disabled {
   background-clip: padding-box;
 }
 
+/* WebKit has no least length of its own: in a long history the thumb was too short to see. This
+   is WebView2's (useMarkJump's SHORTEST_THUMB says it too). */
+::-webkit-scrollbar-thumb:vertical {
+  min-height: 17px;
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+  min-width: 17px;
+}
+
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--scrollbar-hover);
 }

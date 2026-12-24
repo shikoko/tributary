@@ -12,13 +12,15 @@ const ARRIVAL = 1300;
  * A commit you jump to (from the sidebar, a search, a link in the details…) is outlined
  * when it arrives, so your eye finds it; not one picked in the list, where you're looking
  * already (call `pickedHere` just before selecting it), nor the one selected when the list
- * opens. `arrival` is the commit outlined now, with a key that's new each time.
+ * opens. `arrival` is the commit outlined now, with a key that's new each time; `outline`
+ * outlines one the list went to without selecting it (useMarkJump).
  */
 export function useRevealSelected(scroller: RefObject<HTMLDivElement | null>, selectedId: string | null, selectedIndex: number, slotOf: number[], rowHeight: number) {
   const reveal = useRef<string | null>(selectedId);
   const fromList = useRef(true);
   const arriving = useRef<string | null>(null);
   const [arrival, setArrival] = useState<{ id: string; key: number } | null>(null);
+  const outline = (id: string) => setArrival((current) => ({ id, key: (current?.key ?? 0) + 1 }));
   useEffect(() => {
     arriving.current = fromList.current ? null : selectedId;
     fromList.current = false;
@@ -37,7 +39,7 @@ export function useRevealSelected(scroller: RefObject<HTMLDivElement | null>, se
     reveal.current = null;
     if (selectedId && arriving.current === selectedId) {
       arriving.current = null;
-      setArrival((current) => ({ id: selectedId, key: (current?.key ?? 0) + 1 }));
+      outline(selectedId);
     }
     const top = slotOf[selectedIndex] * rowHeight;
     const bottom = top + rowHeight;
@@ -58,5 +60,5 @@ export function useRevealSelected(scroller: RefObject<HTMLDivElement | null>, se
   const pickedHere = () => {
     fromList.current = true;
   };
-  return { arrival, pickedHere };
+  return { arrival, outline, pickedHere };
 }
