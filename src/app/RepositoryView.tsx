@@ -29,6 +29,7 @@ import { openInBrowser } from "../lib/weblinks";
 import { CheckWhy } from "../components/CheckWhy";
 import type { ActionHistory } from "./useActionHistory";
 import { undoState } from "../lib/history";
+import type { ListPlace } from "../lib/place";
 import { repositoryBranches } from "../lib/branchesToProtect";
 import type { Actions } from "./useActions";
 import type { BranchCounts } from "./useBranchCounts";
@@ -92,7 +93,7 @@ export interface RepositoryViewProps {
   activity: ActivityLog;
   /** What you did in each repository, with undo. */
   history: ActionHistory;
-  place: { initialScroll: number; onScroll: (top: number) => void };
+  place: { initial: ListPlace | null; onScroll: (place: ListPlace) => void };
   dialog: OpenDialog;
   openDialog: (dialog: OpenDialog) => void;
   menu: ContextMenuState;
@@ -292,6 +293,7 @@ export function RepositoryView(props: RepositoryViewProps) {
               snapshot={snapshot}
               selectedId={selection.selectedId}
               selectedIds={selectedIds}
+              picks={selection.picks}
               onSelect={select}
               matchIds={search.matchIds}
               focusIds={highlight.focusIds}
@@ -307,8 +309,8 @@ export function RepositoryView(props: RepositoryViewProps) {
               }
               previews={preferences.previews}
               loadDetails={props.details.load}
-              initialScrollTop={props.place.initialScroll}
-              onScrollChange={props.place.onScroll}
+              initialPlace={props.place.initial}
+              onPlaceChange={props.place.onScroll}
               onContextMenu={(commit, x, y) =>
                 menu.show(x, y, selection.multi && selectedIds?.has(commit.id) ? selectionMenu(ctx, selectedCommits) : commitMenu(ctx, commit))
               }

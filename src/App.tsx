@@ -131,7 +131,7 @@ export default function App() {
   });
   const { snapshot } = repo;
   const repoPath = snapshot?.path ?? null;
-  const selection = useSelection(snapshot?.commits);
+  const selection = useSelection(snapshot);
   const location = usePlace(snapshot, selection.selectedId);
   const tabbing = useTabs({ tabs, setTabs, snapshot, load: repo.load, close: repo.close, rememberPlace: location.rememberPlace });
   // Named sets of tabs, one open at a time (src/lib/workspaces.ts). Its Fetch all and Pull
@@ -255,7 +255,7 @@ export default function App() {
     setError: repo.setError,
     notify: setToast,
     blockFocusRefresh: repo.blockFocusRefresh,
-    showChanges: () => selection.setSelectedId(WORKTREE_ID),
+    showChanges: () => selection.select(WORKTREE_ID),
     after: (action: Action, remote: boolean, outcome) => {
       // Locks change when you lock or unlock, and may have changed on the server; a push
       // can open the way for a pull request, and a fetch can bring new ones.
