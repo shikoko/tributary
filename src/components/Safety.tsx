@@ -5,6 +5,7 @@ import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** The branches protected by default, until you change them for a repository. */
 export const DEFAULT_PROTECTED = ["main", "master", "develop"];
@@ -51,13 +52,7 @@ export function LostCommitsNote({
 }) {
   const [lost, setLost] = useState<LostCommits | null | undefined>(undefined);
   useEffect(() => {
-    let live = true;
-    lostCommits(repoPath, reference)
-      .then((result) => live && setLost(result))
-      .catch(() => live && setLost(null));
-    return () => {
-      live = false;
-    };
+    return whileCurrent(lostCommits(repoPath, reference), (result) => setLost(result), () => setLost(null));
   }, [repoPath, reference]);
   useEffect(() => {
     if (lost !== undefined) onChecked?.(lost);

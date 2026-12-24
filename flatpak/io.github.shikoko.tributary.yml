@@ -51,4 +51,7 @@ modules:
           install -Dm644 "$folder/tributary.png" "/app/share/icons/hicolor/$size/apps/io.github.shikoko.tributary.png"
         done
       - install -Dm644 io.github.shikoko.tributary.desktop /app/share/applications/io.github.shikoko.tributary.desktop
+      # What a .tributary-theme file is, so that opening one starts Tributary (from the .deb).
+      - install -Dm644 usr/share/mime/packages/tributary.xml /app/share/mime/packages/io.github.shikoko.tributary.xml
+      - install -Dm644 usr/share/icons/hicolor/scalable/mimetypes/io.github.shikoko.tributary.theme.svg -t /app/share/icons/hicolor/scalable/mimetypes
       - install -Dm644 io.github.shikoko.tributary.metainfo.xml /app/share/metainfo/io.github.shikoko.tributary.metainfo.xml

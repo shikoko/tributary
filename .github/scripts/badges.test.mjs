@@ -1,7 +1,7 @@
 // badges.mjs: its counts, dates and drawings, and the files it writes from a stand-in for GitHub's
 // API.
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -47,6 +47,7 @@ describe("installerDownloads", () => {
         assets: [
           { name: "Tributary_0.20.0_x64-setup.exe", download_count: 100 },
           { name: "Tributary_0.20.0_x64-setup.exe.sig", download_count: 40 },
+          { name: "Tributary_0.20.0_x64-portable.zip", download_count: 7 },
           { name: "Tributary_0.20.0_universal.dmg", download_count: 30 },
           { name: "Tributary.app.tar.gz", download_count: 20 },
           { name: "Tributary.app.tar.gz.sig", download_count: 20 },
@@ -57,7 +58,7 @@ describe("installerDownloads", () => {
       { assets: [{ name: "Tributary_0.19.0_arm64-setup.exe", download_count: 5 }] },
       {},
     ];
-    expect(installerDownloads(releases)).toBe(165);
+    expect(installerDownloads(releases)).toBe(172);
   });
 });
 
@@ -81,6 +82,8 @@ describe("the files it writes", () => {
   let api;
   let folder;
   const requests = [];
+  /** Addresses that answer 503 the first time they're asked for. */
+  const busy = new Set();
 
   beforeAll(async () => {
     // 150 releases, so they come in two pages of GitHub's at most 100.
@@ -102,6 +105,10 @@ describe("the files it writes", () => {
     };
     server = createServer((request, response) => {
       requests.push({ url: request.url, auth: request.headers.authorization });
+      if (busy.delete(request.url)) {
+        response.writeHead(503).end();
+        return;
+      }
       const answer = answers[request.url];
       if (!answer) {
         response.writeHead(404).end();
@@ -137,7 +144,23 @@ describe("the files it writes", () => {
     expect(requests.every((request) => request.auth === "Bearer token")).toBe(true);
   });
 
-  it("fails, writing nothing, when GitHub doesn't answer", async () => {
+  it("draws them all when GitHub is busy the first time it's asked", async () => {
+    const other = mkdtempSync(join(tmpdir(), "badges-"));
+    busy.add("/repos/o/r").add("/repos/o/r/releases?per_page=100&page=2");
+    try {
+      const { stderr } = await promisify(execFile)(process.execPath, [script, other], {
+        env: { ...process.env, GITHUB_REPOSITORY: "o/r", GH_TOKEN: "token", GITHUB_API_URL: api },
+      });
+      expect(stderr).toContain("GitHub answered 503 for /repos/o/r: asking again in 1 s.");
+      expect(stderr).toContain("GitHub answered 503 for /repos/o/r/releases?per_page=100&page=2: asking again in 1 s.");
+      expect(readdirSync(other)).toHaveLength(9);
+      expect(readFileSync(join(other, "downloads.svg"), "utf8")).toContain('aria-label="downloads: 1.5k"');
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  it("fails, writing nothing, when GitHub doesn't have the repository", async () => {
     const empty = mkdtempSync(join(tmpdir(), "badges-"));
     try {
       const run = promisify(execFile)(process.execPath, [script, empty], {

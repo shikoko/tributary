@@ -10,16 +10,35 @@ use std::path::Path;
 
 use common::TempRepo;
 use tributary_lib::custom_commands::{self, CommandEnd};
+use tributary_lib::error::Result;
 
 /// Run a custom command in `folder` as `id`, and what it printed.
 fn run(id: u64, folder: &Path, program: &str, args: &[&str]) -> (CommandEnd, String) {
     let printed = RefCell::new(String::new());
     let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
-    let end = custom_commands::run(id, folder, program, &args, &|text| {
-        printed.borrow_mut().push_str(&text)
+    let end = when_free(|| {
+        custom_commands::run(id, folder, program, &args, &|text| {
+            printed.borrow_mut().push_str(&text)
+        })
     })
     .unwrap();
     (end, printed.into_inner())
+}
+
+/// What `start` gives, started again while Linux says the script is busy (ETXTBSY):
+/// a test on another thread that starts a program just as a script is written hands the
+/// new process its copy of the script's open file, which it holds until its program starts.
+fn when_free<T>(mut start: impl FnMut() -> Result<T>) -> Result<T> {
+    let mut tries = 0;
+    loop {
+        match start() {
+            Err(error) if error.to_string().contains("Text file busy") && tries < 50 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            other => return other,
+        }
+    }
 }
 
 /// git, wherever it is: the one program every computer the tests run on has.
@@ -173,8 +192,10 @@ mod scripts {
         );
         let started = Instant::now();
         let times = RefCell::new(Vec::<(Duration, String)>::new());
-        let end = custom_commands::run(2003, repo.path(), "./tools/slow.sh", &[], &|text| {
-            times.borrow_mut().push((started.elapsed(), text))
+        let end = when_free(|| {
+            custom_commands::run(2003, repo.path(), "./tools/slow.sh", &[], &|text| {
+                times.borrow_mut().push((started.elapsed(), text))
+            })
         })
         .unwrap();
         assert_eq!(end.code, Some(3));
@@ -210,7 +231,9 @@ mod scripts {
         let folder = repo.path().to_path_buf();
         let runner = std::thread::spawn(move || {
             let started = Instant::now();
-            let end = custom_commands::run(2004, &folder, "./tools/long.sh", &[], &|_| {}).unwrap();
+            let end =
+                when_free(|| custom_commands::run(2004, &folder, "./tools/long.sh", &[], &|_| {}))
+                    .unwrap();
             (end, started.elapsed())
         });
         // Once it's running.
@@ -270,8 +293,10 @@ mod scripts {
         lines.sort();
         assert_eq!(lines, ["errors too", "pipe"]);
         let printed = RefCell::new(String::new());
-        let end = custom_commands::run_app(2007, repo.path(), "./tools/where.sh", &[], &|text| {
-            printed.borrow_mut().push_str(&text)
+        let end = when_free(|| {
+            custom_commands::run_app(2007, repo.path(), "./tools/where.sh", &[], &|text| {
+                printed.borrow_mut().push_str(&text)
+            })
         })
         .unwrap();
         assert_eq!(
@@ -297,8 +322,10 @@ mod scripts {
         );
         let started = Instant::now();
         let times = RefCell::new(Vec::<(Duration, String)>::new());
-        let end = custom_commands::run_app(2008, repo.path(), "./tools/editor.sh", &[], &|text| {
-            times.borrow_mut().push((started.elapsed(), text))
+        let end = when_free(|| {
+            custom_commands::run_app(2008, repo.path(), "./tools/editor.sh", &[], &|text| {
+                times.borrow_mut().push((started.elapsed(), text))
+            })
         })
         .unwrap();
         assert_eq!(end.code, Some(4));
@@ -325,7 +352,8 @@ mod scripts {
         script(&repo, "editor.sh", "echo open; sleep 30");
         let folder = repo.path().to_path_buf();
         let runner = std::thread::spawn(move || {
-            custom_commands::run_app(2009, &folder, "./tools/editor.sh", &[], &|_| {}).unwrap()
+            when_free(|| custom_commands::run_app(2009, &folder, "./tools/editor.sh", &[], &|_| {}))
+                .unwrap()
         });
         let until = Instant::now() + Duration::from_secs(10);
         while !custom_commands::is_running(2009) {
@@ -362,7 +390,7 @@ mod scripts {
         script(&repo, "wait.sh", "sleep 5");
         let folder = repo.path().to_path_buf();
         let runner = std::thread::spawn(move || {
-            custom_commands::run(2005, &folder, "./tools/wait.sh", &[], &|_| {})
+            when_free(|| custom_commands::run(2005, &folder, "./tools/wait.sh", &[], &|_| {}))
         });
         let until = Instant::now() + Duration::from_secs(10);
         while !custom_commands::is_running(2005) {

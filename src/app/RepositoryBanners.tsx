@@ -1,4 +1,5 @@
-import { cancelAction, WORKTREE_ID, type RepoSnapshot } from "../api";
+import { cancelAction, type RepoSnapshot } from "../api";
+import { countConflicts } from "../lib/conflictedFiles";
 import { usePresence } from "../lib/usePresence";
 import { openInBrowser } from "../lib/weblinks";
 import { CloseIcon } from "../components/Icons";
@@ -29,6 +30,7 @@ import type { OpenDialog } from "../menus";
 import { RepoErrorBanner } from "./RepoErrorBanner";
 import { Button } from "../components/ui/Button";
 import { t } from "../i18n";
+import { keepFailure } from "../lib/problems";
 
 interface Props {
   snapshot: RepoSnapshot;
@@ -54,6 +56,10 @@ interface Props {
   openDialog: (dialog: OpenDialog) => void;
   /** A commit was made from here (without hooks): the message box starts empty again. */
   onCommitted: () => void;
+  /** Carry on with the merge or rebase that stopped (useCarryOn). */
+  onCarryOn: () => void;
+  /** Open the first file that still has conflicts; null while one is open. */
+  onFixConflicts: (() => void) | null;
   /** What arrived since you were last here (useSinceLastHere), going to a commit, and dismissing it. */
   since: SinceLastHere | null;
   goTo: (id: string) => void;
@@ -73,14 +79,13 @@ export function RepositoryBanners(props: Props) {
   const hook = error?.kind?.kind === "hookFailed" ? error.kind : null;
   const { focus } = highlight;
   const branchLabel = snapshot.headBranch ?? "HEAD";
-  const conflicted = (snapshot.worktree?.unstaged ?? []).filter((file) => file.status === "conflicted").map((file) => file.path);
   const { missing } = props;
   const nothing: Selectable = { ids: [], notIn: null, merges: 0 };
 
   // The progress bar slides open and closed, easing what's under it down and back up.
   const strip = usePresence(
     Boolean(progress?.visible),
-    progress?.visible ? <ProgressStrip label={progress.label} progress={progress.value} onCancel={progress.cancellable ? () => cancelAction(snapshot.path).catch(() => {}) : undefined} /> : null,
+    progress?.visible ? <ProgressStrip label={progress.label} progress={progress.value} onCancel={progress.cancellable ? () => cancelAction(snapshot.path).catch(keepFailure("cancelling an action")) : undefined} /> : null,
     180,
   );
   return (
@@ -94,11 +99,10 @@ export function RepositoryBanners(props: Props) {
         <OperationBar
           operation={snapshot.operation}
           branch={snapshot.operation.branch ?? branchLabel}
-          conflicts={conflicted.length}
+          conflicts={countConflicts(snapshot.worktree)}
           sides={conflictSides(snapshot)}
-          onKeepAll={(keep) => act({ kind: "resolveConflicts", paths: conflicted, keep })}
           busy={running !== null}
-          onContinue={() => act({ kind: "continueOperation" })}
+          onContinue={props.onCarryOn}
           onSkip={() => act({ kind: "skipCommit" })}
           onAbort={() => {
             // Giving up an edit loses what changed in it: asked first.
@@ -106,7 +110,7 @@ export function RepositoryBanners(props: Props) {
             if (editing) props.openDialog({ kind: "stopEditing", summary: editing.message.split("\n")[0] });
             else void act({ kind: "abortOperation" });
           }}
-          onShowFiles={() => selection.select(WORKTREE_ID)}
+          onFix={props.onFixConflicts}
         />
       )}
       {snapshot.bisect && (

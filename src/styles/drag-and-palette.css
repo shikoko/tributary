@@ -1,0 +1,377 @@
+/* Dragging labels and what a drop does, the hover preview, and the command palette. */
+
+/* What the drop does (see the "When you drop a branch on a commit" setting), over a quieter
+   line saying Shift shows every choice. */
+.drag-ghost.two-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--space-4) var(--space-8);
+}
+
+.drag-ghost.two-lines > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drag-ghost .ghost-hint {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  font-weight: 400;
+}
+
+/* A local branch's label being dragged: faded where it is, and a dashed copy on the row it
+   would move to, over that row's own labels (see lib/drag.ts). The copy is opaque, so it
+   reads over a message when the labels are beside it. */
+:is(.refs-cell, .message-labels, .under-labels) .ref-pill.drag-source {
+  opacity: 0.35;
+}
+
+.drop-preview-row :is(.refs-cell .ref-pills, .message-labels, .under-labels) {
+  visibility: hidden;
+}
+
+.ref-pill.drop-preview {
+  position: fixed;
+  z-index: 99;
+  outline: 1.5px dashed var(--accent);
+  outline-offset: 1px;
+  border-color: transparent;
+  background: linear-gradient(rgb(var(--accent-rgb) / 0.2), rgb(var(--accent-rgb) / 0.2)), var(--bg-raised) !important;
+  color: var(--text);
+  box-shadow: none;
+  pointer-events: none;
+}
+
+/* Branch and tag labels in the graph can be dragged onto commits. */
+:is(.refs-cell, .message-labels, .under-labels) .ref-pill.branch,
+:is(.refs-cell, .message-labels, .under-labels) .ref-pill.tag {
+  cursor: grab;
+}
+
+body.dragging-label,
+body.dragging-label *,
+body.dragging-commit,
+body.dragging-commit * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.avatar.picture {
+  object-fit: cover;
+  background: var(--bg-raised);
+}
+
+.sidebar-counts {
+  display: inline-flex;
+  gap: var(--space-4);
+  margin-left: auto;
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  flex: none;
+}
+
+/* Its upstream was rebased elsewhere with its commits. */
+.sidebar-counts.rebased {
+  align-items: center;
+  color: var(--accent-text);
+}
+
+/* Hover preview */
+
+.commit-preview {
+  position: fixed;
+  z-index: 15;
+  width: 360px;
+  padding: var(--space-12) var(--space-14);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--bg-raised);
+  box-shadow: 0 12px 32px var(--shadow-strong);
+  pointer-events: none;
+}
+
+/* What the thing under the pointer says (a branch's label, the checks' dot), above the commit. */
+.preview-hint {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-10);
+  padding-bottom: var(--space-10);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  overflow-wrap: anywhere;
+}
+
+.preview-hint > div:first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.preview-summary {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.preview-body {
+  margin-top: var(--space-6);
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.preview-refs {
+  margin-top: var(--space-8);
+}
+
+.preview-refs .ref-pills {
+  flex-wrap: wrap;
+  max-width: none;
+}
+
+.preview-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-10);
+  font-size: var(--type-sm);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.preview-meta code {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+}
+
+.preview-meta .muted {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+}
+
+.preview-dates {
+  margin-top: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.preview-files {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--border);
+  font-size: var(--type-sm);
+}
+
+/* Command palette */
+
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  justify-content: center;
+  padding-top: 12vh;
+  background: var(--scrim-soft);
+}
+
+.palette {
+  width: min(580px, calc(100% - 32px));
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-panel);
+  box-shadow: 0 24px 64px var(--shadow-strong);
+  overflow: hidden;
+  align-self: flex-start;
+}
+
+.palette-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: 0 var(--space-16);
+  height: 48px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  flex: none;
+}
+
+.palette-input input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-lg);
+}
+
+.palette-list {
+  margin: 0;
+  padding: var(--space-6);
+  list-style: none;
+  overflow-y: auto;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  height: 34px;
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.palette-item.active {
+  background: var(--bg-selected);
+}
+
+.palette-icon {
+  display: inline-flex;
+  width: 16px;
+  color: var(--text-muted);
+  flex: none;
+}
+
+.palette-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-group {
+  color: var(--text-faint);
+  font-size: var(--type-sm);
+}
+
+.palette-item kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--space-6);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: var(--type-xs);
+  white-space: nowrap;
+}
+
+.palette-empty {
+  padding: var(--space-14) var(--space-10);
+  color: var(--text-muted);
+}
+
+/* Hovering the progress bar during a Git LFS transfer: its speed, and its files. */
+.transfer-panel {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 340px;
+  padding: var(--space-12) var(--space-14);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--bg-raised);
+  box-shadow: 0 12px 32px var(--shadow);
+  font-size: var(--type-sm);
+  pointer-events: none;
+}
+
+.transfer-speed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.transfer-speed svg {
+  width: 100%;
+  height: 54px;
+  overflow: visible;
+}
+
+.transfer-speed-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.transfer-speed-figures {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.transfer-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: baseline;
+}
+
+.transfer-row > span:last-child,
+.transfer-recent > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transfer-recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* A file: its name, then its folder (which gives way first) or its size. */
+.transfer-file {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.transfer-file > .mono {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transfer-file > .muted {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--type-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transfer-size {
+  flex: none;
+  color: var(--text-secondary);
+}

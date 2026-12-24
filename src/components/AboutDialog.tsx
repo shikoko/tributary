@@ -80,6 +80,20 @@ function UpdateStatus({ updates, onInstall }: Pick<Props, "updates" | "onInstall
         {t("aboutDialog.restartNow")}
       </Button>
     );
+  } else if (available?.portable) {
+    tone = "available";
+    icon = <DownloadIcon size={16} />;
+    title = t("updateDialog.tributaryVersionIsAvailable", { version: available.version });
+    detail = (
+      <>
+        {t("aboutDialog.thisCopyDoesntUpdateItself")} · {whatsNew}
+      </>
+    );
+    action = (
+      <Button kind="primary" onClick={onInstall}>
+        {t("app.update")}
+      </Button>
+    );
   } else if (downloading && available) {
     tone = "available";
     icon = <DownloadIcon size={16} />;

@@ -1,7 +1,7 @@
 // Reading a repository: its history and graph, refs, uncommitted changes and commit details.
 import { invoke } from "./invoke";
-import type { Bisect, BranchActivity, BranchMove, MovePush, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Mentions, MissingCommits, Operation, OperationKind, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus } from "./generated";
-export type { Bisect, BranchActivity, BranchMove, MovePush, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Mentions, MissingCommits, Operation, OperationKind, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus };
+import type { Bisect, BranchActivity, BranchMove, MovePush, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, ConflictedFile, ConflictKind, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Mentions, MissingCommits, Operation, OperationKind, OperationProgress, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus } from "./generated";
+export type { Bisect, BranchActivity, BranchMove, MovePush, BranchVersion, CommitDetails, CommitPair, CommitRow, CommitSearchMode, CommitSignature, Comparison, ConflictedFile, ConflictKind, EditingCommit, FileChange, FileHistory, FileKind, FileStatus, FolderChoice, GraphLine, GraphRow, HiddenRef, Identity, IgnoreReason, InstalledApp, KindCount, MergeCheck, Mentions, MissingCommits, Operation, OperationKind, OperationProgress, OtherChange, Overlap, PatchInfo, Person, RangeDiff, RecentRequest, RefKind, RefLabel, ReflogEntry, ReleaseNotes, RemoteState, RepoSize, RepoSnapshot, RepoSummary, RowKind, SeenTip, SinceChangedFile, SinceMerged, SincePerson, SinceThen, SparseSettings, SpeedSettings, SpeedUp, Stacked, TeamActivity, TeamPerson, TeamWork, Upstream, WebHost, WebRemote, Worktree, WorktreeStatus };
 
 /** The id of the row for uncommitted changes. */
 export const WORKTREE_ID = "worktree";
@@ -54,6 +54,11 @@ export function openRepository(
     paths,
     only,
   });
+}
+
+/** Only the uncommitted changes, after something that changed nothing else: null without any. */
+export function uncommittedChanges(path: string): Promise<WorktreeStatus | null> {
+  return invoke("uncommitted_changes", { path });
 }
 
 export function commitDetails(path: string, id: string): Promise<CommitDetails> {

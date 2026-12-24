@@ -3,7 +3,7 @@ import { diffs } from "./diffCache";
 import type { DiffTarget } from "./diffTargets";
 
 /** Your own changes, which change as you work: read each time, never kept. */
-export const isLive = (target: DiffTarget) => target.source.kind === "staged" || target.source.kind === "unstaged";
+const isLive = (target: DiffTarget) => target.source.kind === "staged" || target.source.kind === "unstaged";
 
 /**
  * A file's changes, kept for going back to them, or got ready before they're shown (in

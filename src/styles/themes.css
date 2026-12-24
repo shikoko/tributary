@@ -1,0 +1,243 @@
+/* The Themes window (themes/ThemesDialog.tsx): the themes on the left, a preview, and the colours
+   on the right. */
+
+.themes-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(1196px, 100%);
+  height: min(716px, calc(100vh - 48px));
+  padding: 0;
+  overflow: hidden;
+}
+
+.themes-dialog > h2 {
+  flex: none;
+  margin: 0;
+  padding: var(--space-16) var(--space-20) var(--space-14);
+  border-bottom: 1px solid var(--border);
+  line-height: 1.2;
+}
+
+.themes-follow {
+  position: absolute;
+  top: 17px;
+  right: 56px;
+}
+
+.themes-dialog > .dialog-close {
+  top: 13px;
+  right: 16px;
+}
+
+.themes-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.themes-list {
+  flex: none;
+  box-sizing: border-box;
+  width: 192px;
+  padding: var(--space-6) var(--space-10) var(--space-12);
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--sunken);
+}
+
+.themes-list h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  padding: var(--space-12) var(--space-8) var(--space-6);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  font-weight: 600;
+  /* Whole pixels, so the themes under it start on one. */
+  line-height: 16px;
+}
+
+.themes-list h3 svg {
+  flex: none;
+}
+
+.themes-list h3 span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.theme-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  box-sizing: border-box;
+  width: 100%;
+  /* Odd, for its words: see --cap-pixels. */
+  min-height: 39px;
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-base);
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-item:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.theme-item.selected {
+  border-color: var(--accent);
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+.theme-item > svg:last-child {
+  flex: none;
+  color: var(--accent-ink);
+}
+
+/* Someone else's theme, not one of yours yet. */
+.theme-item.pending {
+  border-style: dashed;
+  cursor: default;
+}
+
+.theme-swatches {
+  flex: none;
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.theme-item-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+  line-height: 1.25;
+}
+
+/* Trimmed to its capitals, so it sits in the middle (see .button-label). A long name goes on to
+   a second line ("Tributary Light", in the smallest window). */
+.theme-item-name > * {
+  overflow-wrap: anywhere;
+  text-box: trim-both cap alphabetic;
+  min-height: var(--cap-pixels);
+  align-content: unsafe end;
+}
+
+.theme-item-name small {
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.theme-new {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  height: 33px;
+  margin-top: var(--space-4);
+  padding: 0 var(--space-10);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--type-sm);
+  cursor: pointer;
+}
+
+.theme-new:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+
+.theme-new:disabled {
+  opacity: 0.6;
+}
+
+.themes-middle {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  padding: var(--space-14) var(--space-16) var(--space-12);
+}
+
+/* Whether to add someone else's theme, over its preview. */
+.theme-question {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--space-10);
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--bg-selected);
+}
+
+.theme-question-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.theme-question-text strong {
+  font-size: var(--type-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.theme-question-text small {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-question button {
+  flex: none;
+}
+
+.themes-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.dialog .themes-hint {
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+.themes-hint svg {
+  flex: none;
+}
+
+/* A small window: less for the list and the colours, so the preview keeps a third of it. */
+@media (max-width: 1080px) {
+  .themes-list {
+    width: 180px;
+  }
+
+  .themes-dialog .theme-editor {
+    width: 312px;
+  }
+
+  .themes-dialog .theme-editor-foot {
+    padding-inline: var(--space-12);
+  }
+}

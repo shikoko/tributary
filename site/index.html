@@ -8,6 +8,12 @@
 <meta name="color-scheme" content="dark">
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 <link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="css/demos.css">
+<link rel="stylesheet" href="css/reviews.css">
+<link rel="stylesheet" href="css/journey.css">
+<link rel="stylesheet" href="css/download.css">
+<link rel="stylesheet" href="css/themes.css">
+<link rel="stylesheet" href="css/screens.css">
 <script>document.documentElement.className += " js";</script>
 </head>
 <body>
@@ -21,6 +27,7 @@
   <nav class="links" aria-label="Features">
     <a href="#graph" style="--c: var(--l1)"><i></i>Graph</a>
     <a href="#theming" style="--c: var(--l5)"><i></i>Appearance</a>
+    <a class="more" href="#themes" style="--c: var(--l2)"><i></i>Themes</a>
     <a href="#undo" style="--c: var(--l3)"><i></i>Undo</a>
     <a href="#art" style="--c: var(--l2)"><i></i>Art</a>
     <a href="#big-files" style="--c: var(--l5)"><i></i>Big files</a>
@@ -111,36 +118,20 @@
         <h2>Something new every week.</h2>
       </div>
       <p>The latest things Tributary has learned. To have them first, turn on <b>Get beta versions</b> in <b>Help → About Tributary</b>.</p>
-      <div class="nl-nav">
-        <button type="button" class="icon-btn" id="nl-back" aria-label="Back" aria-controls="nl-row" disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
-        <button type="button" class="icon-btn" id="nl-more" aria-label="More" aria-controls="nl-row"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
-      </div>
     </div>
-    <div class="nl-row reveal" id="nl-row" style="--d: .08s" tabindex="0" aria-label="New lately">
-        <article class="nl-card">
-          <div class="nl-pic"><img src="assets/img/new/custom-commands.webp" width="1200" height="750" loading="lazy" alt="Deploy to staging chosen from a branch's Custom commands, confirmed, and what it printed shown in the Activity panel"></div>
-          <div class="nl-txt"><span class="nl-ver" data-version="0.26.0">0.26</span><h3>Your own commands</h3><p>Your scripts in a branch's or a commit's menu, and in the command palette.</p></div>
-        </article>
-        <article class="nl-card">
-          <div class="nl-pic"><img src="assets/img/new/move-a-branch.webp" width="1200" height="750" loading="lazy" alt="A branch's label dragged onto another commit, and Move testing here chosen from the menu that opens"></div>
-          <div class="nl-txt"><span class="nl-ver" data-version="0.26.0">0.26</span><h3>Move a branch</h3><p>Drag a branch's label onto another commit to move it there.</p></div>
-        </article>
-        <article class="nl-card">
-          <div class="nl-pic"><img src="assets/img/new/pick-for-a-release.webp" width="1200" height="750" loading="lazy" alt="The commits develop has and main doesn't, searched for by a list of ticket IDs, then cherry-picked onto main"></div>
-          <div class="nl-txt"><span class="nl-ver" data-version="0.26.0">0.26</span><h3>Pick commits for a release</h3><p>See what a branch is missing, find commits by their ticket IDs, and cherry-pick them together.</p></div>
-        </article>
-        <article class="nl-card">
-          <div class="nl-pic"><img src="assets/img/new/ask-for-a-passphrase.webp" width="1200" height="750" loading="lazy" alt="Fetch asks to unlock an SSH key: the passphrase is typed, hidden, and the fetch goes through"></div>
-          <div class="nl-txt"><span class="nl-ver" data-version="0.25.0">0.25</span><h3>Passwords when git asks</h3><p>Your SSH key's passphrase, or an HTTPS password, in a small window. Never kept.</p></div>
-        </article>
-        <article class="nl-card">
-          <div class="nl-pic"><img src="assets/img/new/copy-from-the-changes.webp" width="1200" height="750" loading="lazy" alt="Code selected in a file's changes, then copied as a patch from the right-click menu"></div>
-          <div class="nl-txt"><span class="nl-ver" data-version="0.25.0">0.25</span><h3>Copy code from a diff</h3><p>Without the line numbers or the + and − signs, or as a patch.</p></div>
-        </article>
-        <article class="nl-card">
-          <div class="nl-pic"><img src="assets/img/new/bitbucket.webp" width="1200" height="750" loading="lazy" alt="A Bitbucket pull request with its pipelines and tasks: a task is ticked off, and it's merged with Fast-forward"></div>
-          <div class="nl-txt"><span class="nl-ver" data-version="0.24.0">0.24</span><h3>Bitbucket Cloud</h3><p>Pull requests, tasks and Pipelines, in the app.</p></div>
-        </article>
+    <div class="nv reveal" id="nv" style="--d: .08s">
+      <div class="nv-list" role="tablist" aria-orientation="vertical" aria-label="New in 0.27">
+        <p class="nv-ver" role="presentation"><span class="nl-ver" data-version="0.27.0">0.27</span></p>
+        <button type="button" class="nv-it on" role="tab" aria-controls="nv-pic" aria-selected="true" data-clip="themes" data-alt="Catppuccin Mocha chosen in the View panel, then its accent changed in the Themes window, which makes My Mocha"><span class="nv-h">Colour themes</span><span class="nv-p"><span>Catppuccin's four are built in. Change any colour to make a theme of your own.</span></span></button>
+        <button type="button" class="nv-it" role="tab" aria-controls="nv-pic" aria-selected="false" data-clip="sharing" data-alt="A theme exported from the Share menu, then someone else's dropped on the window, shown on the preview and added"><span class="nv-h">Share your theme</span><span class="nv-p"><span>Send it as a file or as text. Your friends see how it looks before they add it.</span></span></button>
+        <button type="button" class="nv-it" role="tab" aria-controls="nv-pic" aria-selected="false" data-clip="fix-conflicts" data-alt="A merge's conflicted files: one version of a picture is taken, then lines are ticked from each side of store.ts"><span class="nv-h">Conflicts made easier</span><span class="nv-p"><span>Tick the lines you want from each side, and see what you'll get before you save.</span></span></button>
+        <button type="button" class="nv-it" role="tab" aria-controls="nv-pic" aria-selected="false" data-clip="prune" data-alt="Prune branches with a column of ticks for this computer and one for origin, the branches deleted from both, and Undo"><span class="nv-h">Clear out merged branches</span><span class="nv-p"><span>Delete them here and on the remote together. Undo brings them back.</span></span></button>
+        <button type="button" class="nv-it" role="tab" aria-controls="nv-pic" aria-selected="false" data-clip="codeberg-checks" data-alt="A commit's checks on Codeberg as graphs of their jobs: one failed, its log is opened, and Re-run job runs it again"><span class="nv-h">More on Codeberg and Forgejo</span><span class="nv-p"><span>See why a check failed and run it again, and comment on lines of code.</span></span></button>
+        <button type="button" class="nv-it" role="tab" aria-controls="nv-pic" aria-selected="false" data-clip="rebase-onto-a-commit" data-alt="A commit's menu says no conflicts are expected, and Rebase onto this commit puts the branch on top of it"><span class="nv-h">Rebase onto any commit</span><span class="nv-p"><span>From the commit's menu, which tells you first if there will be conflicts.</span></span></button>
+        <button type="button" class="nv-it" role="tab" aria-controls="nv-pic" aria-selected="false" data-clip="select-several-files" data-alt="Six changed files selected with a click and a Shift-click, then discarded together and put back with Undo"><span class="nv-h">Several files at once</span><span class="nv-p"><span>Select them, then stage, stash or discard them together.</span></span></button>
+        <button type="button" class="nv-it" role="tab" aria-controls="nv-pic" aria-selected="false" data-clip="portable" data-alt="The portable version's Update window, with what's new, how to replace the old files, and Download"><span class="nv-h">Portable Windows version</span><span class="nv-p"><span>A .zip to unpack and run, with nothing to install. Your settings stay in its folder.</span></span></button>
+      </div>
+      <figure class="nv-pic" id="nv-pic" role="tabpanel"><img src="assets/img/new/themes.webp" width="900" height="562" loading="lazy" alt="Catppuccin Mocha chosen in the View panel, then its accent changed in the Themes window, which makes My Mocha"></figure>
     </div>
     <p class="nl-foot reveal">Every change, with a clip of it working, is in the <a href="https://github.com/shikoko/tributary/releases">release notes</a>.</p>
   </section>
@@ -189,6 +180,22 @@
         <div class="tm-preview"><div class="tm-app" id="tm-app" data-theme="dark" aria-label="A commit list drawn with the chosen appearance" role="img"></div></div>
       </div>
     </div>
+  </section>
+
+  <!-- ======================= Colour themes ======================= -->
+  <section class="feat wide" id="themes" style="--c: var(--l2); --ct: var(--t2)">
+    <div class="feat-head reveal">
+      <span class="kicker"><i></i>Colour themes</span>
+      <h2>Every colour, your way.</h2>
+      <p>Catppuccin's four themes are built in, next to Tributary's own light and dark. Change a colour to make a theme of your own.<span data-from="0.27.0"> It's in the beta now, and comes with 0.27.0.</span></p>
+    </div>
+    <div class="demo th reveal" id="th" style="--d: .08s"></div>
+    <p class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3.5v11.2l2.6-2.4 1.9 4.5 2.1-.9-1.9-4.4h3.6Z"/></svg>Pick a theme, or change one of its colours. Share yours to use it in Tributary.</p>
+    <ul class="points">
+      <li><b>Catppuccin, built in.</b> Latte, Frappé, Macchiato and Mocha, each with its own accents.</li>
+      <li><b>Change one colour, or all of them.</b> The rest follow, and stay easy to read.</li>
+      <li><b>Share it.</b> As a file or as text. Your friends see how it looks before they add it.</li>
+    </ul>
   </section>
 
   <!-- ======================= 2. Undo ======================= -->
@@ -420,21 +427,13 @@
         <span class="demo-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 5-12 3-12 7.6"/></svg>notebook</span>
       </div>
       <div class="cc-body">
-        <div class="mini-rows">
-          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"><span class="mini-pill head" style="--c: var(--l1)">main</span></span><span class="mini-dot"></span><span class="mini-msg">Prepare the 0.3 release notes</span><span class="mini-when">2 days ago</span></div>
-          <div class="mini-row sel" style="--c: var(--l2)"><span class="mini-lbl"><button type="button" class="mini-pill" id="cc-label" style="--c: var(--l2)" aria-haspopup="menu" aria-expanded="false" aria-controls="cc-menu">feature/sync</button></span><span class="mini-dot"></span><span class="mini-msg">Sync notebooks between devices</span><span class="mini-when">2 days ago</span></div>
-          <div class="mini-row" style="--c: var(--l2)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Keep the sync running in the background</span><span class="mini-when">3 days ago</span></div>
-          <div class="mini-row" style="--c: var(--l3)"><span class="mini-lbl"><span class="mini-pill" style="--c: var(--l3)">feature/themes</span></span><span class="mini-dot"></span><span class="mini-msg">High-contrast theme</span><span class="mini-when">3 days ago</span></div>
-          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Fix the note counter in the sidebar</span><span class="mini-when">4 days ago</span></div>
-          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Add a theme picker</span><span class="mini-when">4 days ago</span></div>
-          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"><span class="mini-pill" style="--c: var(--l5)">v0.2.8</span></span><span class="mini-dot"></span><span class="mini-msg">Speed up opening large notebooks</span><span class="mini-when">5 days ago</span></div>
-        </div>
+        <div class="mini-rows" id="cc-rows"></div>
         <div class="menu cc-menu" id="cc-menu" role="menu" aria-label="feature/sync">
           <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 5-12 3-12 7.6"/></svg><span>Check out feature/sync</span></div>
           <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><path d="M6 7.2v9.6M16 6v8M12 10h8"/></svg><span>New branch from feature/sync…</span></div>
           <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14M12 20V9M7.5 13.5 12 9l4.5 4.5"/></svg><span>Push feature/sync to origin</span></div>
           <hr>
-          <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 7.7v8.6M8 6.5c4 0 8 1.5 8 5.5"/></svg><span>Merge into main</span><span class=mi-sub><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></div>
+          <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 7.7v8.6M8 6.5c4 0 8 1.5 8 5.5"/></svg><span>Merge or rebase</span><span class=mi-sub><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></div>
           <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg><span>Compare with main</span></div>
           <hr>
           <div class="mi" role="presentation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16Z"/></svg><span>Rename, protect or delete</span><span class=mi-sub><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></div>
@@ -486,13 +485,7 @@
         <span class="demo-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 5-12 3-12 7.6"/></svg>acme-website</span>
       </div>
       <div class="id-body">
-        <div class="mini-rows">
-          <div class="mini-row sel" style="--c: var(--l1)"><span class="mini-lbl"><span class="mini-pill head" style="--c: var(--l1)">main</span></span><span class="mini-dot"></span><span class="mini-msg">Prepare the 0.3 release notes</span><span class="mini-when"></span></div>
-          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Use the editor kit's faster rendering</span><span class="mini-when"></span></div>
-          <div class="mini-row" style="--c: var(--l5)"><span class="mini-lbl"><span class="mini-pill" style="--c: var(--l5)">…/themes</span></span><span class="mini-dot"></span><span class="mini-msg">High-contrast theme</span><span class="mini-when"></span></div>
-          <div class="mini-row" style="--c: var(--l1)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Fix the note counter in the sidebar</span><span class="mini-when"></span></div>
-          <div class="mini-row" style="--c: var(--l5)"><span class="mini-lbl"></span><span class="mini-dot"></span><span class="mini-msg">Add a theme picker</span><span class="mini-when"></span></div>
-        </div>
+        <div class="mini-rows" id="id-rows"></div>
         <div class="id-card" id="id-card" aria-live="polite"></div>
         <div class="menu id-menu" id="id-menu" role="menu" aria-label="Identity for acme-website"></div>
       </div>
@@ -627,10 +620,21 @@
     </div>
 
     <div class="fedora reveal">
+      <span class="plat-ic"><img src="assets/logos/windows.svg" width="20" height="20" alt=""></span>
+      <div>
+        <h3>Portable Windows version</h3>
+        <p>A .zip to unpack and run, with nothing to install. Your settings stay in its folder.<span data-from="0.27.0"> It's in the beta now, and comes with 0.27.0.</span></p>
+      </div>
+      <div class="zips">
+        <a class="btn-s" data-zip="x64" href="https://github.com/shikoko/tributary/releases"><span class="t">x64&nbsp;.zip</span></a>
+        <a class="btn-s" data-zip="arm" href="https://github.com/shikoko/tributary/releases"><span class="t">ARM&nbsp;.zip</span></a>
+      </div>
+    </div>
+    <div class="fedora reveal">
       <span class="plat-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12.6 17V10.6a2.4 2.4 0 0 1 2.4-2.4M9.6 12.6h5.4"/></svg></span>
-      <div class="fedora-txt">
+      <div>
         <h3>Fedora</h3>
-        <p><span data-from="0.26.0">From 0.26.0 on: </span>install it with dnf, which keeps it up to date with the rest of your system. Other systems that use .rpm files can install <a href="https://github.com/shikoko/tributary/releases/latest">the release's .rpm</a>.</p>
+        <p>Install it with dnf, which keeps it up to date with the rest of your system. Other systems that use .rpm files can install <a href="https://github.com/shikoko/tributary/releases/latest">the release's .rpm</a>.</p>
       </div>
       <div class="cmd">
         <code id="dnf-cmd"><span>sudo dnf copr enable shikoko/tributary</span><span>sudo dnf install tributary</span></code>
@@ -649,6 +653,6 @@
   <a href="code-signing.html">Code signing policy</a>
 </footer>
 
-<script src="site.js" defer></script>
+<script type="module" src="site.js"></script>
 </body>
 </html>

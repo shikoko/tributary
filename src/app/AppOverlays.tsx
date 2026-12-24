@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import { WhatsNewDialog } from "../components/WhatsNew";
+import { ThemesDialog } from "../components/themes/ThemesDialog";
 import { ToursDialog } from "../components/ToursDialog";
 import { startTour } from "./useTours";
 import { forMenu, onStart, type Release } from "../lib/whatsNew";
@@ -17,13 +18,14 @@ import { GitHubSignInDialog } from "../components/GitHubSignInDialog";
 import { GitLabSignInDialog } from "../components/GitLabSignInDialog";
 import { ForgejoSignInDialog } from "../components/ForgejoSignInDialog";
 import { BitbucketSignInDialog } from "../components/BitbucketSignInDialog";
-import { FolderIcon } from "../components/Icons";
+import { FolderIcon, PaletteIcon } from "../components/Icons";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { ShortcutsDialog } from "../components/ShortcutsDialog";
 import { Toast, type ToastMessage } from "../components/Toast";
 import { UpdateDialog } from "../components/UpdateDialog";
 import { AboutDialog } from "../components/AboutDialog";
 import { useAppRows } from "../components/AppRows";
+import { ImportedMessage } from "../components/settingsImport/ImportedMessage";
 import { settingsTransferRows } from "../components/SettingsTransferRow";
 import { useDiffToolRows } from "../components/DiffToolRows";
 import { useAiRows } from "../components/AiSettingsRows";
@@ -40,6 +42,9 @@ import type { ContextMenuState } from "./useMenus";
 import type { Overlays } from "./useOverlays";
 import type { Preferences } from "./usePreferences";
 import { ThemeContext } from "./useAppearance";
+import { useSettingsImport } from "./useSettingsImport";
+import type { SharedThemes } from "./useSharedThemes";
+import type { Dropping } from "./useWindowEvents";
 import { t } from "../i18n";
 
 interface Props {
@@ -74,11 +79,13 @@ interface Props {
   commandRepository: CommandRepository | null;
   /** The open repository's website, like "GitHub", for the pictures of its menus. */
   commandSite: string;
+  /** Themes other people shared, waiting to be added. */
+  sharedThemes: SharedThemes;
   toast: ToastMessage | null;
   notify: (toast: ToastMessage) => void;
   hideToast: () => void;
-  /** A folder is being dragged over the window. */
-  dropping: boolean;
+  /** What's being dragged over the window, if anything is. */
+  dropping: Dropping | null;
 }
 
 /** An identity being made or changed, in its window. */
@@ -102,6 +109,7 @@ export function AppOverlays(props: Props) {
   const appRows = useAppRows();
   const diffTools = useDiffToolRows({ open: open.settings, repoPath: props.repoPath, notify: (text) => notify({ text }) });
   const aiRows = useAiRows(Boolean(open.settings));
+  const importing = useSettingsImport(notify);
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
     getVersion()
@@ -168,8 +176,9 @@ export function AppOverlays(props: Props) {
             diffTools,
             ai: aiRows,
             apps: appRows,
-            transfer: settingsTransferRows((text) => notify({ text })),
+            transfer: { rows: settingsTransferRows((text) => notify({ text }), importing.read), page: importing.page },
             theme,
+            onThemes: () => show("themes"),
             preferences,
             onFetchLatestNow: () => {
               hide("settings");
@@ -238,6 +247,20 @@ export function AppOverlays(props: Props) {
           onClose={() => {
             hide("settings");
             custom.closeEdit();
+            importing.cancel();
+          }}
+        />
+      )}
+      {open.themes && (
+        <ThemesDialog
+          stored={preferences.appearance}
+          theme={theme}
+          shared={props.sharedThemes}
+          onChange={preferences.setAppearance}
+          notify={notify}
+          onClose={() => {
+            hide("themes");
+            props.sharedThemes.clear();
           }}
         />
       )}
@@ -380,15 +403,16 @@ export function AppOverlays(props: Props) {
       {open.licences && <LicencesDialog onClose={() => hide("licences")} />}
       {open.update && updates.available && <UpdateDialog updates={updates} onClose={() => hide("update")} />}
       {menu.menu && (
-        <ContextMenu x={menu.menu.x} y={menu.menu.y} anchor={menu.menu.anchor} items={menu.menu.items} onSideways={menu.menu.onSideways} onClose={menu.close} />
+        <ContextMenu x={menu.menu.x} y={menu.menu.y} anchor={menu.menu.anchor} items={menu.menu.items} shown={menu.menu} onSideways={menu.menu.onSideways} onClose={menu.close} />
       )}
       {props.dropping && (
         <div className="drop-overlay">
-          <FolderIcon size={28} />
-          <span>{t("appOverlays.dropAFolderToOpenIt")}</span>
+          {props.dropping === "theme" ? <PaletteIcon size={28} /> : <FolderIcon size={28} />}
+          <span>{props.dropping === "theme" ? t("appOverlays.dropTheThemeToSeeIt") : t("appOverlays.dropAFolderToOpenIt")}</span>
         </div>
       )}
       {props.toast && <Toast toast={props.toast} onDone={props.hideToast} />}
+      <ImportedMessage />
     </>
   );
 }

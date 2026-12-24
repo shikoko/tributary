@@ -1,5 +1,6 @@
 import { fullRefName, type Action, type RepoSnapshot } from "../api";
 import type { Command } from "../components/CommandPalette";
+import type { LabelPlace } from "../components/commitList/layout";
 import {
   ActivityIcon,
   BranchIcon,
@@ -14,6 +15,7 @@ import {
   UserIcon,
   ViewIcon,
 } from "../components/Icons";
+import { canStageAll, filesToUnstage } from "../lib/conflictedFiles";
 import { labelledRows } from "../lib/refs";
 import { commandsFor, placeholdersOf, typedLine, type CustomCommand } from "../lib/customCommands";
 import { splitRemoteBranch } from "../menus";
@@ -77,8 +79,8 @@ export function paletteCommands(ctx: PaletteContext): Command[] {
     if (tab.path !== snapshot.path) add({ id: `tab:${tab.path}`, label: t("paletteCommands.switchToTabname", { tabName: tab.name }), group: t("paletteCommands.tab"), run: () => ctx.switchTab(tab.path) });
   }
   if (snapshot.worktree && canChange) {
-    add({ id: "stage-all", label: t("paletteCommands.stageAllChanges"), group: t("paletteCommands.changes"), run: () => run({ kind: "stageAll" }, { quiet: true }) });
-    add({ id: "unstage-all", label: t("paletteCommands.unstageAllChanges"), group: t("paletteCommands.changes"), run: () => run({ kind: "unstageAll" }, { quiet: true }) });
+    add({ id: "stage-all", label: t("paletteCommands.stageAllChanges"), group: t("paletteCommands.changes"), run: () => run({ kind: "stageAll" }, { quiet: true }) }, canStageAll(snapshot.worktree));
+    add({ id: "unstage-all", label: t("paletteCommands.unstageAllChanges"), group: t("paletteCommands.changes"), run: () => run({ kind: "unstageAll" }, { quiet: true }) }, filesToUnstage(snapshot.worktree).length > 0);
   }
   if (snapshot.operation && snapshot.operation.kind !== "other" && canChange) {
     add({ id: "continue", label: t("paletteCommands.continueTheKind", { kind: snapshot.operation.kind }), group: t("paletteCommands.inProgress"), run: () => run({ kind: "continueOperation" }) });
@@ -133,13 +135,12 @@ export function paletteCommands(ctx: PaletteContext): Command[] {
   add({ id: "mine", label: t("paletteCommands.highlightMyCommits"), icon: <UserIcon />, group: t("common.view"), run: ctx.highlightMine }, Boolean(snapshot.user));
   add({ id: "sidebar", label: sidebarOpen ? t("paletteCommands.hideBranchesSidebar") : t("paletteCommands.showBranchesSidebar"), icon: <SidebarIcon />, group: t("common.view"), run: () => setSidebarOpen(!sidebarOpen) });
   add({ id: "dense", label: dense ? t("paletteCommands.normalRows") : t("paletteCommands.compactRows"), icon: <ViewIcon />, group: t("common.view"), run: () => setDense(!dense) });
-  const besideMessage = columnOptions.labels === "message";
-  add({
-    id: "labels",
-    label: besideMessage ? t("paletteCommands.branchLabelsInAColumn") : t("paletteCommands.branchLabelsBesideTheMessage"),
-    icon: <ViewIcon />,
-    group: t("common.view"),
-    run: () => setColumnOptions({ ...columnOptions, labels: besideMessage ? "column" : "message" }),
-  });
+  // The places the branch labels aren't in now.
+  const labels = columnOptions.labels ?? "column";
+  const placeLabels = (place: LabelPlace, label: string) =>
+    add({ id: `labels-${place}`, label, icon: <ViewIcon />, group: t("common.view"), run: () => setColumnOptions({ ...columnOptions, labels: place }) }, labels !== place);
+  placeLabels("column", t("paletteCommands.branchLabelsInAColumn"));
+  placeLabels("message", t("paletteCommands.branchLabelsBesideTheMessage"));
+  placeLabels("under", t("paletteCommands.branchLabelsUnderTheMessage"));
   return list;
 }

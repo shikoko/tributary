@@ -1,14 +1,16 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { checkLog, rerunJob } from "../api";
+import { checkLog, rerunJob, type Forge } from "../api";
 import type { CheckLog, CheckState } from "../api/generated";
 import { copyText } from "../lib/clipboard";
-import { checkName, formatElapsed, whyTitle } from "../lib/pullRequests";
+import { checkName, forgeSite, formatElapsed, whyTitle } from "../lib/pullRequests";
+import { forgeOfPage, SITES } from "../lib/sites";
 import { stepState } from "../lib/runGraph";
 import { Dialog } from "./Dialog";
 import { Loader } from "./Loader";
 import { RunStateIcon } from "./RunStateIcon";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** A failed or cancelled check to say why of: its name, its page, and what it's part of. */
 export interface WhyCheck {
@@ -36,10 +38,6 @@ export function useCheckWhy() {
   return useContext(CheckWhyContext);
 }
 
-/** The site a check's page is on, by its address. */
-function siteOf(url: string) {
-  return url.startsWith("https://github.com/") ? "GitHub" : url.startsWith("https://bitbucket.org/") ? "Bitbucket" : "GitLab";
-}
 
 /** How long it ran, from its times, in words. */
 function took(check: WhyCheck): string | null {
@@ -53,24 +51,21 @@ function took(check: WhyCheck): string | null {
  * end of that step's log, scrolled to its end, with its errors in red. Copy the lines, open
  * the job's page, or run the job again.
  */
-export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPath: string; check: WhyCheck; openUrl: (url: string) => void; notify: (text: string) => void; onClose: () => void }) {
+export function CheckWhy({ repoPath, forge: repoForge, check, openUrl, notify, onClose }: { repoPath: string; forge: Forge | null; check: WhyCheck; openUrl: (url: string) => void; notify: (text: string) => void; onClose: () => void }) {
   const [log, setLog] = useState<CheckLog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const lines = useRef<HTMLDivElement>(null);
-  const site = siteOf(check.url);
+  // The site its page is on, or the repository's when that's on a server of its own (a studio's GitLab or Forgejo).
+  const forge = forgeOfPage(check.url) ?? repoForge ?? "gitlab";
+  const site = forgeSite(forge, check.url);
   const name = checkName(check.name);
   const cancelled = check.state === "cancelled";
+  // Why it can't be run again from here: signed out, or the site can't be asked to (an older Forgejo server).
+  const cantRerun = log && !log.canRerun ? t(log.signedIn ? "failed.cantRunSitesJobAgainYet" : "checkWhy.signInToSiteToRun", { site }) : undefined;
 
   useEffect(() => {
-    let current = true;
-    checkLog(repoPath, check.url).then(
-      (found) => current && setLog(found),
-      (reason) => current && setError(String(reason)),
-    );
-    return () => {
-      current = false;
-    };
+    return whileCurrent(checkLog(repoPath, check.url), (found) => setLog(found), (reason) => setError(String(reason)));
   }, [repoPath, check.url]);
 
   // Where it failed is at the end: start there.
@@ -109,8 +104,8 @@ export function CheckWhy({ repoPath, check, openUrl, notify, onClose }: { repoPa
           <Button kind="secondary" onClick={() => openUrl(check.url)} data-url={check.url}>
             {t("common.openOnSite", { site })}
           </Button>
-          <Button kind="primary" disabled={busy || !log?.canRerun} onClick={rerun} title={log && !log.canRerun ? t("checkWhy.signInToSiteToRun", { site }) : undefined}>
-            {busy ? t("common.asking") : site === "Bitbucket" ? t("checkWhy.runPipelineAgain") : t("checkWhy.reRunJob")}
+          <Button kind="primary" disabled={busy || !log?.canRerun} onClick={rerun} title={cantRerun}>
+            {busy ? t("common.asking") : SITES[forge].steps ? t("checkWhy.runPipelineAgain") : t("checkWhy.reRunJob")}
           </Button>
         </>
       }

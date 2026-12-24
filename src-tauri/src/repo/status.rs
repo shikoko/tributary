@@ -3,8 +3,17 @@
 use std::path::Path;
 
 use gix::bstr::ByteSlice;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+use super::conflicts::{ConflictedFile, conflicted_files};
+use crate::error::{Error, Result};
+use crate::git::Git;
+
+mod from_git;
+mod refresh;
+
+use refresh::{refresh_index, written};
 
 #[derive(Debug, Default, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -13,9 +22,11 @@ pub struct WorktreeStatus {
     pub staged: Vec<FileChange>,
     /// Changes in the working tree, compared to the index, and untracked files.
     pub unstaged: Vec<FileChange>,
+    /// The files a merge or the like left in conflict, and the ones of them already fixed.
+    pub conflicts: Vec<ConflictedFile>,
 }
 
-#[derive(Debug, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChange {
     pub path: String,
@@ -24,7 +35,7 @@ pub struct FileChange {
     pub status: FileStatus,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum FileStatus {
     Added,
@@ -44,13 +55,36 @@ pub enum FileStatus {
 /// smaller one lists each file, to see, stage or discard on its own.
 pub const NEW_FOLDER_FILES_LISTED: usize = 1000;
 
+/// The changes git lists, before the ones that take a closer look ([`worktree_status`]).
+#[derive(Default)]
+struct Listed {
+    status: WorktreeStatus,
+    /// Repositories inside this one, listed whole ("vendor/tool/") as git does.
+    repositories: std::collections::HashSet<String>,
+}
+
+/// The uncommitted changes in the repository at `path`, on their own: after staging, nothing
+/// else about it is different. `None` as for [`worktree_status`].
+pub fn uncommitted_changes(path: &Path) -> Result<Option<WorktreeStatus>, Error> {
+    let repo = super::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
+    Ok(worktree_status(&repo))
+}
+
 /// Staged and unstaged changes, like `git status`. `None` for a clean working
 /// tree, a bare repository, or when the status can't be read.
-pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> {
+pub(crate) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> {
+    let listed = Git::inside_wsl(repo.workdir()?)
+        .and_then(|git| from_git::changes(repo, &git.in_background()))
+        .or_else(|| changes(repo))?;
+    completed(repo, listed)
+}
+
+/// The changes in `repo`'s working tree, listed by gix. None if it couldn't.
+fn changes(repo: &gix::Repository) -> Option<Listed> {
     use gix::diff::index::ChangeRef;
     use gix::status::index_worktree::iter::Summary;
 
-    repo.workdir()?;
+    let index_written = written(&repo.index_path());
     let mut iter = repo
         .status(gix::progress::Discard)
         .ok()?
@@ -62,9 +96,10 @@ pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> 
         .into_iter(Vec::<gix::bstr::BString>::new())
         .ok()?;
 
-    let mut status = WorktreeStatus::default();
-    // Repositories inside this one, listed whole ("vendor/tool/") as git does.
-    let mut repositories = std::collections::HashSet::new();
+    let Listed {
+        mut status,
+        mut repositories,
+    } = Listed::default();
     let lossy = |path: &gix::bstr::BStr| path.to_str_lossy().into_owned();
     for item in iter.by_ref().flatten() {
         match item {
@@ -144,15 +179,27 @@ pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> 
         }
     }
 
-    list_new_folders(repo, &mut status.unstaged, &repositories);
-
     // Files that are unchanged but have new timestamps had to be read to tell.
     if iter
         .into_outcome()
         .is_some_and(|outcome| outcome.has_changes())
     {
-        refresh_index(repo);
+        refresh_index(repo, index_written);
     }
+    Some(Listed {
+        status,
+        repositories,
+    })
+}
+
+/// `listed` with the files in new folders, the submodules at another commit and the files
+/// with conflicts, in order. None without any changes.
+fn completed(repo: &gix::Repository, listed: Listed) -> Option<WorktreeStatus> {
+    let Listed {
+        mut status,
+        repositories,
+    } = listed;
+    list_new_folders(repo, &mut status.unstaged, &repositories);
 
     // Conflicts where one side deleted the file don't show up as conflicts above (the
     // file can even look untracked), so take every unmerged path from the index itself.
@@ -166,13 +213,13 @@ pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> 
                 });
             }
         }
-        let mut conflicted: Vec<String> = index
-            .entries()
+        status.conflicts = conflicted_files(repo, &index);
+        let conflicted: Vec<String> = status
+            .conflicts
             .iter()
-            .filter(|entry| entry.stage_raw() != 0)
-            .map(|entry| lossy(entry.path(&index)))
+            .filter(|file| file.fixed.is_none())
+            .map(|file| file.path.clone())
             .collect();
-        conflicted.dedup();
         if !conflicted.is_empty() {
             status
                 .staged
@@ -190,7 +237,8 @@ pub(super) fn worktree_status(repo: &gix::Repository) -> Option<WorktreeStatus> 
         }
     }
 
-    if status.staged.is_empty() && status.unstaged.is_empty() {
+    // Files fixed by keeping what was there change nothing, but can still be put back.
+    if status.staged.is_empty() && status.unstaged.is_empty() && status.conflicts.is_empty() {
         return None;
     }
     status.staged.sort_by(|a, b| a.path.cmp(&b.path));
@@ -357,30 +405,4 @@ fn files_in_new_folder(
         .ok()?;
     // An empty folder, or one gix couldn't read: leave it as git listed it.
     (!files.too_many && !files.paths.is_empty()).then_some(files.paths)
-}
-
-/// Files whose timestamps changed but whose content didn't (after a tool touched them, or
-/// a copy) have to be read again on every status, which takes seconds for big assets.
-/// `git status` stores their new timestamps in the index, like it does on the command
-/// line, so that only happens once. It runs in the background, and only takes the
-/// index's lock if nobody else holds it; git commands someone asks for meanwhile wait for
-/// it, instead of finding the index locked.
-pub(super) fn refresh_index(repo: &gix::Repository) {
-    let Some(workdir) = repo.workdir().map(Path::to_owned) else {
-        return;
-    };
-    let Some(refreshing) = crate::git::refreshing_index(&workdir) else {
-        return;
-    };
-    std::thread::spawn(move || {
-        if let Ok(git) = crate::git::Git::find(workdir).map(|git| git.in_background()) {
-            let _ = git.run(&[
-                "status",
-                "--porcelain",
-                "--untracked-files=no",
-                "--ignore-submodules",
-            ]);
-        }
-        drop(refreshing);
-    });
 }

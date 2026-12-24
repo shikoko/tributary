@@ -1,5 +1,5 @@
 /* Custom commands: the window that asks before one runs, and their runs in the Activity
-   panel. (Setting one up is in command-setup.css.) */
+   panel. (Setting one up is in the command-setup*.css files.) */
 .run-custom-command {
   width: min(540px, 100%);
 }

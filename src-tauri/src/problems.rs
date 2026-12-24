@@ -1,29 +1,22 @@
 //! What went wrong in the window, kept in the app's log folder so it can be sent with a
-//! report afterwards: a small log of WebKit's web content process stopping (macOS) and of
-//! errors in the interface, and on macOS copies of the crash reports macOS wrote for
-//! Tributary and its WebKit processes. When the web content process stops, the window would
-//! stay empty: it's loaded again, and the interface says so once it's back.
+//! report afterwards: a small log of panics in the Rust side, of the window's web content
+//! process stopping (see `web_content`) and of errors in the interface, and on macOS copies of
+//! the crash reports macOS wrote for Tributary and its WebKit processes.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use ts_rs::TS;
 
 /// Where the log goes (the app's log folder), once the app knows it.
 static FOLDER: Mutex<Option<PathBuf>> = Mutex::new(None);
-/// Why the window was loaded again, for the interface to say once it's back.
-static RECOVERED: Mutex<Option<String>> = Mutex::new(None);
-/// When the window was last loaded again, to stop if it keeps happening.
-static RELOADS: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
 
 /// The log starts over (the old one kept beside it) past this size.
 const MAX_SIZE: u64 = 256 * 1024;
-/// More than this many reloads in a minute, and the window is left as it is.
-const MAX_RELOADS: usize = 3;
 /// Crash reports older than this aren't copied.
 const REPORTS_FROM: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 /// Nor bigger ones (they're usually well under 1 MB).
@@ -51,65 +44,78 @@ pub fn log_file() -> Option<PathBuf> {
 
 /// Adds a line to the log, with the time and the app's version.
 pub fn note(what: &str) {
-    let Some(path) = log_file() else {
-        return;
-    };
+    if let Some(path) = log_file() {
+        append(&path, what);
+    }
+}
+
+/// Notes each panic in the log, with where it happened, before the usual message on the
+/// console: Windows and Linux keep no crash report of their own, so a panic that ends the app
+/// would otherwise leave no trace for Diagnostics to show. Called once, as the app starts.
+pub fn note_panics() {
+    let usual = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        // try_lock: a panic on a thread that holds the lock would otherwise wait for itself.
+        let path = FOLDER
+            .try_lock()
+            .ok()
+            .and_then(|folder| folder.as_ref().map(|folder| folder.join("problems.log")));
+        if let Some(path) = path {
+            let thread = std::thread::current();
+            append(
+                &path,
+                &describe_panic(thread.name(), info.location(), info.payload()),
+            );
+        }
+        usual(info);
+    }));
+}
+
+/// A panic as one line of the log: "panic in thread 'main' at src/textures.rs:12:5: …".
+fn describe_panic(
+    thread: Option<&str>,
+    location: Option<&std::panic::Location>,
+    payload: &(dyn std::any::Any + Send),
+) -> String {
+    let message = payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("(no message)");
+    let place = location
+        .map(|at| format!(" at {}:{}:{}", at.file(), at.line(), at.column()))
+        .unwrap_or_default();
+    let message = message.split_whitespace().collect::<Vec<_>>().join(" ");
+    format!(
+        "panic in thread '{}'{place}: {message}",
+        thread.unwrap_or("unnamed")
+    )
+}
+
+/// Adds a line to the log at `path`, starting it over (the old one kept beside it) once it's
+/// past MAX_SIZE.
+fn append(path: &Path, what: &str) {
     if let Some(folder) = path.parent() {
         let _ = fs::create_dir_all(folder);
     }
-    if fs::metadata(&path).is_ok_and(|file| file.len() > MAX_SIZE) {
-        let _ = fs::rename(&path, path.with_extension("old.log"));
+    if fs::metadata(path).is_ok_and(|file| file.len() > MAX_SIZE) {
+        let _ = fs::rename(path, path.with_extension("old.log"));
     }
     let seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|since| since.as_secs())
         .unwrap_or(0);
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
         let version = crate::diagnostics::app_version();
-        let _ = writeln!(
-            file,
-            "{} Tributary {version}: {}",
-            utc(seconds),
-            what.trim()
-        );
+        // In one write, so lines noted at the same time (a panic, say) don't run together.
+        let line = format!("{} Tributary {version}: {}\n", utc(seconds), what.trim());
+        let _ = file.write_all(line.as_bytes());
     }
 }
 
 /// The folder with the log and the saved crash reports, once the app knows it.
 pub fn folder() -> Option<PathBuf> {
     FOLDER.lock().ok()?.clone()
-}
-
-/// WebKit's web content process stopped. Noted, and true if the window should be loaded
-/// again (not when it's already happened more than a few times in the last minute).
-pub fn web_content_stopped() -> bool {
-    note("the window's web content process stopped (WebKit), so the window was empty");
-    // macOS writes a crash report a few seconds later, if it crashed (rather than being
-    // stopped for using too much memory): copy it once it's there.
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(20));
-        save_crash_reports();
-    });
-    let Ok(mut reloads) = RELOADS.lock() else {
-        return false;
-    };
-    let now = Instant::now();
-    reloads.retain(|at| now.duration_since(*at) < Duration::from_secs(60));
-    if reloads.len() >= MAX_RELOADS {
-        note("not loading the window again: it stopped too often in the last minute");
-        return false;
-    }
-    reloads.push(now);
-    if let Ok(mut recovered) = RECOVERED.lock() {
-        *recovered = Some("The window stopped responding and was loaded again.".into());
-    }
-    note("loading the window again");
-    true
-}
-
-/// Why the window was loaded again, once: for the interface to say so when it's back.
-pub fn take_recovery() -> Option<String> {
-    RECOVERED.lock().ok()?.take()
 }
 
 /// What Diagnostics shows of the log and the saved crash reports.
@@ -337,10 +343,48 @@ mod tests {
     }
 
     #[test]
-    fn stops_reloading_when_it_keeps_happening() {
-        let reloaded: Vec<bool> = (0..5).map(|_| web_content_stopped()).collect();
-        assert_eq!(reloaded, [true, true, true, false, false]);
-        assert!(take_recovery().is_some());
-        assert_eq!(take_recovery(), None);
+    fn describes_a_panic_on_one_line() {
+        let at = std::panic::Location::caller();
+        let place = format!("{}:{}:{}", at.file(), at.line(), at.column());
+        let texture: Box<dyn std::any::Any + Send> =
+            Box::new(String::from("broken texture:\n  bad header"));
+        assert_eq!(
+            describe_panic(Some("main"), Some(at), texture.as_ref()),
+            format!("panic in thread 'main' at {place}: broken texture: bad header")
+        );
+        let fixed: Box<dyn std::any::Any + Send> = Box::new("index out of bounds");
+        assert_eq!(
+            describe_panic(None, None, fixed.as_ref()),
+            "panic in thread 'unnamed': index out of bounds"
+        );
+        let other: Box<dyn std::any::Any + Send> = Box::new(42);
+        assert_eq!(
+            describe_panic(Some("worker"), None, other.as_ref()),
+            "panic in thread 'worker': (no message)"
+        );
+    }
+
+    #[test]
+    fn notes_a_panic_in_the_log() {
+        let folder = std::env::temp_dir().join(format!("tributary-panics-{}", std::process::id()));
+        keep_in(folder.clone());
+        note_panics();
+        let ended = std::thread::Builder::new()
+            .name("reading a texture".into())
+            .spawn(|| panic!("the texture's header is broken"))
+            .unwrap()
+            .join();
+        // Back to the usual hook, and no log, for the other tests.
+        let _ = std::panic::take_hook();
+        *FOLDER.lock().unwrap() = None;
+        assert!(ended.is_err());
+        let log = fs::read_to_string(folder.join("problems.log")).unwrap();
+        let line = log
+            .lines()
+            .find(|line| line.contains("panic in thread 'reading a texture'"))
+            .unwrap_or_else(|| panic!("no panic in the log: {log}"));
+        assert!(line.contains("problems.rs:"), "{line}");
+        assert!(line.ends_with(": the texture's header is broken"), "{line}");
+        fs::remove_dir_all(&folder).unwrap();
     }
 }

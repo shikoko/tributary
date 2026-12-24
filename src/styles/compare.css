@@ -1,0 +1,61 @@
+/* Two commits or branches compared, in the details panel. */
+
+.compare-sides {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-bottom: var(--space-12);
+}
+
+/* Its words, trimmed to their capitals so they sit in the middle (see .button-label). */
+.compare-side {
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--space-8);
+  text-box: trim-both cap alphabetic;
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  font-size: var(--type-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-side.to {
+  background: rgb(var(--accent-rgb) / 0.14);
+  color: var(--accent-text);
+}
+
+.compare-swap {
+  flex: none;
+}
+
+.compare-how {
+  margin-bottom: var(--space-12);
+}
+
+.compare-facts {
+  margin-bottom: var(--space-14);
+  font-size: var(--type-base);
+  line-height: 1.5;
+}
+
+.compare-facts p {
+  margin: 0 0 var(--space-6);
+}
+
+/* List the commits one side is missing in the history: pressed while they're listed. */
+.compare-history {
+  margin: var(--space-4) 0 var(--space-10);
+}
+
+.compare-history.pressed {
+  border-color: rgb(var(--accent-rgb) / 0.6);
+  background: rgb(var(--accent-rgb) / 0.12);
+  color: var(--text);
+}
+
+.compare-facts strong {
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  font-weight: 500;
+}

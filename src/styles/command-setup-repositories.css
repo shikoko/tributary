@@ -1,0 +1,56 @@
+/* Setting up a custom command (CommandSetup), continued: the repositories it's kept to. */
+
+/* The repositories it's kept to, as chips, and Add with the others. */
+.setup-repos {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-6);
+  max-width: 440px;
+}
+
+.setup-repos-every {
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+}
+
+.setup-repo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  /* Odd, for its words (see --cap-pixels), and as tall as the small Add button beside it. */
+  height: 27px;
+  padding: 0 var(--space-4) 0 var(--space-10);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: var(--type-sm);
+}
+
+.setup-repo-chip button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.setup-repo-chip button:hover,
+.setup-repo-chip button:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* Where a saved command's values are from, when it's kept to a repository that isn't open: "In studio, on main:". */
+.setup-shown-in {
+  margin: 0 0 var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}

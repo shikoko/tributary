@@ -1,6 +1,7 @@
 // Right-click menus of commit rows: a commit, several selected commits, the uncommitted changes and a stash.
 import type { CommitRow } from "../api";
 import { copyText } from "../lib/clipboard";
+import { canStageAll, filesToUnstage } from "../lib/conflictedFiles";
 import { needsAllCommits } from "../lib/graph";
 import { copyPatch, savePatch } from "../lib/patches";
 import { labelledRows, stashIndexOf } from "../lib/refs";
@@ -41,6 +42,7 @@ import { worktreeOf, canResetTo, splitRemoteBranch, commitLabel, headSide, type 
 import { customCommandItems } from "./customCommandItems";
 import { group, sections } from "./groups";
 import { moveHereItem } from "./moveItems";
+import { rebaseItem } from "./shared";
 import { t } from "../i18n";
 
 /** Right-click while several commits are selected. */
@@ -104,6 +106,18 @@ export function selectionMenu(ctx: MenuContext, commits: CommitRow[]): MenuItem[
       onSelect: () => copyText(commits.map((commit) => commit.id).join("\n")),
     },
   ];
+}
+
+/**
+ * "Rebase feature/sync onto this commit": the checked-out branch, onto any commit it doesn't
+ * have yet. With one it's already on top of, that's said without asking git.
+ */
+function rebaseHereItem(ctx: MenuContext, commit: CommitRow): MenuItem {
+  const { headBranch, headCommit } = ctx.snapshot;
+  const item = rebaseItem(ctx, t("commitMenus.rebaseValueOntoThisCommit", { value: headBranch ?? "HEAD" }), commit.id, commit.id);
+  if (commit.id === headCommit) return { ...item, disabled: true, detail: undefined };
+  if (headBranch && ctx.beforeHead(commit)) return { ...item, disabled: true, detail: t("mergeChecks.alreadyOnTopOfItNothing") };
+  return item;
 }
 
 /** Right-click on a commit row. */
@@ -188,6 +202,7 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
       disabled: busy || isHead,
       onSelect: () => ctx.run({ kind: "cherryPick", id: commit.id }),
     },
+    rebaseHereItem(ctx, commit),
     {
       label: t("commitMenus.revertThisCommit"),
       icon: <RevertIcon />,
@@ -356,15 +371,20 @@ export function commitMenu(ctx: MenuContext, commit: CommitRow): MenuItem[] {
 }
 
 /** Right-click on the uncommitted changes row. */
-export function uncommittedMenu(ctx: MenuContext): MenuItem[] {
+function uncommittedMenu(ctx: MenuContext): MenuItem[] {
   const { snapshot, canChange } = ctx;
   const head = labelledRows(snapshot).find((commit) => commit.id === snapshot.headCommit);
   return [
-    { label: t("commitMenus.stageAllChanges"), icon: <PlusIcon />, disabled: !canChange, onSelect: () => ctx.run({ kind: "stageAll" }) },
+    {
+      label: t("commitMenus.stageAllChanges"),
+      icon: <PlusIcon />,
+      disabled: !canChange || !canStageAll(snapshot.worktree),
+      onSelect: () => ctx.run({ kind: "stageAll" }),
+    },
     {
       label: t("commitMenus.unstageAllChanges"),
       icon: <MinusIcon />,
-      disabled: !canChange || !snapshot.worktree?.staged.length,
+      disabled: !canChange || filesToUnstage(snapshot.worktree).length === 0,
       onSelect: () => ctx.run({ kind: "unstageAll" }),
     },
     {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement, isValidElement, type ReactElement } from "react";
 import english from "./locales/en.json";
-import { applyMessages, closest, ENGLISH, fill, language, list, locale, localeOr, phrase, pickLanguage, placeholders, pluralProblems, plurals, show, SYSTEM, t, type Messages } from "./index";
+import { applyMessages, closest, ENGLISH, fill, isPhrase, language, list, locale, localeOr, phrase, phraseOf, pickLanguage, placeholders, pluralProblems, plurals, show, SYSTEM, t, type Messages } from "./index";
 import { languageChoices } from "./choices";
 import { tx } from "./rich";
 
@@ -98,6 +98,35 @@ describe("another language", () => {
     applyMessages("zh-CN", {});
     expect(language()).toBe("zh-CN");
     expect(localeOr("en-GB")).toBe(locale());
+  });
+});
+
+describe("phrases from the backend", () => {
+  // Made-up words, to see which language's are used.
+  const SHOUTED: Messages = { "done.stagedFiles": "STAGED {files}", "count.file_one": "{count} FILE", "count.file_other": "{count} FILES" };
+
+  it("knows English's phrases, by key or by the part before a plural form's ending", () => {
+    expect(isPhrase("done.pulledBranch")).toBe(true);
+    expect(isPhrase("count.file")).toBe(true);
+    expect(isPhrase("count.file_one")).toBe(true);
+    expect(isPhrase("done.noSuchPhrase")).toBe(false);
+  });
+
+  it("puts a phrase and the phrases in its values in the language in use", () => {
+    const said = { key: "done.stagedFiles", values: { files: { key: "count.file", values: { count: 3000 } } } };
+    expect(phraseOf(said)).toBe("Staged 3,000 files");
+    applyMessages("fr", SHOUTED);
+    expect(phraseOf(said)).toBe(`STAGED ${(3000).toLocaleString(locale())} FILES`);
+    expect(phraseOf({ key: "done.stagedFiles", values: { files: { key: "count.file", values: { count: 1 } } } })).toBe("STAGED 1 FILE");
+  });
+
+  it("fills in words and numbers as they are", () => {
+    expect(phraseOf({ key: "done.pushedBranchToRemote", values: { branch: "main", remote: "origin" } })).toBe("Pushed main to origin");
+  });
+
+  it("gives null for a phrase English doesn't have, or one whose value is such a phrase", () => {
+    expect(phraseOf({ key: "done.noSuchPhrase", values: {} })).toBeNull();
+    expect(phraseOf({ key: "done.stagedFiles", values: { files: { key: "count.noSuch", values: { count: 2 } } } })).toBeNull();
   });
 });
 

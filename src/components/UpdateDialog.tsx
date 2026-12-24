@@ -1,5 +1,6 @@
 import { withoutComments } from "../lib/markdown";
 import type { Updates } from "../lib/updates";
+import { openInBrowser } from "../lib/weblinks";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
@@ -40,12 +41,15 @@ function Notes({ text }: { text: string }) {
 /**
  * A newer version: what changed, and Restart now. It downloads in the background first;
  * restarting waits until no git command is running, so nothing is cut off. Not now, it
- * installs when Tributary quits.
+ * installs when Tributary quits. The portable version has Download instead, for its .zip, and
+ * how to change to it.
  */
 export function UpdateDialog({ updates, onClose }: { updates: Updates; onClose: () => void }) {
   const { available, downloading, ready, waiting, error } = updates;
   if (!available) return null;
+  const { portable } = available;
   const percent = downloading?.percent ?? null;
+  const youHave = available.current && t("updateDialog.youHaveVersionCurrent", { current: available.current });
   return (
     <Dialog
       title={ready ? t("updateDialog.tributaryVersionIsReady", { version: available.version }) : t("updateDialog.tributaryVersionIsAvailable", { version: available.version })}
@@ -73,15 +77,21 @@ export function UpdateDialog({ updates, onClose }: { updates: Updates; onClose: 
             <Button kind="secondary" onClick={onClose}>
               {t("updateDialog.later")}
             </Button>
-            <Button kind="primary" onClick={() => void updates.restart()} disabled={!ready} autoFocus={ready}>
-              {ready ? t("updateDialog.restartNow") : percent === null ? t("updateDialog.downloading") : t("updateDialog.downloadingPercent", { percent })}
-            </Button>
+            {portable ? (
+              <Button kind="primary" onClick={() => openInBrowser(portable)} data-url={portable} autoFocus>
+                {t("updateDialog.download")}
+              </Button>
+            ) : (
+              <Button kind="primary" onClick={() => void updates.restart()} disabled={!ready} autoFocus={ready}>
+                {ready ? t("updateDialog.restartNow") : percent === null ? t("updateDialog.downloading") : t("updateDialog.downloadingPercent", { percent })}
+              </Button>
+            )}
           </>
         )
       }
     >
       <p className="hint">
-        {t("updateDialog.valueRestartingInstallsItAsSoon", { value: available.current && t("updateDialog.youHaveVersionCurrent", { current: available.current }) })}
+        {portable ? t("updateDialog.valueThePortableVersionDoesntUpdate", { value: youHave }) : t("updateDialog.valueRestartingInstallsItAsSoon", { value: youHave })}
       </p>
       {available.notes && <Notes text={available.notes} />}
       {downloading && (

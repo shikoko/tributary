@@ -1,24 +1,14 @@
 import { useState } from "react";
 import { signInToGitLab, signInToGitLabWithBrowser, type GitLabAccount, type GitLabStatus } from "../api";
 import { openInBrowser } from "../lib/weblinks";
-import { Dialog } from "./Dialog";
+import { BrowserSignIn, TextField, cleanHost } from "./signIn/fields";
+import { SignInDialog, useSignIn } from "./signIn/SignInDialog";
 import { Button } from "./ui/Button";
-import { Field } from "./ui/Field";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
 
-const CREDENTIAL_MANAGER_URL = "https://gh.io/gcm";
-
-/** "https://GitLab.example.com/" → "gitlab.example.com" (the server checks it properly). */
-const cleanHost = (text: string) =>
-  text
-    .trim()
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/+$/, "")
-    .toLowerCase();
-
 /** GitLab's page for making a token that can use the API and push. */
-export const newGitLabTokenUrl = (host: string) => `https://${host}/-/user_settings/personal_access_tokens?name=Tributary&scopes=api,write_repository`;
+const newGitLabTokenUrl = (host: string) => `https://${host}/-/user_settings/personal_access_tokens?name=Tributary&scopes=api,write_repository`;
 
 interface Props {
   /** The server signed in to before (or gitlab.com). */
@@ -36,119 +26,63 @@ export function GitLabSignInDialog({ host: startHost, status, another = false, o
   const browser = Boolean(status?.browserSignIn) && !another;
   const [host, setHost] = useState(startHost);
   const [token, setToken] = useState("");
-  const [running, setRunning] = useState<"browser" | "token" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const signIn = useSignIn();
   const server = cleanHost(host);
 
-  const signIn = async (how: "browser" | "token") => {
-    if (running || !server || (how === "token" && !token.trim())) return;
-    setRunning(how);
-    setError(null);
-    try {
-      const account = how === "browser" ? await signInToGitLabWithBrowser(server) : await signInToGitLab(server, token);
-      onDone(account, server);
-    } catch (e) {
-      setError(String(e));
-      setRunning(null);
-    }
+  const start = (how: "browser" | "token") => {
+    if (!server || (how === "token" && !token.trim())) return;
+    void signIn.run(
+      how,
+      () => (how === "browser" ? signInToGitLabWithBrowser(server) : signInToGitLab(server, token)),
+      (account) => onDone(account, server),
+    );
   };
 
   return (
-    <Dialog
+    <SignInDialog
       title={another ? t("gitLabSignInDialog.signInToAnotherGitlabAccount") : t("gitLabSignInDialog.signInToGitlab")}
-      error={error}
-      busy={running !== null}
+      intro={another ? t("gitLabSignInDialog.yourOtherGitlabAccountStaysSigned") : t("gitLabSignInDialog.withYourGitlabSignInTributary")}
+      signIn={signIn}
+      incomplete={!server || !token.trim()}
+      onSignIn={() => start("token")}
       onCancel={onCancel}
-      buttons={
-        <>
-          <Button kind="secondary" onClick={onCancel} disabled={running !== null}>
-            {t("common.cancel")}
-          </Button>
-          <Button kind="primary" onClick={() => signIn("token")} disabled={running !== null || !server || !token.trim()}>
-            {running === "token" ? t("common.checking") : t("common.signIn")}
-          </Button>
-        </>
-      }
+      noHelper={Boolean(status && !status.canKeepToken)}
     >
-      {another ? (
-        <p>
-          {t("gitLabSignInDialog.yourOtherGitlabAccountStaysSigned")}
-        </p>
-      ) : (
-        <p>
-          {t("gitLabSignInDialog.withYourGitlabSignInTributary")}
-        </p>
+      <TextField
+        label={t("gitLabSignInDialog.server")}
+        value={host}
+        onChange={signIn.typed(setHost)}
+        placeholder={t("gitLabSignInDialog.gitlabComOrYourCompanysLike")}
+        disabled={signIn.busy}
+      />
+      {browser && (
+        <BrowserSignIn
+          signIn={signIn}
+          label={t("gitLabSignInDialog.signInWithBrowser")}
+          waiting={t("gitLabSignInDialog.waitingForTheBrowser")}
+          hint={t("gitLabSignInDialog.withGitCredentialManager")}
+          disabled={!server}
+          onClick={() => start("browser")}
+        />
       )}
-      <form
-        className="dialog-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          signIn("token");
-        }}
-      >
-        <Field label={t("gitLabSignInDialog.server")}>
-          <input
-            className="text-input"
-            value={host}
-            onChange={(event) => {
-              setHost(event.target.value);
-              setError(null);
-            }}
-            placeholder={t("gitLabSignInDialog.gitlabComOrYourCompanysLike")}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            disabled={running !== null}
-          />
-        </Field>
-        {browser && (
-          <div className="sign-in-browser">
-            <Button type="button" kind="outline" onClick={() => signIn("browser")} disabled={running !== null || !server}>
-              <span className="button-label">{running === "browser" ? t("gitLabSignInDialog.waitingForTheBrowser") : t("gitLabSignInDialog.signInWithBrowser")}</span>
+      <TextField
+        label={browser ? t("gitLabSignInDialog.orAPersonalAccessToken") : t("gitLabSignInDialog.personalAccessToken")}
+        value={token}
+        onChange={signIn.typed(setToken)}
+        placeholder={t("gitLabSignInDialog.glpat")}
+        secret
+        autoFocus={!browser}
+        disabled={signIn.busy}
+      />
+      <p className="hint">
+        {tx("gitLabSignInDialog.linkWithTheApiAndWrite", {
+          link: (
+            <Button type="button" kind="link" onClick={() => server && openInBrowser(newGitLabTokenUrl(server))} disabled={!server} data-url={server ? newGitLabTokenUrl(server) : undefined}>
+              {t("gitLabSignInDialog.makeATokenOnValue", { value: server || "GitLab" })}
             </Button>
-            <span className="hint">{t("gitLabSignInDialog.withGitCredentialManager")}</span>
-          </div>
-        )}
-        <Field label={browser ? t("gitLabSignInDialog.orAPersonalAccessToken") : t("gitLabSignInDialog.personalAccessToken")}>
-          <input
-            className="text-input"
-            type="password"
-            value={token}
-            onChange={(event) => {
-              setToken(event.target.value);
-              setError(null);
-            }}
-            placeholder={t("gitLabSignInDialog.glpat")}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            autoComplete="off"
-            autoFocus={!browser}
-            disabled={running !== null}
-          />
-        </Field>
-        <p className="hint">
-          {tx("gitLabSignInDialog.linkWithTheApiAndWrite", {
-            link: (
-              <Button type="button" kind="link" onClick={() => server && openInBrowser(newGitLabTokenUrl(server))} disabled={!server} data-url={server ? newGitLabTokenUrl(server) : undefined}>
-                {t("gitLabSignInDialog.makeATokenOnValue", { value: server || "GitLab" })}
-              </Button>
-            ),
-          })}
-        </p>
-        {status && !status.canKeepToken && (
-          <p className="hint warning">
-            {tx("common.gitHasNoCredentialHelperInstall", {
-              install: (
-                <Button type="button" kind="link" onClick={() => openInBrowser(CREDENTIAL_MANAGER_URL)} data-url={CREDENTIAL_MANAGER_URL}>
-                  {t("common.installGitCredentialManager")}
-                </Button>
-              ),
-            })}
-          </p>
-        )}
-        <button type="submit" hidden />
-      </form>
-    </Dialog>
+          ),
+        })}
+      </p>
+    </SignInDialog>
   );
 }

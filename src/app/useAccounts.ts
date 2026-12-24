@@ -15,35 +15,31 @@ import {
   type KnownAccount,
 } from "../api";
 import { useStoredState } from "../lib/settings";
+import { accountSiteName, CODEBERG, forgejoName, SITES } from "../lib/sites";
 import type { ToastMessage } from "../components/Toast";
 import type { Forge } from "../api";
 import { t } from "../i18n";
 export type { Forge };
 
 /** GitHub's server. */
-export const GITHUB_COM = "github.com";
+export const GITHUB_COM = SITES.github.server;
 
 /** The GitLab server people sign in to unless they choose another. */
-export const GITLAB_COM = "gitlab.com";
+export const GITLAB_COM = SITES.gitlab.server;
 
-/** Codeberg's server: always among the Forgejo servers. */
-export const CODEBERG = "codeberg.org";
+export { CODEBERG, forgejoName };
 
 /** Bitbucket's server: what your Bitbucket accounts are known by. */
-export const BITBUCKET_ORG = "bitbucket.org";
+export const BITBUCKET_ORG = SITES.bitbucket.server;
 
 /** The Settings section with Codeberg and the other Forgejo servers. */
 export const FORGEJO_SECTION = "Codeberg and Forgejo";
 
 /** The Settings section for signing in to a site. */
-export const accountSection = (forge: Forge) => (forge === "github" ? "GitHub" : forge === "gitlab" ? "GitLab" : forge === "bitbucket" ? "Bitbucket" : FORGEJO_SECTION);
-
-/** What to call a Forgejo server: Codeberg, or its name. */
-export const forgejoName = (host: string) => (host === CODEBERG ? "Codeberg" : host);
+export const accountSection = (forge: Forge) => SITES[forge].name ?? FORGEJO_SECTION;
 
 /** What to call a site: "GitHub", "GitLab" (or its server), "Bitbucket", "Codeberg" (or the Forgejo server). */
-export const siteName = (forge: Forge, host: string) =>
-  forge === "github" ? "GitHub" : forge === "gitlab" ? (host === GITLAB_COM ? "GitLab" : host) : forge === "bitbucket" ? "Bitbucket" : forgejoName(host);
+export const siteName = accountSiteName;
 
 /** Who's signed in to one Forgejo server. */
 export interface ForgejoServer {
@@ -77,7 +73,7 @@ export interface SignedInAccount extends KnownSignIn {
 export const avatarName = (login: string) => login.replace(/[-_.]+/g, " ");
 
 /** Whether two accounts are the same one: on the same server, under the same name. */
-export const sameAccount = (a: KnownAccount, b: KnownAccount) => a.host.toLowerCase() === b.host.toLowerCase() && a.user.toLowerCase() === b.user.toLowerCase();
+const sameAccount = (a: KnownAccount, b: KnownAccount) => a.host.toLowerCase() === b.host.toLowerCase() && a.user.toLowerCase() === b.user.toLowerCase();
 
 /** Your accounts on one site, of `accounts`. */
 export const accountsOn = <T extends KnownAccount>(accounts: T[], host: string) => accounts.filter((account) => account.host.toLowerCase() === host.toLowerCase());

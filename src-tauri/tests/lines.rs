@@ -5,6 +5,9 @@ mod common;
 use common::{TempRepo, outcome, read, run, with_identity};
 use tributary_lib::actions::{Action, LineMode};
 
+#[path = "lines/last_line.rs"]
+mod last_line;
+
 const BEFORE: &str = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve\n";
 const AFTER: &str =
     "one\nTWO\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\nELEVEN\ntwelve\nthirteen\n";

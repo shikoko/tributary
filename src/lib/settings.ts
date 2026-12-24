@@ -13,6 +13,11 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 
+/** The setting `key` was stored as `value`: every place showing it follows. */
+export function storedElsewhere(key: string, value: unknown) {
+  window.dispatchEvent(new CustomEvent(CHANGED, { detail: { key, value } }));
+}
+
 /**
  * Like useState, but remembered across restarts in local storage, and the same everywhere
  * it's used: a change in one place shows in the others (Settings and a dialog, say).
@@ -37,7 +42,7 @@ export function useStoredState<T>(key: string, fallback: T): [T, (value: T | ((c
           // Storage can be unavailable; the setting just won't survive a restart.
         }
         // After this render: the others with the same key follow.
-        queueMicrotask(() => window.dispatchEvent(new CustomEvent(CHANGED, { detail: { key, value: resolved } })));
+        queueMicrotask(() => storedElsewhere(key, resolved));
         return resolved;
       });
     },

@@ -352,8 +352,10 @@ select:disabled {
   opacity: 0.55;
 }
 
-/* Settings → AI: the key, and beside it Save; what went wrong under both. */
-.ai-key-form {
+/* Settings → AI: the key, and beside it Save; what went wrong under both. A row's own
+   button (Forget it, Sign out) has what went wrong under it the same way. */
+.ai-key-form,
+.settings-action {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -365,7 +367,8 @@ select:disabled {
   min-width: 0;
 }
 
-.ai-key-form .review-error {
+.ai-key-form .review-error,
+.settings-action .review-error {
   flex-basis: 100%;
   margin: 0;
 }

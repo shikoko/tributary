@@ -19,19 +19,19 @@ export function checksVerdict(counts: Map<CountedState, number>): RunState {
  * How they went, in words: "All 22 checks passed", "13 of 20 checks passed" (the rest
  * cancelled or skipped), "1 of 7 checks failed", "2 of 7 jobs running" (GitLab's are jobs).
  */
-export function checksHeadline(counts: Map<CountedState, number>, gitlab: boolean): string {
+export function checksHeadline(counts: Map<CountedState, number>, jobs: boolean): string {
   const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
-  const all = t(gitlab ? "count.job" : "count.check", { count: total });
+  const all = t(jobs ? "count.job" : "count.check", { count: total });
   const state = checksVerdict(counts);
   if (state === "failure") return t("checkSummary.someOfAllFailed", { some: counts.get("failure"), all });
   if (state === "running") return t("checkSummary.someOfAllRunning", { some: counts.get("pending"), all });
   if (state === "success") {
     const passed = counts.get("success") ?? 0;
     if (passed < total) return t("checkSummary.passedOfAllPassed", { passed, all });
-    if (total === 1) return gitlab ? t("checkSummary.theJobPassed") : t("checkSummary.theCheckPassed");
+    if (total === 1) return jobs ? t("checkSummary.theJobPassed") : t("checkSummary.theCheckPassed");
     return t("checkSummary.allPassed", { all });
   }
-  if (total === 1) return t(gitlab ? "checkSummary.theJobWasState" : "checkSummary.theCheckWasState", { state: STATE_WORDS[state] });
+  if (total === 1) return t(jobs ? "checkSummary.theJobWasState" : "checkSummary.theCheckWasState", { state: STATE_WORDS[state] });
   return t("checkSummary.allState", { all, state: STATE_WORDS[state] });
 }
 
@@ -56,14 +56,14 @@ function tookToPass(checks: RequestCheck[]): string | null {
  * Running): first what needs looking at (the checks that failed, like "Audio loudness failed",
  * else the ones still running; once they've passed, how many and how long they took, like "All
  * 12 checks passed in 8m 2s"), then, muted, the rest of the counts with the skipped ones.
- * When none ran, the title says they were skipped.
+ * When none ran, the title says they were skipped. `jobs` says jobs, as a site with pipelines does.
  */
-export function riverWords(checks: RequestCheck[], gitlab: boolean): { title: string; detail: string | null } {
+export function riverWords(checks: RequestCheck[], jobs: boolean): { title: string; detail: string | null } {
   const named = (state: RequestCheck["state"]) => checks.filter((check) => check.state === state).map((check) => checkName(check.name));
   const skipped = named(null).length;
   const also = (...parts: (string | null)[]) => [...parts, skipped > 0 ? t("checkSummary.skippedSkipped", { skipped }) : null].filter(Boolean).join(", ") || null;
-  const progress = describeCheckProgress(checks, gitlab);
-  if (!progress) return { title: skipped === 1 ? (gitlab ? t("checkSummary.theJobWasSkipped") : t("checkSummary.theCheckWasSkipped")) : t("checkSummary.allWereSkipped", { all: t(gitlab ? "count.job" : "count.check", { count: skipped }) }), detail: null };
+  const progress = describeCheckProgress(checks, jobs);
+  if (!progress) return { title: skipped === 1 ? (jobs ? t("checkSummary.theJobWasSkipped") : t("checkSummary.theCheckWasSkipped")) : t("checkSummary.allWereSkipped", { all: t(jobs ? "count.job" : "count.check", { count: skipped }) }), detail: null };
   const [failed, running, cancelled] = [named("failure"), named("pending"), named("cancelled")];
   if (failed.length > 0) return { title: t("checkSummary.shortlistFailed", { shortList: shortList(failed) }), detail: also(progress) };
   if (running.length > 0) return { title: t("checkSummary.shortlistAreStillRunning", { count: running.length, shortList: shortList(running) }), detail: also(progress) };

@@ -6,6 +6,7 @@ import { TagIcon } from "./Icons";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { list, t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   repoPath: string;
@@ -24,17 +25,14 @@ export function PushTagsDialog({ repoPath, onCancel, onPush }: Props) {
   const [chosen, setChosen] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    let live = true;
-    tagsToPush(repoPath, null)
-      .then((result) => {
-        if (!live) return;
+    return whileCurrent(
+      tagsToPush(repoPath, null),
+      (result) => {
         setFound(result);
         setChosen(new Set(result.tags.filter((tag) => tag.onRemote).map((tag) => tag.name)));
-      })
-      .catch((e) => live && setError(String(e)));
-    return () => {
-      live = false;
-    };
+      },
+      (e) => setError(String(e)),
+    );
   }, [repoPath]);
 
   const tags = found?.tags ?? [];

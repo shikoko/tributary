@@ -1,7 +1,12 @@
-// The smoke test: The sidebar, a new branch from a label, hiding branches, the scrollbar marks, hover cards, lanes, About, the View panel and where the labels go.
+// The smoke test: The sidebar, a new branch from a label, hiding branches, hover cards, lanes, About and the View panel, the marks beside the scrollbar (graph/marks.mjs), where the labels go (graph/labels.mjs), the way back to the top (graph/top.mjs), and what stays put when branches go (graph/place.mjs).
 import { execFileSync } from "node:child_process";
+import labels from "./graph/labels.mjs";
+import marks from "./graph/marks.mjs";
+import place from "./graph/place.mjs";
+import top from "./graph/top.mjs";
 
-export default async function ({ demos, page, preview, step, accessible, expect, row, openNotebook }) {
+export default async function (context) {
+  const { demos, page, step, accessible, expect, row, openNotebook } = context;
   // origin's branches, as a fetch brings them.
   execFileSync("git", ["-C", demos.notebook, "fetch", "--quiet"]);
   await openNotebook();
@@ -94,7 +99,7 @@ export default async function ({ demos, page, preview, step, accessible, expect,
     await page.locator(".commit-row .ref-pill", { hasText: "feature/themes" }).first().click({ button: "right" });
     await menu.waitFor({ timeout: 5000 });
     const branchTop = await labels(menu);
-    for (const label of ["Merge into main", "Show and hide", "Rename, protect or delete"]) {
+    for (const label of ["Merge or rebase", "Show and hide", "Rename, protect or delete"]) {
       expect(branchTop.includes(label), `the branch's menu has no "${label}": ${branchTop.join(", ")}`);
     }
     for (const label of ["Rename feature/themes…", "Delete feature/themes…", "Hide feature/themes"]) {
@@ -126,6 +131,117 @@ export default async function ({ demos, page, preview, step, accessible, expect,
     await page.locator(".commit-row.selected").waitFor({ state: "detached", timeout: 5000 });
   });
 
+  await step("keeps a menu's highlight where the arrow keys put it, when the app refreshes behind it", async () => {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args], { encoding: "utf8" });
+    const menu = page.locator(".context-menu").first();
+    const focused = () => page.evaluate(() => document.activeElement?.closest(".menu-item")?.querySelector(".menu-label")?.textContent ?? "nothing");
+    const made = page.locator(".sidebar .sidebar-name", { hasText: /^made-elsewhere$/ });
+    /** Reads the repository again, as when the window gets the focus, until the new branch is there (or gone). */
+    const refreshed = async (count) => {
+      for (let tries = 0; tries < 30 && (await made.count()) !== count; tries++) {
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await page.waitForTimeout(500);
+      }
+      expect((await made.count()) === count, `the sidebar shows ${await made.count()} of the branch made outside, not ${count}`);
+    };
+    await page.locator(".commit-row .ref-pill", { hasText: "feature/themes" }).first().click({ button: "right" });
+    await menu.waitFor({ timeout: 5000 });
+    try {
+      // Down to a group, and the app reads a branch made outside it.
+      await page.keyboard.press("ArrowDown");
+      const first = await focused();
+      await page.keyboard.press("s");
+      expect((await focused()) === "Show and hide" && first !== "Show and hide", `"s" went from "${first}" to "${await focused()}"`);
+      git("branch", "made-elsewhere");
+      await refreshed(1);
+      expect((await focused()) === "Show and hide", `a refresh moved the highlight to "${await focused()}"`);
+      // The same inside the group's own menu.
+      await page.keyboard.press("ArrowRight");
+      const top = await focused();
+      await page.keyboard.press("ArrowDown");
+      const inside = await focused();
+      expect(top !== inside && inside !== "nothing", `↓ in the group went from "${top}" to "${inside}"`);
+      git("branch", "-D", "made-elsewhere");
+      await refreshed(0);
+      expect((await focused()) === inside, `a refresh moved the highlight from "${inside}" to "${await focused()}"`);
+      await page.keyboard.press("ArrowLeft");
+      expect((await focused()) === "Show and hide", `← put the focus on "${await focused()}"`);
+    } finally {
+      if (git("branch", "--list", "made-elsewhere")) git("branch", "-D", "made-elsewhere");
+      for (let tries = 0; tries < 3 && (await menu.count()) > 0; tries++) await page.keyboard.press("Escape");
+    }
+    await menu.waitFor({ state: "detached", timeout: 5000 });
+    await page.mouse.move(10, 10);
+    const close = page.getByRole("button", { name: "Close details" });
+    if (await close.count()) await close.click();
+    await page.locator(".commit-row.selected").waitFor({ state: "detached", timeout: 5000 });
+  });
+
+  await step("marks a protected branch with a shield wherever it's shown, until it isn't protected", async () => {
+    const says = (name) => `${name} is protected: it can't be deleted, and rewriting it needs its name typed`;
+    const menu = page.locator(".context-menu").first();
+    const row = (name) => page.locator(".sidebar .sidebar-item", { has: page.locator(".sidebar-name", { hasText: new RegExp(`^${name}$`) }) }).first();
+    const shieldIn = (name) => row(name).locator(".sidebar-icon[title*='is protected']");
+    const label = page.locator(".commit-row .ref-pill.branch", { hasText: "feature/themes" }).first();
+    const hint = () => label.evaluate((element) => element.getAttribute("title") ?? element.getAttribute("data-hint") ?? "");
+    /** Picks one of the items about protecting a branch, from its row in the sidebar. */
+    const pick = async (name, item) => {
+      await row(name).click({ button: "right" });
+      await menu.locator(".menu-item", { hasText: /^Rename, protect or delete/ }).click();
+      await page.getByRole("menuitem", { name: item, exact: true }).click();
+      await menu.waitFor({ state: "detached", timeout: 5000 });
+    };
+
+    // main is protected from the start: in the sidebar, the toolbar and the status bar.
+    expect((await shieldIn("main").getAttribute("title")) === says("main"), "main has no shield in the sidebar");
+    for (const where of [".head-chip", ".status-item.strong"]) {
+      const title = (await page.locator(where).first().getAttribute("title")) ?? "";
+      expect(title.endsWith(says("main")), `${where} says "${title}"`);
+    }
+    // feature/themes isn't, until it's protected: then its row and its label say so.
+    expect((await shieldIn("themes").count()) === 0, "feature/themes has a shield before it's protected");
+    expect(!(await hint()).includes("protected"), `feature/themes's label says "${await hint()}"`);
+    await pick("themes", "Protect feature/themes");
+    await shieldIn("themes").waitFor({ timeout: 5000 });
+    expect((await hint()).includes(says("feature/themes")), `feature/themes's label says "${await hint()}"`);
+
+    // Its menu says it first, and the keyboard goes past that to what can be picked.
+    await row("themes").click({ button: "right" });
+    const note = menu.locator(".menu-note");
+    await note.waitFor({ timeout: 5000 });
+    const words = await note.locator(".menu-text > span").allTextContents();
+    expect(words[0] === "feature/themes is protected" && words[1].startsWith("Can't be deleted."), `the menu starts with "${words.join(" / ")}"`);
+    const [above, first] = [await note.boundingBox(), await menu.locator(".menu-item").first().boundingBox()];
+    expect(above.y + above.height <= first.y, "the note isn't above the menu's items");
+    // A longer caption, as Russian's is, takes a second line rather than widen the menu.
+    const caption = await note.locator(".menu-detail").evaluate((element) => {
+      const said = element.textContent;
+      const sizes = [said, `${said} ${said}`].map((text) => {
+        element.textContent = text;
+        const { width, height } = element.getBoundingClientRect();
+        return { width, height };
+      });
+      element.textContent = said;
+      return sizes;
+    });
+    expect(caption[0].height < 12 && caption[1].height > 20 && caption[1].width <= 380, `the note's caption is ${JSON.stringify(caption)}`);
+    await accessible("a protected branch's menu", page, { within: ".context-menu" });
+    await page.keyboard.press("ArrowDown");
+    const at = await page.evaluate(() => document.activeElement?.querySelector(".menu-label")?.textContent ?? "");
+    expect(at === "Check out feature/themes", `↓ went to "${at}"`);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached", timeout: 5000 });
+
+    // And back.
+    await pick("themes", "Unprotect feature/themes");
+    await shieldIn("themes").waitFor({ state: "detached", timeout: 5000 });
+    expect(!(await hint()).includes("protected"), `unprotected, feature/themes's label says "${await hint()}"`);
+    await page.mouse.move(10, 10);
+    const close = page.getByRole("button", { name: "Close details" });
+    if (await close.count()) await close.click();
+    await page.locator(".commit-row.selected").waitFor({ state: "detached", timeout: 5000 });
+  });
+
   await step("hides a branch, then shows everything again", async () => {
     const themes = page.locator(".sidebar-item", { hasText: /^themes/ }).first();
     // Its eye shows on hover or keyboard focus. Focus keeps it shown while the click scrolls
@@ -138,36 +254,7 @@ export default async function ({ demos, page, preview, step, accessible, expect,
     await page.locator(".ref-pill", { hasText: "feature/themes" }).first().waitFor({ timeout: 10_000 });
   });
 
-  await step("says what a mark beside the scrollbar is, and lights it up", async () => {
-    // The marks, from their canvas: the middle of each run of painted rows.
-    const strip = await page.evaluate(() => {
-      const canvas = document.querySelector(".list-markers");
-      const box = canvas.getBoundingClientRect();
-      const data = canvas.getContext("2d").getImageData(Math.floor(canvas.width / 2), 0, 1, canvas.height).data;
-      const marks = [];
-      for (let y = 0, start = -1; y <= canvas.height; y++) {
-        const painted = y < canvas.height && data[y * 4 + 3] > 0;
-        if (painted && start < 0) start = y;
-        if (!painted && start >= 0) {
-          marks.push(((start + y) / 2) * (box.height / canvas.height));
-          start = -1;
-        }
-      }
-      return { x: box.left + box.width / 2, top: box.top, marks };
-    });
-    expect(strip.marks.length > 0, "no marks beside the scrollbar");
-    await page.mouse.move(strip.x, strip.top + strip.marks[0]);
-    const card = page.locator(".mark-card");
-    await card.locator(".mark-entry-name").first().waitFor({ timeout: 5000 });
-    expect((await page.locator(".mark-glow").count()) > 0, "the mark doesn't light up");
-    expect((await card.locator(".mark-entry-summary").count()) > 0, "the card doesn't say which commit");
-    // The row under the pointer doesn't show its preview over the card.
-    await page.mouse.move(strip.x, strip.top + strip.marks[0] + 1);
-    await page.waitForTimeout(900);
-    expect((await page.locator(".commit-preview").count()) === 0, "a row's preview opened over the mark's card");
-    await page.mouse.move(strip.x - 300, strip.top + 200);
-    await card.waitFor({ state: "detached", timeout: 5000 });
-  });
+  await marks(context);
 
   await step("says what a branch's label is in the row's hover card, not in a tooltip as well", async () => {
     const label = page.locator(".commit-row .ref-pill.branch").first();
@@ -289,72 +376,11 @@ export default async function ({ demos, page, preview, step, accessible, expect,
     await panel.waitFor({ state: "detached", timeout: 5000 });
   });
 
-  await step("puts the branch labels beside the message, and back in their column", async () => {
-    const list = page.locator(".commit-list");
-    const heading = page.locator(".list-header .refs-heading");
-    const messageWidth = () => page.locator(".list-header .message-heading").evaluate((element) => element.getBoundingClientRect().width);
-    const before = await messageWidth();
-    // From the View panel: the column goes, and its width is the messages'.
-    await page.getByRole("button", { name: "View options" }).click();
-    const panel = page.locator(".view-panel");
-    await panel.getByRole("button", { name: "Beside the message" }).click();
-    await heading.waitFor({ state: "detached", timeout: 5000 });
-    expect((await list.locator(".refs-cell").count()) === 0, "the rows still have a branch and tag column");
-    await page.waitForTimeout(400);
-    const wider = (await messageWidth()) - before;
-    expect(wider > 100, `the messages are only ${wider}px wider without the column`);
-    await accessible("the View panel, with the labels beside the message");
-    await page.keyboard.press("Escape");
-    await panel.waitFor({ state: "detached", timeout: 5000 });
-    // The checked-out branch's label: first in its message's cell, before the message, joined
-    // to its commit's node by a line across the graph that ends where the label starts.
-    const head = page.locator(".commit-row", { has: page.locator(".message-labels .ref-pill.current") }).first();
-    await head.waitFor({ timeout: 5000 });
-    const place = await head.evaluate((element) => {
-      const cell = element.querySelector(".description");
-      const label = cell.querySelector(".message-labels").getBoundingClientRect();
-      const summary = cell.querySelector(".summary").getBoundingClientRect();
-      const line = element.querySelector(".ref-connector").getBoundingClientRect();
-      const node = element.querySelector(".graph-node")?.getBoundingClientRect() ?? null;
-      return { first: cell.firstElementChild?.classList.contains("message-labels"), label, summary, line, node };
-    });
-    expect(place.first, "the label isn't first in the message's cell");
-    expect(place.label.right <= place.summary.left, `the label (to ${place.label.right}px) runs into the message (from ${place.summary.left}px)`);
-    expect(Math.abs(place.line.right - place.label.left) <= 1, `the line ends at ${place.line.right}px, not at the label (${place.label.left}px)`);
-    if (place.node) expect(place.line.left <= place.node.right && place.line.left >= place.node.left, `the line starts at ${place.line.left}px, not under the node (${place.node.left} to ${place.node.right}px)`);
-    await accessible("the commit list, with the labels beside the message");
-    // Pointed at, a label beside the message lights up its branch's lanes, as in the column.
-    await head.locator(".message-labels .ref-pill.current").hover();
-    await page.locator(".commit-list.lane-lit").waitFor({ timeout: 5000 });
-    await page.mouse.move(5, 5);
-    await page.locator(".commit-list.lane-lit").waitFor({ state: "detached", timeout: 5000 });
-    // A long name loses its folders first, and doesn't push the message out of the row.
-    const themes = row("High-contrast theme");
-    expect((await themes.locator(".message-labels .ref-name").innerText()).includes("themes"), "feature/themes' label isn't beside its message");
-    // Back from the column headings' menu, which says where they are.
-    await page.locator(".list-header .message-heading").click({ button: "right" });
-    const besideItem = page.getByRole("menuitemcheckbox", { name: "Branch labels beside the message" });
-    expect((await besideItem.getAttribute("aria-checked")) === "true", "the headings' menu doesn't say the labels are beside the message");
-    await page.getByRole("menuitemcheckbox", { name: "Branch labels in a column" }).click();
-    await heading.waitFor({ timeout: 5000 });
-    expect((await list.locator(".message-labels").count()) === 0, "labels are still beside the messages");
-    // And from the command palette, then back in Settings → Commit list.
-    await page.keyboard.press("Control+k");
-    const palette = page.getByRole("dialog", { name: "Commands" });
-    await palette.locator("input").fill("branch labels beside");
-    await palette.locator("li", { hasText: "Branch labels beside the message" }).first().waitFor({ timeout: 5000 });
-    await page.keyboard.press("Enter");
-    await heading.waitFor({ state: "detached", timeout: 5000 });
-    await page.keyboard.press("Control+,");
-    const settings = page.locator(".dialog", { hasText: "Settings" }).first();
-    await settings.locator(".settings-nav").getByText("Commit list").click();
-    const select = settings.getByRole("combobox", { name: "Branch labels" });
-    expect((await select.inputValue()) === "message", `Settings says the labels are ${await select.inputValue()}`);
-    await select.selectOption("column");
-    await page.keyboard.press("Escape");
-    await settings.waitFor({ state: "detached", timeout: 5000 });
-    await heading.waitFor({ timeout: 5000 });
-  });
+  await labels(context);
+
+  await top(context);
+
+  await place(context);
 
   await step("shows a branch's whole name in the commit's details, as wide as the panel", async () => {
     const name = "feature/themes-high-contrast-for-the-night-shift";

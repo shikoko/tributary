@@ -1,0 +1,44 @@
+name: Issue reply pictures
+
+# Pictures for replies on issues are kept on the issue-replies branch, in a folder for each
+# issue (123/), and replies link to them by commit
+# (https://github.com/shikoko/tributary/raw/<sha>/123/<name>.png), so a link keeps working
+# once its file is gone from the branch. Every Monday this removes the folders of issues
+# closed more than 7 days ago, so the branch only holds what open and recent issues show. A
+# folder that a reply links to by branch name instead is kept, with a warning, as removing it
+# would break that link (.github/scripts/issue-reply-pictures.mjs).
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: read
+
+concurrency:
+  group: issue-reply-pictures
+
+jobs:
+  prune:
+    name: Remove the pictures of closed issues
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - uses: actions/checkout@v7
+        with:
+          ref: issue-replies
+          path: pictures
+
+      - name: Remove the pictures of issues closed over a week ago
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git -C pictures config user.name "github-actions[bot]"
+          git -C pictures config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node .github/scripts/issue-reply-pictures.mjs pictures

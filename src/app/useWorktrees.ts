@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { worktrees, type RepoSnapshot, type Worktree } from "../api";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** The open repository's working trees, read again whenever the repository is reloaded. */
 export function useWorktrees(snapshot: RepoSnapshot | null): Worktree[] {
@@ -7,13 +8,7 @@ export function useWorktrees(snapshot: RepoSnapshot | null): Worktree[] {
   const path = snapshot && !snapshot.bare ? snapshot.path : null;
   useEffect(() => {
     if (!path) return;
-    let live = true;
-    worktrees(path)
-      .then((list) => live && setFound({ path, list }))
-      .catch(() => live && setFound({ path, list: [] }));
-    return () => {
-      live = false;
-    };
+    return whileCurrent(worktrees(path), (list) => setFound({ path, list }), () => setFound({ path, list: [] }));
   }, [path, snapshot]);
   return found && found.path === path ? found.list : [];
 }

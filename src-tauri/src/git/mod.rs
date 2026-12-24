@@ -3,27 +3,30 @@
 
 mod activity;
 pub mod askpass;
+mod busy;
 mod credentials;
 pub mod install;
 pub mod lfs_progress;
 mod progress;
+mod running;
+mod turns;
 pub(crate) mod wsl;
 
-use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Condvar, LazyLock, Mutex};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Instant, SystemTime};
 
 use self::activity::record;
 use crate::error::{Error, Result};
 
 pub(crate) use activity::without_credentials;
 pub use activity::{LogEntry, activity, on_activity};
+pub use busy::working;
+pub(crate) use busy::{Working, refreshed_index, refreshing_index, use_index};
 pub(crate) use credentials::Credential;
-pub use progress::{ExpectedFiles, FileCount, NamedSize, Progress, cancel, parse_progress};
+pub use progress::{ExpectedFiles, FileCount, NamedSize, Progress, parse_progress};
+pub use running::cancel;
 
 /// The `git` executable, run inside one working tree.
 #[derive(Clone)]
@@ -63,8 +66,10 @@ impl Git {
 
     /// The user's git, to run in `workdir`: the one found before (see [`install`], which
     /// knows where to look, and never runs Apple's placeholder git). For a repository inside
-    /// WSL, the git installed there (Windows' own when it has none).
+    /// WSL, the git installed there (Windows' own when it has none), also when `workdir` is
+    /// a link that leads there.
     pub(crate) fn find(workdir: PathBuf) -> Result<Self, Error> {
+        let workdir = wsl::through_link(&workdir).unwrap_or(workdir);
         let inside = match wsl::inside(&workdir) {
             Some(Ok(inside)) => Some(inside),
             Some(Err(distro)) if install::executable().is_none() => {
@@ -76,12 +81,7 @@ impl Git {
             _ => None,
         };
         if let Some(inside) = inside {
-            return Ok(Git {
-                executable: PathBuf::from("git"),
-                workdir,
-                background: false,
-                wsl: Some(inside),
-            });
+            return Ok(Self::inside(inside, workdir));
         }
         let executable = install::executable()
             .ok_or("This needs git, which wasn't found. Install it from https://git-scm.com and try again.")?;
@@ -93,9 +93,29 @@ impl Git {
         })
     }
 
+    /// The git of the WSL distribution `workdir` is in, when it's in one that has git.
+    pub(crate) fn inside_wsl(workdir: &Path) -> Option<Self> {
+        let inside = wsl::inside(workdir)?.ok()?;
+        Some(Self::inside(inside, workdir.to_owned()))
+    }
+
+    fn inside(inside: wsl::Inside, workdir: PathBuf) -> Self {
+        Git {
+            executable: PathBuf::from("git"),
+            workdir,
+            background: false,
+            wsl: Some(inside),
+        }
+    }
+
     /// git with `args`, in the working tree, with `env` set.
     fn command(&self, args: &[&str], env: &[(&str, &str)]) -> Command {
         let mut git = command(&self.executable);
+        if self.background {
+            // `git status` and `git diff` write a fresher index when they can, and hold its
+            // lock meanwhile: a git someone runs at that moment would fail.
+            git.env("GIT_OPTIONAL_LOCKS", "0");
+        }
         git.arg("-C");
         match &self.wsl {
             Some(inside) => git.arg(&inside.location.path),
@@ -141,7 +161,7 @@ impl Git {
     /// variable: for a repository inside WSL, the path there.
     pub(crate) fn path_arg(&self, path: &Path) -> Result<String> {
         match &self.wsl {
-            Some(inside) => inside.distro.linux_path(path).ok_or_else(|| {
+            Some(inside) => inside.linux_path(path).ok_or_else(|| {
                 Error::from(format!(
                     "{} can't be reached from {}, where this repository's git runs.",
                     path.display(),
@@ -180,7 +200,7 @@ impl Git {
     /// `git merge-tree`, where 1 means "it conflicts"): the code and what it printed.
     /// Only failing to run git at all is an error.
     pub(crate) fn run_status(&self, args: &[&str]) -> Result<(Option<i32>, String)> {
-        self.wait_for_index();
+        let _index = self.use_index();
         let _working = Working::start();
         let (started, took) = (SystemTime::now(), Instant::now());
         let env: Vec<(&str, &str)> = [("GIT_TERMINAL_PROMPT", "0")]
@@ -205,8 +225,14 @@ impl Git {
         args: &[&str],
         env: &[(&str, &str)],
     ) -> Result<String, Error> {
-        self.wait_for_index();
         let _working = Working::start();
+        let _turn = self.take_turn(args, &|| false);
+        turns::again_if_overtaken(args, || self.run_once(args, env))
+    }
+
+    /// [`Git::run_with_env`], once its turn has come.
+    fn run_once(&self, args: &[&str], env: &[(&str, &str)]) -> Result<String, Error> {
+        let _index = self.use_index();
         let (started, took) = (SystemTime::now(), Instant::now());
         // What someone asked for may ask them for a password (`env` can say otherwise).
         let prompts = askpass::Prompts::start(self, args);
@@ -396,95 +422,6 @@ pub(super) fn error_message(
     activity::without_credentials(&message)
 }
 
-/// The working trees whose index is being refreshed in the background (see
-/// `repo::status`), and a way to wait until that's done.
-static REFRESHING: LazyLock<(Mutex<HashSet<PathBuf>>, Condvar)> = LazyLock::new(Default::default);
-
-/// The same folder however it's written (a symlinked temporary folder, say).
-fn same_folder(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_owned())
-}
-
-/// While this lives, a working tree's index is being refreshed in the background.
-pub(crate) struct RefreshingIndex(PathBuf);
-
-/// Mark `workdir`'s index as being refreshed in the background, so the git commands
-/// someone asked for there wait for it instead of failing on the index's lock. None when
-/// a refresh is under way there already.
-pub(crate) fn refreshing_index(workdir: &Path) -> Option<RefreshingIndex> {
-    let folder = same_folder(workdir);
-    let inserted = REFRESHING
-        .0
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(folder.clone());
-    // Made only when it's this refresh's to end: one made and dropped here would end the
-    // refresh under way (and, while the lock is held, never get it).
-    inserted.then(|| RefreshingIndex(folder))
-}
-
-impl Drop for RefreshingIndex {
-    fn drop(&mut self) {
-        let (refreshing, done) = &*REFRESHING;
-        refreshing
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&self.0);
-        done.notify_all();
-    }
-}
-
-impl Git {
-    /// Before a command someone asked for: wait (ten seconds at most) for a background
-    /// refresh of this working tree's index, which holds the index's lock while it writes.
-    fn wait_for_index(&self) {
-        if self.background {
-            return;
-        }
-        let (refreshing, done) = &*REFRESHING;
-        let mut refreshing = refreshing.lock().unwrap_or_else(|e| e.into_inner());
-        if refreshing.is_empty() {
-            return;
-        }
-        let folder = same_folder(&self.workdir);
-        let until = Instant::now() + Duration::from_secs(10);
-        while refreshing.contains(&folder) {
-            let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return;
-            }
-            refreshing = done
-                .wait_timeout(refreshing, left)
-                .unwrap_or_else(|e| e.into_inner())
-                .0;
-        }
-    }
-}
-
-/// How many git commands are running, so an update can wait until none are.
-static WORKING: AtomicUsize = AtomicUsize::new(0);
-
-/// Counts a git command as running until it's dropped.
-pub(crate) struct Working;
-
-impl Working {
-    pub(crate) fn start() -> Working {
-        WORKING.fetch_add(1, Ordering::SeqCst);
-        Working
-    }
-}
-
-impl Drop for Working {
-    fn drop(&mut self) {
-        WORKING.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
-/// Whether any git command is running, in any repository.
-pub fn working() -> bool {
-    WORKING.load(Ordering::SeqCst) > 0
-}
-
 /// For work nobody asked for, like looking up a stored sign-in or a background fetch: never
 /// ask the user anything. Every command already has git's terminal prompt off; this also
 /// keeps its password window closed (an empty `GIT_ASKPASS` stops git from falling back to
@@ -518,187 +455,4 @@ pub(crate) fn command(executable: &Path) -> Command {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn asks_git_for_its_messages_in_english() {
-        let command = command(Path::new("git"));
-        let language = command
-            .get_envs()
-            .find(|(name, _)| *name == "LANGUAGE")
-            .and_then(|(_, value)| value);
-        assert_eq!(language, Some(std::ffi::OsStr::new("en")));
-    }
-
-    #[test]
-    fn gives_git_the_path_programs_are_found_on() {
-        let command = command(Path::new("git"));
-        let path = command
-            .get_envs()
-            .find(|(name, _)| *name == "PATH")
-            .and_then(|(_, value)| value)
-            .map(std::ffi::OsStr::to_owned);
-        assert_eq!(path, crate::host::search_path());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn quiet_work_never_opens_git_s_password_window() {
-        use std::io::Write;
-        use std::os::unix::fs::PermissionsExt;
-        let folder = std::env::temp_dir().join(format!("tributary-askpass-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        // A password window that leaves a mark when git opens it, and answers "rosa", set
-        // up as KDE sets up ksshaskpass (through SSH_ASKPASS, which git falls back to).
-        let mark = folder.join("asked");
-        let askpass = folder.join("askpass.sh");
-        std::fs::write(
-            &askpass,
-            format!("#!/bin/sh\ntouch '{}'\necho rosa\n", mark.display()),
-        )
-        .unwrap();
-        std::fs::set_permissions(&askpass, std::fs::Permissions::from_mode(0o755)).unwrap();
-        // `git credential fill` with no credential helper, so git has to ask.
-        let fill = |quiet: &[(&str, &str)]| {
-            let mut child = command(Path::new("git"))
-                .args(["-c", "credential.helper=", "credential", "fill"])
-                .env_remove("GIT_ASKPASS")
-                .env("SSH_ASKPASS", &askpass)
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .envs(quiet.iter().copied())
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()
-                .unwrap();
-            let mut stdin = child.stdin.take().unwrap();
-            stdin
-                .write_all(b"protocol=https\nhost=example.com\n\n")
-                .unwrap();
-            drop(stdin);
-            String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).into_owned()
-        };
-
-        // Without it, git opens the password window.
-        assert!(fill(&[]).contains("username=rosa"));
-        assert!(mark.exists(), "git didn't open the password window");
-        // With it, it never does, and gives up instead.
-        std::fs::remove_file(&mark).unwrap();
-        assert!(!fill(&QUIET).contains("username"));
-        assert!(!mark.exists(), "quiet work opened the password window");
-        let _ = std::fs::remove_dir_all(&folder);
-
-        // Background work is quiet; what someone asked for may still ask them.
-        let git = Git {
-            executable: PathBuf::from("git"),
-            wsl: None,
-            workdir: folder,
-            background: false,
-        };
-        assert!(git.quiet().is_empty());
-        assert_eq!(git.in_background().quiet(), &QUIET);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn quiet_work_never_opens_git_credential_manager_s_window() {
-        use std::io::Write;
-        use std::os::unix::fs::PermissionsExt;
-        let folder = std::env::temp_dir().join(format!("tributary-gcm-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        // A credential helper that behaves as Git Credential Manager did for GitLab before
-        // 2.1: it opens its sign-in window (leaving a mark) unless told to open no windows,
-        // whatever GCM_INTERACTIVE says.
-        let mark = folder.join("asked");
-        let helper = folder.join("helper.sh");
-        std::fs::write(
-            &helper,
-            format!(
-                "#!/bin/sh\n[ \"$1\" = get ] || exit 0\ncat > /dev/null\n\
-                 [ \"$GCM_GUI_PROMPT\" = false ] && exit 0\n\
-                 touch '{}'\necho username=sam\necho password=token\n",
-                mark.display()
-            ),
-        )
-        .unwrap();
-        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let fill = |quiet: &[(&str, &str)]| {
-            let mut child = command(Path::new("git"))
-                .args([
-                    "-c",
-                    "credential.helper=",
-                    "-c",
-                    &format!("credential.helper={}", helper.display()),
-                    "credential",
-                    "fill",
-                ])
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .envs(quiet.iter().copied())
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()
-                .unwrap();
-            let mut stdin = child.stdin.take().unwrap();
-            stdin
-                .write_all(b"protocol=https\nhost=gitlab.com\n\n")
-                .unwrap();
-            drop(stdin);
-            String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).into_owned()
-        };
-
-        // Asked for, the window opens.
-        assert!(fill(&[]).contains("password=token"));
-        assert!(mark.exists(), "the helper didn't open its window");
-        // Quietly, it doesn't, and there's no sign-in.
-        std::fs::remove_file(&mark).unwrap();
-        assert!(!fill(&QUIET).contains("password"));
-        assert!(
-            !mark.exists(),
-            "quiet work opened Git Credential Manager's window"
-        );
-        let _ = std::fs::remove_dir_all(&folder);
-    }
-
-    #[test]
-    fn waits_for_a_background_refresh_of_the_index() {
-        let folder = std::env::temp_dir().join(format!("tributary-refresh-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let refreshing = refreshing_index(&folder).unwrap();
-        assert!(
-            refreshing_index(&folder).is_none(),
-            "two refreshes of one index at once"
-        );
-
-        // A command someone asked for waits until the refresh is done.
-        let git = Git {
-            executable: PathBuf::from("git"),
-            wsl: None,
-            workdir: folder.clone(),
-            background: false,
-        };
-        let started = Instant::now();
-        let release = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            drop(refreshing);
-        });
-        git.wait_for_index();
-        assert!(started.elapsed() >= Duration::from_millis(250));
-        release.join().unwrap();
-
-        // Background work doesn't wait, and neither does another repository.
-        let _refreshing = refreshing_index(&folder).unwrap();
-        let started = Instant::now();
-        git.in_background().wait_for_index();
-        Git {
-            workdir: folder.join("elsewhere"),
-            ..git.clone()
-        }
-        .wait_for_index();
-        assert!(started.elapsed() < Duration::from_millis(200));
-        let _ = std::fs::remove_dir_all(&folder);
-    }
-}
+mod tests;

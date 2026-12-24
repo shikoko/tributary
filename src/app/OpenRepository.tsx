@@ -49,7 +49,7 @@ export interface OpenRepository {
 
 export const OpenRepositoryContext = createContext<OpenRepository | null>(null);
 
-/** The open repository, from RepositoryView. */
+/** The open repository, from RepositoryView (useRepositoryView makes it). */
 export function useOpenRepository(): OpenRepository {
   const repository = useContext(OpenRepositoryContext);
   if (!repository) throw new Error("useOpenRepository is only for what's shown over a repository.");

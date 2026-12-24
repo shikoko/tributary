@@ -20,6 +20,7 @@ pub mod codeowners;
 pub mod commands;
 mod conditional;
 pub mod custom_commands;
+mod data_folder;
 pub mod diagnostics;
 pub mod error;
 pub mod forgejo;
@@ -38,19 +39,27 @@ pub mod repo;
 pub mod repo_account;
 pub mod requests;
 pub mod reviews;
+pub mod said;
 pub mod settings_repo;
 pub mod since;
+mod site;
 mod spelling;
 pub mod textures;
+pub mod theme_files;
 pub mod unreal;
 pub mod updates;
 pub mod watch;
+mod web_content;
 mod window_place;
 
 use tauri::Emitter;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // A panic is noted in the problems log (once the app knows its log folder).
+    problems::note_panics();
+    let mut context = tauri::generate_context!();
+    let data_folder = data_folder::use_if_there(context.config_mut());
     // The PATH for git and what it runs is worked out while the window opens: on a Mac it
     // asks the login shell, which can take a moment (see `host`).
     std::thread::spawn(|| {
@@ -62,19 +71,14 @@ pub fn run() {
     // the new copy hands its folders to the running one and quits. It's the first plugin, so
     // the new copy does nothing else first.
     let builder =
-        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            open_folder::another_start(app, args);
+        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            open_folder::another_start(app, args, &cwd);
         }));
-    // On macOS, WebKit's web content process can stop (out of memory, or a crash in WebKit),
-    // which empties the window. Like Tauri does by default, it's loaded again, and also noted
-    // in the problems log, said once it's back, and left alone if it keeps happening.
+    // The window is loaded again when its web content process stops, which empties it. On Linux
+    // and Windows, `web_content::watch` listens for it, once there's a window.
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(|webview| {
-        if problems::web_content_stopped()
-            && let Err(error) = webview.reload()
-        {
-            problems::note(&format!("couldn't load the window again: {error}"));
-        }
+        web_content::stopped(None, || webview.reload());
     });
     let app = builder
         .plugin(tauri_plugin_dialog::init())
@@ -84,7 +88,7 @@ pub fn run() {
         .plugin(window_place::plugin())
         .manage(updates::Pending::default())
         .manage(watch::Watching::default())
-        .setup(|app| {
+        .setup(move |app| {
             // The window goes back where it was (its display, place and size), and shows.
             window_place::restore(app.handle());
             let handle = app.handle().clone();
@@ -110,12 +114,17 @@ pub fn run() {
             });
             app_icon::restore(app.handle());
             spelling::turn_on(app.handle());
+            #[cfg(not(target_os = "macos"))]
+            web_content::watch(app.handle());
             // The version it was built as (a release's, not Cargo.toml's), for the log and
             // Diagnostics.
             diagnostics::set_app_version(app.package_info().version.to_string());
             // What goes wrong in the window is kept in a small log in the app's log folder.
             if let Ok(folder) = tauri::Manager::path(app).app_log_dir() {
                 problems::keep_in(folder);
+                if let Err(problem) = &data_folder {
+                    problems::note(problem);
+                }
                 // Crash reports from before this start (the window going blank last time).
                 std::thread::spawn(problems::save_crash_reports);
             }
@@ -126,12 +135,20 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(commands::handler())
-        .build(tauri::generate_context!());
+        .build(context);
     match app {
         Ok(app) => app.run(|app, event| {
             // A downloaded update that wasn't restarted for is installed as Tributary quits.
             if let tauri::RunEvent::Exit = event {
                 updates::install_on_quit(app);
+            }
+            // A Mac doesn't start the app with the file that was double-clicked: it tells it,
+            // as it starts or while it's running.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                let files = urls.iter().filter_map(|url| url.to_file_path().ok());
+                theme_files::ask_now(app, files.collect());
+                open_folder::come_forward(app);
             }
         }),
         // Nothing to show a window with: say why on the console, as the process ends.

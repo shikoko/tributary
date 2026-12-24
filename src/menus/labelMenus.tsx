@@ -2,13 +2,15 @@
 import type { Action, AppError, CommitRow } from "../api";
 import { branchesTracking, branchUpdate } from "../lib/branchUpdate";
 import { copyText } from "../lib/clipboard";
+import { protectedName } from "../lib/protectedBranches";
 import { copyWords, destinationWords } from "../lib/pushDestinations";
 import { labelledRows, type RefEntry, type RefPill } from "../lib/refs";
 import type { MenuItem } from "../components/ContextMenu";
 import {
   BranchIcon,
   BranchPlusIcon,
-  LockIcon,
+  BroomIcon,
+  ShieldIcon,
   CloudIcon,
   EyeIcon,
   FolderIcon,
@@ -25,7 +27,7 @@ import {
   NotesIcon } from "../components/Icons";
 import { worktreeOf, splitRemoteBranch, headSide, canResetTo, type MenuContext } from "./context";
 import { customCommandItems } from "./customCommandItems";
-import { group, sections } from "./groups";
+import { group, noted, sections } from "./groups";
 import { mergeItems, visibilityItems, webItems } from "./shared";
 import { stashMenu } from "./commitMenus";
 import { checkedOutItems } from "./moveItems";
@@ -161,8 +163,8 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
           },
         ]
       : [];
-  /** Merging it into the checked-out branch, or moving that branch to it. */
-  const mergeInto = (items: MenuItem[]) => group(t("labelMenus.mergeIntoValue", { value: snapshot.headBranch ?? "HEAD" }), <MergeIcon />, items);
+  /** Merging it into the checked-out branch, rebasing that branch onto it, or moving that branch to it. */
+  const mergeOrRebase = (items: MenuItem[]) => group(t("common.mergeOrRebase"), <MergeIcon />, items);
   /** Highlighting it, and showing, hiding or pinning it. */
   const showAndHide = (items: MenuItem[]) => group(t("labelMenus.showAndHide"), <EyeIcon />, items);
   if (pill.kind === "tag") {
@@ -179,7 +181,7 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
         newBranch,
       ],
       [
-        ...mergeInto([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset]),
+        ...mergeOrRebase([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset]),
         ...compare,
         {
           label: t("labelMenus.releaseNotesForPillname", { pillName: pill.name }),
@@ -263,14 +265,20 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
       },
       {
         label: ctx.protectedBranches.includes(pill.name) ? t("labelMenus.unprotectPillname", { pillName: pill.name }) : t("labelMenus.protectPillname", { pillName: pill.name }),
-        icon: <LockIcon />,
+        icon: <ShieldIcon />,
         onSelect: () => ctx.toggleProtected(pill.name),
+      },
+      {
+        label: t("labelMenus.deleteBranchesMergedIntoPillname", { pillName: pill.name }),
+        icon: <BroomIcon />,
+        separated: true,
+        disabled: !canChange,
+        onSelect: () => ctx.open({ kind: "prune", into: pill.name }),
       },
       {
         label: ctx.protectedBranches.includes(pill.name) ? t("labelMenus.deletePillnameProtected", { pillName: pill.name }) : t("labelMenus.deletePillname", { pillName: pill.name }),
         icon: <TrashIcon />,
         danger: true,
-        separated: true,
         disabled: !canChange || pill.current || ctx.protectedBranches.includes(pill.name),
         onSelect: () => ctx.open({ kind: "deleteBranch", branch: pill.name, commitId: commit.id }),
       },
@@ -317,9 +325,9 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
     sha: commit.id,
     remote: tracked ? splitRemoteBranch(tracked, snapshot.remotes).remote : (pill.remotes[0] ?? null),
   });
-  return sections(
+  const items = sections(
     top,
-    [...(pill.current ? [] : mergeInto([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset])), ...compare],
+    [...(pill.current ? [] : mergeOrRebase([...mergeItems(ctx, pill.name, pill.name, commit.id), ...reset])), ...compare],
     [...showAndHide([highlight, ...rewritten, ...visibilityItems(ctx, pill)]), ...group(t("labelMenus.renameProtectOrDelete"), <PencilIcon />, manage)],
     webItems(ctx, pill),
     [
@@ -332,6 +340,10 @@ export function pillMenu(ctx: MenuContext, pill: RefPill, commit: CommitRow): Me
     // Last, as in a commit's menu.
     custom,
   );
+  // Protected: said first, with what that means, whichever of its labels this is.
+  const guardedAs = protectedName(pill, ctx.protectedBranches, snapshot.remotes);
+  if (guardedAs === null) return items;
+  return noted({ label: t("labelMenus.nameIsProtected", { name: guardedAs }), detail: t("labelMenus.cantBeDeletedRebaseHardReset"), icon: <ShieldIcon /> }, items);
 }
 
 /** A sidebar entry, as the label it stands for. */

@@ -1,12 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { ACCENTS, CI_DOTS, CURVE_STYLES, DEFAULT_APPEARANCE, LANE_PALETTES, type Appearance, type CiDots, type CurveStyle, type LanePaletteName, type Theme, type ThemeChoice } from "../lib/appearance";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { CI_DOTS, CURVE_STYLES, normalizeAppearance, type Appearance, type CiDots, type CurveStyle, type Theme } from "../lib/appearance";
+import { accentsOf } from "../lib/themes/builtIn";
+import { accentIn, pickAccent, pickLanes } from "../lib/themes/change";
+import { startOf } from "../lib/themes/look";
 import type { ColumnOptions } from "./CommitList";
 import { hang, hangsFrom, JOINT_GAP, snap, type Box } from "../lib/joint";
-import { CheckIcon, GearIcon } from "./Icons";
+import { palettesFor } from "./appearance/colourPickers";
+import { CheckIcon, GearIcon, PaletteIcon } from "./Icons";
 import { cornerOf, Joint, jointCorners, useJoinedButton } from "./Joint";
 import { Switch } from "./ui/Switch";
 import { t } from "../i18n";
 import { SwitchHighlight } from "./SwitchHighlight";
+import { FollowSystem, ThemeTiles } from "./themes/ThemeTiles";
 
 interface Props {
   /**
@@ -14,9 +19,14 @@ interface Props {
    * keyboard (and a click on it closes it).
    */
   anchor: RefObject<HTMLElement | null>;
+  /** Whether the window is dark or light (with the theme that's chosen, while another is tried). */
   theme: Theme;
   appearance: Partial<Appearance>;
   setAppearance: (value: Partial<Appearance>) => void;
+  /** Show a theme on the whole window without choosing it, or (null) the chosen one again. */
+  onTryTheme: (id: string | null) => void;
+  /** Open the Themes window. */
+  onThemes: () => void;
   columns: ColumnOptions;
   setColumns: (value: ColumnOptions) => void;
   dense: boolean;
@@ -28,12 +38,6 @@ interface Props {
   onSettings: () => void;
   onClose: () => void;
 }
-
-const THEMES: { value: ThemeChoice; label: string }[] = [
-  { value: "system", label: t("viewPanel.system") },
-  { value: "light", label: t("viewPanel.light") },
-  { value: "dark", label: t("viewPanel.dark") },
-];
 
 const BENDS: Record<CurveStyle, string> = { mixed: t("viewPanel.mixed"), round: t("viewPanel.round"), smooth: t("viewPanel.smooth"), tight: t("viewPanel.tight"), sweep: t("viewPanel.sweep") };
 
@@ -61,9 +65,9 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
  * and seen straight away. The rest is in Settings → Appearance.
  */
 export function ViewPanel(props: Props) {
-  const { appearance, setAppearance } = props;
-  const look = { ...DEFAULT_APPEARANCE, ...appearance };
-  const change = (value: Partial<Appearance>) => setAppearance({ ...appearance, ...value });
+  const { appearance, setAppearance, theme } = props;
+  const look = useMemo(() => normalizeAppearance(appearance), [appearance]);
+  const change = (value: Partial<Appearance>) => setAppearance({ ...look, ...value });
   const panel = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
   /** Its button, which it hangs from, joined to it. */
@@ -99,13 +103,17 @@ export function ViewPanel(props: Props) {
     return () => before?.focus();
   }, [anchor]);
   // A click outside, or Esc, closes it. (A click on its button closes it too, as the button's own.)
+  // Esc goes no further: the commit list or the app would let go of the selected commit with it.
   useEffect(() => {
     const onDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (!panel.current?.contains(target) && !anchor.current?.contains(target)) onClose();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
     };
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey, true);
@@ -114,7 +122,7 @@ export function ViewPanel(props: Props) {
       window.removeEventListener("keydown", onKey, true);
     };
   }, [onClose, anchor]);
-  const palettes = Object.keys(LANE_PALETTES) as LanePaletteName[];
+  const accent = accentIn(look, theme);
   const column = (key: "author" | "date" | "sha" | "checks", label: string) => {
     const on = props.columns[key] !== false;
     return (
@@ -134,20 +142,31 @@ export function ViewPanel(props: Props) {
           <h3>{t("viewPanel.look")}</h3>
           <div className="view-row">
             <span>{t("viewPanel.theme")}</span>
-            <Segmented label={t("viewPanel.theme")} value={look.theme} options={THEMES} onChange={(theme) => change({ theme })} />
+            <FollowSystem appearance={look} theme={theme} onChange={setAppearance} />
           </div>
+          <ThemeTiles appearance={look} theme={theme} onChange={setAppearance} onTry={props.onTryTheme} />
+          <button
+            className="view-more"
+            onClick={() => {
+              props.onClose();
+              props.onThemes();
+            }}
+          >
+            <PaletteIcon size={13} />
+            <span className="button-label">{t("themes.previewAndChangeColours")}</span>
+          </button>
           <div className="view-row">
             <span>{t("viewPanel.accent")}</span>
             <div className="view-accents" role="group" aria-label={t("viewPanel.accentColour")}>
-              {ACCENTS.slice(0, 8).map((accent) => (
+              {accentsOf(startOf(look, theme)).slice(0, 8).map(({ name, color, end }) => (
                 <button
-                  key={accent.color}
-                  className={`view-accent${look.accent === accent.color ? " on" : ""}`}
-                  aria-pressed={look.accent === accent.color}
-                  aria-label={accent.name}
-                  title={accent.name}
-                  style={{ background: t("viewPanel.linearGradient135degColorEnd", { color: accent.color, end: accent.end }) }}
-                  onClick={() => change({ accent: accent.color })}
+                  key={color}
+                  className={`view-accent${accent === color ? " on" : ""}`}
+                  aria-pressed={accent === color}
+                  aria-label={name}
+                  title={name}
+                  style={{ background: t("viewPanel.linearGradient135degColorEnd", { color, end }) }}
+                  onClick={() => setAppearance(pickAccent(look, theme, color))}
                 />
               ))}
             </div>
@@ -191,10 +210,10 @@ export function ViewPanel(props: Props) {
             <div className="view-row">
               <span>{t("viewPanel.colours")}</span>
               <div className="view-palettes" role="group" aria-label={t("viewPanel.laneColours")}>
-                {palettes.map((name) => (
-                  <button key={name} className={`view-palette${look.lanes === name ? " on" : ""}`} aria-pressed={look.lanes === name} title={name} onClick={() => change({ lanes: name })}>
-                    {LANE_PALETTES[name][props.theme].slice(0, 5).map((color) => (
-                      <span key={color} style={{ background: color }} />
+                {palettesFor(look, theme).map(({ name, label, colors }) => (
+                  <button key={name} className={`view-palette${look.lanes === name ? " on" : ""}`} aria-pressed={look.lanes === name} aria-label={label} title={label} onClick={() => setAppearance(pickLanes(look, theme, { lanes: name }))}>
+                    {colors.slice(0, 5).map((color, index) => (
+                      <span key={index} style={{ background: color }} />
                     ))}
                   </button>
                 ))}
@@ -219,8 +238,9 @@ export function ViewPanel(props: Props) {
               label={t("viewPanel.branchLabels")}
               value={props.columns.labels ?? "column"}
               options={[
-                { value: "column", label: t("viewPanel.inAColumn") },
-                { value: "message", label: t("viewPanel.besideTheMessage") },
+                { value: "column", label: t("viewPanel.column") },
+                { value: "message", label: t("viewPanel.besideMessage") },
+                { value: "under", label: t("viewPanel.underMessage") },
               ]}
               onChange={(labels) => props.setColumns({ ...props.columns, labels })}
             />

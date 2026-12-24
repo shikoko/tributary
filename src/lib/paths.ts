@@ -24,6 +24,9 @@ export function folderOf(path: string): string {
   return slash < 0 ? "" : trimmed.slice(0, slash);
 }
 
+/** The name of the file at a file system path, with either separator: "C:\\work\\notes.txt" → "notes.txt". */
+export const fileNameOf = (path: string) => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+
 /** The folder a file system path is in, with either separator: "C:\\work\\app" → "C:\\work". */
 export function parentFolder(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, "");

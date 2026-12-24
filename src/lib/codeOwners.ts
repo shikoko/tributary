@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { codeOwners } from "../api";
 import { t } from "../i18n";
+import { whileCurrent } from "./whileCurrent";
 
 /** Answers are kept this long (the file rarely changes). */
 const KEEP_FOR = 60_000;
@@ -21,14 +22,8 @@ function ownersOf(repo: string, path: string): Promise<string[]> {
 export function useCodeOwners(repo: string, path: string): string[] {
   const [owners, setOwners] = useState<string[]>([]);
   useEffect(() => {
-    let current = true;
     setOwners([]);
-    ownersOf(repo, path)
-      .then((found) => current && setOwners(found))
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
+    return whileCurrent(ownersOf(repo, path), (found) => setOwners(found), () => {});
   }, [repo, path]);
   return owners;
 }

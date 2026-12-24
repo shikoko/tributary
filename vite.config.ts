@@ -1,12 +1,14 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { releasePictures } from "./tools/release-pictures.mjs";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [react()],
+  // The release notes' pictures: the newest releases' built in, older ones from GitHub.
+  plugins: [react(), releasePictures()],
 
   build: {
     rolldownOptions: {

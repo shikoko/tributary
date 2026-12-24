@@ -3,8 +3,9 @@ import { invoke } from "./invoke";
 import { listen } from "@tauri-apps/api/event";
 import { UPDATE_OTHERS_KEY, withUpdateOthers } from "../lib/branchUpdate";
 import { readSetting } from "../lib/settings";
-import type { Action, ActionInfo, CloneOptions, LineMode, LogEntry, Outcome, Progress, RebaseStep, Rewrite, Running, StepAction } from "./generated";
-export type { Action, ActionInfo, CloneOptions, LineMode, LogEntry, Outcome, Progress, RebaseStep, Rewrite, Running, StepAction };
+import { phraseOf } from "../i18n";
+import type { Action, ActionInfo, CloneOptions, LineMode, LogEntry, Outcome, Progress, RebaseStep, RepoChanged, Rewrite, Running, StepAction } from "./generated";
+export type { Action, ActionInfo, CloneOptions, LineMode, LogEntry, Outcome, Progress, RebaseStep, RepoChanged, Rewrite, Running, StepAction };
 
 /** Something that changes the repository. These run the installed git. */
 
@@ -18,7 +19,7 @@ export function cancelAction(path?: string): Promise<boolean> {
   return invoke("cancel_action", { path: path ?? null });
 }
 
-/** Watch the open repository for changes made outside the app (one at a time). */
+/** Watch the open repository for changes (one at a time). */
 export function watchRepository(path: string): Promise<void> {
   return invoke("watch_repository", { path });
 }
@@ -27,9 +28,9 @@ export function stopWatching(): Promise<void> {
   return invoke("stop_watching");
 }
 
-/** Calls `handler` with a repository's path when its files change outside the app. */
-export function onRepoChanged(handler: (path: string) => void): Promise<() => void> {
-  return listen<string>("repo-changed", (event) => handler(event.payload));
+/** Calls `handler` when the watched repository changes, by the app or outside it, with when it did. */
+export function onRepoChanged(handler: (changed: RepoChanged) => void): Promise<() => void> {
+  return listen<RepoChanged>("repo-changed", (event) => handler(event.payload));
 }
 
 /**
@@ -53,8 +54,15 @@ export async function runAction(path: string, action: Action): Promise<string> {
  * run (a button, the background, a schedule), also brings the other branches up to their
  * remote branches when Settings → Fetching → "Update other branches automatically" is on.
  */
-export function runActionFor(path: string, action: Action): Promise<Outcome> {
-  return invoke("run_action", { path, action: withUpdateOthers(action, readSetting(UPDATE_OTHERS_KEY, false)) });
+export async function runActionFor(path: string, action: Action): Promise<Outcome> {
+  const outcome = await invoke("run_action", { path, action: withUpdateOthers(action, readSetting(UPDATE_OTHERS_KEY, false)) });
+  return inLanguage(outcome);
+}
+
+/** `outcome` with its message in the language in use, when the backend said it as a phrase. */
+export function inLanguage(outcome: Outcome): Outcome {
+  const message = outcome.said ? phraseOf(outcome.said) : null;
+  return message === null ? outcome : { ...outcome, message };
 }
 
 /** Clone `url` into a new folder `name` inside `parent`; resolves to the new folder. */

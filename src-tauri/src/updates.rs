@@ -9,14 +9,21 @@
 //! restarts Tributary for it (once no git command is running, so none is cut off), or
 //! else when they quit.
 //!
-//! People who get beta versions read the beta channel's `latest.json` instead: a file on the
-//! repository's `updates` branch, which the build of each merge into develop points at its
-//! new beta, and the release of a new version points at that version, so it always offers the
-//! newest of either (`.github/scripts/beta-channel.sh`). It's a file on a branch because it
-//! changes, which a published release's files can't once releases are immutable; what it
-//! offers is checked against the same key. Before there's a beta channel, the stable one is
-//! read instead. Turning betas off never goes back: an update is only ever newer than the
-//! version running.
+//! People who get beta versions read a beta channel's `latest.json` instead: a file on the
+//! repository's `updates` branch, which each merge into develop points at its new beta, and
+//! the release of a new version at that version, so it always offers the newest of either
+//! (`.github/scripts/beta-channel.sh`). It's a file on a branch because it changes, which a
+//! published release's files can't once releases are immutable; what it offers is checked
+//! against the same key. There are two, as a beta comes out for Windows and Linux without
+//! waiting for the Mac's build: one offers the newest beta for Windows and Linux, the other
+//! the newest that's there for every system, which Macs read. Before there's a beta channel,
+//! the stable one is read instead. Turning betas off never goes back: an update is only ever
+//! newer than the version running.
+//!
+//! The portable version for Windows only says there's a newer one, and where to download it
+//! (`updates/portable.rs`).
+
+pub(crate) mod portable;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,27 +36,37 @@ use ts_rs::TS;
 
 use crate::error::{Error, Result};
 
-/// The beta channel's list of the newest version, beta or not. (Until 0.17.0, it was the
-/// release tagged `beta`'s.)
+/// The beta channel for every system: the newest version, beta or not, that's there for all of
+/// them. Macs read it, and so do the copies on Windows and Linux from before they had a channel
+/// of their own. (Until 0.17.0, it was the release tagged `beta`'s.)
 const BETA: &str = "https://raw.githubusercontent.com/shikoko/tributary/updates/beta/latest.json";
+/// The beta channel for Windows and Linux: the newest version for them, which may have no Mac
+/// app yet.
+const BETA_WINDOWS_LINUX: &str =
+    "https://raw.githubusercontent.com/shikoko/tributary/updates/beta/windows-linux.json";
 /// The newest release's (as in tauri.conf.json).
 const STABLE: &str = "https://github.com/shikoko/tributary/releases/latest/download/latest.json";
 
-/// Where to look for a newer version: for betas, the beta channel, then the stable one if
-/// there's no beta channel (the updater reads the first that answers). None: the stable one
-/// in tauri.conf.json.
-fn endpoints(beta: bool) -> Option<Vec<tauri::Url>> {
+/// Where to look for a newer version (on a Mac, if `mac`): for betas, the system's beta
+/// channel, then the ones after it if there's no such channel (the updater reads the first
+/// that answers). None: the stable one in tauri.conf.json.
+fn endpoints(beta: bool, mac: bool) -> Option<Vec<tauri::Url>> {
+    let channels: &[&str] = if mac {
+        &[BETA, STABLE]
+    } else {
+        &[BETA_WINDOWS_LINUX, BETA, STABLE]
+    };
     beta.then(|| {
-        [BETA, STABLE]
+        channels
             .iter()
             .filter_map(|url| tauri::Url::parse(url).ok())
             .collect()
     })
 }
 
-/// Whether this copy can install an update: on Linux, only an AppImage (which sets `APPIMAGE`
-/// to its own path) can.
-fn can_update() -> bool {
+/// Whether this copy looks for new versions: on Linux, only an AppImage (which sets `APPIMAGE`
+/// to its own path) does, as no other could install one.
+fn looks_for_updates() -> bool {
     !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some()
 }
 
@@ -57,7 +74,8 @@ fn can_update() -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum UpdatedBy {
-    /// Tributary itself: the Mac app, the Windows setup and the AppImage.
+    /// Tributary itself, which looks for them: the Mac app, the Windows setup and the AppImage
+    /// install them too, and the portable version says where to download them.
     Itself,
     /// dnf, from Tributary's COPR repository: installed from the .rpm, on a system with dnf,
     /// with the repository on.
@@ -74,7 +92,7 @@ const REPOSITORIES: &str = "/etc/yum.repos.d";
 
 /// How this copy gets new versions: see [`UpdatedBy`].
 pub fn updated_by() -> UpdatedBy {
-    if can_update() {
+    if looks_for_updates() {
         return UpdatedBy::Itself;
     }
     // The Flatpak is made from the .deb, and Flathub would update it, not dnf.
@@ -132,7 +150,7 @@ fn copr_repository_on(files: impl IntoIterator<Item = String>) -> bool {
     })
 }
 
-/// A newer version that can be installed.
+/// A newer version, to install or (for the portable version) to download.
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
@@ -145,6 +163,8 @@ pub struct UpdateInfo {
     pub date: Option<String>,
     /// Downloaded (and its signature checked), ready to install.
     pub ready: bool,
+    /// Where its .zip is, when this copy is the portable version: Tributary can't install it.
+    pub portable: Option<String>,
 }
 
 /// How far the download has got, sent as `update-progress` events.
@@ -179,18 +199,19 @@ fn found<R: Runtime>(app: &AppHandle<R>) -> std::sync::MutexGuard<'_, Found> {
 }
 
 /// Look for a newer version (a beta too, if `beta`). Remembers it for [`download`]; one
-/// already downloaded stays ready if it's still the newest.
+/// already downloaded stays ready if it's still the newest. The portable version is told where
+/// it is instead, and there's nothing to download here.
 pub async fn check<R: Runtime>(
     app: &AppHandle<R>,
     beta: bool,
 ) -> Result<Option<UpdateInfo>, Error> {
     // On Linux an update replaces the AppImage it runs from: a copy built from source, or
     // installed some other way, isn't offered one it couldn't install.
-    if !can_update() {
+    if !looks_for_updates() {
         return Ok(None);
     }
     let mut builder = app.updater_builder().timeout(Duration::from_secs(30));
-    if let Some(urls) = endpoints(beta) {
+    if let Some(urls) = endpoints(beta, cfg!(target_os = "macos")) {
         builder = builder.endpoints(urls).map_err(|e| e.to_string())?;
     }
     // On Windows the update is Tributary's setup, which updates the copy in this folder
@@ -209,6 +230,7 @@ pub async fn check<R: Runtime>(
         Err(tauri_plugin_updater::Error::ReleaseNotFound) => None,
         Err(e) => return Err(format!("Couldn't check for updates ({e})").into()),
     };
+    let portable = portable::is_portable();
     let mut found = found(app);
     let same = matches!((&found.update, &update), (Some(before), Some(now)) if before.version == now.version);
     if !same {
@@ -220,8 +242,9 @@ pub async fn check<R: Runtime>(
         notes: update.body.clone().filter(|notes| !notes.trim().is_empty()),
         date: update.date.map(|date| date.to_string()),
         ready: same && found.installer.is_some(),
+        portable: portable.then(|| portable::zip(update.download_url.as_str())),
     });
-    found.update = update;
+    found.update = update.filter(|_| !portable);
     Ok(info)
 }
 
@@ -324,15 +347,29 @@ pub fn install_on_quit<R: Runtime>(app: &AppHandle<R>) {
 mod tests {
     use super::*;
 
+    fn addresses(beta: bool, mac: bool) -> Option<Vec<String>> {
+        let urls = endpoints(beta, mac)?;
+        Some(urls.iter().map(|url| url.to_string()).collect())
+    }
+
     #[test]
-    fn betas_read_the_beta_channel_then_the_stable_one() {
-        assert!(endpoints(false).is_none());
-        let urls: Vec<String> = endpoints(true)
-            .unwrap()
-            .iter()
-            .map(|url| url.to_string())
-            .collect();
-        assert_eq!(urls, [BETA, STABLE]);
+    fn betas_on_a_mac_read_the_channel_that_always_has_the_mac_app() {
+        // Never the one for Windows and Linux: a version without a Mac app is an error there.
+        assert_eq!(addresses(true, true).unwrap(), [BETA, STABLE]);
+    }
+
+    #[test]
+    fn betas_on_windows_and_linux_dont_wait_for_the_mac() {
+        assert_eq!(
+            addresses(true, false).unwrap(),
+            [BETA_WINDOWS_LINUX, BETA, STABLE]
+        );
+    }
+
+    #[test]
+    fn without_betas_the_stable_list_in_the_config_is_read() {
+        assert_eq!(addresses(false, true), None);
+        assert_eq!(addresses(false, false), None);
     }
 
     #[test]

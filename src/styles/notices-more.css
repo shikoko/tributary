@@ -1,0 +1,265 @@
+/* Notices, continued: icon-only badges, a tab with new commits, recovering commits, commit message help, less motion, and files also changed elsewhere. */
+
+/* On the commit list's labels, just the icon, to leave the branch's name room: a 14px square.
+   Settings → Appearance → Commit list → Pull request numbers puts the number back (pr-numbers).
+   The badge's name for screen readers has the number either way. */
+.commit-list:not(.pr-numbers) :is(.refs-cell, .message-labels, .under-labels) .pr-badge.with-icon {
+  width: 14px;
+  padding: 0;
+  justify-content: center;
+}
+
+.commit-list:not(.pr-numbers) :is(.refs-cell, .message-labels, .under-labels) .pr-badge.with-icon .pr-number {
+  display: none;
+}
+
+.pr-badge.success:hover,
+.pr-badge.failure:hover,
+.pr-badge.pending:hover {
+  filter: brightness(1.1);
+}
+
+.sidebar-item .pr-badge {
+  margin-left: auto;
+}
+
+/* The number is drawn with its baseline on a whole CSS pixel, at every display scale, while
+   the badge's colour goes on the nearest screen pixel. So the badge has to start on a whole
+   pixel too, or the number sits half a pixel low in it: a screen pixel at 150% and 200%,
+   where a pull request's number in the sidebar had 6 pixels above it and 3 below. Centred in the sidebar's
+   27px rows, the 14px badge starts half a pixel down; a pixel of margin below moves it up
+   onto a whole one, as the toolbar's buttons and the commit list's labels are (see
+   .toolbar .tool-button and .refs-cell .ref-pill).
+
+   Not in a branch's label: there that pixel put the badge above the label's middle at every
+   scale (in Windows at 150%, 4 screen pixels above it and 6 below; on a Mac, 6 and 8), and
+   without it the number stays in the badge's middle, in Chromium started at each scale and
+   in WebKit. In a label's 19px inside the room around the badge is odd at 100%, so it's a
+   pixel low there (4 above, 3 below, with the label's border), as the label's cloud and
+   laptop are. */
+.sidebar-item .pr-badge {
+  margin-bottom: 1px;
+}
+
+.sidebar-item .pr-badge + .sidebar-counts {
+  margin-left: var(--space-4);
+}
+
+/* A tab whose background fetch found new commits */
+
+.tab-news {
+  width: 7px;
+  height: 7px;
+  margin-left: calc(var(--space-2) * -1);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 6px rgb(var(--accent-rgb) / 0.7);
+  flex: none;
+}
+
+/* Recover commits (reflog) */
+
+.recover-list {
+  max-height: min(52vh, 460px);
+  margin: var(--space-12) 0 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  list-style: none;
+}
+
+.recover-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-8) var(--space-12);
+}
+
+.recover-row + .recover-row {
+  border-top: 1px solid var(--border);
+}
+
+.recover-row.lost {
+  background: rgb(var(--warning-rgb) / 0.04);
+}
+
+.recover-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.recover-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.recover-action {
+  padding: 1px var(--space-6);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+  white-space: nowrap;
+  flex: none;
+}
+
+.recover-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recover-when {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: var(--type-sm);
+  white-space: nowrap;
+  flex: none;
+}
+
+.recover-commit {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--type-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recover-lost {
+  margin-left: var(--space-8);
+  padding: 1px var(--space-6);
+  border-radius: var(--radius-sm);
+  background: rgb(var(--warning-rgb) / 0.12);
+  color: var(--warning-text);
+  font-size: var(--type-xs);
+}
+
+/* Commit message help */
+
+.message-tools {
+  display: flex;
+  gap: var(--space-12);
+  margin-bottom: calc(var(--space-2) * -1);
+}
+
+.message-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  /* Odd, for words at --type-sm: see --cap-pixels. */
+  height: 13px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+.message-tool:hover:not(:disabled) {
+  color: var(--accent-ink);
+}
+
+.message-tool:disabled {
+  opacity: 0.4;
+}
+
+.summary-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+/* The branch's issue key, put in front of the summary (click to leave it out). */
+.summary-key {
+  flex: none;
+  height: 26px;
+  padding: 0 var(--space-8);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  text-decoration: line-through;
+}
+
+.summary-key.on {
+  border-style: solid;
+  border-color: rgb(var(--accent-rgb) / 0.4);
+  background: rgb(var(--accent-rgb) / 0.12);
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+.summary-field .text-input {
+  flex: 1;
+  padding-right: var(--space-40);
+}
+
+.summary-count {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  color: var(--text-faint);
+  font-size: var(--type-xs);
+  font-variant-numeric: tabular-nums;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.summary-count.long {
+  color: var(--warning);
+}
+
+.summary-count.over {
+  color: var(--danger);
+}
+
+/* People who ask for less motion get none: no spinners, pulses or sliding panels. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Git's own names and identifiers in the terminal font, the rest of the interface in Google Sans. */
+.ref-pill,
+.head-chip,
+.name-chip,
+.file-name,
+.file-folder-name,
+.file-dir,
+.status-path,
+.menu-shortcut,
+.body-code,
+kbd,
+code {
+  font-family: var(--mono);
+}
+
+/* Files you're changing that other branches also changed: a note for code, a warning
+   for assets that can't be merged. */
+.file-warning.elsewhere {
+  background: rgb(var(--info-rgb) / 0.08);
+  color: var(--info-text);
+}
+
+.file-warning.elsewhere.assets {
+  background: rgb(var(--notice-rgb) / 0.1);
+  color: var(--notice-text);
+}

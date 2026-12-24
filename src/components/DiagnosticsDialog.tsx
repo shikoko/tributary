@@ -9,6 +9,7 @@ import { thisSystem } from "./ErrorScreen";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   /** The open repository, if any. */
@@ -27,18 +28,15 @@ export function DiagnosticsDialog({ repoPath, extra, onCopied, onClose }: Props)
   const [reports, setReports] = useState<string | null>(null);
 
   useEffect(() => {
-    let live = true;
-    Promise.all([diagnostics(repoPath), activityLog().catch(() => [])])
-      .then(([info, activity]) => {
-        if (!live) return;
+    return whileCurrent(
+      Promise.all([diagnostics(repoPath), activityLog().catch(() => [])]),
+      ([info, activity]) => {
         setText(formatDiagnostics(info, activity, extra));
         const { folder, recent, crashReports } = info.problems;
         setReports(folder && (recent.length || crashReports.length) ? folder : null);
-      })
-      .catch((e) => live && setError(String(e)));
-    return () => {
-      live = false;
-    };
+      },
+      (e) => setError(String(e)),
+    );
     // `extra` is read once, when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoPath]);

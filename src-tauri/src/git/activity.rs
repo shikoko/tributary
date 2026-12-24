@@ -65,6 +65,24 @@ const UNLOGGED: &[&str] = &[
     "status",
 ];
 
+/// Whether a command only reads, so it stays out of the log: one of [`UNLOGGED`], a list of
+/// working trees or locks, or a look at git's settings. (A setting that isn't set makes
+/// `git config --get` exit with 1, which would show as a command that failed.)
+fn only_reads(args: &[&str]) -> bool {
+    // Options for git itself come before the command.
+    let args = match args {
+        ["--no-optional-locks", rest @ ..] => rest,
+        _ => args,
+    };
+    match args {
+        ["worktree", "list", ..] | ["lfs", "locks", ..] => true,
+        ["config", key] => !key.starts_with('-'),
+        ["config", rest @ ..] => rest.iter().any(|arg| arg.starts_with("--get")),
+        [first, ..] => UNLOGGED.contains(first),
+        [] => false,
+    }
+}
+
 /// `text` with the user names and passwords (or tokens) taken out of the web addresses in
 /// it: `https://user:token@host/path` → `https://host/path`. SSH addresses keep their user.
 pub(crate) fn without_credentials(text: &str) -> String {
@@ -100,10 +118,7 @@ pub(crate) fn record(
     success: bool,
     output: &str,
 ) {
-    if args.first().is_some_and(|first| UNLOGGED.contains(first))
-        || args.starts_with(&["worktree", "list"])
-        || args.starts_with(&["lfs", "locks"])
-    {
+    if only_reads(args) {
         return;
     }
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -139,7 +154,52 @@ pub(crate) fn record(
 
 #[cfg(test)]
 mod tests {
-    use super::without_credentials;
+    use super::{only_reads, without_credentials};
+
+    #[test]
+    fn leaves_reading_settings_out_of_the_log() {
+        for args in [
+            &["config", "--local", "--get", "user.name"][..],
+            &["config", "--get-all", "credential.helper"],
+            &["config", "--get-regexp", r"^user\.(name|email)$"],
+            &["config", "--bool", "--get", "core.sparseCheckout"],
+            &["config", "user.email"],
+        ] {
+            assert!(only_reads(args), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn keeps_changed_settings_in_the_log() {
+        for args in [
+            &["config", "--local", "user.name", "Maya Chen"][..],
+            &["config", "--local", "--unset", "core.sshCommand"],
+            &["config", "--global", "--unset-all", "credential.helper"],
+            &["config", "branch.main.remote", "origin"],
+        ] {
+            assert!(!only_reads(args), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn leaves_other_reading_commands_out_of_the_log() {
+        for args in [
+            &["status", "--porcelain=v1"][..],
+            &["--no-optional-locks", "status", "--porcelain=v1", "-z"],
+            &["worktree", "list", "--porcelain"],
+            &["lfs", "locks", "--json"],
+        ] {
+            assert!(only_reads(args), "{args:?}");
+        }
+        for args in [
+            &["fetch", "--all"][..],
+            &["worktree", "add", "../tour"],
+            &["lfs", "lock", "Chair.uasset"],
+            &["commit", "-m", "status"],
+        ] {
+            assert!(!only_reads(args), "{args:?}");
+        }
+    }
 
     #[test]
     fn takes_credentials_out_of_addresses() {

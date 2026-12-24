@@ -5,6 +5,7 @@ import { PullRequestsContext } from "../../lib/pullRequests";
 import { openInBrowser } from "../../lib/weblinks";
 import { PullRequestIcon, TargetIcon } from "../Icons";
 import { t } from "../../i18n";
+import { whileCurrent } from "../../lib/whileCurrent";
 
 /** Sections the sidebar can show, in its order, for its Sections menu and Settings. */
 export const SIDEBAR_SECTIONS: { id: string; title: string; hint: string }[] = [
@@ -57,13 +58,11 @@ export function useMyIssues(repoPath: string, shown: boolean): { issues: Issue[]
   const key = JSON.stringify([repoPath, tracker]);
   useEffect(() => {
     if (!tracker || !shown) return;
-    let current = true;
-    myIssues(repoPath, tracker)
-      .then((issues) => current && setFound({ key, issues: issues.filter((issue) => !issue.done), error: null }))
-      .catch((e) => current && setFound({ key, issues: null, error: String(e) }));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(
+      myIssues(repoPath, tracker),
+      (issues) => setFound({ key, issues: issues.filter((issue) => !issue.done), error: null }),
+      (e) => setFound({ key, issues: null, error: String(e) }),
+    );
   }, [key, repoPath, tracker, shown]);
   return found.key === key ? { issues: found.issues, error: found.error } : { issues: null, error: null };
 }

@@ -15,9 +15,9 @@ export function reportProblem(what: string): Promise<string | null> {
   return invoke("report_problem", { what });
 }
 
-/** Why the window was loaded again (WebKit's web content process stopped), once, if it was. */
-export function takeRecoveryNote(): Promise<string | null> {
-  return invoke("take_recovery_note");
+/** Whether the window was loaded again, as the process its page runs in stopped: said once. */
+export function takeLoadedAgain(): Promise<boolean> {
+  return invoke("take_loaded_again");
 }
 
 export function thirdPartyNotices(): Promise<ThirdPartyNotices> {

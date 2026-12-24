@@ -16,6 +16,13 @@ use std::process::Command;
 use tributary_lib::actions::{self, Action, CloneOptions, LineMode};
 use tributary_lib::{diagnostics, repo};
 
+#[path = "wsl/changes.rs"]
+mod changes;
+#[path = "wsl/links.rs"]
+mod links;
+#[path = "wsl/sizes.rs"]
+mod sizes;
+
 /// The distribution named by `variable`, when there is one.
 fn named(variable: &str) -> Option<String> {
     let name = std::env::var(variable)

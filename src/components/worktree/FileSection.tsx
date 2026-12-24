@@ -1,10 +1,16 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useContext, useMemo, useState, type ReactNode } from "react";
 import type { DiffSource, FileChange, Lock, Overlap } from "../../api";
-import { fileTreeRows } from "../../lib/fileTree";
+import { folderKey, inFolder, placesOf } from "../../lib/fileSelection";
+import { FileSizesShown } from "../../lib/fileSizes";
+import { fileTreeRows, isFolderRow } from "../../lib/fileTree";
+import { keyLetter } from "../../lib/keyLetter";
+import type { SelectHow } from "../../lib/selection";
 import { useFilesLayout } from "../FilesLayoutSwitch";
 import { FileLine, FolderLine } from "../FileLine";
 import { FileList } from "../FileList";
+import { FilesTotal } from "../FileSizes";
 import { Button } from "../ui/Button";
+import type { FilePicking } from "./useFileChoice";
 import { t } from "../../i18n";
 
 interface Props {
@@ -25,6 +31,8 @@ interface Props {
   onOpen: (file: FileChange, source: DiffSource) => void;
   /** The file whose changes are shown. */
   isShown: (path: string, source: DiffSource) => boolean;
+  /** Its selected files, and selecting others. */
+  picking: FilePicking;
 }
 
 /**
@@ -32,7 +40,7 @@ interface Props {
  * them. As a tree of their folders (the List or Tree choice), each folder has a button for
  * everything changed in it.
  */
-export function FileSection({ title, files, empty, bulk, fileAction, folderAction, busy, lockOf, onFileMenu, elsewhereOf, source, onOpen, isShown }: Props) {
+export function FileSection({ title, files, empty, bulk, fileAction, folderAction, busy, lockOf, onFileMenu, elsewhereOf, source, onOpen, isShown, picking }: Props) {
   const [layout] = useFilesLayout();
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (path: string) =>
@@ -42,9 +50,14 @@ export function FileSection({ title, files, empty, bulk, fileAction, folderActio
       else next.add(path);
       return next;
     });
-  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(files, closed) : null), [layout, files, closed]);
-  /** The files under `folder`, all the way down (an untracked folder's own path ends in "/"). */
-  const inside = (folder: string) => files.filter((file) => file.path.startsWith(`${folder}/`));
+  const sizes = useContext(FileSizesShown);
+  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(files, closed, sizes?.of) : null), [layout, files, closed, sizes?.of]);
+  const inside = (folder: string) => inFolder(files, folder);
+  const { chosen } = picking;
+  const pick = (key: string) => (how: SelectHow) => picking.onPick(placesOf(files, rows), key, how);
+  // Clicked in, rather than reached with Tab: Shift or Ctrl pressed then, to select, doesn't
+  // draw the focus ring around the file clicked before.
+  const [clickedIn, setClickedIn] = useState(false);
   const fileLine = (file: FileChange, depth?: number) => (
     <FileLine
       file={file}
@@ -55,13 +68,30 @@ export function FileSection({ title, files, empty, bulk, fileAction, folderActio
       onContextMenu={(file, x, y) => onFileMenu(file, x, y, source)}
       onOpen={(file) => onOpen(file, source)}
       shown={isShown(file.path, source)}
+      chosen={chosen.has(file.path)}
+      onPick={pick(file.path)}
     />
   );
   return (
-    <section className="files">
+    <section
+      className={`files${clickedIn ? " clicked-in" : ""}`}
+      onPointerDown={() => setClickedIn(true)}
+      onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setClickedIn(false)}
+      onKeyDown={(event) => {
+        if (event.key === "Tab") setClickedIn(false);
+        // Ctrl+A (⌘A) here: every file in this list, rather than all of the window's text.
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && keyLetter(event) === "a" && files.length > 0) {
+          event.preventDefault();
+          picking.onPickAll(placesOf(files, rows));
+        }
+      }}
+    >
       <h3>
         {title}
-        <span className="hint">{t("count.file", { count: files.length })}</span>
+        <span className="hint">
+          {t("count.file", { count: files.length })}
+          <FilesTotal files={files} sizes={sizes} />
+        </span>
         <span className="spacer" />
         {files.length > 0 && (
           <Button kind="link" onClick={bulk.onClick} disabled={busy}>
@@ -74,10 +104,17 @@ export function FileSection({ title, files, empty, bulk, fileAction, folderActio
       ) : rows ? (
         <FileList
           items={rows}
+          isFolder={isFolderRow}
           keyOf={(row) => (row.kind === "folder" ? `folder:${row.path}` : `${row.file.status}:${row.file.oldPath ?? ""}:${row.file.path}`)}
           render={(row) =>
             row.kind === "folder" ? (
-              <FolderLine row={row} onToggle={() => toggle(row.path)} action={{ ...folderAction(inside(row.path)), disabled: busy }} />
+              <FolderLine
+                row={row}
+                onToggle={() => toggle(row.path)}
+                action={{ ...folderAction(inside(row.path)), disabled: busy }}
+                onPick={pick(folderKey(row.path))}
+                {...(chosen.size > 0 && inside(row.path).every((file) => chosen.has(file.path)) && { chosen: true, onContextMenu: (x, y) => onFileMenu(inside(row.path)[0], x, y, source) })}
+              />
             ) : (
               fileLine(row.file, row.depth)
             )

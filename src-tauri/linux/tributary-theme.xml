@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What a .tributary-theme file is, for Linux desktops: the .deb, .rpm, AppImage and Flatpak
+     install it in share/mime/packages, and Tributary's desktop entry says it opens the type. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-tributary-theme">
+    <sub-class-of type="application/json"/>
+    <comment>Tributary theme</comment>
+    <icon name="io.github.shikoko.tributary.theme"/>
+    <generic-icon name="text-x-generic"/>
+    <glob pattern="*.tributary-theme"/>
+  </mime-type>
+</mime-info>

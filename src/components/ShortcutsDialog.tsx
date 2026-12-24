@@ -72,6 +72,11 @@ const GROUPS: Group[] = [
       { keys: [["Enter"]], what: t("shortcutsDialog.showAChangedFilesChanges") },
       { keys: [["["], ["]"]], what: t("shortcutsDialog.thePreviousOrNextFilesChanges") },
       { keys: [[ALT, "↑"], [ALT, "↓"]], what: t("shortcutsDialog.inAFilesChangesTheSame") },
+      { keys: [[SHIFT, "click"], [MOD, "click"]], on: t("shortcutsDialog.aChangedFile"), what: t("shortcutsDialog.selectSeveralFilesToStageStash") },
+      { keys: [[MOD, "A"]], what: t("shortcutsDialog.selectEveryFileInTheList") },
+      { keys: [["S"], ["U"], ["R"]], what: t("shortcutsDialog.stageUnstageOrDiscardTheFiles") },
+      { keys: [["S"], ["U"], ["R"]], what: t("shortcutsDialog.stageUnstageOrDiscardTheLines") },
+      { keys: [[SHIFT, "S"], [SHIFT, "U"], [SHIFT, "R"]], what: t("shortcutsDialog.theSameForAllOfThe") },
     ],
   },
   {
@@ -79,7 +84,7 @@ const GROUPS: Group[] = [
     items: [
       { keys: [["Double-click"]], on: t("shortcutsDialog.aBranchLabel"), what: t("shortcutsDialog.checkOutTheBranch") },
       { keys: [[ALT, "click"]], on: t("shortcutsDialog.aBranchLabel"), what: t("shortcutsDialog.highlightTheBranchsHistory") },
-      { keys: [["Drag"]], on: t("shortcutsDialog.aBranchLabelOntoACommit"), what: t("shortcutsDialog.mergeOrRebase") },
+      { keys: [["Drag"]], on: t("shortcutsDialog.aBranchLabelOntoACommit"), what: t("common.mergeOrRebase") },
       { keys: [["Drag"]], on: t("shortcutsDialog.aCommitOntoABranchLabel"), what: t("shortcutsDialog.cherryPickItOntoThatBranch") },
       { keys: [["Click"]], on: t("shortcutsDialog.aCommitsCiDot"), what: t("shortcutsDialog.itsChecksEachRunAsA") },
       { keys: [["Right-click"]], on: t("shortcutsDialog.theColumnHeadings"), what: t("shortcutsDialog.chooseTheColumnsAndHowDates") },

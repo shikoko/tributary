@@ -1,19 +1,21 @@
 //! Fetching, pulling and pushing.
 
-use std::path::Path;
-
-use gix::bstr::ByteSlice;
-use serde::Serialize;
-use ts_rs::TS;
-
 use super::Extra;
-use super::backups::{BackupEvent, back_up};
-use super::support::{count, now_millis, ref_id};
-use super::validate::{current_branch, known_remote, require_ref};
+use super::validate::current_branch;
 use crate::error::{Error, ErrorKind, Result};
 use crate::git::{Git, Progress};
-use crate::github::Forge;
-use crate::links;
+use crate::said::{Said, said};
+
+mod pushing;
+mod requests;
+mod targets;
+mod unseen;
+
+pub(super) use pushing::{Force, push, push_to};
+pub(super) use requests::{RequestToFetch, fetch_request};
+use targets::in_words;
+pub(super) use targets::{default_remote, push_target, set_push_remote};
+pub use unseen::{UnseenCommit, UnseenCommits, unseen_commits};
 
 /// Fetch from every remote. `background` fetches never show sign-in prompts. With
 /// `update_others`, the local branches it left only behind their remote branches are brought
@@ -32,7 +34,7 @@ pub(super) fn fetch(
         .map(|name| name.to_string())
         .collect();
     if remotes.is_empty() {
-        return Err("This repository has no remotes to fetch from.".into());
+        return Err(said!("failed.thisRepositoryHasNoRemotesToFetch").into());
     }
     let before = update_others.then(|| super::update::remote_tips(git));
     // Not --prune: a remote branch the remote no longer has is forgotten afterwards, unless
@@ -78,124 +80,12 @@ fn set_aside_words(set_aside: super::remembered::SetAside) -> String {
     format!("{moved}{work}")
 }
 
-/// Where a pull (or merge) request's own commits are kept once fetched:
-/// `refs/tributary/requests/<millis>/<remote>/<number>`. Its branch can be on a fork, which
-/// isn't one of this repository's remotes, so it has no remote branch to keep them.
-pub(super) const REQUESTS: &str = "refs/tributary/requests/";
-/// How long they're kept.
-const REQUEST_DAYS: i64 = 30;
-
-/// A pull (or merge) request to fetch: see [`fetch_request`].
-pub(super) struct RequestToFetch {
-    pub(super) remote: String,
-    pub(super) number: u64,
-    pub(super) forge: Forge,
-    pub(super) base: String,
-    pub(super) branch: Option<String>,
-}
-
-/// Whether `name` is a branch's name, never read as one of git's options.
-fn branch_name(git: &Git, name: &str) -> bool {
-    !name.starts_with('-') && git.run(&["check-ref-format", "--branch", name]).is_ok()
-}
-
-/// Fetch pull (or merge) request `number`'s own commits from `remote`, the remote it's on,
-/// with `base`, the branch it goes into. The site keeps each one's commits there, under
-/// `refs/pull/<number>/head` on GitHub and `refs/merge-requests/<number>/head` on GitLab,
-/// even when its branch is on a fork. Bitbucket keeps no such ref: its branch is fetched.
-pub(super) fn fetch_request(
-    repo: &gix::Repository,
-    git: &Git,
-    request: RequestToFetch,
-    on_progress: &dyn Fn(Progress),
-) -> Result<String> {
-    let RequestToFetch {
-        remote,
-        number,
-        forge,
-        base,
-        branch,
-    } = request;
-    if !repo.remote_names().iter().any(|name| *name == remote) {
-        return Err(format!("This repository has no remote called {remote}.").into());
-    }
-    if !branch_name(git, &base) {
-        return Err(format!("{base} isn't a branch's name.").into());
-    }
-    let (theirs, sign) = match forge {
-        Forge::GitHub => (format!("refs/pull/{number}/head"), '#'),
-        Forge::GitLab => (format!("refs/merge-requests/{number}/head"), '!'),
-        Forge::Forgejo => (format!("refs/pull/{number}/head"), '#'),
-        Forge::Bitbucket => {
-            let branch = branch.ok_or("Which branch the pull request is from wasn't said.")?;
-            if !branch_name(git, &branch) {
-                return Err(format!("{branch} isn't a branch's name.").into());
-            }
-            (format!("refs/heads/{branch}"), '#')
-        }
-    };
-    let kept = format!("{REQUESTS}{}/{remote}/{number}", now_millis());
-    // The branch it goes into updates its remote branch too, as git does for a branch
-    // fetched by name from a remote that fetches it anyway.
-    git.run_progress(
-        &[
-            "fetch",
-            "--progress",
-            remote.as_str(),
-            &format!("+{theirs}:{kept}"),
-            &format!("refs/heads/{base}"),
-        ],
-        on_progress,
-    )?;
-    // Only its newest fetch is kept, and none for longer than a month.
-    let cutoff = now_millis() - REQUEST_DAYS * 24 * 3600 * 1000;
-    for (reference, (millis, at, at_number)) in request_refs(repo) {
-        if reference != kept && (millis < cutoff || (at == remote && at_number == number)) {
-            let _ = git.run(&["update-ref", "-d", &reference]);
-        }
-    }
-    Ok(format!("Fetched {sign}{number} from {remote}"))
-}
-
-/// The fetched pull requests' refs: each with when it was fetched, its remote and number.
-fn request_refs(repo: &gix::Repository) -> Vec<(String, (i64, String, u64))> {
-    let Ok(platform) = repo.references() else {
-        return Vec::new();
-    };
-    let Ok(refs) = platform.prefixed(REQUESTS) else {
-        return Vec::new();
-    };
-    refs.flatten()
-        .filter_map(|reference| {
-            let name = reference.name().as_bstr().to_str_lossy().into_owned();
-            let parts = parse_request(&name)?;
-            Some((name, parts))
-        })
-        .collect()
-}
-
-/// `refs/tributary/requests/<millis>/<remote>/<number>` → its parts. A remote's name can
-/// have slashes in it.
-fn parse_request(name: &str) -> Option<(i64, String, u64)> {
-    let rest = name.strip_prefix(REQUESTS)?;
-    let (millis, rest) = rest.split_once('/')?;
-    let (remote, number) = rest.rsplit_once('/')?;
-    if remote.is_empty() {
-        return None;
-    }
-    Some((
-        millis.parse().ok()?,
-        remote.to_owned(),
-        number.parse().ok()?,
-    ))
-}
-
 /// Pull into the checked-out branch.
 pub(super) fn pull(
     repo: &gix::Repository,
     git: &Git,
     on_progress: &dyn Fn(Progress),
-) -> Result<String> {
+) -> Result<Said> {
     pull_with(repo, git, on_progress, false)
 }
 
@@ -206,7 +96,7 @@ fn pull_with(
     git: &Git,
     on_progress: &dyn Fn(Progress),
     rebase: bool,
-) -> Result<String> {
+) -> Result<Said> {
     let branch = current_branch(repo)?;
     // `--no-edit`: never wait for a merge message in an editor nobody can see.
     let mut args = vec!["pull", "--no-edit", "--progress"];
@@ -257,7 +147,7 @@ fn pull_with(
         )
     };
     git.run_progress_counting(&args, &[], on_progress, &expected)?;
-    Ok(format!("Pulled {branch}"))
+    Ok(said!("done.pulledBranch", branch))
 }
 
 /// Fetch latest: fetch, then bring the checked-out branch up to date only when that's a
@@ -272,6 +162,7 @@ pub(super) fn fetch_latest(
     git: &Git,
     update_others: bool,
     on_progress: &dyn Fn(Progress),
+    extra: &mut Extra,
 ) -> Result<String> {
     let branch = current_branch(repo)?;
     let remotes: Vec<String> = repo
@@ -287,7 +178,9 @@ pub(super) fn fetch_latest(
     let updated = before
         .map(|before| super::update::update_others(git, &before))
         .unwrap_or_default();
-    bring_up_to_date(repo, git, &branch, on_progress).map(|message| message + &updated)
+    // With others brought up to date too, the message says more than the phrase.
+    let said = bring_up_to_date(repo, git, &branch, on_progress)?;
+    Ok(extra.say(said) + &updated)
 }
 
 /// The rest of [`fetch_latest`]: bring the checked-out `branch` up to date after fetching,
@@ -297,22 +190,20 @@ fn bring_up_to_date(
     git: &Git,
     branch: &str,
     on_progress: &dyn Fn(Progress),
-) -> Result<String> {
+) -> Result<Said> {
     if git
         .run(&["rev-parse", "--verify", "--quiet", "@{upstream}"])
         .is_err()
     {
-        return Ok(format!("Fetched: {branch} isn't on a remote"));
+        return Ok(said!("done.fetchedBranchIsntOnARemote", branch));
     }
     let counts = git.run(&["rev-list", "--left-right", "--count", "HEAD...@{upstream}"])?;
     let (ahead, behind) = parse_counts(&counts);
     if behind == 0 {
-        return Ok(format!("Fetched: {branch} is up to date"));
+        return Ok(said!("done.fetchedBranchIsUpToDate", branch));
     }
     if ahead > 0 {
-        return Ok(format!(
-            "Fetched: {branch} has commits of its own, so it's left for you to pull"
-        ));
+        return Ok(said!("done.fetchedBranchHasCommitsOfItsOwn", branch));
     }
     let common = repo.common_dir().to_owned();
     let before = git
@@ -346,7 +237,7 @@ fn bring_up_to_date(
         on_progress,
         &expected,
     )?;
-    Ok(format!("Brought {branch} up to date"))
+    Ok(said!("done.broughtBranchUpToDate", branch))
 }
 
 /// Sync the checked-out branch with its remote branch: fetch, pull when the remote branch has
@@ -360,7 +251,7 @@ pub(super) fn sync(
     git: &Git,
     on_progress: &dyn Fn(Progress),
     extra: &mut Extra,
-) -> Result<String> {
+) -> Result<Said> {
     let branch = current_branch(repo)?;
     if git
         .run(&["rev-parse", "--verify", "--quiet", "@{upstream}"])
@@ -411,20 +302,24 @@ pub(super) fn sync(
     if ahead > 0 {
         push(repo, git, Force::No, false, on_progress, extra)?;
     }
+    let commits = |n: u32| said!("count.commit", count = n);
     Ok(match (behind, ahead) {
-        (0, 0) => format!("{branch} was already in sync with {upstream}"),
-        (0, _) => format!(
-            "Synced {branch}: pushed {}",
-            count(ahead as usize, "commit")
+        (0, 0) => said!("done.branchWasAlreadyInSyncWithUpstream", branch, upstream),
+        (0, _) => said!(
+            "done.syncedBranchPushedCommits",
+            branch,
+            commits = commits(ahead)
         ),
-        (_, 0) => format!(
-            "Synced {branch}: pulled {}",
-            count(behind as usize, "commit")
+        (_, 0) => said!(
+            "done.syncedBranchPulledCommits",
+            branch,
+            commits = commits(behind)
         ),
-        _ => format!(
-            "Synced {branch}: pulled {}, then pushed {}",
-            count(behind as usize, "commit"),
-            count(ahead as usize, "commit")
+        _ => said!(
+            "done.syncedBranchPulledThenPushed",
+            branch,
+            pulled = commits(behind),
+            pushed = commits(ahead)
         ),
     })
 }
@@ -456,387 +351,5 @@ fn parse_counts(text: &str) -> (u32, u32) {
     (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0))
 }
 
-/// How a push treats a remote branch it would replace commits of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Force {
-    /// It doesn't: the remote branch must have everything that was pushed to it.
-    No,
-    /// It replaces what was there when it was last fetched (`--force-with-lease`), and
-    /// stops if someone else pushed since then.
-    Safe,
-    /// It replaces whatever is there, commits someone else pushed since the last fetch too.
-    /// They're fetched first, so the backup of what was replaced has them.
-    Overwrite,
-}
-
-/// Push the checked-out branch, setting its upstream if it has none.
-pub(super) fn push(
-    repo: &gix::Repository,
-    git: &Git,
-    force: Force,
-    no_verify: bool,
-    on_progress: &dyn Fn(Progress),
-    extra: &mut Extra,
-) -> Result<String> {
-    let branch = current_branch(repo)?;
-    let forced = force != Force::No;
-    let mut args = vec!["push".to_owned(), "--progress".to_owned()];
-    if forced {
-        args.push("--force-with-lease".into());
-    }
-    // Without the repository's pre-push hook, when it stopped the push.
-    if no_verify {
-        args.push("--no-verify".into());
-    }
-    // The remote branch's copy here, which a force push's lease is against.
-    let mut tracking = None;
-    let remote = match push_target(repo, &branch) {
-        Some((remote, remote_branch)) => {
-            if forced && let Some(leaf) = remote_branch.strip_prefix("refs/heads/") {
-                let refspec = format!("+{remote_branch}:refs/remotes/{remote}/{leaf}");
-                tracking = Some((format!("refs/remotes/{remote}/{leaf}"), refspec));
-            }
-            args.extend([remote.clone(), format!("HEAD:{remote_branch}")]);
-            remote
-        }
-        None => {
-            let remote = match push_remote(repo, &branch) {
-                Some(remote) => remote,
-                // Several remotes and none called origin: which one is chosen in the menu.
-                None if repo.remote_names().len() > 1 => default_remote(repo).map_err(|_| {
-                    Error::from(format!(
-                        "{branch} has never been pushed, and there are several remotes. Choose \
-                         one with Push to, in the menu next to Push."
-                    ))
-                })?,
-                None => default_remote(repo)?,
-            };
-            args.extend(["--set-upstream".into(), remote.clone(), "HEAD".into()]);
-            remote
-        }
-    };
-    // Replacing whatever is there: what's there is fetched first, so the lease is against
-    // it, and the backup keeps it.
-    let fetch_remote_branch =
-        |refspec: &str| git.run_progress(&["fetch", "--progress", &remote, refspec], on_progress);
-    if force == Force::Overwrite
-        && let Some((_, refspec)) = &tracking
-    {
-        fetch_remote_branch(refspec)?;
-    }
-    // What a force push replaces on the remote, to keep a backup of.
-    let replaced = tracking
-        .as_ref()
-        .and_then(|(name, _)| ref_id(repo, name).map(|id| (name.clone(), id)));
-    // The files the pushed commits change (the ones the remote doesn't have yet): after the
-    // push, locks on them can be released.
-    let pushed_files = files_not_on(git, &remote);
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let output = git.run_progress(&args, on_progress).map_err(|error| {
-        // A safe force push stopped for commits someone else pushed: fetch them, so they
-        // can be seen (and, if wanted, replaced too).
-        if force == Force::Safe
-            && error.to_string().contains("(stale info)")
-            && let Some((_, refspec)) = &tracking
-        {
-            let _ = fetch_remote_branch(refspec);
-        }
-        super::hooks::explain(git, error, true)
-    })?;
-    extra.pushed_files = pushed_files;
-    if let Some((tracking, id)) = replaced
-        && ref_id(repo, "HEAD") != Some(id)
-    {
-        back_up(repo, git, &tracking, BackupEvent::ForcePushed, id);
-    }
-    extra.pull_request = links::pull_request_url(&output.messages);
-    Ok(format!(
-        "{} {branch} to {remote}",
-        if forced { "Force pushed" } else { "Pushed" }
-    ))
-}
-
-/// Commits on a remote branch that the checked-out branch doesn't have, and that weren't on
-/// it at `since` (where it was before the last fetch): what someone else pushed to it.
-#[derive(Debug, Clone, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct UnseenCommits {
-    pub count: u32,
-    /// The newest few.
-    pub commits: Vec<UnseenCommit>,
-}
-
-#[derive(Debug, Clone, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct UnseenCommit {
-    pub id: String,
-    pub summary: String,
-    pub author: String,
-    /// Seconds since 1970.
-    pub time: i64,
-}
-
-/// The commits on `reference` (a remote branch: `origin/main`) that HEAD doesn't have, and
-/// that `since` (a commit) doesn't either.
-pub fn unseen_commits(path: &Path, reference: &str, since: Option<&str>) -> Result<UnseenCommits> {
-    let repo = crate::repo::discover(path).map_err(|e| Error::not_a_repository(path, e))?;
-    let workdir = repo.workdir().unwrap_or(repo.git_dir()).to_owned();
-    let git = Git::find(workdir)?;
-    let mut range = vec![reference.to_owned(), "^HEAD".to_owned()];
-    if let Some(since) = since.filter(|id| id.chars().all(|c| c.is_ascii_hexdigit())) {
-        range.push(format!("^{since}"));
-    }
-    let range: Vec<&str> = range.iter().map(String::as_str).collect();
-    let count = git
-        .run(&[&["rev-list", "--count", "--end-of-options"][..], &range].concat())?
-        .trim()
-        .parse()
-        .unwrap_or(0);
-    let commits = git
-        .run(
-            &[
-                &[
-                    "log",
-                    "--max-count=5",
-                    "--format=%H%x1f%s%x1f%an%x1f%ct",
-                    "--end-of-options",
-                ][..],
-                &range,
-            ]
-            .concat(),
-        )?
-        .lines()
-        .filter_map(|line| {
-            let mut parts = line.split('\x1f');
-            Some(UnseenCommit {
-                id: parts.next()?.to_owned(),
-                summary: parts.next()?.to_owned(),
-                author: parts.next()?.to_owned(),
-                time: parts.next()?.trim().parse().ok()?,
-            })
-        })
-        .collect();
-    Ok(UnseenCommits { count, commits })
-}
-
-/// The files changed by the commits on HEAD that `remote` doesn't have yet.
-fn files_not_on(git: &Git, remote: &str) -> Vec<String> {
-    let remotes = format!("--remotes={remote}");
-    let Ok(output) = git.run(&[
-        "log",
-        "--format=",
-        "--name-only",
-        "-z",
-        "HEAD",
-        "--not",
-        &remotes,
-    ]) else {
-        return Vec::new();
-    };
-    let mut files: Vec<String> = output
-        .split(['\0', '\n'])
-        .filter(|file| !file.is_empty())
-        .map(str::to_owned)
-        .collect();
-    files.sort();
-    files.dedup();
-    files
-}
-
-/// Where `branch` pushes to, for a branch with an upstream: its remote and the remote
-/// branch there. That's the remote branch it tracks, unless it pushes to another remote
-/// (`branch.<name>.pushRemote` or `remote.pushDefault`): there it goes by its own name, as
-/// git pushes it.
-pub(super) fn push_target(repo: &gix::Repository, branch: &str) -> Option<(String, String)> {
-    let remote = remote_name(repo, branch, gix::remote::Direction::Push)?;
-    let full_name: gix::refs::FullName = format!("refs/heads/{branch}").try_into().ok()?;
-    let merge = repo
-        .branch_remote_ref_name(full_name.as_ref(), gix::remote::Direction::Fetch)?
-        .ok()?;
-    let merge = merge.as_bstr().to_str().ok()?.to_owned();
-    if !merge.starts_with("refs/") {
-        return None;
-    }
-    if remote_name(repo, branch, gix::remote::Direction::Fetch).as_deref() != Some(&remote) {
-        return Some((remote, format!("refs/heads/{branch}")));
-    }
-    Some((remote, merge))
-}
-
-/// The remote `branch` is set to go with, for `direction`, by name: `None` when it has none,
-/// or it's an address instead.
-fn remote_name(
-    repo: &gix::Repository,
-    branch: &str,
-    direction: gix::remote::Direction,
-) -> Option<String> {
-    let name = repo.branch_remote_name(branch, direction)?;
-    let name = name.as_bstr().to_str().ok()?;
-    (!name.starts_with('-')).then(|| name.to_owned())
-}
-
-/// The remote `branch` is set to push to, when that's one of the repository's remotes:
-/// its own (`branch.<name>.pushRemote`), the default (`remote.pushDefault`), or the one it
-/// pulls from.
-pub(super) fn push_remote(repo: &gix::Repository, branch: &str) -> Option<String> {
-    let remote = remote_name(repo, branch, gix::remote::Direction::Push)?;
-    repo.remote_names()
-        .iter()
-        .any(|name| name.to_str_lossy() == remote)
-        .then_some(remote)
-}
-
-/// The remote `branch` pushes to now, if any: where Push sends it.
-fn usual_remote(repo: &gix::Repository, branch: &str) -> Option<String> {
-    push_remote(repo, branch).or_else(|| default_remote(repo).ok())
-}
-
-/// Push a local branch, checked out or not, to `remote`. The remote it usually goes to
-/// gets it as Push sends it; another one gets it by its own name, and the branch keeps
-/// going where it went. A branch that tracks nothing yet starts tracking it there.
-pub(super) fn push_to(
-    repo: &gix::Repository,
-    git: &Git,
-    branch: String,
-    remote: String,
-    no_verify: bool,
-    on_progress: &dyn Fn(Progress),
-    extra: &mut Extra,
-) -> Result<String> {
-    require_ref(repo, &format!("refs/heads/{branch}"), &branch)?;
-    let remote = known_remote(repo, &remote)?;
-    let mut args = vec!["push".to_owned(), "--progress".to_owned()];
-    if no_verify {
-        args.push("--no-verify".into());
-    }
-    let target = match push_target(repo, &branch) {
-        Some((usual, remote_branch)) if usual == remote => remote_branch,
-        Some(_) => format!("refs/heads/{branch}"),
-        None => {
-            args.push("--set-upstream".into());
-            format!("refs/heads/{branch}")
-        }
-    };
-    args.extend([remote.clone(), format!("refs/heads/{branch}:{target}")]);
-    // The checked-out branch's pushed files: after the push, locks on them can be released.
-    let current = current_branch(repo).ok().as_deref() == Some(branch.as_str());
-    let pushed_files = if current {
-        files_not_on(git, &remote)
-    } else {
-        Vec::new()
-    };
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let output = git
-        .run_progress(&args, on_progress)
-        .map_err(|error| super::hooks::explain(git, error, true))?;
-    extra.pushed_files = pushed_files;
-    extra.pull_request = links::pull_request_url(&output.messages);
-    Ok(format!("Pushed {branch} to {remote}"))
-}
-
-/// Have Push send `branch` to `remote` from now on (`branch.<name>.pushRemote`), while it
-/// still pulls from where it did. The remote it would go to anyway needs no setting of its
-/// own, so choosing that takes the setting away.
-pub(super) fn set_push_remote(
-    repo: &gix::Repository,
-    git: &Git,
-    branch: String,
-    remote: String,
-) -> Result<String> {
-    require_ref(repo, &format!("refs/heads/{branch}"), &branch)?;
-    let remote = known_remote(repo, &remote)?;
-    let key = format!("branch.{branch}.pushRemote");
-    let own = git
-        .run(&["config", "--get", &key])
-        .ok()
-        .filter(|value| !value.trim().is_empty());
-    if own.is_some() {
-        git.run(&["config", "--unset-all", &key])?;
-    }
-    // Where it goes without a setting of its own, now that it has none.
-    let fresh =
-        crate::repo::open_at(repo.git_dir()).map_err(|error| Error::from(error.to_string()))?;
-    if usual_remote(&fresh, &branch).as_deref() != Some(remote.as_str()) {
-        git.run(&["config", &key, &remote])?;
-    }
-    Ok(format!("{branch} pushes to {remote} from now on"))
-}
-
-/// The remote to push a branch without an upstream to: the configured default,
-/// `origin`, or the only remote there is.
-pub(super) fn default_remote(repo: &gix::Repository) -> Result<String, Error> {
-    let names: Vec<String> = repo
-        .remote_names()
-        .iter()
-        .map(|name| name.to_str_lossy().into_owned())
-        .collect();
-    let configured = repo
-        .remote_default_name(gix::remote::Direction::Push)
-        .map(|name| name.to_str_lossy().into_owned());
-    let remote = configured
-        .filter(|name| names.contains(name))
-        .or_else(|| names.iter().find(|name| *name == "origin").cloned())
-        .or_else(|| (names.len() == 1).then(|| names[0].clone()))
-        .ok_or_else(|| {
-            if names.is_empty() {
-                "This repository has no remote to push to.".to_owned()
-            } else {
-                format!(
-                    "This branch has no upstream and there are several remotes ({}). Push it once with git to choose one.",
-                    names.join(", ")
-                )
-            }
-        })?;
-    if remote.starts_with('-') {
-        return Err(format!("Unsupported remote name {remote}").into());
-    }
-    Ok(remote)
-}
-
-/// Names in words: "origin", "origin and upstream", "origin, upstream and mirror".
-fn in_words(names: &[String]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::{in_words, parse_counts, parse_request};
-
-    #[test]
-    fn names_the_remotes_in_words() {
-        let names =
-            |list: &[&str]| in_words(&list.iter().map(|name| name.to_string()).collect::<Vec<_>>());
-        assert_eq!(names(&["origin"]), "origin");
-        assert_eq!(names(&["origin", "upstream"]), "origin and upstream");
-        assert_eq!(
-            names(&["origin", "upstream", "mirror"]),
-            "origin, upstream and mirror"
-        );
-    }
-
-    #[test]
-    fn reads_fetched_pull_requests_refs() {
-        assert_eq!(
-            parse_request("refs/tributary/requests/1700000000000/origin/12"),
-            Some((1_700_000_000_000, "origin".into(), 12))
-        );
-        assert_eq!(
-            parse_request("refs/tributary/requests/1/team/upstream/7"),
-            Some((1, "team/upstream".into(), 7))
-        );
-        assert_eq!(parse_request("refs/tributary/requests/1/12"), None);
-        assert_eq!(parse_request("refs/tributary/requests/x/origin/12"), None);
-        assert_eq!(parse_request("refs/tributary/backups/1/origin/12"), None);
-    }
-
-    #[test]
-    fn reads_ahead_and_behind() {
-        assert_eq!(parse_counts("2\t5\n"), (2, 5));
-        assert_eq!(parse_counts("0\t0"), (0, 0));
-        assert_eq!(parse_counts(""), (0, 0));
-    }
-}
+mod tests;

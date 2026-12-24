@@ -1,0 +1,86 @@
+/* Commit list, continued: rows of two lines, with the labels under the messages (View → Branch
+   labels → Under message). */
+
+/* Two 18px lines, 2px apart in a 50px row (none in a compact 40px one): what's left above and
+   below is even, so the labels start on a whole pixel (see --cap-pixels). */
+.commit-list.two-line .commit-row > .description {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--space-2);
+  /* The checked-out branch's label glows past the cell. */
+  overflow: visible;
+}
+
+.commit-list.two-line.dense .commit-row > .description {
+  gap: 0;
+}
+
+.first-line,
+.second-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 18px;
+}
+
+.second-line {
+  gap: var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+.commit-list.dense .second-line {
+  font-size: var(--type-xs);
+}
+
+.commit-row.selected .second-line {
+  color: var(--text-secondary);
+}
+
+.second-line .change-counts {
+  margin-left: 0;
+}
+
+/* The labels come first, and keep their width while the author's name can give way. */
+.under-labels {
+  flex: 0 1 auto;
+  max-width: none;
+}
+
+.under-labels .ref-pill {
+  height: 18px;
+  font-size: var(--type-xs);
+}
+
+.under-labels .ref-pill:not(.more) {
+  flex: 0 1 auto;
+  max-width: none;
+}
+
+/* Down to about the width of a date, then the label gives way. */
+.second-line-text {
+  display: flex;
+  flex: 0 1000 auto;
+  gap: var(--space-6);
+  min-width: min(96px, 40%);
+}
+
+.second-line-text > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.second-line-author {
+  flex: 0 1000 auto;
+}
+
+.second-line-date {
+  flex: 0 1 auto;
+}
+
+.second-line-dot {
+  flex: none;
+  font-style: normal;
+}

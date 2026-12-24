@@ -1,0 +1,274 @@
+/* A commit's checks as graphs, continued: a matrix job's jobs, a job's line and steps, and the lines between groups. */
+
+/* A matrix job's jobs (or a stage's), in one box. */
+.run-group {
+  width: 276px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+
+.run-group.failure {
+  border-color: rgb(var(--check-failure-rgb) / 0.55);
+}
+
+.run-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-10);
+  padding: var(--space-12) var(--space-16) var(--space-10);
+  border-bottom: 1px solid var(--border);
+}
+
+.run-group-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--type-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-group-count {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+}
+
+.run-group-jobs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-6);
+}
+
+.run-job {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 100%;
+  padding: var(--space-8) var(--space-10);
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.run-job:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.run-job:disabled {
+  cursor: default;
+}
+
+/* A job's line: how it went, its name, its time. */
+.run-job-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  width: 100%;
+  min-height: 20px;
+}
+
+.run-job-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--type-base);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-job-time {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.run-job-detail {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A running job's steps: the one it's on, and a mark for each. */
+.run-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  padding-left: var(--space-24); /* under the name, past the state mark */
+}
+
+.run-step-name {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-step-marks {
+  display: grid;
+  gap: var(--space-2);
+  height: 4px;
+}
+
+.run-step-marks > i {
+  border-radius: var(--radius-xs);
+  background: var(--border-strong);
+}
+
+.run-step-marks > i.done {
+  background: var(--check-pending);
+}
+
+.run-step-marks > i.now {
+  background: var(--check-pending);
+  animation: run-step-now 1.4s ease-in-out infinite;
+}
+
+@keyframes run-step-now {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* The lines between groups: in the colour of how the first one went, flowing while it runs. */
+.run-edge path {
+  fill: none;
+  stroke: var(--border-hover);
+  stroke-width: 1.5;
+}
+
+.run-edge circle {
+  fill: var(--bg-panel);
+  stroke: var(--border-hover);
+  stroke-width: 1.5;
+}
+
+.run-edge.success path,
+.run-edge.success circle {
+  stroke: rgb(var(--check-success-rgb) / 0.6);
+}
+
+.run-edge.failure path,
+.run-edge.failure circle {
+  stroke: rgb(var(--check-failure-rgb) / 0.65);
+}
+
+.run-edge.running path,
+.run-edge.running circle,
+.run-edge.queued path,
+.run-edge.queued circle {
+  stroke: rgb(var(--check-pending-rgb) / 0.75);
+}
+
+.run-edge.running path {
+  stroke-dasharray: 6 5;
+  animation: run-edge-flow 0.9s linear infinite;
+}
+
+.run-edge.waiting path,
+.run-edge.skipped path,
+.run-edge.cancelled path {
+  stroke: var(--border-strong);
+  stroke-dasharray: 4 4;
+}
+
+.run-edge.waiting circle,
+.run-edge.skipped circle,
+.run-edge.cancelled circle {
+  stroke: var(--border-strong);
+}
+
+@keyframes run-edge-flow {
+  to {
+    stroke-dashoffset: -11;
+  }
+}
+
+/* How something went, as a small round mark. */
+.run-state-icon {
+  flex: none;
+  overflow: visible;
+}
+
+.run-state-icon .mark {
+  fill: none;
+  stroke: var(--bg-raised);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.run-state-icon.success .fill {
+  fill: var(--check-success);
+}
+
+.run-state-icon.failure .fill {
+  fill: var(--check-failure);
+}
+
+.run-state-icon .track {
+  fill: none;
+  stroke: rgb(var(--check-pending-rgb) / 0.3);
+  stroke-width: 2;
+}
+
+.run-state-icon .arc {
+  fill: none;
+  stroke: var(--check-pending);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.run-state-icon.running {
+  animation: run-state-turn 1s linear infinite;
+}
+
+.run-state-icon.queued .arc {
+  display: none;
+}
+
+.run-state-icon.queued .track {
+  stroke: var(--check-pending);
+  stroke-dasharray: 2.4 2.3;
+}
+
+.run-state-icon .ring,
+.run-state-icon .line,
+.run-state-icon .dashed {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.run-state-icon .dashed {
+  stroke-dasharray: 2.2 2.5;
+}
+
+@keyframes run-state-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-edge.running path,
+  .run-state-icon.running,
+  .run-step-marks > i.now {
+    animation: none;
+  }
+}

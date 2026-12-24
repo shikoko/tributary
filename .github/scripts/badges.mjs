@@ -20,6 +20,7 @@ import { makeBadge } from "badge-maker";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getFromGitHub } from "./github-api.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -32,8 +33,9 @@ const AMBER = "#b87600";
 const PINK = "#d4357c";
 const VIOLET = "#6d4fe0";
 
-// The installers: Windows setups, macOS disk images and update archives, Linux AppImages.
-const INSTALLER = /(-setup\.exe|\.dmg|\.app\.tar\.gz|\.AppImage)$/;
+// The installers: Windows setups and portable versions, macOS disk images and update archives,
+// Linux AppImages.
+const INSTALLER = /(-setup\.exe|-portable\.zip|\.dmg|\.app\.tar\.gz|\.AppImage)$/;
 
 /** A count as shields.io shows one: 135, 1.5k, 12k, 1.2M. */
 export function short(count) {
@@ -106,14 +108,7 @@ async function main(folder) {
   const repository = process.env.GITHUB_REPOSITORY;
   const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
   if (!folder || !repository || !token) throw new Error("usage: GITHUB_REPOSITORY=… GH_TOKEN=… node badges.mjs <folder>");
-  const api = process.env.GITHUB_API_URL ?? "https://api.github.com";
-  const get = async (path) => {
-    const response = await fetch(`${api}/repos/${repository}${path}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
-    });
-    if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${path}`);
-    return response.json();
-  };
+  const get = (path) => getFromGitHub(`/repos/${repository}${path}`, { token });
 
   const repo = await get("");
   const latest = await get("/releases/latest");

@@ -2,8 +2,12 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import everything from "./changes/everything.mjs";
+import outsideChanges from "./changes/outside.mjs";
+import selectedText from "./changes/selected-text.mjs";
+import severalFiles from "./changes/several-files.mjs";
 
-export default async function ({ page, demos, folder, step, accessible, expect, dismissToast, row, openNotebook }) {
+export default async function ({ page, demos, folder, step, accessible, expect, dismissToast, row, openNotebook, reportChange }) {
   // The editor kit as the history steps leave it, updated: the demo has it a version behind,
   // as after a pull, which no discard puts right.
   execFileSync("git", ["-C", demos.notebook, "submodule", "update", "--quiet"]);
@@ -147,6 +151,11 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     writeFileSync(store, before);
   });
 
+  await selectedText({ page, demos, step, accessible, expect, dismissToast });
+  await severalFiles({ page, demos, step, accessible, expect, dismissToast });
+  await everything({ page, demos, step, accessible, expect, dismissToast });
+  await outsideChanges({ page, demos, step, expect, dismissToast, reportChange });
+
   await step("keeps chosen lines while your changes are read again, and lets go of ones that changed", async () => {
     const store = join(demos.notebook, "src", "store.ts");
     const before = readFileSync(store, "utf8");
@@ -180,7 +189,7 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
         await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       });
     // A file saved in an editor: the app is told the repository changed.
-    const saved = () => readAgain(() => page.evaluate((path) => window.__PREVIEW__.emit("repo-changed", path), demos.notebook));
+    const saved = () => readAgain(() => reportChange(demos.notebook));
 
     await version.locator(".diff-number").nth(1).click();
     expect(await chosen(version), "the line wasn't chosen");
@@ -272,10 +281,9 @@ export default async function ({ page, demos, folder, step, accessible, expect, 
     await page.route("**/__preview/invoke", slowly);
     try {
       await dialog.getByRole("button", { name: "Discard changes" }).click();
-      const strip = page.locator(".progress-strip");
+      // Found by its text, not read from it: WebKit leaves out text that's still hidden while the bar slides open.
+      const strip = page.locator(".progress-strip", { hasText: /Discarding \d+ files…/ });
       await strip.waitFor({ timeout: 5000 });
-      const said = (await strip.innerText()).replace(/\s+/g, " ");
-      expect(/Discarding \d+ files…/.test(said), `the progress said "${said}"`);
       expect((await strip.getByRole("button", { name: "Cancel" }).count()) === 0, "a discard can be cancelled halfway");
       await page.locator(".toast", { hasText: "Discarded all uncommitted changes" }).waitFor({ timeout: 10_000 });
     } finally {

@@ -26,7 +26,7 @@ export function checkMerge(repo: string, from: string, into: string | null, at: 
 }
 
 /** "Conflicts in Hero.uasset", "Conflicts in Hero.uasset and 2 more". */
-export function conflictText(check: MergeCheck): string {
+function conflictText(check: MergeCheck): string {
   const [first] = check.conflicts;
   const name = first ? first.slice(first.lastIndexOf("/") + 1) : "";
   if (check.conflictCount <= 1) return t("mergeChecks.conflictsInName", { name });

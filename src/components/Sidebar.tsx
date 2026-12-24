@@ -47,7 +47,7 @@ interface Props {
   onPrune: (() => void) | null;
   /** Open the repository's settings at its remotes. */
   onManageRemotes: (() => void) | null;
-  /** Protected branch names, shown with a padlock. */
+  /** Protected branch names, listed at the top. */
   protectedBranches: string[];
   /** For local branches that track a remote branch: commits to push and to pull. */
   aheadBehind: Map<string, BranchSync>;
@@ -142,7 +142,6 @@ export function Sidebar(props: Props) {
       visibility={visibility}
       counts={entry.kind === "branch" ? aheadBehind.get(entry.name) : undefined}
       stack={entry.kind === "branch" ? props.stacks.get(entry.name) : undefined}
-      isProtected={entry.kind === "branch" && props.protectedBranches.includes(entry.name)}
       handlers={handlers}
       localOnly={entry.kind === "branch" && !entry.hidden && groups.localOnly.has(entry.name)}
     />

@@ -14,7 +14,7 @@ const FIRST_CHECK = 5_000;
 const CHECK_EVERY = 6 * 60 * 60 * 1000;
 
 /** A newer version, if there is one: a beta too, if `beta`. */
-export function checkForUpdate(beta = false): Promise<UpdateInfo | null> {
+function checkForUpdate(beta = false): Promise<UpdateInfo | null> {
   return invoke("check_for_update", { beta });
 }
 
@@ -73,7 +73,8 @@ const message = (e: unknown) => String(e).replace(/^Error:\s*/, "");
 /**
  * Checks for a newer version a little after launching and every few hours (when `auto`),
  * and downloads one as soon as it's found: a beta too, when `beta`. It's installed only when
- * the person restarts for it (and no git command is running then), or when they quit.
+ * the person restarts for it (and no git command is running then), or when they quit. The
+ * portable version only says there's one, and where to download it (`available.portable`).
  */
 export function useUpdates(auto: boolean, beta = false): Updates {
   const [available, setAvailable] = useState<UpdateInfo | null>(null);
@@ -128,8 +129,9 @@ export function useUpdates(auto: boolean, beta = false): Updates {
       setReady(Boolean(found?.ready));
       setError(null);
       setCheckedAt(Date.now());
-      // Downloading changes nothing yet, so it starts straight away.
-      if (found && !found.ready) void download();
+      // Downloading changes nothing yet, so it starts straight away. The portable version can't
+      // install it: the person downloads its .zip.
+      if (found && !found.ready && !found.portable) void download();
     } catch (e) {
       setError({ step: "check", message: message(e) });
     } finally {

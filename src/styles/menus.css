@@ -59,6 +59,26 @@
   color: var(--text-muted);
 }
 
+/* What there is to know about what the menu is for, at its top: laid out as an item with a
+   caption, but nothing to pick. */
+.menu-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: 33px;
+  padding: var(--space-8) var(--space-10);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.menu-note > .menu-icon {
+  color: var(--accent-ink);
+}
+
+.menu-note .menu-label {
+  font-weight: 600;
+}
+
 /* A submenu's arrow, on the right. */
 .menu-chevron {
   display: inline-flex;
@@ -117,13 +137,24 @@
   align-content: unsafe end;
 }
 
+/* A note's caption takes a second line rather than make the menu much wider than its items: in
+   Russian it's half as long again as in English. Each line after the first adds a whole number
+   of pixels to the caption's height. */
+.menu-note .menu-detail {
+  max-width: 380px;
+  height: auto;
+  min-height: var(--cap-pixels);
+  line-height: calc(15px + var(--cap-pixels) - 1cap);
+  white-space: normal;
+}
+
 /* The icon beside the two lines, in their middle. Where the room around it is an odd number
    of screen pixels it can't be, and was drawn half a pixel above or below it depending on
    where the menu opened: moved down by that half pixel (by position, as a translate would
    blur it), it's always half a pixel low, on whole screen pixels from the lines. The lines'
    height counts the name's capitals (the root's size, so 1rcap) and the caption's (1cap, at
    its size here). Icons without their size in --icon-size stay where they are. */
-.menu-item:has(> .menu-text) > .menu-icon > svg {
+:is(.menu-item, .menu-note):has(> .menu-text) > .menu-icon > svg {
   --menu-lines: calc(
     2 * round(nearest, calc(var(--space-2) + 0.01px), var(--device-pixel, 1px)) + round(nearest, 1rcap, var(--device-pixel, 1px)) +
       round(nearest, calc(var(--space-6) + 0.01px), var(--device-pixel, 1px)) + round(nearest, 1cap, var(--device-pixel, 1px))

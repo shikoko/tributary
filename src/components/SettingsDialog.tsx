@@ -237,7 +237,7 @@ function SettingRowView({ row, onOpen }: { row: SettingRow; onOpen: (section: st
   );
 }
 
-/** A list of names, like protected branches, with a field to add more. */
+/** A list of names, like the ones a colour is for (`feature/*`), with a field to add more. */
 export function NameList({ names, onChange, placeholder }: { names: string[]; onChange: (names: string[]) => void; placeholder: string }) {
   const [draft, setDraft] = useState("");
   const add = () => {

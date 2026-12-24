@@ -15,6 +15,7 @@
 .prune-tag,
 .edit-tag,
 .wsl-chip,
+.protected-current,
 .request-state,
 .request-ref,
 .name-chip,
@@ -35,7 +36,8 @@
 .team-branch-chip,
 .prune-tag,
 .edit-tag,
-.wsl-chip {
+.wsl-chip,
+.protected-current {
   height: 20px;
   padding: 0 var(--space-8);
   font-size: var(--type-xs);
@@ -68,6 +70,7 @@
 .request-review,
 .recent-chip,
 .wsl-chip,
+.protected-current,
 .request-state {
   border-radius: var(--radius-pill);
   font-weight: 600;

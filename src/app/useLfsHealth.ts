@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { lfsHealth, type LfsHealth, type RepoSnapshot } from "../api";
 import { useRepoSetting } from "../lib/repoPrefs";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** Whether `health` reports anything to fix. */
-export function needsAttention(health: LfsHealth | null): health is LfsHealth {
+function needsAttention(health: LfsHealth | null): health is LfsHealth {
   return Boolean(health && (health.notInstalled || health.notSetUp || health.pointers > 0));
 }
 
@@ -22,13 +23,7 @@ export function useLfsHealth(snapshot: RepoSnapshot | null) {
 
   useEffect(() => {
     if (!path) return;
-    let live = true;
-    lfsHealth(path)
-      .then((health) => live && setFound({ path, health }))
-      .catch(() => live && setFound({ path, health: null }));
-    return () => {
-      live = false;
-    };
+    return whileCurrent(lfsHealth(path), (health) => setFound({ path, health }), () => setFound({ path, health: null }));
   }, [path, head, checks, watch]);
 
   const recheck = useCallback(() => setChecks((count) => count + 1), []);

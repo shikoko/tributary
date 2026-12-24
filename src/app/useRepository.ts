@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { errorKind, initRepository, openRepository, PAGE_SIZE, startupFolders, type Action, type ErrorKind, type RepoSnapshot } from "../api";
+import { errorKind, initRepository, openRepository, PAGE_SIZE, startupFolders, uncommittedChanges, type Action, type ErrorKind, type RepoSnapshot } from "../api";
+import { moveRepository, openedThroughLink } from "../lib/movedRepository";
+import type { ReadAt } from "../lib/outsideChanges";
 import { loadPlace, type Place } from "../lib/place";
 import { loadRecent, noteBranch, rememberRepo } from "../lib/recent";
 import { readVisibility } from "../lib/repoPrefs";
@@ -9,6 +11,7 @@ import type { Tab } from "../components/TabBar";
 import type { Busy } from "./constants";
 import { setWindowTitle } from "./window";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 export type LoadMode = "open" | "refresh" | "more";
 
@@ -35,8 +38,11 @@ export interface RepoError {
 
 /** What the rest of the app does when the open repository changes. */
 export interface RepositoryEvents {
-  /** A repository was opened (a new one, or another tab): start fresh, back at `place`. Comes after `shown`. */
-  opened: (next: RepoSnapshot, place: Place | null) => void;
+  /**
+   * A repository was opened (a new one, or another tab): start fresh, back at `place`. Comes
+   * after `shown`. `link`: the path it was opened by, when that's a link into WSL.
+   */
+  opened: (next: RepoSnapshot, place: Place | null, link: string | null) => void;
   /** New data for the open repository: after opening, refreshing or loading more. */
   shown: (next: RepoSnapshot, mode: LoadMode) => void;
   /** No repository is open any more. */
@@ -68,8 +74,15 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
   const [recent, setRecent] = useState(loadRecent);
   /** Increases with every load, so answers to older loads can be ignored. */
   const loadCount = useRef(0);
+  /** While a whole load is under way: reading only the changes then would leave out the rest of it. */
+  const loadingAll = useRef(false);
+  /** The repository on screen, for work that finishes later. */
+  const shown = useRef<RepoSnapshot | null>(null);
+  shown.current = snapshot;
   /** When the last load finished, in milliseconds. */
   const lastLoad = useRef(0);
+  /** When reading what's on screen began, to tell which changes to the repository it has. */
+  const readAt = useRef<ReadAt>({ files: 0, history: 0 });
   /** True while something loads or a file picker is open: refreshing on focus waits. */
   const blockFocusRefresh = useRef(false);
   // The latest options, so `load` stays the same function.
@@ -82,13 +95,16 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
     const paths = mode === "open" ? [] : onlyPaths.current;
     const only = mode === "open" ? [] : onlyIds.current;
     const request = ++loadCount.current;
+    loadingAll.current = true;
     blockFocusRefresh.current = true;
     setBusy(mode === "open" ? { kind: "open", path } : { kind: mode });
     // A refresh (after a fetch, or when files change) mustn't take away what an action
     // said went wrong before anyone could read it: only an earlier load's error goes.
     setError((shown) => (mode === "open" || shown?.fromLoad ? null : shown));
     const current = () => request === loadCount.current;
+    const began = Date.now();
     const show = (next: RepoSnapshot) => {
+      readAt.current = { files: mode === "open" ? 0 : began, history: began };
       setSnapshot(next);
       events.shown(next, mode);
       setRecent(noteBranch(next.path, next.headBranch));
@@ -99,19 +115,26 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
         // working trees, so they follow in a second load.
         const next = await openRepository(path, limit, false, firstParent, readVisibility(path));
         if (!current()) return;
+        const link = openedThroughLink(path, next) ? path : null;
+        if (link) moveRepository(link, next.path);
         show(next);
-        events.opened(next, loadPlace(next.path));
+        events.opened(next, loadPlace(next.path), link);
         setRecent(rememberRepo(next.path, next.name, next.headBranch));
         setTabs((tabs) => {
           const tab = { path: next.path, name: next.name };
           const index = tabs.findIndex((t) => t.path === next.path || t.path === path);
-          return index < 0 ? [...tabs, tab] : tabs.map((t, i) => (i === index ? tab : t));
+          if (index < 0) return [...tabs, tab];
+          return tabs.map((t, i) => (i === index ? tab : t)).filter((t, i) => i === index || t.path !== next.path);
         });
         setActiveTab(next.path);
         setWindowTitle(t("useRepository.nextnameTributary", { nextName: next.name }));
         setBusy(null);
+        const beganAll = Date.now();
         const full = await openRepository(path, limit, true, firstParent, readVisibility(next.path)).catch(() => null);
-        if (current() && full?.worktree) setSnapshot(full);
+        if (current() && full) {
+          readAt.current = { files: beganAll, history: full.worktree ? beganAll : began };
+          if (full.worktree) setSnapshot(full);
+        }
       } else {
         // The graph is already on screen, so load everything at once to avoid flicker.
         const next = await openRepository(path, limit, true, firstParent, readVisibility(path), paths, only);
@@ -122,11 +145,41 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
     } finally {
       if (current()) {
         setBusy(null);
+        loadingAll.current = false;
         blockFocusRefresh.current = false;
         lastLoad.current = Date.now();
       }
     }
   }, []);
+
+  /**
+   * After something that changed only the uncommitted changes (staging a file, say): read them
+   * again, and nothing else, which is much quicker in a big repository. Everything is loaded
+   * when that isn't enough: the first change or the last one also adds or takes away their row
+   * in the history, and a file's history on its own has that row only when it's the file's.
+   */
+  const loadChanges = useCallback(
+    async (path: string, limit = PAGE_SIZE) => {
+      const before = shown.current;
+      const everything = () => load(path, "refresh", limit);
+      if (loadingAll.current || before?.path !== path || !before.worktree || before.paths.length > 0) return everything();
+      const request = ++loadCount.current;
+      blockFocusRefresh.current = true;
+      setBusy({ kind: "refresh" });
+      const began = Date.now();
+      const worktree = await uncommittedChanges(path).catch(() => null);
+      // Something else was loaded meanwhile, with the changes as they are now.
+      if (request !== loadCount.current) return;
+      if (!worktree) return everything();
+      const next = { ...before, worktree };
+      readAt.current = { ...readAt.current, files: began };
+      setSnapshot(next);
+      latest.current.events.shown(next, "refresh");
+      setBusy(null);
+      blockFocusRefresh.current = false;
+    },
+    [load],
+  );
 
   /** Reload the open repository, keeping as many commits as are loaded now. */
   const refresh = useCallback(() => {
@@ -181,6 +234,7 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
   /** Close the repository, for the start screen. */
   const close = useCallback(() => {
     loadCount.current++;
+    loadingAll.current = false;
     setSnapshot(null);
     setError(null);
     setBusy(null);
@@ -193,25 +247,23 @@ export function useRepository({ setTabs, setActiveTab, firstParentOnly, onlyPath
   // On launch, the folders Tributary was started with (Explorer's Open in Tributary), each in
   // its tab; or else your tabs again (or the last repository).
   useEffect(() => {
-    let live = true;
-    startupFolders().then(async (folders) => {
-      if (!live) return;
-      if (folders.length > 0) {
-        for (const folder of folders) await load(folder, "open");
-        return;
-      }
-      if (!readSetting("reopenLast", true)) return;
-      const active = readSetting<string | null>("tabs.active", null);
-      const tabs = readSetting<Tab[]>("tabs.list", []);
-      const path = active ?? tabs[0]?.path ?? loadRecent()[0]?.path;
-      if (path) load(path, "open");
-    });
-    return () => {
-      live = false;
-    };
+    return whileCurrent(
+      startupFolders(),
+      async (folders) => {
+        if (folders.length > 0) {
+          for (const folder of folders) await load(folder, "open");
+          return;
+        }
+        if (!readSetting("reopenLast", true)) return;
+        const active = readSetting<string | null>("tabs.active", null);
+        const tabs = readSetting<Tab[]>("tabs.list", []);
+        const path = active ?? tabs[0]?.path ?? loadRecent()[0]?.path;
+        if (path) load(path, "open");
+      },
+    );
   }, [load]);
 
-  return { snapshot, busy, error, setError, recent, setRecent, load, refresh, pick, create, createIn, close, whilePicking, blockFocusRefresh, lastLoad };
+  return { snapshot, busy, error, setError, recent, setRecent, load, loadChanges, refresh, pick, create, createIn, close, whilePicking, blockFocusRefresh, lastLoad, readAt };
 }
 
 export type Repository = ReturnType<typeof useRepository>;

@@ -12,18 +12,35 @@ use super::support::{LITERAL, describe_files, file_name, in_batches};
 use super::validate::{check_file_paths, in_progress};
 use crate::error::{Error, Result};
 use crate::git::Git;
-use crate::repo::EDITING_MARKER;
-
-/// Conflicted files bigger than this are left to a merge tool.
-const MAX_CONFLICT_BYTES: u64 = 5 * 1024 * 1024;
+use crate::repo::{
+    EDITING_MARKER, MAX_CONFLICT_BYTES, count_marks, left_as_ours, mergeable_text, sides_swapped,
+};
 
 /// A conflicted file as it is now, with git's conflict markers, to resolve in the app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ConflictText {
-    /// None when it can't be resolved here, and why.
+    /// None when it can't be fixed line by line, and why: one of its versions is taken whole.
     pub text: Option<String>,
-    pub reason: Option<String>,
+    pub whole: Option<WholeBecause>,
+    /// Whether theirs comes before mine in each conflict: while rebasing, git writes the
+    /// branch being rebased onto first, and your own commit after it.
+    pub theirs_first: bool,
+}
+
+/// Why a conflicted file can't be fixed line by line in the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum WholeBecause {
+    /// It isn't on the disk any more.
+    Gone,
+    TooBig,
+    NotText,
+    /// It's text, in another encoding than UTF-8.
+    NotUtf8,
+    /// git left it as one side has it, with nothing marked: it's told not to merge files like
+    /// this one (by .gitattributes).
+    NotMerged,
 }
 
 /// The conflicted `file` in the repository at `path`, as text.
@@ -35,32 +52,32 @@ pub fn conflict_text(path: &Path, file: &str) -> Result<ConflictText> {
         .to_owned();
     let checked = check_file_paths(std::slice::from_ref(&file.to_owned()))?.join("");
     let full = workdir.join(&checked);
-    let unreadable = |reason: &str| ConflictText {
+    let theirs_first = sides_swapped(&repo);
+    let whole = |because| ConflictText {
         text: None,
-        reason: Some(reason.to_owned()),
+        whole: Some(because),
+        theirs_first,
     };
     let Ok(metadata) = std::fs::metadata(&full) else {
-        return Ok(unreadable(
-            "One side deleted this file: keep mine or take theirs instead.",
-        ));
+        return Ok(whole(WholeBecause::Gone));
     };
     if metadata.len() > MAX_CONFLICT_BYTES {
-        return Ok(unreadable("This file is too big to resolve here."));
+        return Ok(whole(WholeBecause::TooBig));
     }
     let bytes = std::fs::read(&full).map_err(|e| format!("Couldn't read {file}: {e}"))?;
-    if bytes.contains(&0) {
-        return Ok(unreadable(
-            "This file isn't text: keep mine or take theirs instead.",
-        ));
+    if !mergeable_text(&bytes) {
+        return Ok(whole(WholeBecause::NotText));
+    }
+    if count_marks(&bytes) == 0 && left_as_ours(&repo, &checked, &bytes) {
+        return Ok(whole(WholeBecause::NotMerged));
     }
     match String::from_utf8(bytes) {
         Ok(text) => Ok(ConflictText {
             text: Some(text),
-            reason: None,
+            whole: None,
+            theirs_first,
         }),
-        Err(_) => Ok(unreadable(
-            "This file isn't UTF-8 text: resolve it in a merge tool.",
-        )),
+        Err(_) => Ok(whole(WholeBecause::NotUtf8)),
     }
 }
 
@@ -119,7 +136,7 @@ pub(super) fn recreate_conflicts(
     let (mut both, mut ours, mut theirs) = (Vec::new(), Vec::new(), Vec::new());
     for &path in &paths {
         match stages.get(path) {
-            Some(found) if found.contains(&'2') && found.contains(&'3') => both.push(path),
+            Some(found) if both_sides(found) => both.push(path),
             Some(found) if found.contains(&'2') => ours.push(path),
             Some(found) if found.contains(&'3') => theirs.push(path),
             _ => {}
@@ -223,21 +240,19 @@ pub(super) fn conflict_stages(
     Ok(stages)
 }
 
+/// Whether both sides still have a file that conflicted in `stages`.
+fn both_sides(stages: &[char]) -> bool {
+    stages.contains(&'2') && stages.contains(&'3')
+}
+
 fn take_side(
     repo: &gix::Repository,
     git: &Git,
     paths: &[String],
     keep: Side,
 ) -> Result<String, Error> {
-    use gix::state::InProgress;
     let paths = check_file_paths(paths)?;
-    let rebasing = matches!(
-        repo.state(),
-        Some(InProgress::Rebase | InProgress::RebaseInteractive | InProgress::ApplyMailboxRebase)
-    );
-    // While rebasing, git's "ours" is the branch being rebased onto, and "theirs" is your
-    // own commit being replayed on top of it.
-    let ours = (keep == Side::Mine) != rebasing;
+    let ours = (keep == Side::Mine) != sides_swapped(repo);
     let (flag, stage) = if ours {
         ("--ours", '2')
     } else {
@@ -274,6 +289,17 @@ fn take_side(
         let mut args = vec!["rm", "--quiet", "--"];
         args.extend(batch);
         git.run_with_env(&args, &LITERAL)?;
+    }
+    // A file one side deleted: kept or deleted, whichever side that was.
+    let kept_or_deleted = match (take.as_slice(), delete.as_slice()) {
+        ([], [path]) => Some(format!("Deleted {}", file_name(path))),
+        ([path], []) if stages.get(*path).is_some_and(|found| !both_sides(found)) => {
+            Some(format!("Kept {}", file_name(path)))
+        }
+        _ => None,
+    };
+    if let Some(message) = kept_or_deleted {
+        return Ok(message);
     }
     let mut resolved = take;
     resolved.extend(delete);

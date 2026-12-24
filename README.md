@@ -164,11 +164,11 @@ Every check a stream flowing into the verdict, and a timeline of each workflow r
 
 <br clear="all"><br>
 
-<img align="left" width="54%" src="docs/images/clips/conflicts.webp" alt="A merge conflict in store.ts resolved with Mine, then theirs">
+<img align="left" width="54%" src="docs/images/clips/conflicts.webp" alt="The conflicts of a merge fixed one after another: theirs, then both, then their version of a picture, until both files are fixed">
 
 ### Conflicts, resolved in the app
 
-Mine, theirs, both or your own edit for text; a whole version for assets.
+Take a side, both, or just the lines you want, and see what you'll get. Pictures show both versions, to pick one.
 
 <br clear="all"><br>
 
@@ -314,7 +314,7 @@ One line each here; the [feature guide](docs/features.md) has the details.
 - Workspaces for sets of tabs, with every open repository's branch and state at a glance.
 - A command palette and keyboard shortcuts for everything, and your own commands in the menus and the palette, like a script that deploys a branch.
 - A View panel over the commits for the theme, the graph's look, and the list's columns and rows, each seen straight away.
-- Dark and light themes, your own accent and graph colours, and colour-blind safe palettes.
+- Dark and light themes, the four Catppuccin ones, and themes of your own, with every colour to change, to share as a file or as text; and colour-blind safe palettes.
 - Open in your editor or terminal; export your settings and import them on another computer.
 - In English, Chinese (Simplified), French and Russian, following your computer's language.
 - Identities like Work and Personal, each with its own name, email, signing key and SSH key, and several accounts on the same site.
@@ -329,6 +329,7 @@ Get the latest version from the [releases page](https://github.com/shikoko/tribu
 
 - **macOS:** the `.dmg`, one app for Apple Silicon and Intel.
 - **Windows:** the `_x64-setup.exe`, or the `_arm64-setup.exe` for Windows on ARM (like a Snapdragon laptop). **Install** puts Tributary in your user folder, with no administrator needed; **Custom install** installs it for everyone on the PC (in Program Files) or somewhere else. For IT tools it installs silently: `/S` for the person running it, `/S /ALLUSERS` for everyone (from an administrator), and `/D=<folder>` for another folder. Uninstalling (Settings → Apps) opens Tributary's own window, which can remove your settings too.
+- **Windows, without installing** (from 0.27.0 on): the `_x64-portable.zip`, or the `_arm64-portable.zip` for Windows on ARM. Unpack it into any folder and open `tributary.exe`. Your settings are kept in the `data` folder beside it, so you can carry them along, on a USB stick say ([more about it](docs/features.md#make-it-yours)).
 - **Linux:** the `_amd64.AppImage`, or the `_aarch64.AppImage` for 64-bit ARM (like a Raspberry Pi 4 or 5 with a 64-bit system). Make it executable (`chmod +x Tributary_*.AppImage`, or in the file's Properties) and open it. It runs on most distributions from 2022 on, like Ubuntu 22.04 and newer. It's less tested than the Mac and Windows versions: reports and fixes are welcome.
 - **Fedora** (from 0.26.0 on): add Tributary's repository once, then install it with dnf, which keeps it up to date with the rest of your system:
 
@@ -339,7 +340,7 @@ Get the latest version from the [releases page](https://github.com/shikoko/tribu
 
   Each release also has the same package as `.rpm` files (`.x86_64.rpm`, and `.aarch64.rpm` for 64-bit ARM), for other systems that use them. Installed from the file, it isn't updated.
 
-Tributary updates itself after that (on Fedora, dnf does). It needs [git](https://git-scm.com) installed (and [Git LFS](https://git-lfs.com) for repositories that use it).
+Tributary updates itself after that (on Fedora, dnf does). The portable version tells you when there's a new one, to download and unpack into the same folder. Tributary needs [git](https://git-scm.com) installed (and [Git LFS](https://git-lfs.com) for repositories that use it).
 
 The installers aren't code-signed yet, so the first launch needs one extra step:
 
@@ -387,6 +388,6 @@ Tributary is made by one person in their spare time, and stays free, with no ads
 
 **No warranty.** Tributary is provided as is, without any warranty, as the licence says. It takes care with your work: changes go through your own git, branches are backed up before they're rewritten or deleted, and most things can be undone. But any program can have bugs, so keep your work pushed to a remote, and keep backups of anything you can't afford to lose. If commits do go missing, **Repository → History → Recover Commits** (or `git reflog`) can usually bring them back.
 
-The interface uses [Google Sans](https://fonts.google.com/specimen/Google+Sans) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the [SIL Open Font License 1.1](https://openfontlicense.org). 3D models are shown with [three.js](https://threejs.org) (MIT), and code is coloured with [highlight.js](https://highlightjs.org) (BSD-3-Clause). [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) has the licences of everything Tributary is made with.
+The interface uses [Google Sans](https://fonts.google.com/specimen/Google+Sans) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the [SIL Open Font License 1.1](https://openfontlicense.org). 3D models are shown with [three.js](https://threejs.org) (MIT), code is coloured with [highlight.js](https://highlightjs.org) (BSD-3-Clause), and four of the themes are [Catppuccin](https://catppuccin.com)'s (MIT). [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) has the licences of everything Tributary is made with.
 
 [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Privacy](PRIVACY.md) · [Code signing policy](https://shikoko.github.io/tributary/code-signing.html)

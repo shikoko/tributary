@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import type { Comparison, FileChange } from "../api";
 import type { Comparing } from "../app/useComparison";
 import { ActorNames, useActorNames } from "../lib/actorNames";
-import { FILTER_FROM, filterFiles } from "../lib/fileFilter";
+import { FileSizesShown, useFileSizes } from "../lib/fileSizes";
 import { shortId } from "../lib/format";
-import { FileLine } from "./FileLine";
-import { FileFilter, FileList } from "./FileList";
+import { ComparedFiles } from "./ComparedFiles";
+import { FilesTotal } from "./FileSizes";
+import { FilesLayoutSwitch } from "./FilesLayoutSwitch";
 import { CloseIcon, CompareIcon } from "./Icons";
 import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
@@ -34,6 +35,7 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
   const { request, comparison, error, close } = comparing;
   // Unreal actors among the files, named as they are in the editor.
   const actors = useActorNames(comparing.repoPath, request?.to.id ?? null, comparison?.base ?? request?.from.id ?? null, request ? comparison?.files : undefined);
+  const sizes = useFileSizes(comparing.repoPath, request && comparison?.base ? { kind: "range", from: comparison.base, to: request.to.id } : null, comparison?.files);
   const [query, setQuery] = useState("");
 
   // Esc closes the comparison: after a file's changes, menus and dialogs over it.
@@ -52,7 +54,6 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
 
   if (!request) return null;
   const { from, to, split } = request;
-  const files = comparison ? (comparison.files.length > FILTER_FROM && query.trim() ? filterFiles(comparison.files, query, actors) : comparison.files) : [];
   return (
     <ActorNames.Provider value={actors}>
       <aside className="details compare-panel" aria-label={t("comparePanel.tolabelComparedWithFromlabel", { toLabel: to.label, fromLabel: from.label })}>
@@ -86,7 +87,11 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
           </div>
           {comparison && <Facts comparison={comparison} from={from.label} to={to.label} split={split} onSelect={onSelect} hasCommit={hasCommit} history={history} />}
           <section className="files">
-            <h3>{comparison ? t("count.differentFile", { count: comparison.files.length }) : t("comparePanel.differentFiles")}</h3>
+            <div className="compare-files-head">
+              <h3>{comparison ? t("count.differentFile", { count: comparison.files.length }) : t("comparePanel.differentFiles")}</h3>
+              {comparison && sizes && <span className="details-section-note"><FilesTotal files={comparison.files} sizes={sizes} alone /></span>}
+              {comparison && comparison.files.length > 1 && <FilesLayoutSwitch />}
+            </div>
             {error ? (
               <div className="details-error">{error}</div>
             ) : !comparison ? (
@@ -94,15 +99,9 @@ export function ComparePanel({ comparing, onOpenFile, isShown, onSelect, hasComm
             ) : comparison.files.length === 0 ? (
               <div className="muted">{split ? t("comparePanel.tolabelHasntChangedAnyFilesSince", { toLabel: to.label }) : t("comparePanel.theFilesAreTheSameIn")}</div>
             ) : (
-              <>
-                {comparison.files.length > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={files.length} total={comparison.files.length} />}
-                <FileList
-                  items={files}
-                  keyOf={(file) => `${file.status}:${file.oldPath ?? ""}:${file.path}`}
-                  render={(file) => <FileLine file={file} onOpen={onOpenFile} shown={isShown(file.path)} />}
-                />
-                {files.length === 0 && <div className="muted">{t("common.noFilesMatchQuery", { query: query.trim() })}</div>}
-              </>
+              <FileSizesShown.Provider value={sizes}>
+                <ComparedFiles key={comparing.key} files={comparison.files} actors={actors} query={query} onQuery={setQuery} onOpenFile={onOpenFile} isShown={isShown} />
+              </FileSizesShown.Provider>
             )}
           </section>
         </div>

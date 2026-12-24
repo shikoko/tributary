@@ -8,6 +8,7 @@ import { CherryIcon, CloseIcon, CompareIcon, CopyIcon, RevertIcon, SquashIcon } 
 import { MessageEditor } from "./MessageEditor";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   /** The selected commits, in list order (newest first). */
@@ -111,14 +112,11 @@ function SquashPanel(props: Props & { plan: SquashPlan; branch: string }) {
   const oldest = oldestFirst[0];
   const [start, setStart] = useState<{ summary: string; body: string } | null>(null);
   useEffect(() => {
-    let live = true;
-    props.loadDetails(oldest.id).then(
-      (details) => live && setStart(squashMessage(oldestFirst, details)),
-      () => live && setStart(squashMessage(oldestFirst, { summary: oldest.summary, body: "" })),
+    return whileCurrent(
+      props.loadDetails(oldest.id),
+      (details) => setStart(squashMessage(oldestFirst, details)),
+      () => setStart(squashMessage(oldestFirst, { summary: oldest.summary, body: "" })),
     );
-    return () => {
-      live = false;
-    };
     // The same commits, the same start: only asked for once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oldest.id, oldestFirst.length]);

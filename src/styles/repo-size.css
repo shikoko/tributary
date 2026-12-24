@@ -248,16 +248,3 @@
   overflow-wrap: anywhere;
 }
 
-.repo-size-tag {
-  flex: none;
-  padding: 0 var(--space-6);
-  border-radius: var(--radius-pill);
-  background: var(--bg-active);
-  color: var(--text-muted);
-  font-size: var(--type-xs);
-}
-
-.repo-size-tag.lfs {
-  background: rgb(var(--info-rgb) / 0.14);
-  color: var(--info-text);
-}

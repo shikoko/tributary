@@ -9,8 +9,9 @@ const files = import.meta.glob<Record<string, unknown>>("./locales/*.json", { ea
 const byCode = new Map(Object.entries(files).map(([path, messages]) => [path.replace(/^.*\//, "").replace(/\.json$/, ""), messages]));
 const translations = [...byCode].filter(([code]) => code !== "en");
 
-// Every source file, as text, to see which phrases are used.
-const sources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}"], { eager: true, query: "?raw", import: "default" });
+// Every source file, as text, to see which phrases are used: the backend's too, which
+// sends some of its messages as phrases (src-tauri/src/said.rs).
+const sources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "../../src-tauri/src/**/*.rs"], { eager: true, query: "?raw", import: "default" });
 
 /** What a placeholder or a plural block is made of: "{name}", "{n, plural,", "one {", "=0 {" and "}". */
 const BRACED = /\{\s*\w+\s*,\s*plural\s*,|(=\d+|zero|one|two|few|many|other)\s*\{|\{\w+\}|\}/g;

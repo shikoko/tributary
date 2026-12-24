@@ -45,7 +45,7 @@ function slidesOf(releases: Release[]): Slide[] {
 }
 
 /** How many new things and fixes a version brings, in a few words: "3 new · 7 fixes". */
-export function counts(release: Release): string {
+function counts(release: Release): string {
   const { items, rest } = featured(release);
   const others = rest.reduce((sum, section) => sum + section.items.length, 0);
   const parts = [items.length > 0 && t("whatsNew.itemcountNew", { itemCount: items.length }), others > 0 && `${others} ${t("whatsNew.fixes", { count: others })}`].filter(Boolean);
@@ -66,6 +66,8 @@ export function WhatsNewDialog({ releases, onClose }: { releases: Release[]; onC
   const [shown, setShown] = useState(releases);
   const slides = slidesOf(shown);
   const [at, setAt] = useState(0);
+  // Pictures that didn't load (an older release's, from GitHub, without the internet).
+  const [unloaded, setUnloaded] = useState<string[]>([]);
   // A long list scrolls: it follows the page you're on. (In braces: scrollIntoView returns a
   // promise now, which React would take for the effect's clean-up and call.)
   const nav = useRef<HTMLElement>(null);
@@ -159,7 +161,12 @@ export function WhatsNewDialog({ releases, onClose }: { releases: Release[]; onC
         <div className="wn-stage" key={`${shown[0]?.version}-${at}`} style={colors(at)}>
           {slide.kind === "item" ? (
             <>
-              {slide.item.picture?.src ? <img className="wn-picture" src={slide.item.picture.src} alt={slide.item.picture.alt} /> : <LaneArt index={at} />}
+              {slide.item.picture?.src && !unloaded.includes(slide.item.picture.src) ? (
+                // An older release's comes from GitHub: without the internet, the lanes instead.
+                <img className="wn-picture" src={slide.item.picture.src} alt={slide.item.picture.alt} onError={() => setUnloaded((list) => [...list, slide.item.picture!.src])} />
+              ) : (
+                <LaneArt index={at} />
+              )}
               <span className="wn-stage-version">{t("whatsNew.newInVersion", { version: slide.version })}</span>
               <h3>{slide.item.title}</h3>
               <p>

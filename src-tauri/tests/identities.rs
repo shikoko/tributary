@@ -11,6 +11,11 @@ use common::{TempRepo, run};
 use tributary_lib::actions::{Action, IdentitySetup, SigningMode, repo_identity, signing_settings};
 use tributary_lib::repo_account::{self, ChosenBy, KnownAccount};
 
+#[path = "identities/accounts.rs"]
+mod accounts;
+#[path = "identities/ssh.rs"]
+mod ssh;
+
 const KEY: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGxQ4oTTN0iSGKNPhlrkKZHzrqLmVp7HmVi2cQ6HTFxa maya@acme\n";
 
@@ -313,187 +318,6 @@ fn changes_nothing_when_part_of_an_identity_cant_be_used() {
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
 
-#[test]
-fn keeps_an_ssh_command_of_the_repositorys_own() {
-    let repo = TempRepo::new("identity-ssh-command");
-    let (dir, public, private) = ssh_key("own-command", "keys", "id_ed25519_acme");
-    repo.git(&[
-        "config",
-        "core.sshCommand",
-        "ssh -F /home/maya/.ssh/acme_config",
-    ]);
-
-    // An identity without an SSH key leaves it be; one with a key replaces it.
-    use_identity(&repo, personal()).unwrap();
-    assert_eq!(
-        local(&repo, "core.sshCommand").as_deref(),
-        Some("ssh -F /home/maya/.ssh/acme_config")
-    );
-    assert_eq!(repo_identity(repo.path()).unwrap().ssh_key, None);
-    use_identity(&repo, work(&public)).unwrap();
-    assert_eq!(
-        repo_identity(repo.path()).unwrap().ssh_key.as_deref(),
-        Some(private.as_str())
-    );
-    use_identity(&repo, personal()).unwrap();
-    assert_eq!(local(&repo, "core.sshCommand"), None);
-    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
-}
-
-/// Git runs the identity's ssh command for SSH remotes, with the key's path whole (spaces
-/// and quotes in it): a stand-in ssh on the PATH writes down what it was given.
-#[cfg(unix)]
-#[test]
-fn pushes_over_ssh_with_the_identitys_key() {
-    use std::os::unix::fs::PermissionsExt;
-    let repo = TempRepo::new("identity-ssh-push");
-    let (dir, public, private) = ssh_key("push", "Maya's keys", "work key");
-    // Next to the key's folder: the stand-in's own path has no quotes to get wrong.
-    let bin = dir.parent().unwrap().join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    let said = bin.join("ssh-was-given.txt");
-    let ssh = bin.join("ssh");
-    std::fs::write(
-        &ssh,
-        format!(
-            "#!/bin/sh\nfor arg in \"$@\"; do printf '%s\\n' \"$arg\"; done > '{}'\nexit 1\n",
-            said.display()
-        ),
-    )
-    .unwrap();
-    std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
-    use_identity(&repo, work(&public)).unwrap();
-
-    let path = format!(
-        "{}:{}",
-        bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
-    let output = std::process::Command::new("git")
-        .args([
-            "-C",
-            &repo.path().to_string_lossy(),
-            "ls-remote",
-            "git@git.example.invalid:acme-studio/notebook.git",
-        ])
-        .env("PATH", path)
-        // Nothing that would rewrite the address to another (url.….insteadOf, say).
-        .env("GIT_CONFIG_COUNT", "0")
-        .env_remove("GIT_SSH_COMMAND")
-        .env_remove("GIT_SSH")
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    let given = std::fs::read_to_string(&said).expect("git ran the identity's ssh command");
-    let args: Vec<&str> = given.lines().collect();
-    let key_at = args.iter().position(|arg| *arg == "-i").expect("-i");
-    assert_eq!(args[key_at + 1], private, "{args:?}");
-    assert!(
-        args.windows(2)
-            .any(|pair| pair == ["-o", "IdentitiesOnly=yes"]),
-        "{args:?}"
-    );
-    assert!(args.contains(&"git@git.example.invalid"), "{args:?}");
-    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
-}
-
-#[test]
-fn signs_in_as_the_identitys_account_on_the_repositorys_site() {
-    let repo = TempRepo::new("identity-account");
-    repo.git(&[
-        "remote",
-        "add",
-        "origin",
-        "https://maya-chen@github.com/acme-studio/notebook.git",
-    ]);
-    let identity = IdentitySetup {
-        accounts: vec![
-            account("gitlab.com", "maya", "maya"),
-            account("github.com", "maya-acme", "maya-acme"),
-        ],
-        signing: SigningMode::Usual,
-        signing_key: None,
-        ssh_key: None,
-        ..work("")
-    };
-    assert_eq!(
-        use_identity(&repo, identity).unwrap(),
-        "Commits here are made as Work (maya@acme-studio.example), and pushed as maya-acme"
-    );
-    assert_eq!(
-        local(&repo, "credential.https://github.com.username").as_deref(),
-        Some("maya-acme")
-    );
-    // The address named the other account, which git would go by first: now this one.
-    assert_eq!(
-        repo.git(&["remote", "get-url", "origin"]),
-        "https://maya-acme@github.com/acme-studio/notebook.git"
-    );
-    let now = repo_account::account(repo.path()).unwrap().unwrap();
-    assert_eq!(
-        (now.user.as_deref(), now.chosen_by),
-        (Some("maya-acme"), ChosenBy::Address)
-    );
-
-    // No account on the site: the repository's own choice is left as it is.
-    use_identity(
-        &repo,
-        IdentitySetup {
-            accounts: vec![account("gitlab.com", "maya", "maya")],
-            ..personal()
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        local(&repo, "credential.https://github.com.username").as_deref(),
-        Some("maya-acme")
-    );
-}
-
-#[test]
-fn signs_in_to_bitbucket_with_the_accounts_email_and_user_name() {
-    let repo = TempRepo::new("identity-bitbucket");
-    repo.git(&[
-        "remote",
-        "add",
-        "origin",
-        "https://bitbucket.org/acme-studio/notebook.git",
-    ]);
-    let identity = IdentitySetup {
-        accounts: vec![account(
-            "bitbucket.org",
-            "maya@acme-studio.example",
-            "maya-acme",
-        )],
-        ..personal()
-    };
-    let said = use_identity(&repo, identity).unwrap();
-    assert!(said.ends_with("pushed as maya-acme"), "{said}");
-    assert_eq!(
-        local(&repo, "credential.https://bitbucket.org.username").as_deref(),
-        Some("maya-acme")
-    );
-    assert_eq!(
-        local(&repo, "credential.https://api.bitbucket.org.username").as_deref(),
-        Some("maya@acme-studio.example")
-    );
-}
-
-#[test]
-fn leaves_accounts_alone_where_there_is_no_site() {
-    let repo = TempRepo::new("identity-no-site");
-    repo.git(&["remote", "add", "origin", "/somewhere/else.git"]);
-    let identity = IdentitySetup {
-        accounts: vec![account("github.com", "maya-acme", "maya-acme")],
-        ..personal()
-    };
-    assert_eq!(
-        use_identity(&repo, identity).unwrap(),
-        "Commits here are made as Personal (maya.chen@example.com)"
-    );
-    assert_eq!(local(&repo, "credential.https://github.com.username"), None);
-}
-
 /// The name and email git commits with, from every level of its settings: a file the
 /// repository's settings include by folder (as `includeIf` does) counts.
 #[test]
@@ -530,4 +354,19 @@ fn reads_the_identity_git_commits_with() {
         (None, Some("maya@acme-studio.example"), Some("Maya Chen"))
     );
     let _ = std::fs::remove_file(&included);
+}
+
+/// Settings that aren't set are normal: reading them on every return to the window mustn't
+/// fill the activity log, or Diagnostics, with commands that failed.
+#[test]
+fn reading_who_you_are_isnt_logged() {
+    let repo = TempRepo::new("identity-unlogged");
+    repo_identity(repo.path()).unwrap();
+    signing_settings(repo.path()).unwrap();
+    let folder = repo.path().display().to_string();
+    let read: Vec<_> = tributary_lib::git::activity()
+        .into_iter()
+        .filter(|entry| entry.folder == folder && entry.args.iter().any(|arg| arg == "--get"))
+        .collect();
+    assert!(read.is_empty(), "{read:?}");
 }

@@ -7,8 +7,10 @@ use super::{api_request, client};
 use crate::error::Result;
 use crate::requests::{ReviewState, error_message};
 use crate::reviews::{
-    Comment, Conversation, LineSide, MergeMethod, MergeRequestOptions, ReviewVerdict, in_threads,
+    Comment, Conversation, LineSide, MergeMethod, MergeRequestOptions, ReviewVerdict, hunk_tail,
+    in_threads,
 };
+use crate::said::said;
 
 #[derive(Deserialize)]
 struct Login {
@@ -67,15 +69,6 @@ fn yes() -> bool {
     true
 }
 
-/// The last few lines of a diff hunk: the line commented on, and some before it.
-fn hunk_tail(hunk: &str) -> String {
-    let lines: Vec<&str> = hunk
-        .lines()
-        .filter(|line| !line.starts_with("@@"))
-        .collect();
-    lines[lines.len().saturating_sub(4)..].join("\n")
-}
-
 /// Pull request `number`'s conversation: its comments, reviews (with what they said), and
 /// comments on lines with their replies.
 pub(crate) async fn conversation(
@@ -84,7 +77,7 @@ pub(crate) async fn conversation(
     number: u64,
 ) -> Result<Conversation> {
     let client = client()?;
-    let base = format!("https://api.github.com/repos/{full_name}");
+    let base = crate::github::url(&format!("/repos/{full_name}"));
     let get = |url: String| api_request(&client, url, token).send();
     let read =
         |what: &str, answer: reqwest::Result<reqwest::Response>| -> Result<reqwest::Response> {
@@ -167,7 +160,7 @@ pub(crate) async fn conversation(
     all.extend(lines.into_iter().map(line_comment));
 
     let you = match token {
-        Some(_) => match get("https://api.github.com/user".into()).await {
+        Some(_) => match get(crate::github::url("/user")).await {
             Ok(answer) if answer.status().is_success() => {
                 answer.json::<Login>().await.ok().map(|user| user.login)
             }
@@ -232,7 +225,7 @@ async fn send(
     }
     let message = error_message(&answer).unwrap_or_else(|| status.to_string());
     Err(match status.as_u16() {
-        401 => "GitHub didn't accept the token git keeps: sign in again in Settings.".into(),
+        401 => said!("failed.siteRefusedTheToken", site = "GitHub").into(),
         403 | 404 => format!(
             "GitHub didn't let you {doing} ({message}). The token may not be allowed to write pull requests here."
         )
@@ -249,7 +242,7 @@ pub(crate) async fn comment(
     body: &str,
     thread: Option<&str>,
 ) -> Result<String> {
-    let base = format!("https://api.github.com/repos/{full_name}");
+    let base = crate::github::url(&format!("/repos/{full_name}"));
     let url = match thread {
         Some(thread) => format!("{base}/pulls/{number}/comments/{thread}/replies"),
         None => format!("{base}/issues/{number}/comments"),
@@ -293,7 +286,7 @@ pub(crate) async fn review(
     }
     send(
         reqwest::Method::POST,
-        format!("https://api.github.com/repos/{full_name}/pulls/{number}/reviews"),
+        crate::github::url(&format!("/repos/{full_name}/pulls/{number}/reviews")),
         token,
         payload,
         doing,
@@ -309,7 +302,7 @@ pub(crate) async fn merge(
     number: u64,
     options: &MergeRequestOptions,
 ) -> Result<String> {
-    let base = format!("https://api.github.com/repos/{full_name}");
+    let base = crate::github::url(&format!("/repos/{full_name}"));
     let mut payload = json!({
         "merge_method": match options.method {
             MergeMethod::Merge => "merge",

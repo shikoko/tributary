@@ -3,6 +3,8 @@ import type { FileDiff, Media } from "../../api";
 import { useThemeColors } from "../../app/useAppearance";
 import { dataUrlBytes, formatDuration, missingSide } from "../../lib/media";
 import { t } from "../../i18n";
+import { whileCurrent } from "../../lib/whileCurrent";
+import { MEDIA_SIDES, MediaCaption, sideClass, sidesClass, type MediaSides } from "./MediaSides";
 
 interface Decoded {
   peaks: Float32Array;
@@ -36,36 +38,28 @@ async function decode(url: string, count: number): Promise<Decoded | null> {
 
 const SLICES = 600;
 
+const channels = (count: number) => (count === 1 ? t("diffAudio.mono") : count === 2 ? t("diffAudio.stereo") : t("diffAudio.channelsChannels", { channels: count }));
+
 /** Both versions of a sound: a player and a waveform each, on the same time scale. */
-export function DiffAudio({ diff, media }: { diff: FileDiff; media: Media }) {
+export function DiffAudio({ diff, media, sides }: { diff: FileDiff; media: Media; sides?: MediaSides }) {
   const [decoded, setDecoded] = useState<{ before: Decoded | null; after: Decoded | null } | null>(null);
   useEffect(() => {
-    let live = true;
-    Promise.all([media.before ? decode(media.before, SLICES) : null, media.after ? decode(media.after, SLICES) : null]).then(
-      ([before, after]) => live && setDecoded({ before, after }),
+    return whileCurrent(
+      Promise.all([media.before ? decode(media.before, SLICES) : null, media.after ? decode(media.after, SLICES) : null]),
+      ([before, after]) => setDecoded({ before, after }),
     );
-    return () => {
-      live = false;
-    };
   }, [media.before, media.after]);
   // The longer one fills the width, so a shorter take looks shorter.
   const longest = Math.max(decoded?.before?.duration ?? 0, decoded?.after?.duration ?? 0);
 
   return (
-    <div className="diff-media diff-audio">
-      {(["before", "after"] as const).map((side) => {
+    <div className={`${sidesClass(sides)} diff-audio`}>
+      {MEDIA_SIDES.map((side) => {
         const url = media[side];
         const info = decoded?.[side] ?? null;
         return (
-          <figure key={side} className="diff-media-side">
-            <figcaption>
-              {side === "before" ? t("common.before") : t("common.after")}
-              {info && (
-                <span className="diff-media-facts">
-                  {formatDuration(info.duration)} · {info.channels === 1 ? t("diffAudio.mono") : info.channels === 2 ? t("diffAudio.stereo") : t("diffAudio.channelsChannels", { channels: info.channels })}
-                </span>
-              )}
-            </figcaption>
+          <figure key={side} className={sideClass(side, sides)}>
+            <MediaCaption side={side} sides={sides} facts={info && `${formatDuration(info.duration)} · ${channels(info.channels)}`} />
             {url ? <Sound url={url} info={info} longest={longest} /> : <div className="diff-media-missing">{missingSide(diff, side)}</div>}
           </figure>
         );

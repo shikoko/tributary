@@ -1,10 +1,11 @@
 """Checks the shell scripts in the workflows for syntax errors, as bash reads them.
 
-    python3 .github/scripts/check-workflows.py [<workflow file> ...]
+    python3 .github/scripts/check-workflows.py [<workflow or action file> ...]
 
-With no files, it checks every workflow in .github/workflows. A step's `run:` script is only
-read by bash when the step runs, so a mistake in one that runs only on a release (or a beta)
-would otherwise only be found then. Steps in another shell (pwsh, say) are left alone.
+With no files, it checks every workflow in .github/workflows and every action in
+.github/actions. A step's `run:` script is only read by bash when the step runs, so a mistake
+in one that runs only on a release (or a beta) would otherwise only be found then. Steps in
+another shell (pwsh, say) are left alone.
 """
 import glob
 import os
@@ -14,13 +15,18 @@ import tempfile
 
 import yaml
 
-files = sys.argv[1:] or sorted(glob.glob(os.path.join(os.path.dirname(__file__), "..", "workflows", "*.yml")))
+here = os.path.dirname(__file__)
+files = sys.argv[1:] or sorted(
+    glob.glob(os.path.join(here, "..", "workflows", "*.yml")) + glob.glob(os.path.join(here, "..", "actions", "*", "action.yml"))
+)
 errors = 0
 for path in files:
     with open(path) as f:
         workflow = yaml.safe_load(f)
     default = (workflow.get("defaults") or {}).get("run", {}).get("shell", "bash")
-    for job_name, job in (workflow.get("jobs") or {}).items():
+    # An action's steps are checked as the only job of a workflow.
+    jobs = workflow.get("jobs") or {"(the action)": workflow.get("runs") or {}}
+    for job_name, job in jobs.items():
         shell = (job.get("defaults") or {}).get("run", {}).get("shell", default)
         for step in job.get("steps") or []:
             script = step.get("run")

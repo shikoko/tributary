@@ -4,7 +4,6 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { crowded } from "../../fits.mjs";
 import { studioFakes } from "../session.mjs";
-import { moving } from "../../../e2e/centred.mjs";
 import { decodePng } from "../../../e2e/png.mjs";
 
 export default async function ({ page, demos, folder, step, restoreSize, accessible, expect, row, openNotebook, dismissToast }) {

@@ -7,6 +7,7 @@ import { ExternalLinkIcon, SearchIcon } from "./Icons";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** Tributary's own entry, first in the list. */
 const OWN = "tributary";
@@ -24,17 +25,14 @@ export function LicencesDialog({ onClose }: { onClose: () => void }) {
   const [chosen, setChosen] = useState(OWN);
 
   useEffect(() => {
-    let live = true;
-    thirdPartyNotices()
-      .then((found) => {
-        if (!live) return;
+    return whileCurrent(
+      thirdPartyNotices(),
+      (found) => {
         setPackages(parseNotices(found.notices));
         setOwn(found.license);
-      })
-      .catch((e) => live && setError(String(e)));
-    return () => {
-      live = false;
-    };
+      },
+      (e) => setError(String(e)),
+    );
   }, []);
 
   const shown = useMemo(() => searchNotices(packages ?? [], query), [packages, query]);

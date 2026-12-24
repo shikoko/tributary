@@ -10,9 +10,10 @@
 // playwright axe-core` and `npx playwright install chromium`, or webkit, if they aren't
 // installed already).
 //
-// The steps are in smoke/steps, a file for each area of the app. Each file runs in a browser
-// of its own on fresh demo repositories, several at once, and one that fails is run once more
-// to tell a flaky step from a broken one (smoke/run.mjs). `-- --only history,tabs` runs some
-// of them, and `-- --workers 1` one at a time.
+// The steps are in smoke/steps, a file for each area of the app (a long one keeps its later
+// steps in a folder of its name). Each file runs in a browser of its own on fresh demo
+// repositories, several at once, and one that fails is run once more to tell a flaky step from
+// a broken one (smoke/run.mjs). `-- --only history,tabs` runs some of them, and
+// `-- --workers 1` one at a time.
 
 import "./smoke/run.mjs";

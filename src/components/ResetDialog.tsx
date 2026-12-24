@@ -8,6 +8,7 @@ import { TypeToConfirm } from "./Safety";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   snapshot: RepoSnapshot;
@@ -43,13 +44,7 @@ export function ResetDialog({ snapshot, target, protectedName, onCancel, onDone,
   const [counted, setCounted] = useState<number | null>(null);
   useEffect(() => {
     if (!filtered || !snapshot.headCommit || discardOnly) return;
-    let live = true;
-    commitsBetween(snapshot.path, target.id, snapshot.headCommit)
-      .then(({ count }) => live && setCounted(count))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
+    return whileCurrent(commitsBetween(snapshot.path, target.id, snapshot.headCommit), ({ count }) => setCounted(count), () => {});
   }, [filtered, snapshot.path, snapshot.headCommit, target.id, discardOnly]);
 
   const { head, loadedLeaving, lostFiles, untrackedFiles, newFolders } = useMemo(() => {

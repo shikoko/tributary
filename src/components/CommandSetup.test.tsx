@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { CommandRepository, CommandStep, CustomCommand } from "../lib/customCommands";
-import { CommandSetup, NotAProgram, RepositoryChips, type KnownRepository } from "./CommandSetup";
+import { CommandSetup } from "./CommandSetup";
+import { NotAProgram } from "./commandSetup/WhatStep";
+import { RepositoryChips, type KnownRepository } from "./commandSetup/RepositoryChips";
 
 const BUILD = "C:\\Program Files\\Epic Games\\UE_5.8\\Engine\\Build\\BatchFiles\\Build.bat";
 

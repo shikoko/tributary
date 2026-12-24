@@ -1,0 +1,77 @@
+name: Build the app
+description: >-
+  Builds Tributary for macOS or Linux with its installers, signed for automatic updates when
+  there's a key: what the macOS and Linux jobs of the Build workflow share. The files are in
+  src-tauri/target/<target>/release/bundle/.
+
+inputs:
+  target:
+    description: The target to build for, like x86_64-unknown-linux-gnu
+    required: true
+  rust-targets:
+    description: The targets Rust needs for it, with commas between them
+    required: true
+  bundles:
+    description: The kinds of installer to make, with commas between them (all of the system's without it)
+    default: ""
+  version:
+    description: The version the build makes
+    required: true
+  signing-key:
+    description: The key updates are signed with (empty for a build that isn't published)
+    default: ""
+  signing-key-password:
+    description: The key's password
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        cache: npm
+
+    # The Rust in rust-toolchain.toml, and the targets this build makes programs for.
+    - name: Rust
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.rust-targets }}
+      run: |
+        rustup toolchain install
+        rustup target add ${TARGETS//,/ }
+
+    # One name for every system's cache (each system and processor has its own under it), not
+    # the job's.
+    - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      with:
+        workspaces: src-tauri
+        shared-key: build
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci
+
+    # The licences of everything the app is made with, installed beside it.
+    - name: Third-party notices
+      shell: bash
+      run: node tools/notices.mjs
+
+    # With the signing key, the installers are signed for automatic updates too.
+    - name: Build installers
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        TARGET: ${{ inputs.target }}
+        BUNDLES: ${{ inputs.bundles }}
+        # On a build server (CI=true) Tauri leaves out the disk image's window: the
+        # background and where Tributary and Applications sit, which Finder sets up. Keep it.
+        TAURI_BUNDLER_DMG_IGNORE_CI: "true"
+        TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.signing-key }}
+        TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.signing-key-password }}
+        # The AppImage is made with linuxdeploy, itself an AppImage: unpacked to run, as the
+        # runner has no FUSE to mount it.
+        APPIMAGE_EXTRACT_AND_RUN: "1"
+      run: |
+        config=$(node .github/scripts/tauri-config.mjs)
+        npm run tauri build -- --target "$TARGET" --config "$config" ${BUNDLES:+--bundles "$BUNDLES"}

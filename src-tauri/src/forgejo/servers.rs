@@ -1,13 +1,16 @@
 //! Which servers run Forgejo (or Gitea, whose API Forgejo shares). Codeberg, and servers
 //! named like `forgejo.example.org` or `gitea.example.org`, are known by name (see
 //! [`crate::links`]); the servers you sign in to are known from then on; and any other
-//! server a remote is on is asked once whether it runs Forgejo, without the sign-in.
+//! server a remote is on is asked once whether it runs Forgejo, without the sign-in. Which
+//! version of Forgejo a server runs is asked when something depends on it.
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use super::Repo;
+use crate::git::Credential;
 use crate::links::Host;
 
 /// Whether a server runs Forgejo, and until when that holds (None: for as long as
@@ -21,6 +24,14 @@ static KNOWN: LazyLock<Mutex<HashMap<String, Known>>> = LazyLock::new(Default::d
 const ASKING: Duration = Duration::from_secs(5);
 /// A server that couldn't be reached is asked again after this long.
 const UNREACHABLE: Duration = Duration::from_secs(10 * 60);
+
+/// Each server's version of Forgejo (None: it runs Gitea), by its name, and when it said so.
+type Versions = HashMap<String, (Option<u32>, Instant)>;
+
+static VERSIONS: LazyLock<Mutex<Versions>> = LazyLock::new(Default::default);
+
+/// A server is asked its version again after this long: it may have been updated.
+const VERSION_HOLDS: Duration = Duration::from_secs(60 * 60);
 
 /// Whether the server `host` (like "git.example.org", or "git.example.org:3000") is known
 /// to run Forgejo.
@@ -112,6 +123,41 @@ async fn runs_forgejo(client: &reqwest::Client, scheme: &str, host: &str) -> Opt
     Some(is_version_answer(&body))
 }
 
+/// The version of Forgejo the repository's server runs, like 17; None when it runs Gitea, or
+/// couldn't be asked.
+pub(crate) async fn forgejo_version(repo: &Repo, sign_in: Option<&Credential>) -> Option<u32> {
+    let known = {
+        let versions = VERSIONS.lock().unwrap_or_else(|e| e.into_inner());
+        versions.get(&repo.host).copied()
+    };
+    if let Some((version, at)) = known
+        && at.elapsed() < VERSION_HOLDS
+    {
+        return version;
+    }
+    let client = crate::github::client_waiting(ASKING, true).ok()?;
+    let url = format!("{}/version", repo.root());
+    let answer: RawVersion = super::get_json(&client, repo, &url, sign_in).await?;
+    let version = version_number(&answer.version);
+    VERSIONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(repo.host.clone(), (version, Instant::now()));
+    version
+}
+
+#[derive(serde::Deserialize)]
+struct RawVersion {
+    version: String,
+}
+
+/// "17.0.2+gitea-1.22.0" → 17: Forgejo's versions end with the Gitea version whose API they
+/// keep to, which Gitea's own ("1.22.6") don't.
+fn version_number(version: &str) -> Option<u32> {
+    let (forgejo, _) = version.split_once("+gitea-")?;
+    forgejo.split('.').next()?.parse().ok()
+}
+
 /// `{"version": "11.0.1+gitea-1.22.0"}`, as Forgejo and Gitea answer their version page.
 fn is_version_answer(body: &serde_json::Value) -> bool {
     body.as_object().is_some_and(|fields| {
@@ -139,6 +185,21 @@ mod tests {
         ));
         assert!(!is_version_answer(&json!({ "message": "404 Not Found" })));
         assert!(!is_version_answer(&json!("1.22.6")));
+    }
+
+    #[test]
+    fn reads_which_version_of_forgejo_a_server_runs() {
+        assert_eq!(version_number("17.0.2+gitea-1.22.0"), Some(17));
+        assert_eq!(version_number("7.0.16+gitea-1.21.11"), Some(7));
+        // A development version, as code.forgejo.org runs.
+        assert_eq!(
+            version_number("18.0.0-dev-423-f110e7b336+gitea-1.22.0"),
+            Some(18)
+        );
+        // Gitea's.
+        assert_eq!(version_number("1.22.6"), None);
+        assert_eq!(version_number("29.0.0+dev-661-gf2968818eb"), None);
+        assert_eq!(version_number(""), None);
     }
 
     #[test]

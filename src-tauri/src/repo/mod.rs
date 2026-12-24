@@ -3,6 +3,7 @@
 
 mod bisect;
 mod compare;
+mod conflicts;
 mod details;
 mod operation;
 mod reflog;
@@ -11,6 +12,7 @@ mod remotes;
 mod snapshot;
 mod status;
 mod summary;
+mod versions;
 mod worktrees;
 
 use std::path::Path;
@@ -19,8 +21,15 @@ use crate::error::{Error, Result};
 
 pub use bisect::Bisect;
 pub use compare::{Comparison, MissingCommits, compare, missing};
+pub use conflicts::{ConflictKind, ConflictedFile, FixedWith, MAX_CONFLICT_BYTES};
+pub(crate) use conflicts::{
+    count_marks, has_unfixed_conflicts, left_as_ours, mergeable_text, sides_swapped,
+};
 pub use details::{CommitDetails, CommitSignature, Person, SignatureStatus, details};
-pub use operation::{EDITING_MARKER, EditingCommit, Operation, OperationKind, editing};
+pub(crate) use operation::operation_under_way;
+pub use operation::{
+    EDITING_MARKER, EditingCommit, Operation, OperationKind, OperationProgress, editing,
+};
 pub use reflog::{ReflogEntry, reflog};
 pub use refs::{HiddenRef, Rebased, RefKind, RefLabel, Upstream, is_long_lived_branch};
 pub(crate) use refs::{
@@ -31,10 +40,13 @@ pub use snapshot::{
     CommitRow, Identity, LoadOptions, MAX_LIMIT, RepoSnapshot, RowKind, WORKTREE_ID, WslRepository,
     load, load_with,
 };
+pub(crate) use status::worktree_status;
 pub use status::{
     FileChange, FileStatus, NEW_FOLDER_FILES_LISTED, WorktreeStatus, submodules_as_before_editing,
+    uncommitted_changes,
 };
 pub use summary::{RepoSummary, summary};
+pub(crate) use versions::{Versions, differences, versions_in};
 pub use worktrees::{Worktree, worktrees};
 
 /// The repository at `path`, or in a folder above it, as gix reads it. Everything that reads
@@ -47,11 +59,16 @@ pub use worktrees::{Worktree, worktrees};
 /// than to Windows' one. When the distribution's git is the one that runs there (see
 /// [`crate::git::wsl`]), that git decides whether the repository can be used, as it does in
 /// a terminal there, so it's trusted here too.
+///
+/// A link on a Windows drive that leads into WSL (`C:\sources\notebook`) opens the repository
+/// where it leads: that's its path from then on, for everything Tributary does there.
 #[expect(
     clippy::disallowed_methods,
     reason = "the one place that calls gix::discover"
 )]
 pub(crate) fn discover(path: &Path) -> gix::Result<gix::Repository> {
+    let real = crate::git::wsl::through_link(path);
+    let path = real.as_deref().unwrap_or(path);
     match trust(path) {
         Some(trust) => gix::discover_opts(
             path,
@@ -72,6 +89,8 @@ pub(crate) fn discover(path: &Path) -> gix::Result<gix::Repository> {
     reason = "the one place that calls gix::open"
 )]
 pub(crate) fn open_at(path: &Path) -> gix::Result<gix::Repository> {
+    let real = crate::git::wsl::through_link(path);
+    let path = real.as_deref().unwrap_or(path);
     match trust(path) {
         Some(trust) => gix::open_opts(
             path,

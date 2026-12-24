@@ -29,7 +29,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'",
+      "csp": "default-src 'self'; img-src 'self' data: blob: https://raw.githubusercontent.com; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'",
       "devCsp": null
     }
   },
@@ -53,10 +53,40 @@
       "../THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt",
       "../LICENSE": "LICENSE"
     },
+    "fileAssociations": [
+      {
+        "ext": ["tributary-theme"],
+        "name": "Tributary theme",
+        "description": "Tributary theme",
+        "role": "Editor",
+        "rank": "Owner",
+        "mimeType": "application/x-tributary-theme",
+        "exportedType": {
+          "identifier": "io.github.shikoko.tributary.theme",
+          "conformsTo": ["public.json"]
+        }
+      }
+    ],
     "linux": {
+      "appimage": {
+        "files": {
+          "/usr/share/mime/packages/tributary.xml": "linux/tributary-theme.xml",
+          "/usr/share/icons/hicolor/scalable/mimetypes/io.github.shikoko.tributary.theme.svg": "icons/theme-file.svg"
+        }
+      },
+      "deb": {
+        "files": {
+          "/usr/share/mime/packages/tributary.xml": "linux/tributary-theme.xml",
+          "/usr/share/icons/hicolor/scalable/mimetypes/io.github.shikoko.tributary.theme.svg": "icons/theme-file.svg"
+        }
+      },
       "rpm": {
         "depends": ["git"],
-        "recommends": ["git-lfs"]
+        "recommends": ["git-lfs"],
+        "files": {
+          "/usr/share/mime/packages/tributary.xml": "linux/tributary-theme.xml",
+          "/usr/share/icons/hicolor/scalable/mimetypes/io.github.shikoko.tributary.theme.svg": "icons/theme-file.svg"
+        }
       }
     },
     "icon": [

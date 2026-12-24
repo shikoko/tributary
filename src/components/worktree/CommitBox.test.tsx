@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import english from "../../i18n/locales/en.json";
 import { applyMessages, ENGLISH, t, type Messages } from "../../i18n";
-import { AmendNote, commitChoices, CommitLabel } from "./CommitBox";
+import { AmendNote, commitChoices, CommitLabel } from "./CommitButton";
 
 const files = import.meta.glob<Messages>("../../i18n/locales/*.json", { eager: true, import: "default" });
 const languages = Object.entries(files).map(([path, messages]) => [path.replace(/^.*\//, "").replace(/\.json$/, ""), messages] as const);

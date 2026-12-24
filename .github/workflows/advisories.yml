@@ -1,0 +1,48 @@
+name: Advisories
+
+# Checks every Rust crate the app and its setup are built from (src-tauri/Cargo.lock) against
+# the RustSec advisory database (https://rustsec.org), with cargo-audit. A crate with a known
+# security problem fails the run, whichever crate brings it in: Dependabot's version updates
+# only raise the crates the Cargo.toml files name, not the ones those pull in, and its
+# security updates rely on GitHub's advisory database, which doesn't carry every RustSec
+# advisory. Advisories come out at any time, so it also runs every morning, not only when
+# the crates change. Crates only reported as unmaintained or yanked are warnings, and don't
+# fail it.
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - src-tauri/Cargo.lock
+      - .github/workflows/advisories.yml
+  push:
+    branches: [develop]
+    paths:
+      - src-tauri/Cargo.lock
+      - .github/workflows/advisories.yml
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust advisories
+    runs-on: ubuntu-24.04
+    # Installing cargo-audit takes about 3 minutes; the audit itself, seconds.
+    timeout-minutes: 15
+    env:
+      CARGO_AUDIT_VERSION: 0.23.0
+    steps:
+      - uses: actions/checkout@v7
+
+      # The version in rust-toolchain.toml, as in the other workflows.
+      - name: Rust
+        run: rustup toolchain install
+
+      - name: cargo-audit
+        run: cargo install cargo-audit --version "$CARGO_AUDIT_VERSION" --locked
+
+      - name: Audit
+        run: cargo audit --file src-tauri/Cargo.lock

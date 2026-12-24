@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::error::Result;
-use crate::requests::{ReviewState, Site, site_of};
+use crate::requests::ReviewState;
+use crate::said::said;
+use crate::site::{RepoSite, Site, on_site, site_of};
 
 /// One comment in a request's conversation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -30,9 +32,9 @@ pub struct Comment {
     /// Which side of the changes `line` is on: the file as it was before them, or after.
     pub side: Option<LineSide>,
     /// The lines it was on have changed since it was written, so `line` is where they were
-    /// then (GitHub).
+    /// then (GitHub and Forgejo).
     pub outdated: bool,
-    /// The lines it's about, from the diff (GitHub).
+    /// The lines it's about, from the diff (GitHub and Forgejo).
     pub hunk: Option<String>,
     /// The thread it's in: replies go to it. None when it can't be replied to.
     pub thread: Option<String>,
@@ -41,7 +43,7 @@ pub struct Comment {
 }
 
 /// A side of a file's changes: the file as it was before them, or after.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum LineSide {
     Before,
@@ -122,6 +124,15 @@ pub struct Task {
     pub done_by: Option<String>,
 }
 
+/// The last few lines of a diff hunk: the line commented on, and some before it.
+pub(crate) fn hunk_tail(hunk: &str) -> String {
+    let lines: Vec<&str> = hunk
+        .lines()
+        .filter(|line| !line.starts_with("@@"))
+        .collect();
+    lines[lines.len().saturating_sub(4)..].join("\n")
+}
+
 /// Comments in reading order: each thread's first comment where it was written, its
 /// replies right after it, oldest first.
 pub(crate) fn in_threads(mut comments: Vec<Comment>) -> Vec<Comment> {
@@ -152,36 +163,21 @@ pub(crate) fn in_threads(mut comments: Vec<Comment>) -> Vec<Comment> {
     ordered
 }
 
-const GITHUB_SIGN_IN: &str = "Sign in to GitHub first (Settings, Accounts), or open it on GitHub.";
-const GITLAB_SIGN_IN: &str = "Git has no token for this GitLab server yet: push or fetch once to sign in, or open it on GitLab.";
-
 /// Request `number`'s conversation.
 pub async fn conversation(path: &Path, number: u64) -> Result<Conversation> {
-    match site_of(path).await? {
-        Site::GitHub {
-            full_name, token, ..
-        } => crate::github::reviews::conversation(&full_name, token.as_deref(), number).await,
-        Site::GitLab { project, token } => {
-            crate::gitlab::reviews::conversation(&project, token.as_deref(), number).await
-        }
-        Site::Forgejo { repo, sign_in } => {
-            crate::forgejo::pulls::conversation(&repo, sign_in.as_ref(), number).await
-        }
-        Site::Bitbucket { repo, sign_in } => {
-            crate::bitbucket::pulls::conversation(&repo, sign_in.as_ref(), number).await
-        }
-    }
+    let site = site_of(path).await?;
+    on_site!(&site, site => site.conversation(number).await)
 }
 
 /// Tick task `task` of request `number` off (`done`), or mark it not done again. Only
 /// Bitbucket's pull requests have tasks. Returns the task as it is now.
 pub async fn set_task(path: &Path, number: u64, task: u64, done: bool) -> Result<Task> {
     match site_of(path).await? {
-        Site::Bitbucket { repo, sign_in } => {
-            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
-            crate::bitbucket::pulls::set_task(&repo, &sign_in, number, task, done).await
+        Site::Bitbucket(site) => {
+            let sign_in = site.needs_sign_in()?;
+            crate::bitbucket::pulls::set_task(&site.repo, &sign_in, number, task, done).await
         }
-        _ => Err("Only Bitbucket's pull requests have tasks.".into()),
+        _ => Err(said!("failed.onlyBitbucketsPullRequestsHaveTasks").into()),
     }
 }
 
@@ -193,50 +189,10 @@ pub async fn comment(
     thread: Option<String>,
 ) -> Result<String> {
     if body.trim().is_empty() {
-        return Err("Write something first.".into());
+        return Err(said!("failed.writeSomethingFirst").into());
     }
-    match site_of(path).await? {
-        Site::GitHub {
-            full_name, token, ..
-        } => {
-            let token = token.ok_or(GITHUB_SIGN_IN)?;
-            crate::github::reviews::comment(
-                &full_name,
-                &token,
-                number,
-                body.trim(),
-                thread.as_deref(),
-            )
-            .await
-        }
-        Site::GitLab { project, token } => {
-            let token = token.ok_or(GITLAB_SIGN_IN)?;
-            crate::gitlab::reviews::comment(
-                &project,
-                &token,
-                number,
-                body.trim(),
-                thread.as_deref(),
-            )
-            .await
-        }
-        // Forgejo's conversation has no threads: a reply is a comment of its own.
-        Site::Forgejo { repo, sign_in } => {
-            let sign_in = crate::forgejo::needs_sign_in(&repo, sign_in)?;
-            crate::forgejo::pulls::comment(&repo, &sign_in, number, body.trim()).await
-        }
-        Site::Bitbucket { repo, sign_in } => {
-            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
-            crate::bitbucket::pulls::comment(
-                &repo,
-                &sign_in,
-                number,
-                body.trim(),
-                thread.as_deref(),
-            )
-            .await
-        }
-    }
+    let site = site_of(path).await?;
+    on_site!(&site, site => site.comment(number, body.trim(), thread.as_deref()).await)
 }
 
 /// Review request `number`: approve it, ask for changes, or only comment.
@@ -248,31 +204,13 @@ pub async fn review(
 ) -> Result<String> {
     if verdict != ReviewVerdict::Approve && body.trim().is_empty() {
         return Err(match verdict {
-            ReviewVerdict::RequestChanges => "Say what should change.",
-            _ => "Write something first.",
+            ReviewVerdict::RequestChanges => said!("failed.sayWhatShouldChange"),
+            _ => said!("failed.writeSomethingFirst"),
         }
         .into());
     }
-    match site_of(path).await? {
-        Site::GitHub {
-            full_name, token, ..
-        } => {
-            let token = token.ok_or(GITHUB_SIGN_IN)?;
-            crate::github::reviews::review(&full_name, &token, number, verdict, body.trim()).await
-        }
-        Site::GitLab { project, token } => {
-            let token = token.ok_or(GITLAB_SIGN_IN)?;
-            crate::gitlab::reviews::review(&project, &token, number, verdict, body.trim()).await
-        }
-        Site::Forgejo { repo, sign_in } => {
-            let sign_in = crate::forgejo::needs_sign_in(&repo, sign_in)?;
-            crate::forgejo::pulls::review(&repo, &sign_in, number, verdict, body.trim()).await
-        }
-        Site::Bitbucket { repo, sign_in } => {
-            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
-            crate::bitbucket::pulls::review(&repo, &sign_in, number, verdict, body.trim()).await
-        }
-    }
+    let site = site_of(path).await?;
+    on_site!(&site, site => site.review(number, verdict, body.trim()).await)
 }
 
 /// What merging a request should do.
@@ -290,29 +228,10 @@ pub struct MergeRequestOptions {
 /// Merge request `number` on the site.
 pub async fn merge(path: &Path, number: u64, options: MergeRequestOptions) -> Result<String> {
     let site = site_of(path).await?;
-    if options.method.bitbucket_only() && !matches!(site, Site::Bitbucket { .. }) {
-        return Err("Only Bitbucket merges that way: pick another.".into());
+    if options.method.bitbucket_only() && !matches!(site, Site::Bitbucket(_)) {
+        return Err(said!("failed.onlyBitbucketMergesThatWayPickAnother").into());
     }
-    match site {
-        Site::GitHub {
-            full_name, token, ..
-        } => {
-            let token = token.ok_or(GITHUB_SIGN_IN)?;
-            crate::github::reviews::merge(&full_name, &token, number, &options).await
-        }
-        Site::GitLab { project, token } => {
-            let token = token.ok_or(GITLAB_SIGN_IN)?;
-            crate::gitlab::reviews::merge(&project, &token, number, &options).await
-        }
-        Site::Forgejo { repo, sign_in } => {
-            let sign_in = crate::forgejo::needs_sign_in(&repo, sign_in)?;
-            crate::forgejo::pulls::merge(&repo, &sign_in, number, &options).await
-        }
-        Site::Bitbucket { repo, sign_in } => {
-            let sign_in = crate::bitbucket::needs_sign_in(sign_in)?;
-            crate::bitbucket::pulls::merge(&repo, &sign_in, number, &options).await
-        }
-    }
+    on_site!(&site, site => site.merge(number, &options).await)
 }
 
 #[cfg(test)]

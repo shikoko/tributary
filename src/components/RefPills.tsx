@@ -3,11 +3,12 @@ import type { PullRequest } from "../api";
 import { BranchSyncContext, describeRebased, describeSync } from "../lib/branchSync";
 import { describeChecks, PullRequestsContext, requestNumber } from "../lib/pullRequests";
 import type { RefLabel } from "../api";
-import { textOn } from "../lib/appearance";
+import { textOn } from "../lib/colourMath";
 import { withAlpha } from "../lib/colors";
 import { pressLabel } from "../lib/drag";
+import { describeProtected, ProtectedBranchesContext } from "../lib/protectedBranches";
 import { describePill, refPills, type RefPill } from "../lib/refs";
-import { CheckIcon, CloseIcon, CloudIcon, CommitIcon, LaptopIcon, RebaseIcon, SpinnerIcon, StashIcon, TagIcon } from "./Icons";
+import { CheckIcon, CloseIcon, CloudIcon, CommitIcon, LaptopIcon, RebaseIcon, ShieldCheckIcon, ShieldIcon, SpinnerIcon, StashIcon, TagIcon } from "./Icons";
 import { useHint } from "./hints";
 import { t } from "../i18n";
 
@@ -33,7 +34,7 @@ interface Props {
 }
 
 /** The name git knows a label by, if it can be merged or rebased onto. */
-export function revisionOf(pill: RefPill): string | null {
+function revisionOf(pill: RefPill): string | null {
   return pill.kind === "branch" || pill.kind === "tag" ? pill.name : null;
 }
 
@@ -98,6 +99,29 @@ interface PillProps {
   draggable?: boolean;
 }
 
+/**
+ * Says when the pointer is on `pill`, and when it has left it: also when the label goes while
+ * the pointer is on it, as when the list jumps to another part of the history. The browser
+ * then has no label left to say it on, if it looks at what's under the pointer only later, as
+ * WebKit does: its lane stayed lit, with the rest of the graph faded.
+ */
+function usePointedAt(pill: RefPill, onHoverPill: PillProps["onHoverPill"]) {
+  const on = useRef(false);
+  const latest = useRef(onHoverPill);
+  latest.current = onHoverPill;
+  useEffect(
+    () => () => {
+      if (on.current) latest.current?.(null);
+    },
+    [],
+  );
+  const point = (at: boolean) => {
+    on.current = at;
+    onHoverPill?.(at ? pill : null);
+  };
+  return { onMouseEnter: () => point(true), onMouseLeave: () => point(false) };
+}
+
 function Pill({ pill, color, onActivate, onContextMenu, onFocusPill, onHoverPill, draggable }: PillProps) {
   const revision = revisionOf(pill);
   const pullRequests = useContext(PullRequestsContext);
@@ -107,7 +131,9 @@ function Pill({ pill, color, onActivate, onContextMenu, onFocusPill, onHoverPill
   const syncText = sync ? describeSync(sync) : null;
   // Its upstream was rebased elsewhere with its commits: said in place of how far apart they are.
   const rebasedText = sync ? describeRebased(sync) : null;
+  const protectedBranch = useContext(ProtectedBranchesContext)(pill);
   const hint = useHint();
+  const pointedAt = usePointedAt(pill, onHoverPill);
   const style: React.CSSProperties = pill.current
     ? // --pill-glow: the glow it gets in the commit list.
       ({
@@ -133,11 +159,11 @@ function Pill({ pill, color, onActivate, onContextMenu, onFocusPill, onHoverPill
       style={style}
       {...hint(
         describePill(pill) +
+          (protectedBranch ? `\n${describeProtected(protectedBranch)}` : "") +
           (rebasedText ? `\n${rebasedText}` : syncText ? `\n${syncText}` : "") +
           (onActivate && pill.kind === "branch" && !pill.current ? t("refPills.doubleClickToCheckOut") : ""),
       )}
-      onMouseEnter={() => onHoverPill?.(pill)}
-      onMouseLeave={() => onHoverPill?.(null)}
+      {...pointedAt}
       onDoubleClick={(event) => {
         if (!onActivate) return;
         event.stopPropagation();
@@ -158,7 +184,15 @@ function Pill({ pill, color, onActivate, onContextMenu, onFocusPill, onHoverPill
         onContextMenu(pill, event.clientX, event.clientY);
       }}
     >
-      {pill.current && <CheckIcon size={12} strokeWidth={2.2} />}
+      {protectedBranch ? (
+        pill.current ? (
+          <ShieldCheckIcon size={13} strokeWidth={1.8} />
+        ) : (
+          <ShieldIcon size={13} strokeWidth={1.6} />
+        )
+      ) : (
+        pill.current && <CheckIcon size={12} strokeWidth={2.2} />
+      )}
       {pill.kind === "tag" && <TagIcon size={12} />}
       {pill.kind === "head" && <CommitIcon size={12} />}
       {pill.kind === "stash" && <StashIcon size={12} />}

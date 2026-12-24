@@ -3,17 +3,21 @@ import { PAGE_SIZE, type CommitDetails, type CommitRow, type RepoSnapshot } from
 import { countChanges } from "../lib/changes";
 import { slotsFor } from "../lib/days";
 import { onLabelDrop } from "../lib/drag";
+import type { ListPlace } from "../lib/place";
 import type { RefPill } from "../lib/refs";
 import type { SelectHow } from "../lib/selection";
 import { ThemeContext } from "../app/useAppearance";
 import { GraphColoursContext } from "../app/useGraphColours";
 import { lanesOf, laneTips, type LaneLabel } from "../lib/lanes";
+import { BackToTop } from "./commitList/BackToTop";
 import { useGraphCanvas } from "./commitList/canvases";
-import { DENSE_ROW_HEIGHT, FOOTER_HEIGHT, GRAPH_PADDING, laneWidthFor, ROW_HEIGHT, useColumnLayout, type ColumnOptions, type ColumnWidths } from "./commitList/layout";
+import { FOOTER_HEIGHT, GRAPH_PADDING, labelsUnderMessage, laneWidthFor, rowHeightFor, useColumnLayout, type ColumnOptions, type ColumnWidths } from "./commitList/layout";
 import { ListHeader } from "./commitList/ListHeader";
 import { DaySeparator, ListRow, type RowHandlers } from "./commitList/ListRow";
 import { glowRect, MarkGlow, MarkHover } from "./commitList/MarkHover";
+import { useMarkJump } from "./commitList/useMarkJump";
 import { useMarkStrip } from "./commitList/useMarkStrip";
+import { placeAt, scrollTopFor, useKeepPlace } from "./commitList/useKeepPlace";
 import { useRevealSelected } from "./commitList/useReveal";
 import { CommitPreview } from "./CommitPreview";
 import { hintAt, HintsInCardContext } from "./hints";
@@ -21,7 +25,7 @@ import { Loader } from "./Loader";
 import { Button } from "./ui/Button";
 import { locale, t } from "../i18n";
 
-export { DEFAULT_COLUMNS, labelsBesideMessage, type ColumnOptions, type ColumnWidths, type LabelPlace } from "./commitList/layout";
+export { DEFAULT_COLUMNS, type ColumnOptions, type ColumnWidths, type LabelPlace } from "./commitList/layout";
 
 /** How long the pointer rests on a commit before its preview shows, in milliseconds. */
 const PREVIEW_DELAY = 650;
@@ -33,6 +37,8 @@ interface Props {
   selectedId: string | null;
   /** When several commits are selected: all of them, including `selectedId`. */
   selectedIds: Set<string> | null;
+  /** Goes up each time a commit is picked, which brings it into view; not when a refresh selects another. */
+  picks: number;
   onSelect: (id: string | null, how?: SelectHow) => void;
   /** While searching: the ids of the matching commits. Other rows are dimmed. */
   matchIds: Set<string> | null;
@@ -73,9 +79,9 @@ interface Props {
   onDropRef: (revision: string, commit: CommitRow, x: number, y: number, local: boolean, shift: boolean) => void;
   /** What dropping a label on a commit's row does without a menu ("Move testing here"), said while it's dragged; null for the menu. */
   sayDrop?: (revision: string, commit: CommitRow, local: boolean) => string | null;
-  /** Where to scroll to when the list first appears. */
-  initialScrollTop: number;
-  onScrollChange: (scrollTop: number) => void;
+  /** Where the list was left, to start there; null the first time: the selected commit comes into view. */
+  initialPlace: ListPlace | null;
+  onPlaceChange: (place: ListPlace) => void;
   onLoadMore: () => void;
   loadingMore: boolean;
   /** The pointer is on this branch or tag label, in the sidebar or the graph: its lanes light up. */
@@ -95,7 +101,6 @@ export function CommitList(props: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const markerCanvas = useRef<HTMLCanvasElement>(null);
-  const [scrollTop, setScrollTop] = useState(props.initialScrollTop);
   const [viewport, setViewport] = useState({ width: 0, height: 0, scrollbar: 0 });
   // The hover card: the commit, where the pointer is, and what's under it says (hints.ts).
   const [preview, setPreview] = useState<{ commit: CommitRow; x: number; y: number; hint: string | null } | null>(null);
@@ -105,7 +110,7 @@ export function CommitList(props: Props) {
     setPreview(null);
   };
 
-  const rowHeight = dense ? DENSE_ROW_HEIGHT : ROW_HEIGHT;
+  const rowHeight = rowHeightFor(show, dense);
   const indexById = useMemo(() => new Map(commits.map((commit, index) => [commit.id, index])), [commits]);
   const slots = useMemo(() => slotsFor(commits, props.daySeparators), [commits, props.daySeparators]);
   /** The list row of each commit. */
@@ -116,6 +121,11 @@ export function CommitList(props: Props) {
     });
     return result;
   }, [slots, commits.length]);
+  const rowOf = (id: string) => {
+    const index = indexById.get(id);
+    return index === undefined ? undefined : slotOf[index];
+  };
+  const [scrollTop, setScrollTop] = useState(() => scrollTopFor(props.initialPlace, rowOf, rowHeight));
   const changeCounts = useMemo(() => (snapshot.worktree ? countChanges(snapshot.worktree) : undefined), [snapshot.worktree]);
   const selectedIndex = selectedId ? (indexById.get(selectedId) ?? -1) : -1;
   const contentHeight = slots.length * rowHeight + (snapshot.truncated ? FOOTER_HEIGHT : 0);
@@ -152,7 +162,7 @@ export function CommitList(props: Props) {
       setViewport(next);
     };
     measure();
-    element.scrollTop = props.initialScrollTop;
+    element.scrollTop = scrollTop;
     // Focus the list so the arrow keys work straight away.
     element.focus({ preventScroll: true });
     const observer = new ResizeObserver(measure);
@@ -200,11 +210,18 @@ export function CommitList(props: Props) {
   const tipIds = useMemo(() => (laneLabel ? laneTips(commits, laneLabel) : []), [laneLabel, commits]);
   const litLanes = useMemo(() => lanesOf(commits, indexById, tipIds), [commits, indexById, tipIds]);
   const graphColours = useContext(GraphColoursContext);
-  useGraphCanvas(canvas, { commits, slots, first, last, width: graphWidth, rowHeight, headId: headCommit, selectedId, focusIds: brightIds, colors, graphColours, curves, laneWidth, avatars, litLanes });
+  useGraphCanvas(canvas, { commits, slots, first, last, width: graphWidth, rowHeight, dense, headId: headCommit, selectedId, focusIds: brightIds, colors, graphColours, curves, laneWidth, avatars, litLanes });
   const marked = useMemo(() => selectedIds ?? new Set(selectedId ? [selectedId] : []), [selectedIds, selectedId]);
   // The marks beside the scrollbar, and the card for those the pointer is on.
   const { markAt, setMarkAt, near, tipMarks, tipStrip, body } = useMarkStrip(markerCanvas, { commits, slotOf, indexById, rowHeight, contentHeight, viewport, matchIds, headId: headCommit, marked, leftOffId: props.leftOffId, colors, tipIds });
-  const { arrival, pickedHere } = useRevealSelected(scroller, selectedId, selectedIndex, slotOf, rowHeight);
+  const scrolledTo = (top: number) => {
+    setScrollTop(top);
+    props.onPlaceChange(placeAt({ commits, slots }, rowHeight, top));
+  };
+  useKeepPlace(scroller, { commits, slots }, rowOf, rowHeight, scrollTop, scrolledTo);
+  const { arrival, outline, pickedHere } = useRevealSelected(scroller, { selectedId, selectedIndex, picks: props.picks, restored: props.initialPlace !== null }, slotOf, rowHeight);
+  // A click on a mark goes to its commit.
+  const markJump = useMarkJump({ scroller, markAt, setMarkAt, near, scrollTop, contentHeight, viewport, slotOf, rowHeight, onStrip: hidePreview, onJump: (index) => outline(commits[index].id) });
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (commits.length === 0) return;
@@ -298,7 +315,7 @@ export function CommitList(props: Props) {
 
   return (
     <section
-      className={`commit-list${dense ? " dense" : ""}${props.prNumbers ? " pr-numbers" : ""}${layout.graphGrowing ? " graph-growing" : ""}${litLanes.length > 0 ? " lane-lit" : ""}`}
+      className={`commit-list${dense ? " dense" : ""}${labelsUnderMessage(show) ? " two-line" : ""}${props.prNumbers ? " pr-numbers" : ""}${layout.graphGrowing ? " graph-growing" : ""}${litLanes.length > 0 ? " lane-lit" : ""}`}
       aria-label={t("common.commits")}
       // The rows' columns: set here, so a new width restyles the rows without re-rendering them.
       style={{ ["--list-columns" as string]: columns, ["--refs-width" as string]: `${refsWidth}px`, ["--graph-width" as string]: `${graphWidth}px` }}
@@ -317,20 +334,7 @@ export function CommitList(props: Props) {
         viewButton={props.viewButton}
         onViewMenu={props.onViewMenu}
       />
-      <div
-        ref={body}
-        className="list-body"
-        onPointerMove={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          const width = viewport.scrollbar || 6;
-          if (event.buttons === 0 && commits.length > 0 && event.clientX >= rect.right - width - 2) {
-            hidePreview();
-            const strip = { top: rect.top, right: rect.right, bottom: rect.top + viewport.height, width };
-            setMarkAt({ y: Math.min(Math.max(event.clientY - rect.top, 0), viewport.height), strip });
-          } else if (markAt) setMarkAt(null);
-        }}
-        onPointerLeave={() => setMarkAt(null)}
-      >
+      <div ref={body} className="list-body" {...markJump.body}>
         <canvas ref={markerCanvas} className="list-markers" aria-hidden />
         <div
           ref={scroller}
@@ -338,8 +342,7 @@ export function CommitList(props: Props) {
           tabIndex={0}
           onScroll={(event) => {
             hidePreview();
-            setScrollTop(event.currentTarget.scrollTop);
-            props.onScrollChange(event.currentTarget.scrollTop);
+            scrolledTo(event.currentTarget.scrollTop);
           }}
           onKeyDown={onKeyDown}
           role="listbox"
@@ -370,6 +373,8 @@ export function CommitList(props: Props) {
             </div>
           )}
         </div>
+        {markJump.target && <div className="mark-target" aria-hidden {...markJump.target} />}
+        <BackToTop scroller={scroller} scrollTop={scrollTop} height={viewport.height} scrollbar={viewport.scrollbar || 6} />
       </div>
       {preview && <CommitPreview commit={preview.commit} x={preview.x} y={preview.y} hint={preview.hint} loadDetails={props.loadDetails} />}
       {tipStrip &&

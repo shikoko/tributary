@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { sinceThen, type RepoSnapshot, type SinceThen } from "../api";
 import { remoteTips, watchedBranches } from "../lib/news";
 import { loadSeen, saveSeen, sortSince } from "../lib/sinceHere";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** What arrived since you were last here, and when that was. */
 export interface SinceLastHere {
@@ -53,14 +54,11 @@ export function useSinceLastHere(snapshot: RepoSnapshot | null, myLocks: string[
       setFound(null);
       return;
     }
-    let current = true;
-    sinceThen(path, asked, locksKey ? locksKey.split("\n") : []).then(
-      (branches) => current && setFound(branches.length > 0 ? { path, at: seen.at, branches: sortSince(branches, snapshot?.upstream?.name ?? null) } : null),
+    return whileCurrent(
+      sinceThen(path, asked, locksKey ? locksKey.split("\n") : []),
+      (branches) => setFound(branches.length > 0 ? { path, at: seen.at, branches: sortSince(branches, snapshot?.upstream?.name ?? null) } : null),
       () => {},
     );
-    return () => {
-      current = false;
-    };
     // tips and snapshot change with every refresh; their key says when the branches moved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, baseline, tipsKey, locksKey, dismissed]);
@@ -72,6 +70,7 @@ export function useSinceLastHere(snapshot: RepoSnapshot | null, myLocks: string[
     if (!path || !tips || Object.keys(tips).length === 0) return;
     last.current = { path, tips };
     saveSeen(path, { at: Date.now(), tips });
+    // `tipsKey` says when the branches moved; `tips` is a new object with every refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, tipsKey]);
   useEffect(() => {

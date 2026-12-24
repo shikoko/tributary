@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { diffToolSettings, type DiffToolSettings } from "../api";
 import { t } from "../i18n";
+import { whileCurrent } from "./whileCurrent";
 
 /** Names people know the tools by, for buttons like "Open in Meld". */
 const LABELS: Record<string, string> = {
@@ -62,18 +63,15 @@ export function useDiffTools(path: string | null, list = false, enabled = true):
       listed.current = null;
       return;
     }
-    let live = true;
     const known = list && listed.current?.path === path ? listed.current.available : null;
-    diffToolSettings(path, list && !known)
-      .then((found) => {
-        if (!live) return;
+    return whileCurrent(
+      diffToolSettings(path, list && !known),
+      (found) => {
         if (list && !known) listed.current = { path, available: found.available };
         setSettings(known ? { ...found, available: known } : found);
-      })
-      .catch(() => live && setSettings({ diff: null, merge: null, diffCommand: null, mergeCommand: null, available: [] }));
-    return () => {
-      live = false;
-    };
+      },
+      () => setSettings({ diff: null, merge: null, diffCommand: null, mergeCommand: null, available: [] }),
+    );
   }, [path, list, asked, enabled]);
   return settings;
 }

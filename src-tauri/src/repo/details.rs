@@ -211,12 +211,7 @@ pub(super) fn stash_untracked_files(
     repo: &gix::Repository,
     parents: &[ObjectId],
 ) -> Option<Vec<FileChange>> {
-    let untracked = repo.find_commit(*parents.get(2)?).ok()?;
-    let message = untracked.message_raw_sloppy();
-    if untracked.parent_ids().next().is_some() || !message.starts_with(b"untracked files on ") {
-        return None;
-    }
-    let tree = untracked.tree().ok()?;
+    let tree = stash_untracked_tree(repo, parents)?;
     let changes = repo.diff_tree_to_tree(None, &tree, None).ok()?;
     Some(
         changes
@@ -229,6 +224,19 @@ pub(super) fn stash_untracked_files(
             })
             .collect(),
     )
+}
+
+/// The tree git saved those files in.
+pub(super) fn stash_untracked_tree<'repo>(
+    repo: &'repo gix::Repository,
+    parents: &[ObjectId],
+) -> Option<gix::Tree<'repo>> {
+    let untracked = repo.find_commit(*parents.get(2)?).ok()?;
+    let message = untracked.message_raw_sloppy();
+    if untracked.parent_ids().next().is_some() || !message.starts_with(b"untracked files on ") {
+        return None;
+    }
+    untracked.tree().ok()
 }
 
 /// The files a change is listed as. Two of Unreal's actor files with different names are two

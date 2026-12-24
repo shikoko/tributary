@@ -1,45 +1,26 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { branchVersions, pullRequestDetails, requestConversation, type MergeCheck, type PullRequest, type RequestCheck, type RequestConversation, type RequestDetails, type RequestReview } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { branchVersions, pullRequestDetails, requestConversation, type MergeCheck, type PullRequest, type RequestConversation, type RequestDetails, type RequestReview } from "../api";
 import { copyText } from "../lib/clipboard";
 import { relativeTime } from "../lib/format";
-import { riverWords } from "../lib/checkSummary";
 import { checkMerge, describeMergeCheck } from "../lib/mergeChecks";
-import { anyRunning, describeMergeable, describeReviews, forgeSite, requestChecksUrl, requestNoun, requestNumber, requestStanding } from "../lib/pullRequests";
-import { isTopView } from "../lib/overlays";
-import { useNow } from "../lib/useNow";
+import { describeMergeable, describeReviews, forgeSite, requestNoun, requestNumber, requestStanding } from "../lib/pullRequests";
+import { useCloseOnEscape } from "../lib/overlays";
+import { SITES } from "../lib/sites";
 import { Avatar } from "./Avatar";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ClockIcon,
-  CloseIcon,
-  CopyIcon,
-  ExternalLinkIcon,
-  EyeIcon,
-  HistoryIcon,
-  MergeIcon,
-  PencilIcon,
-  PullRequestIcon,
-  RebaseIcon,
-  RefreshIcon,
-  UserIcon,
-  WarningIcon,
-  WorkflowIcon,
-} from "./Icons";
+import { ChevronDownIcon, ChevronRightIcon, CloseIcon, CopyIcon, ExternalLinkIcon, EyeIcon, HistoryIcon, MergeIcon, PencilIcon, PullRequestIcon, RebaseIcon, RefreshIcon, UserIcon } from "./Icons";
 import { Loader } from "./Loader";
-import { CheckTimeline } from "./CheckTimeline";
-import { CheckTributaries } from "./CheckTributaries";
 import { Markdown } from "./Markdown";
 import { AskForReview, useRequestChange } from "./RequestControls";
 import { ConversationList, MergeRequestDialog, ReviewBox } from "./RequestReview";
 import { TasksInDescription, useRequestTasks } from "./RequestTasks";
-import { SectionButton, SiteChip } from "./DetailsSite";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { everyWhileShown } from "../lib/whileShown";
+import { whileCurrent } from "../lib/whileCurrent";
+import { BranchChip, StatusCard } from "./RequestStatus";
 
 /** While checks are running, they're asked about again this often. */
 const POLL = 20_000;
@@ -75,22 +56,6 @@ const REVIEWS: Record<RequestReview["state"], string> = {
   requested: t("pullRequestView.askedToReview"),
 };
 
-/** How the status card looks: good to merge, something wrong, waiting, or done. */
-type Tone = "good" | "bad" | "waiting" | "merged" | "closed" | "neutral";
-
-const TONE_ICONS: Record<Tone, ReactNode> = {
-  good: <CheckIcon size={16} />,
-  bad: <WarningIcon size={16} />,
-  waiting: <ClockIcon size={16} />,
-  merged: <MergeIcon size={16} />,
-  closed: <CloseIcon size={14} />,
-  neutral: <PullRequestIcon size={15} />,
-};
-
-/** Failed first, then running, passed, and skipped last. */
-const CHECK_ORDER: Record<string, number> = { failure: 0, pending: 1, success: 2, cancelled: 3, skipped: 4 };
-const checkState = (check: RequestCheck) => check.state ?? "skipped";
-
 /**
  * A pull request (or GitLab merge request), over the commit list: where it stands (with
  * Merge, and its checks), what can be done with it, its description and the
@@ -116,10 +81,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
   const forge = details?.forge ?? request.forge;
   const noun = requestNoun(forge);
   const site = forgeSite(forge, details?.url ?? request.url);
-  // Forgejo's drafts and reviewers are changed on the site, for now; only GitHub and GitLab
-  // merge one by itself once its checks pass.
-  const controls = forge === "github" || forge === "gitlab" || forge === "bitbucket";
-  const autoMerge = forge === "github" || forge === "gitlab";
+  const { mergesByItself: autoMerge } = SITES[forge];
 
   const load = useCallback(() => {
     let current = true;
@@ -138,17 +100,14 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
   }, [repoPath, request.number]);
 
   const loadConversation = useCallback(() => {
-    let current = true;
-    requestConversation(repoPath, request.number)
-      .then((found) => {
-        if (!current) return;
+    return whileCurrent(
+      requestConversation(repoPath, request.number),
+      (found) => {
         setConversation(found);
         setConversationError(null);
-      })
-      .catch((e) => current && setConversationError(String(e)));
-    return () => {
-      current = false;
-    };
+      },
+      (e) => setConversationError(String(e)),
+    );
   }, [repoPath, request.number]);
 
   useEffect(() => {
@@ -186,26 +145,15 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversation]);
 
-  // Follow checks that are still running.
+  // Follow checks that are still running, while the window shows (and at once when it shows again).
   const running = details?.checks.some((check) => check.state === "pending") || details?.mergeable === "checking";
   useEffect(() => {
     if (!running) return;
-    const timer = window.setInterval(load, POLL);
-    return () => window.clearInterval(timer);
+    return everyWhileShown(load, POLL);
   }, [running, load]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector('[role="menu"], [role="dialog"], [aria-modal="true"]')) return;
-      // One of its files' changes over it closes first, back to it.
-      if (!isTopView(view.current)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  // One of its files' changes over it closes first, back to it.
+  useCloseOnEscape(onClose, view);
 
   const merge = details && describeMergeable(details);
   // Its commits are loaded, so the app can compare them.
@@ -218,13 +166,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
   useEffect(() => {
     setLocal(null);
     if (!wanted || !details?.headSha || !details.baseSha) return;
-    let current = true;
-    checkMerge(repoPath, details.headSha, details.baseSha, wanted)
-      .then((found) => current && setLocal(found))
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
+    return whileCurrent(checkMerge(repoPath, details.headSha, details.baseSha, wanted), (found) => setLocal(found), () => {});
     // `wanted` stands for the two commits.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoPath, wanted]);
@@ -354,11 +296,9 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
               action={
                 canAct && conversation ? (
                   details.state === "draft" ? (
-                    controls ? (
-                      <Button kind="primary" className="request-primary" disabled={busy} onClick={() => void change({ kind: "draft", draft: false })}>
-                        <span className="button-label">{t("pullRequestView.readyForReview")}</span>
-                      </Button>
-                    ) : null
+                    <Button kind="primary" className="request-primary" disabled={busy} onClick={() => void change({ kind: "draft", draft: false })}>
+                      <span className="button-label">{t("pullRequestView.readyForReview")}</span>
+                    </Button>
                   ) : conversation.mergeMethods.length > 0 && !autoMerge ? (
                     <Button kind="primary" className="request-primary" onClick={() => setMerging(true)}>
                       <MergeIcon size={14} />
@@ -378,7 +318,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                         onClick={(event) =>
                           showMenu(event.currentTarget, [
                             {
-                              label: details.forge === "gitlab" ? t("pullRequestView.mergeWhenThePipelineSucceeds") : t("pullRequestView.mergeWhenChecksPass"),
+                              label: SITES[details.forge].pipelines ? t("pullRequestView.mergeWhenThePipelineSucceeds") : t("pullRequestView.mergeWhenChecksPass"),
                               checked: details.autoMerge,
                               detail: details.autoMerge ? t("pullRequestView.itMergesByItselfChooseAgain") : t("pullRequestView.itMergesByItselfOnceThey"),
                               onSelect: () => void change({ kind: "autoMerge", on: !details.autoMerge, method: conversation.mergeMethods[0] }),
@@ -394,7 +334,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
               }
               note={
                 conversation && !conversation.you && open
-                  ? details.forge === "gitlab"
+                  ? SITES[details.forge].tokenFromGit
                     ? t("pullRequestView.toCommentReviewOrMergeHere")
                     : t("pullRequestView.toCommentReviewOrMergeHere2", { site })
                   : null
@@ -426,7 +366,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                   <span className="button-label">{t("pullRequestView.review")}</span>
                 </Button>
               )}
-              {canAct && controls && (
+              {canAct && (
                 <Button kind="outline" className={asking ? "active" : undefined} disabled={busy} onClick={() => setAsking(!asking)} aria-expanded={asking}>
                   <UserIcon size={14} />
                   <span className="button-label">{t("pullRequestView.askForReview")}</span>
@@ -437,7 +377,7 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
                 title={t("pullRequestView.more")}
                 onClick={(event) =>
                   showMenu(event.currentTarget, [
-                    ...(canAct && controls && details.state === "open"
+                    ...(canAct && details.state === "open"
                       ? [{ label: t("pullRequestView.backToDraft"), icon: <PencilIcon size={14} />, onSelect: () => void change({ kind: "draft", draft: true }) }]
                       : []),
                     {
@@ -483,127 +423,5 @@ export function PullRequestView({ repoPath, request, onClose, openUrl, onShowBra
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </section>
-  );
-}
-
-/**
- * Where a request stands, in a card: whether it can be merged (and Merge), what its
- * reviewers said, and its checks, as a bar and a list.
- */
-function StatusCard({
-  details,
-  title,
-  tone,
-  action,
-  note,
-  openUrl,
-  onShowChecks,
-  children,
-}: {
-  details: RequestDetails;
-  /** Its latest commit's checks, each run as a graph. */
-  onShowChecks?: () => void;
-  title: string;
-  tone: Tone;
-  action: ReactNode;
-  note: string | null;
-  openUrl: (url: string) => void;
-  children?: ReactNode;
-}) {
-  const gitlab = details.forge === "gitlab";
-  const site = forgeSite(details.forge, details.url);
-  // The check in the spotlight: hovering its wave or its row lights up both.
-  const [lit, setLit] = useState<string | null>(null);
-  const settled = details.state === "merged" || details.state === "closed";
-  const said = settled ? null : describeReviews(details.reviews);
-  const checks = [...details.checks].sort((a, b) => CHECK_ORDER[checkState(a)] - CHECK_ORDER[checkState(b)]);
-  const ran = checks.filter((check) => check.state !== null);
-  const words = riverWords(checks, gitlab);
-  // Running checks count up to the second; otherwise the clock's ends ("5 minutes ago") still move.
-  const now = useNow(anyRunning(checks) ? 1000 : 30_000);
-  return (
-    <section className={`request-status ${tone}`} aria-label={t("pullRequestView.whereItStands")}>
-      <div className="request-status-top">
-        <span className="request-status-icon" aria-hidden>
-          {TONE_ICONS[tone]}
-        </span>
-        <div className="request-status-text">
-          <div className="request-merge">{title}</div>
-          {said && <div className="request-status-said">{said}</div>}
-          {note && <div className="request-sign-in">{note}</div>}
-        </div>
-        {action}
-      </div>
-      {children}
-      {checks.length > 0 && (
-        <>
-          <div className="request-checks-head">
-            <span className="request-checks-title">{gitlab ? t("pullRequestView.pipeline") : t("common.checks")}</span>
-            <SiteChip site={site} url={requestChecksUrl(details.forge, details.url)} title={t("common.openTheChecksOnSite", { site })} openUrl={openUrl} />
-            {onShowChecks && <SectionButton onClick={onShowChecks} icon={<WorkflowIcon size={12} />} label={t("common.open")} title={t("pullRequestView.openTheChecksEachRunAs")} />}
-          </div>
-          {/* How they went, said beside the river; with none that ran, there's no river to be beside. */}
-          {ran.length > 0 ? (
-            <CheckTributaries key={details.number} checks={ran} now={now} openUrl={openUrl} lit={lit} onLight={setLit} words={words} />
-          ) : (
-            <p className="request-checks-none">{words.title}</p>
-          )}
-          <CheckTimeline checks={checks} now={now} openUrl={openUrl} lit={lit} onLight={setLit} />
-        </>
-      )}
-    </section>
-  );
-}
-
-/** How long a check has been running, ticking, or how long it took. */
-function CheckTime({ check, time }: { check: RequestCheck; time: string }) {
-  const running = check.state === "pending";
-  return (
-    <span className="request-check-time" title={running ? t("pullRequestView.runningForTime", { time }) : t("pullRequestView.tookTime", { time })}>
-      {time}
-    </span>
-  );
-}
-
-/** A check in a commit's details: its state, its name, how long it took, and its page. */
-export function CheckRow({ check, time, openUrl }: { check: RequestCheck; time: string | null; openUrl: (url: string) => void }) {
-  const state = checkState(check);
-  const words = { success: t("common.passed"), failure: t("common.failed"), pending: t("common.running"), cancelled: t("common.cancelled"), skipped: t("pullRequestView.skipped") }[state];
-  return (
-    <li className={`request-check ${state}`}>
-      <span className="request-check-dot" aria-label={words} title={words} />
-      <span className="request-check-name">{check.name}</span>
-      {check.detail && <span className="request-check-detail">{check.detail}</span>}
-      {time && <CheckTime check={check} time={time} />}
-      {check.url && (
-        <Button kind="link" className="request-check-link" onClick={() => openUrl(check.url!)} data-url={check.url}>
-          {t("pullRequestView.details")}
-        </Button>
-      )}
-    </li>
-  );
-}
-
-/** A branch the request is from or into: clicking it copies its name (right-click for more). */
-function BranchChip({ name, onMenu }: { name: string; onMenu: (x: number, y: number) => void }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1200);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  return (
-    <button
-      className={`request-ref copies${copied ? " copied" : ""}`}
-      onClick={() => void copyText(name).then(() => setCopied(true))}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onMenu(event.clientX, event.clientY);
-      }}
-      title={copied ? t("common.copied") : t("pullRequestView.copyNameRightClickForMore", { name })}
-    >
-      <span className="chip-text">{name}</span>
-      {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
-    </button>
   );
 }

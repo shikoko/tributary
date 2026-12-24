@@ -3,6 +3,7 @@ import { commitRuns, rerunFailedChecks, type CommitRuns, type Job, type JobGroup
 import { shortId } from "../lib/format";
 import { checkName, checkTime, opensWhy, rerunHint, rerunLabel, whyHint } from "../lib/pullRequests";
 import { anyGoing, countStates, elapsed, groupState, jobState, jobTime, memberName, runColumns, runState, STATE_WORDS, stepProgress, type RunState } from "../lib/runGraph";
+import { SITES } from "../lib/sites";
 import { useNow } from "../lib/useNow";
 import { useCheckWhy, type WhyCheck } from "./CheckWhy";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, ExternalLinkIcon, RefreshIcon } from "./Icons";
@@ -10,6 +11,7 @@ import { Loader } from "./Loader";
 import { RunStateIcon as StateIcon } from "./RunStateIcon";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { useCloseOnEscape } from "../lib/overlays";
 
 /** The commit whose checks are shown: a row of the list, or a pull request's latest commit. */
 export interface ChecksOf {
@@ -67,16 +69,7 @@ export function ChecksView({ repoPath, commit, onClose, openUrl, notify }: Props
     return () => window.clearTimeout(timer);
   }, [going, runs, load]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector('[role="menu"], [role="dialog"], [aria-modal="true"]')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  useCloseOnEscape(onClose);
 
   const now = useNow(1000, going);
   const [rerunning, setRerunning] = useState(false);
@@ -91,6 +84,7 @@ export function ChecksView({ repoPath, commit, onClose, openUrl, notify }: Props
       .finally(() => setRerunning(false));
   };
   const site = runs?.site ?? "GitHub";
+  const forge = runs?.forge ?? "github";
   const empty = runs !== null && runs.runs.length === 0 && runs.others.length === 0;
   // The failed and cancelled jobs can be run again, named for which there are.
   const counts = new Map(runs ? countStates(runs) : []);
@@ -108,7 +102,7 @@ export function ChecksView({ repoPath, commit, onClose, openUrl, notify }: Props
           <RefreshIcon size={14} />
         </Button>
         {again && (
-          <Button kind="outline" disabled={rerunning} onClick={rerun} title={rerunHint(site, failed, cancelled)}>
+          <Button kind="outline" disabled={rerunning} onClick={rerun} title={rerunHint(forge, failed, cancelled)}>
             <RefreshIcon size={13} />
             <span className="button-label">{rerunning ? t("common.asking") : again}</span>
           </Button>
@@ -140,7 +134,7 @@ export function ChecksView({ repoPath, commit, onClose, openUrl, notify }: Props
           <div className="checks-view-content">
             <Summary runs={runs} now={now} />
             {runs.runs.map((run, index) => (
-              <RunCard key={`${run.name}-${index}`} run={run} now={now} openUrl={openUrl} unit={site === "Bitbucket" ? "step" : "job"} />
+              <RunCard key={`${run.name}-${index}`} run={run} now={now} openUrl={openUrl} unit={SITES[forge].steps ? "step" : "job"} />
             ))}
             {runs.others.length > 0 && (
               <section className="run-card">

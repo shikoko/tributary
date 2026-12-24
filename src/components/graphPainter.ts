@@ -1,5 +1,6 @@
 import type { CommitRow, GraphLine } from "../api";
-import { luminance, parseHex, type CurveStyle } from "../lib/appearance";
+import type { CurveStyle } from "../lib/appearance";
+import { luminance, parseHex } from "../lib/colourMath";
 import type { GraphColours } from "../lib/branchColours";
 import { laneColor } from "../lib/colors";
 import type { Slot } from "../lib/days";

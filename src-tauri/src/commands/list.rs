@@ -18,6 +18,11 @@ use serde_json::Value;
 use ts_rs::{Config, TS, TypeVisitor};
 
 use super::*;
+use crate::actions::{self, Action};
+use crate::{forks, git, repo, repo_account};
+// What only the commands' results name, for their TypeScript types.
+#[cfg(test)]
+use crate::{accounts, actions::Outcome, bitbucket, diagnostics, forgejo, github, locks, updates};
 
 /// A command's arguments and result, in TypeScript, for `Commands` in `src/api/generated.ts`.
 #[cfg(test)]
@@ -137,12 +142,14 @@ commands! {
     // Run on a blocking thread, and can fail.
     async {
         open_repository(path: String, limit: Option<usize>, include_status: Option<bool>, first_parent: Option<bool>, hidden: Option<Vec<String>>, solo: Option<Vec<String>>, paths: Option<Vec<String>>, only: Option<Vec<String>>) -> repo::RepoSnapshot;
+        uncommitted_changes(path: String) -> Option<repo::WorktreeStatus>;
         commit_details(path: String, id: String) -> repo::CommitDetails;
         compare_commits(path: String, from: String, to: String, split: bool) -> repo::Comparison;
         missing_commits(path: String, from: String, from_branch: Option<String>, to: String, to_branch: Option<String>) -> repo::MissingCommits;
         actor_names(path: String, at: Option<String>, fallback: Option<String>, files: Vec<String>) -> std::collections::HashMap<String, crate::unreal::ActorName>;
         init_repository(path: String) -> String;
-        prune_candidates(path: String, idle_days: Option<u32>) -> actions::PruneInfo;
+        prune_candidates(path: String, idle_days: Option<u32>, into: Option<String>) -> actions::PruneInfo;
+        merged_counts(path: String, into: Vec<String>, without: Vec<String>) -> Vec<u32>;
         branch_backups(path: String) -> Vec<actions::Backup>;
         lost_commits(path: String, reference: String) -> actions::LostCommits;
         upstream_choices(path: String, branch: String) -> actions::UpstreamChoices;
@@ -155,6 +162,7 @@ commands! {
         lfs_locks(path: String) -> locks::Locks;
         file_history(path: String, file: String) -> actions::FileHistory;
         file_checks(path: String, files: Vec<String>, deleted: Option<Vec<String>>, threshold: u64) -> actions::FileChecks;
+        file_sizes(path: String, source: actions::DiffSource, files: Vec<repo::FileChange>) -> std::collections::HashMap<String, actions::FileSize>;
         lfs_health(path: String) -> Option<actions::LfsHealth>;
         changed_elsewhere(path: String, changed: Vec<String>) -> Vec<actions::Overlap>;
         diff_tool_settings(path: Option<String>, list: bool) -> actions::DiffToolSettings;
@@ -174,6 +182,8 @@ commands! {
         branch_move(path: String, branch: String, to: String) -> actions::BranchMove;
         save_settings_file(file: String, text: String) -> ();
         read_settings_file(file: String) -> String;
+        save_theme_file(file: String, text: String) -> ();
+        read_theme_file(file: String) -> String;
         export_settings_to_repository(url: String, contents: String) -> String;
         import_settings_from_repository(url: String) -> String;
         change_request(path: String, number: u64, change: crate::requests::RequestChange) -> String;
@@ -215,6 +225,7 @@ commands! {
         team_activity(path: String, days: u32) -> actions::TeamActivity;
         blame_file(path: String, file: String, at: Option<String>) -> actions::Blame;
         conflict_text(path: String, file: String) -> actions::ConflictText;
+        conflict_sides(path: String, file: String) -> actions::ConflictSides;
         lfs_storage(path: String) -> Option<actions::LfsStorage>;
         avatars(path: String, emails: Vec<String>) -> std::collections::HashMap<String, Option<String>>;
         pull_requests(path: String) -> Vec<github::PullRequest>;
@@ -280,8 +291,9 @@ commands! {
         stop_update_restart() -> ();
         updated_by() -> updates::UpdatedBy;
         report_problem(what: String) -> Option<String>;
-        take_recovery_note() -> Option<String>;
+        take_loaded_again() -> bool;
         startup_folders() -> Vec<String>;
+        themes_to_open() -> Vec<String>;
         action_info(action: Action) -> actions::ActionInfo;
         cancel_action(path: Option<String>) -> bool;
         activity_log() -> Vec<git::LogEntry>;
@@ -312,7 +324,7 @@ mod tests {
     /// checks their types, not their names).
     #[test]
     fn the_names_are_the_commands_own() {
-        let source = include_str!("mod.rs");
+        let source = command_files();
         let config = Config::new();
         for signature in signatures(&config) {
             let start = ["(", "<"]
@@ -353,9 +365,20 @@ mod tests {
             .collect()
     }
 
+    /// The files the commands are in, one after another.
+    fn command_files() -> String {
+        [
+            include_str!("app.rs"),
+            include_str!("changing.rs"),
+            include_str!("hosting.rs"),
+            include_str!("reading.rs"),
+        ]
+        .concat()
+    }
+
     #[test]
     fn lists_every_command_once() {
-        let source = include_str!("mod.rs");
+        let source = command_files();
         let commands = source.matches("#[tauri::command]").count();
         let mut names: Vec<&str> = signatures(&Config::new()).iter().map(|s| s.name).collect();
         assert_eq!(names.len(), commands, "a command is missing from the list");

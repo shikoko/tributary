@@ -8,6 +8,7 @@ import { CheckIcon, FolderIcon } from "./Icons";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** Skip the introduction and go straight to choosing a file (Settings → General turns it back on). */
 export const SKIP_INTRO_KEY = "ignoreReason.skipIntro";
@@ -70,13 +71,7 @@ export function IgnoreReasonDialog({
 
   useEffect(() => {
     if (!file) return;
-    let current = true;
-    ignoreReason(repoPath, file)
-      .then((found) => current && setReason(found))
-      .catch((e) => current && setError(String(e)));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(ignoreReason(repoPath, file), (found) => setReason(found), (e) => setError(String(e)));
   }, [repoPath, file]);
 
   if (!file) {

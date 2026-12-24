@@ -3,18 +3,13 @@ name: Issue status
 # Keeps each issue's status label (status: triage, planned, in progress, waiting, in next
 # release) following its work, so where an issue stands is always clear:
 #   - a new issue: triage, unless it was opened with a status already;
-#   - a pull request into develop that fixes it ("Fixes #123", or linked to it) is opened:
-#     in progress, and back to planned if that pull request is closed without merging;
-#   - that pull request merges (and the issue closes): in next release;
 #   - a release (not a beta) is published: in next release comes off the issues it shipped.
-# Planned and waiting are otherwise set by hand. Only GitHub's API is used, never a pull
-# request's code, so pull requests from forks are handled safely (pull_request_target).
+# The others are set by hand: pull requests here say "Refs #123" rather than "Fixes #123"
+# (so an issue stays open until its change is in a beta and has its reply), and GitHub links
+# no issue to them, so their opening and merging can't move one. Only GitHub's API is used.
 on:
   issues:
     types: [opened]
-  pull_request_target:
-    types: [opened, reopened, ready_for_review, closed]
-    branches: [develop]
   # The Build workflow publishes each release with its own token, and GitHub starts no
   # workflow for what that token does, so a release from there is never seen as published:
   # instead, each build of main that finishes is checked for the release it published.
@@ -28,7 +23,6 @@ on:
 
 permissions:
   issues: write
-  pull-requests: read
 
 # One change at a time, so two events don't each take the other's label off.
 concurrency:
@@ -45,8 +39,6 @@ jobs:
           EVENT: ${{ github.event_name }}
           ACTION: ${{ github.event.action }}
           ISSUE: ${{ github.event.issue.number }}
-          PULL: ${{ github.event.pull_request.number }}
-          MERGED: ${{ github.event.pull_request.merged }}
           PRERELEASE: ${{ github.event.release.prerelease }}
           BUILD_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -67,17 +59,6 @@ jobs:
             gh api -X POST "repos/$repo/issues/$number/labels" -f "labels[]=$label" --silent
             echo "#$number: $label"
           }
-          # The issues pull request $1 fixes, in this repository.
-          fixes() {
-            gh api graphql -F owner="${repo%/*}" -F name="${repo#*/}" -F number="$1" -f query='
-              query($owner: String!, $name: String!, $number: Int!) {
-                repository(owner: $owner, name: $name) {
-                  pullRequest(number: $number) {
-                    closingIssuesReferences(first: 50) { nodes { number repository { nameWithOwner } } }
-                  }
-                }
-              }' --jq ".data.repository.pullRequest.closingIssuesReferences.nodes[] | select(.repository.nameWithOwner == \"$repo\") | .number"
-          }
           # Takes in next release off every issue that has it: a release has shipped them.
           released() {
             local shipped="status: in next release" number
@@ -89,18 +70,6 @@ jobs:
           case "$EVENT/$ACTION" in
             issues/opened)
               if [ -z "$(statuses "$ISSUE")" ]; then set_status "$ISSUE" "status: triage"; fi
-              ;;
-            pull_request_target/closed)
-              for number in $(fixes "$PULL"); do
-                if [ "$MERGED" = true ]; then
-                  set_status "$number" "status: in next release"
-                elif [ "$(statuses "$number")" = "status: in progress" ]; then
-                  set_status "$number" "status: planned"
-                fi
-              done
-              ;;
-            pull_request_target/*)
-              for number in $(fixes "$PULL"); do set_status "$number" "status: in progress"; done
               ;;
             release/published)
               if [ "$PRERELEASE" != true ]; then released; fi

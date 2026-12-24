@@ -7,19 +7,9 @@
 //   its branch's name, or from the message of the merge that brought it in once the branch is
 //   gone; main's line in main's colour. Lines of a kind side by side can take shades of it.
 import type { CommitRow } from "../api";
-import {
-  BLACK,
-  BRANCH_COLOURS,
-  lanePalette,
-  mix,
-  parseHex,
-  toHex,
-  WHITE,
-  type Appearance,
-  type BranchColouring,
-  type BranchKind,
-  type Theme,
-} from "./appearance";
+import type { Appearance, BranchColouring, BranchKind, Theme } from "./appearance";
+import { BLACK, mix, parseHex, toHex, WHITE } from "./colourMath";
+import { lanePalette, lookFor } from "./themes/look";
 
 /** The colours worked out from the settings, for a theme. */
 export interface BranchScheme {
@@ -36,12 +26,12 @@ export interface BranchScheme {
 }
 
 /** A kind's colour: its own, or the theme's for it. */
-export function kindColour(kind: BranchKind, theme: Theme): string {
-  return kind.colour ?? BRANCH_COLOURS[theme][kind.preset ?? "other"];
+export function kindColour(appearance: Appearance, kind: BranchKind, theme: Theme): string {
+  return kind.colour ?? lookFor(appearance, theme).branches[kind.preset ?? "other"];
 }
 
-export const mainColour = (appearance: Appearance, theme: Theme) => appearance.mainColour ?? BRANCH_COLOURS[theme].main;
-export const otherColour = (appearance: Appearance, theme: Theme) => appearance.otherColour ?? BRANCH_COLOURS[theme].other;
+export const mainColour = (appearance: Appearance, theme: Theme) => lookFor(appearance, theme).branches.main;
+export const otherColour = (appearance: Appearance, theme: Theme) => appearance.otherColour ?? lookFor(appearance, theme).branches.other;
 
 /** A colour and two shades of it: lighter, then darker (the other way round in the light theme). */
 export function shadesOf(colour: string, theme: Theme): string[] {
@@ -75,7 +65,7 @@ export function branchScheme(appearance: Appearance, theme: Theme): BranchScheme
     mainNames: appearance.mainNames,
     main,
     palette: apart.length >= 2 ? apart : palette.filter((colour) => colour !== main),
-    kinds: appearance.kinds.map((kind) => ({ patterns: kind.patterns, colours: colours(kindColour(kind, theme)) })),
+    kinds: appearance.kinds.map((kind) => ({ patterns: kind.patterns, colours: colours(kindColour(appearance, kind, theme)) })),
     other: colours(otherColour(appearance, theme)),
   };
 }

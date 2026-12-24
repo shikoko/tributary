@@ -1,0 +1,160 @@
+/* Local history (snapshots of uncommitted work), and the screen shown instead of the interface after an error. */
+
+/* Local history: snapshots of uncommitted work, by time, and their files. */
+.history-columns {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  gap: var(--space-16);
+  min-height: 260px;
+  max-height: 420px;
+  margin-top: var(--space-12);
+}
+
+.history-times {
+  overflow-y: auto;
+  padding-right: var(--space-10);
+  border-right: 1px solid var(--border);
+}
+
+.history-day {
+  margin: var(--space-8) 0 var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--type-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.history-day:first-child {
+  margin-top: 0;
+}
+
+.history-time {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  padding: var(--space-6) var(--space-8);
+  border: none;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-base);
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-time:hover {
+  background: var(--bg-hover);
+}
+
+.history-time.on {
+  background: rgb(var(--accent-rgb) / 0.14);
+  color: var(--text);
+}
+
+.history-time.on svg {
+  color: var(--accent);
+}
+
+.history-clock {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.history-count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+.history-files {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.history-files li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+  padding: var(--space-6) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--type-base);
+}
+
+.history-file-name {
+  white-space: nowrap;
+}
+
+.history-file-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Instead of the interface, when an error stopped it (ErrorScreen.tsx). */
+.error-screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-24);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.error-screen-card {
+  width: min(520px, 100%);
+  padding: var(--space-24) var(--space-24) var(--space-20);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--bg-panel);
+}
+
+.error-screen-card h1 {
+  margin: 0 0 var(--space-8);
+  font-size: var(--type-xl);
+  font-weight: 600;
+}
+
+.error-screen-card p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-base);
+  line-height: 1.5;
+}
+
+.error-screen-details {
+  margin: var(--space-14) 0 var(--space-10);
+  padding: var(--space-10) var(--space-12);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--danger-text);
+  font-family: var(--mono);
+  font-size: var(--type-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.error-screen-card .error-screen-note {
+  color: var(--text-muted);
+  font-size: var(--type-sm);
+}
+
+.error-screen-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  margin-top: var(--space-20);
+}

@@ -1,13 +1,15 @@
 // How the Build workflow (.github/workflows/build.yml) makes and signs the Windows files: in
 // layers, each in jobs of its own, signed for both processors at once, apart from the macOS
-// and Linux builds. Most of it only runs in full on a release, so it's checked here.
-import { readFileSync } from "node:fs";
+// and Linux builds. And what a beta and a release wait for. Most of it only runs in full on a
+// release, so it's checked here.
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-const { jobs } = parse(read("../workflows/build.yml"));
+const { jobs, concurrency } = parse(read("../workflows/build.yml"));
 const action = parse(read("../actions/signpath/action.yml"));
+const buildApp = parse(read("../actions/build-app/action.yml"));
 const artifactConfiguration = read("../signpath/artifact-configuration.xml");
 
 const needs = (id) => [jobs[id].needs ?? []].flat();
@@ -48,7 +50,7 @@ const signingJobs = Object.keys(jobs).filter((id) => steps(id).some((step) => st
 
 describe("the Windows jobs", () => {
   it("are the program, the installers and the setup, each signed before the next", () => {
-    expect(windowsJobs).toEqual(["windows", "windows-sign-program", "windows-installers", "windows-sign-installers", "windows-setup", "windows-sign-setup"]);
+    expect(windowsJobs.filter((id) => id !== "windows-portable")).toEqual(["windows", "windows-sign-program", "windows-installers", "windows-sign-installers", "windows-setup", "windows-sign-setup"]);
     expect(needs("windows-sign-program")).toContain("windows");
     expect(needs("windows-installers")).toContain("windows-sign-program");
     expect(needs("windows-sign-installers")).toContain("windows-installers");
@@ -57,32 +59,123 @@ describe("the Windows jobs", () => {
   });
 
   it("don't wait for the macOS or Linux builds, so re-running those signs nothing again", () => {
-    for (const id of windowsJobs) expect([...upstream(id)], id).not.toContain("build");
+    for (const id of windowsJobs) {
+      for (const other of ["mac", "linux"]) expect([...upstream(id)], id).not.toContain(other);
+    }
   });
 
   it("are the only ones that build for Windows", () => {
-    expect(jobs.build.strategy.matrix.include.map((entry) => entry.name)).toEqual(["macOS", "Linux", "Linux ARM"]);
-    for (const id of ["windows", "windows-installers", "windows-setup"]) {
+    expect(jobs.mac.name).toBe("macOS");
+    expect(jobs.linux.strategy.matrix.include.map((entry) => entry.name)).toEqual(["Linux", "Linux ARM"]);
+    for (const id of ["windows", "windows-portable", "windows-installers", "windows-setup"]) {
       expect(jobs[id].strategy.matrix.include.map(({ name, os, arch }) => [name, os, arch]), id).toEqual([
         ["Windows", "windows-latest", "x64"],
         ["Windows ARM", "windows-11-arm", "arm64"],
       ]);
     }
   });
+});
 
-  it("make what the beta and the release publish, before they're published", () => {
-    for (const id of ["beta", "release"]) {
-      expect([...upstream(id)], id).toEqual(expect.arrayContaining(["build", "windows-sign-setup"]));
-      const pattern = glob(downloads(id).find((download) => download.pattern).pattern);
-      const published = [...upstream(id)].flatMap(uploads).filter((name) => pattern.test(name));
-      expect(published.sort(), id).toEqual([
-        "tributary-aarch64-pc-windows-msvc",
-        "tributary-aarch64-unknown-linux-gnu",
-        "tributary-universal-apple-darwin",
-        "tributary-x86_64-pc-windows-msvc",
-        "tributary-x86_64-unknown-linux-gnu",
-      ]);
+describe("the macOS and Linux jobs", () => {
+  it("build the app with the same steps, each for its own targets", () => {
+    const given = Object.keys(buildApp.inputs);
+    const required = given.filter((name) => buildApp.inputs[name].required);
+    for (const id of ["mac", "linux"]) {
+      const { with: inputs } = steps(id).find((step) => step.uses === "./.github/actions/build-app");
+      expect(given, id).toEqual(expect.arrayContaining(Object.keys(inputs)));
+      expect(Object.keys(inputs), id).toEqual(expect.arrayContaining(required));
+      expect(inputs["signing-key"], id).toBe("${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}");
+      expect(jobs[id].environment, id).toContain("'release' || 'test-build'");
     }
+  });
+});
+
+const WINDOWS_AND_LINUX = [
+  "tributary-aarch64-pc-windows-msvc",
+  "tributary-aarch64-unknown-linux-gnu",
+  "tributary-portable-arm64-windows-msvc",
+  "tributary-portable-x64-windows-msvc",
+  "tributary-x86_64-pc-windows-msvc",
+  "tributary-x86_64-unknown-linux-gnu",
+];
+const MAC = "tributary-universal-apple-darwin";
+
+describe("what's published", () => {
+  /** The installers a job publishes: those it downloads that a job it waits for uploads. */
+  const published = (id) => {
+    const built = [...upstream(id)].flatMap(uploads);
+    return downloads(id)
+      .flatMap(({ name, pattern }) => built.filter((other) => (name ? other === name : glob(pattern).test(other))))
+      .sort();
+  };
+
+  it("is every system's, in a release", () => {
+    expect(needs("release")).toEqual(expect.arrayContaining(["mac", "linux", "windows-sign-setup"]));
+    expect(published("release")).toEqual([...WINDOWS_AND_LINUX, MAC].sort());
+  });
+
+  it("is Windows' and Linux's in a beta, which doesn't wait for the Mac", () => {
+    expect([...upstream("beta")]).toEqual(expect.arrayContaining(["linux", "windows-sign-setup"]));
+    expect([...upstream("beta")]).not.toContain("mac");
+    expect(published("beta")).toEqual(WINDOWS_AND_LINUX);
+    // It leaves the Mac's out by name too, as they may be there already.
+    for (const { pattern } of downloads("beta")) expect(glob(pattern).test(MAC), pattern).toBe(false);
+  });
+
+  it("is then the Mac's, added to the beta once it's out", () => {
+    expect(needs("beta-mac")).toEqual(expect.arrayContaining(["mac", "beta"]));
+    expect(published("beta-mac")).toEqual([MAC]);
+  });
+
+  it("only ever comes from develop, for a beta, and main, for a release", () => {
+    for (const id of ["beta", "beta-mac"]) expect(jobs[id].if, id).toBe("github.ref == 'refs/heads/develop'");
+    expect(jobs.release.if).toBe("github.ref == 'refs/heads/main'");
+  });
+
+  it("isn't held back by the Mac in what only needs Linux's files", () => {
+    for (const id of ["flatpak", "flatpak-check", "fedora"]) expect([...upstream(id)], id).not.toContain("mac");
+  });
+});
+
+describe("a newer merge into develop", () => {
+  it("has a run of its own, which cancels none before it", () => {
+    expect(concurrency.group).toBe("${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/develop' && format('-{0}', github.run_id) || '' }}");
+  });
+
+  it("replaces the Linux and Windows builds before it, but never a Mac build", () => {
+    for (const id of ["linux", "windows"]) {
+      expect(jobs[id].concurrency["cancel-in-progress"], id).toBe("${{ github.ref != 'refs/heads/main' }}");
+      // One group for each system, so none replaces another of the same build.
+      expect(expand(jobs[id], jobs[id].concurrency.group), id).toHaveLength(2);
+    }
+    expect(jobs.mac.concurrency["cancel-in-progress"]).toBe(false);
+  });
+
+  it("has no place among the builds when it isn't built", () => {
+    for (const id of ["mac", "linux", "windows"]) {
+      expect(jobs[id].if, id).toBe("needs.version.outputs.build == 'true'");
+      expect(jobs[id].concurrency.group, id).toContain("-${{ needs.version.outputs.build }}");
+    }
+  });
+
+  it("leaves alone the jobs that publish what's built", () => {
+    for (const id of ["windows-sign-setup", "beta", "beta-mac", "release", "copr"]) expect(jobs[id].concurrency, id).toBeUndefined();
+  });
+});
+
+describe("the beta channels", () => {
+  const app = read("../../src-tauri/src/updates.rs");
+  const channel = (constant) => app.match(new RegExp(`const ${constant}: &str =\\s*"[^"]*/updates/([^"]+)"`))[1];
+  const commands = (id) => steps(id).map((step) => step.run ?? "").join("\n");
+
+  it("are the ones the app reads, each pointed once its systems have their files", () => {
+    expect(commands("beta")).toContain(`offer-beta.sh "$TAG" ${channel("BETA_WINDOWS_LINUX")}\n`);
+    expect(commands("beta")).not.toContain(`offer-beta.sh "$TAG" ${channel("BETA")}`);
+    expect(commands("beta-mac")).toContain(`offer-beta.sh "$TAG" ${channel("BETA")}`);
+  });
+
+  it("are both pointed at a release", () => {
+    expect(commands("release")).toContain(`beta-channel.sh latest.json ${channel("BETA_WINDOWS_LINUX")} ${channel("BETA")}`);
   });
 });
 
@@ -158,6 +251,69 @@ describe("signing", () => {
     const setup = steps("windows-setup").find((step) => step.name === "Build the setup").run;
     expect(setup).toContain('"windows/setup/Tributary_${VERSION}_${{ matrix.arch }}-setup.exe"');
     expect(artifactConfiguration).toContain('path="*/Tributary_${version}_*-setup.exe"');
+  });
+});
+
+describe("the portable version for Windows", () => {
+  const job = jobs["windows-portable"];
+  const step = (name) => steps("windows-portable").find((step) => step.name === name);
+
+  it("is the program as it's signed, without a signing request of its own", () => {
+    expect(needs("windows-portable")).toContain("windows-sign-program");
+    expect(downloads("windows-portable")).toContainEqual({ name: "windows-program-signed", path: "windows/program" });
+    expect(step("Make the .zip").run).toContain("windows/program/${{ matrix.arch }}/tributary.exe $env:ZIP");
+    expect(signingJobs).not.toContain("windows-portable");
+    expect(artifactConfiguration).not.toContain("portable");
+  });
+
+  it("comes with the licences of what it's made with, as they were when it was built", () => {
+    expect(downloads("windows-portable").map(({ name }) => name)).toEqual(expect.arrayContaining(["windows-notices-x64", "windows-notices-arm64"]));
+    expect(read("portable-zip.ps1")).toContain("$Program, LICENSE, THIRD_PARTY_NOTICES.txt");
+  });
+
+  it("is named like the setup, which is how Tributary finds the newer one", () => {
+    const name = (text) => text.replaceAll("${{ needs.version.outputs.version }}", "V").replaceAll("${VERSION}", "V");
+    const setup = steps("windows-setup").find((step) => step.name === "Build the setup").run.match(/windows\/setup\/([^"]+-setup\.exe)/)[1];
+    const portable = read("../../src-tauri/src/updates/portable.rs");
+    const [, from] = portable.match(/strip_suffix\("([^"]+)"\)/);
+    const [, to] = portable.match(/format!\("\{start\}([^"]+)"\)/);
+    expect(name(setup).endsWith(from)).toBe(true);
+    expect(name(job.env.ZIP)).toBe(`windows/portable/${name(setup).replace(from, to)}`);
+  });
+
+  it("is started, unpacked, before it's kept", () => {
+    const names = steps("windows-portable").map((step) => step.name ?? step.uses);
+    expect(names.indexOf("Make the .zip")).toBeLessThan(names.indexOf("Unpacked, it starts"));
+    expect(names.indexOf("Unpacked, it starts")).toBeLessThan(names.indexOf("actions/upload-artifact@v7"));
+    expect(step("Unpacked, it starts").run).toBe(".github/scripts/portable-starts.ps1 $env:ZIP");
+    // By its own window's title: Tributary has an invisible one too, there before it.
+    const [{ title }] = JSON.parse(read("../../src-tauri/tauri.conf.json")).app.windows;
+    expect(read("portable-starts.ps1")).toContain(`Test-Window $tributary.Id "${title}"`);
+  });
+
+  it("comes with the data folder Tributary looks for, and is started with it and without", () => {
+    const [, name] = read("../../src-tauri/src/data_folder.rs").match(/const NAME: &str = "([^"]+)"/);
+    const { identifier } = JSON.parse(read("../../src-tauri/tauri.conf.json"));
+    const script = read("portable-starts.ps1");
+    expect(script).toContain(`Remove-Item -Recurse "$folder\\${name}"`);
+    expect(script).toContain(`"$env:APPDATA\\${identifier}", "$env:LOCALAPPDATA\\${identifier}"`);
+    expect(read("../../docs/features.md")).toContain(`in the \`${name}\` folder beside \`tributary.exe\``);
+    // Unpacked over an older version's, it replaces nothing but what says what it's for.
+    const folder = `src-tauri/windows/portable/${name}`;
+    expect(read("portable-zip.ps1")).toContain(`THIRD_PARTY_NOTICES.txt, ${folder} -DestinationPath`);
+    expect(readdirSync(new URL(`../../${folder}`, import.meta.url))).toEqual(["README.txt"]);
+  });
+
+  it("is told from an installed copy by the uninstaller, which the installers' own check looks for", () => {
+    const [, uninstaller] = read("../../src-tauri/src/updates/portable.rs").match(/const UNINSTALLER: &str = "([^"]+)"/);
+    const check = steps("windows-installers").find((step) => step.name === "What it installs has its uninstaller beside it").run;
+    expect(check).toContain(`test -f "$RUNNER_TEMP/installed/${uninstaller}"`);
+    // And nothing puts it in the .zip.
+    expect(read("portable-zip.ps1")).not.toContain(uninstaller);
+  });
+
+  it("is in every beta and release, which wait for it", () => {
+    for (const id of ["beta", "release"]) expect(needs(id), id).toContain("windows-portable");
   });
 });
 

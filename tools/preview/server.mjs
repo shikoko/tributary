@@ -95,7 +95,10 @@ export async function startPreview({ port = 4173, host = "127.0.0.1", headless =
       app.stdin.write(`${JSON.stringify({ id, command, args })}\n`);
     });
 
-  const shim = `window.__PREVIEW_VERSION__ = ${JSON.stringify(appVersion())};\n${readFileSync(join(here, "shim.js"), "utf8")}`;
+  // The shim, after the parts it calls (shim/*.js), all in a function of their own so that
+  // none of them is left on `window`.
+  const shimFiles = ["shim/accounts.js", "shim/requests.js", "shim.js"].map((file) => readFileSync(join(here, file), "utf8"));
+  const shim = `window.__PREVIEW_VERSION__ = ${JSON.stringify(appVersion())};\n(() => {\n${shimFiles.join("\n")}\n})();\n`;
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://preview");
     const reply = (status, type, body) => {

@@ -2,6 +2,7 @@
 import { requestNumber } from "../lib/pullRequests";
 import { labelledRows, type RefPill } from "../lib/refs";
 import { branchUrl, newPullRequestUrl, siteName, webRemote } from "../lib/weblinks";
+import { siteOf } from "../lib/sites";
 import type { MenuItem } from "../components/ContextMenu";
 import {
   EyeIcon,
@@ -80,7 +81,7 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
   const page = own && onRemote ? branchUrl(own, branch) : null;
   if (page) items.push({ label: t("shared.openBranchOnSite", { branch, site: siteName(remote) }), icon: <ExternalLinkIcon />, separated: true, url: page, onSelect: () => ctx.openUrl(page) });
   const existing = ctx.requests?.find(pill.name, pill.local, pill.remotes, upstream);
-  const noun = remote.host === "gitlab" ? t("shared.mergeRequest") : t("shared.pullRequest");
+  const noun = siteOf(remote.host)?.mergeRequests ? t("shared.mergeRequest") : t("shared.pullRequest");
   if (existing) {
     items.push({
       label: t("shared.showNounRequestnumber", { noun, requestNumber: requestNumber(existing) }),
@@ -88,17 +89,33 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
       separated: !page,
       onSelect: () => ctx.showRequest(existing),
     });
-  } else if (remote.host === "github" || remote.host === "gitlab" || remote.host === "gitea") {
+  } else {
+    // On every site with a page for opening one (all but an unknown server), as the
+    // Branches menu offers it.
     const url = newPullRequestUrl(remote, branch);
-    items.push({
-      label: t("shared.createNoun", { noun }),
-      icon: <PullRequestIcon />,
-      separated: !page,
-      disabled: snapshot.bare,
-      onSelect: () => ctx.open({ kind: "createPullRequest", branch, local: pill.local ? pill.name : null, url }),
-    });
+    if (url) {
+      items.push({
+        label: t("shared.createNoun", { noun }),
+        icon: <PullRequestIcon />,
+        separated: !page,
+        disabled: snapshot.bare,
+        onSelect: () => ctx.open({ kind: "createPullRequest", branch, local: pill.local ? pill.name : null, url }),
+      });
+    }
   }
   return items;
+}
+
+/** Whether anything can be merged into the checked-out branch now, or that branch rebased. */
+function canMerge({ canChange, snapshot }: MenuContext): boolean {
+  return canChange && snapshot.headBranch !== null && snapshot.operation === null;
+}
+
+/** Whether merging `revision`, or rebasing onto it, would conflict: checked only where it could be done. */
+function mergeHint(ctx: MenuContext, kind: "merge" | "rebase", revision: string, targetId = ""): MenuItem["detail"] {
+  const { headCommit, path } = ctx.snapshot;
+  if (!canMerge(ctx) || !headCommit) return undefined;
+  return <MergeHint repo={path} from={revision} at={`${headCommit}:${targetId}`} kind={kind} />;
 }
 
 /**
@@ -106,19 +123,15 @@ export function webItems(ctx: MenuContext, pill: RefPill): MenuItem[] {
  * saying whether they'd conflict. `targetId`: the commit `revision` is at, when known.
  */
 export function mergeItems(ctx: MenuContext, revision: string, label: string, targetId?: string): MenuItem[] {
-  const { snapshot } = ctx;
-  const branch = snapshot.headBranch;
-  const disabled = !ctx.canChange || !branch || snapshot.operation !== null;
-  // Checked only where it could be done.
-  const at = `${snapshot.headCommit}:${targetId ?? ""}`;
-  const hint = (kind: "merge" | "rebase") => (disabled || !snapshot.headCommit ? undefined : <MergeHint repo={snapshot.path} from={revision} at={at} kind={kind} />);
+  const branch = ctx.snapshot.headBranch;
+  const disabled = !canMerge(ctx);
   return [
     {
       label: t("shared.mergeLabelIntoValue", { label, value: branch ?? "HEAD" }),
       icon: <MergeIcon />,
       separated: true,
       disabled,
-      detail: hint("merge"),
+      detail: mergeHint(ctx, "merge", revision, targetId),
       onSelect: () => ctx.run({ kind: "merge", target: revision }),
     },
     {
@@ -133,13 +146,21 @@ export function mergeItems(ctx: MenuContext, revision: string, label: string, ta
       disabled,
       onSelect: () => ctx.run({ kind: "merge", target: revision, mode: "squash" }),
     },
-    {
-      label: t("shared.rebaseValueOntoLabel", { value: branch ?? "HEAD", label }),
-      icon: <RebaseIcon />,
-      disabled,
-      detail: hint("rebase"),
-      onSelect: () => ctx.run({ kind: "rebase", onto: revision }),
-    },
+    rebaseItem(ctx, t("shared.rebaseValueOntoLabel", { value: branch ?? "HEAD", label }), revision, targetId),
   ];
+}
+
+/**
+ * Rebasing the checked-out branch onto a branch, tag or commit, called `label`, saying whether
+ * it would conflict. `targetId`: the commit `revision` is at, when known.
+ */
+export function rebaseItem(ctx: MenuContext, label: string, revision: string, targetId?: string): MenuItem {
+  return {
+    label,
+    icon: <RebaseIcon />,
+    disabled: !canMerge(ctx),
+    detail: mergeHint(ctx, "rebase", revision, targetId),
+    onSelect: () => ctx.run({ kind: "rebase", onto: revision }),
+  };
 }
 

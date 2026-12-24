@@ -6,6 +6,7 @@ import { releaseMarkdown } from "../lib/releaseNotes";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /**
  * Release notes for a tag: the changes since an earlier tag (pull requests by title, and
@@ -37,21 +38,18 @@ export function ReleaseNotesDialog({
   const [published, setPublished] = useState<string | null>(null);
 
   useEffect(() => {
-    let current = true;
     setError(null);
-    releaseNotes(repoPath, tag, from)
-      .then((found) => {
-        if (!current) return;
+    return whileCurrent(
+      releaseNotes(repoPath, tag, from),
+      (found) => {
         setNotes(found);
         // Issue keys like FEAST-12 (pull request numbers are already there).
         const own = tracker && (tracker.kind === "jira" || tracker.kind === "linear") ? tracker : null;
         const keys = own ? [...new Set(found.items.flatMap((item) => issueKeys(`${item.title}\n${item.body}`, own)))] : [];
         setText(releaseMarkdown(found, keys.map((key) => ({ key, url: own ? issueUrl(key, own, remote) : null }))));
-      })
-      .catch((e) => current && setError(String(e)));
-    return () => {
-      current = false;
-    };
+      },
+      (e) => setError(String(e)),
+    );
   }, [repoPath, tag, from, tracker, remote]);
 
   const publish = async () => {

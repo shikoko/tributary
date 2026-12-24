@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { branchBackups, runAction, type Backup, type BackupEvent } from "../api";
 import { relativeTime, shortId } from "../lib/format";
 import { Dialog } from "./Dialog";
@@ -40,14 +40,16 @@ export function RestoreDialog({ repoPath, onCancel, onRestore }: Props) {
   const [backups, setBackups] = useState<Backup[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = () =>
-    branchBackups(repoPath)
-      .then(setBackups)
-      .catch((e) => setError(String(e)));
+  const load = useCallback(
+    () =>
+      branchBackups(repoPath)
+        .then(setBackups)
+        .catch((e) => setError(String(e))),
+    [repoPath],
+  );
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repoPath]);
+    void load();
+  }, [load]);
   const remove = async (backup: Backup) => {
     try {
       await runAction(repoPath, { kind: "removeBackup", reference: backup.reference });

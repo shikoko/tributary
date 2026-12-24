@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { forgetAvatars, openInApp, setAsideBranches, takeRecoveryNote, WORKTREE_ID, type Action, type PullRequest, type RepoSnapshot } from "./api";
-import { useOpenApps } from "./lib/apps";
+import { forgetAvatars, setAsideBranches, WORKTREE_ID, type Action, type RepoSnapshot } from "./api";
 import { useLfsLocks } from "./lib/locks";
-import { isPatchFile } from "./lib/patches";
 import { labelledRows } from "./lib/refs";
 import { usePullRequestNews } from "./app/usePullRequestNews";
 import { useSpeedOffer } from "./app/useSpeedOffer";
-import { makeLookup, PullRequestsContext, requestNoun, requestNumber, usePullRequests } from "./lib/pullRequests";
+import { usePanels } from "./app/usePanels";
+import { asksForRequests, makeLookup, PullRequestsContext, requestNoun, requestNumber, usePullRequests } from "./lib/pullRequests";
 import { BisectMarksContext, bisectMarks } from "./lib/bisect";
 import { PickedContext } from "./lib/picked";
 import { branchTips, useMissing } from "./app/useMissing";
@@ -16,44 +14,34 @@ import { CiStatesContext, useCiStates } from "./lib/ciStates";
 import { useUpdates } from "./lib/updates";
 import type { OpenDialog } from "./menus";
 import { ProfilePictures } from "./components/Avatar";
-import { DownloadIcon, WorkspacesIcon } from "./components/Icons";
 import { TabBar } from "./components/TabBar";
-import { WorkspaceSwitcher, workspaceKeys } from "./components/WorkspaceSwitcher";
+import { WorkspaceSwitcher } from "./components/WorkspaceSwitcher";
 import { GitPrompts } from "./components/GitPromptDialog";
 import { LinkPreview } from "./components/LinkPreview";
 import type { ToastMessage } from "./components/Toast";
-import { shortcutLabel } from "./app/appCommand";
-import { aboutCommandsFor, appMenus, helpCommandsFor, reopenTabCommand, settingsCommand, startCommands, type MenuBarContext } from "./app/appMenus";
 import { AppOverlays } from "./app/AppOverlays";
-import { FOCUS_REFRESH_INTERVAL } from "./app/constants";
 import { chooseFilesToLock } from "./app/lockPicker";
-import { paletteCommands } from "./app/paletteCommands";
 import { RepositoryView } from "./app/RepositoryView";
 import { StartView } from "./app/StartView";
 import { openSignIn, useAccounts } from "./app/useAccounts";
-import { useLeftOpen } from "./app/useLeftOpen";
 import { useUpdateNotice } from "./app/useUpdateNotice";
 import { useViewFade } from "./app/useViewFade";
 import { useGitInstall } from "./app/useGitInstall";
 import { GitNeededBanner, WslGitNeededBanner } from "./components/GitNeeded";
 import { busyTabs, useActions } from "./app/useActions";
-import { useBackgroundFetch } from "./app/useBackgroundFetch";
-import { useLocalHistory } from "./app/useLocalHistory";
-import { useScheduledFetch } from "./app/useScheduledFetch";
-import { useForkServers, useForkSync } from "./app/useForkSync";
 import { useBranchCounts } from "./app/useBranchCounts";
 import { useChangedElsewhere } from "./app/useChangedElsewhere";
 import { useSubmodules } from "./app/useSubmodules";
-import { tabMenuItems } from "./app/tabMenu";
 import { useCommitDetails } from "./app/useCommitDetails";
 import { useDraft } from "./app/useDraft";
 import { useAutoLock, useFileChecks } from "./app/useFileChecks";
 import { useHighlight } from "./app/useHighlight";
-import { useKeyboardShortcuts } from "./app/useKeyboardShortcuts";
 import { useLfsHealth } from "./app/useLfsHealth";
 import { useLockRelease } from "./app/useLockRelease";
-import { useContextMenu, useMenuBar } from "./app/useMenus";
-import { useNativeMenu } from "./app/useNativeMenu";
+import { useContextMenu } from "./app/useMenus";
+import { useAppCommands } from "./app/useAppCommands";
+import { useBackgroundWork } from "./app/useBackgroundWork";
+import { UpdatePill } from "./components/UpdatePill";
 import { useOverlays } from "./app/useOverlays";
 import { usePlace } from "./app/usePlace";
 import { usePreferences } from "./app/usePreferences";
@@ -71,14 +59,14 @@ import { commandRepository } from "./menus/customCommandItems";
 import { siteName, webRemote } from "./lib/weblinks";
 import type { IdentityEdit } from "./app/AppOverlays";
 import { blankIdentity } from "./lib/identities";
+import { useLoadedAgain } from "./app/useLoadedAgain";
 import { useSearch } from "./app/useSearch";
 import { useSelection } from "./app/useSelection";
+import { useSharedThemes } from "./app/useSharedThemes";
 import { useTabs } from "./app/useTabs";
 import { useWorkspaces } from "./app/useWorkspaces";
-import { useActivityLog, useFolderDrop, useOpenFolder, useRepositoryWatch, useWindowFocus } from "./app/useWindowEvents";
 import { useWorktrees } from "./app/useWorktrees";
 import { useZoom } from "./app/window";
-import { DEFAULT_COLUMNS } from "./components/CommitList";
 import { t } from "./i18n";
 
 /**
@@ -102,44 +90,11 @@ export default function App() {
   // Stable, so the message's timer doesn't start over when the app re-renders.
   const hideToast = useCallback(() => setToast(null), []);
   const showOverlay = overlays.show;
-  // When the window was loaded again because WebKit's web content process stopped (macOS),
-  // say so once it's back, with the way to the saved problem reports.
-  useEffect(() => {
-    takeRecoveryNote()
-      .then((note) => note && setToast({ text: note, action: { label: t("app.diagnostics"), onClick: () => showOverlay("diagnostics") } }))
-      .catch(() => {});
-  }, [showOverlay]);
+  const sharedThemes = useSharedThemes(useCallback(() => showOverlay("themes"), [showOverlay]), setToast);
+  const loadedAgain = useLoadedAgain(() => showOverlay("diagnostics"));
   /** The repository dialog that's open (the clone dialog shows on the start screen too). */
   const [dialog, setDialog] = useState<OpenDialog>(null);
-  /** The team activity view, over the commit list. */
-  const [teamOpen, setTeamOpen] = useState(false);
-  const closeTeam = useCallback(() => setTeamOpen(false), []);
-  /** Your forks on GitHub, over the commit list, when they're shown at all (Settings → Forks). */
-  const [forksWanted, setForksOpen] = useState(false);
-  const forksOpen = forksWanted && preferences.forksShown;
-  const closeForks = useCallback(() => setForksOpen(false), []);
-  /** The View panel: how the window looks, under the View button at the end of the column headings. */
-  const [viewOpen, setViewOpen] = useState(false);
-  const closeView = useCallback(() => setViewOpen(false), []);
-  const toggleView = useCallback(() => setViewOpen((open) => !open), []);
-  /** A pull request shown over the commit list. */
-  const [shownRequest, setShownRequest] = useState<PullRequest | null>(null);
-  const closeRequest = useCallback(() => setShownRequest(null), []);
-  const showRequest = useCallback((pr: PullRequest) => {
-    setTeamOpen(false);
-    setForksOpen(false);
-    setShownRequest(pr);
-  }, []);
-  // Team activity and your forks take the same place: one opening closes the other.
-  const toggleTeam = useCallback(() => {
-    setForksOpen(false);
-    setTeamOpen((open) => !open);
-  }, []);
-  const toggleForks = useCallback(() => {
-    setTeamOpen(false);
-    setShownRequest(null);
-    setForksOpen((open) => !open);
-  }, []);
+  const { teamOpen, closeTeam, toggleTeam, forksOpen, closeForks, toggleForks, showForks, viewOpen, closeView, toggleView, shownRequest, showRequest, closeRequest } = usePanels(preferences.forksShown);
   /** The Settings section to open at (like "Diff and merge"), or the first. */
   const [settingsSection, setSettingsSection] = useState<string | undefined>(undefined);
 
@@ -156,12 +111,12 @@ export default function App() {
     onlyIds,
     events: {
       shown: (next, mode) => selection.keep(next, mode),
-      opened: (next, place) => {
+      opened: (next, place, link) => {
         details.reset();
         search.clear();
         highlight.clear();
         missing.close();
-        draft.restore(next.path);
+        draft.restore(next.path, link);
         location.restore(place);
         if (place?.selectedId && next.commits.some((commit) => commit.id === place.selectedId)) selection.setSelectedId(place.selectedId);
       },
@@ -176,7 +131,7 @@ export default function App() {
   });
   const { snapshot } = repo;
   const repoPath = snapshot?.path ?? null;
-  const selection = useSelection(snapshot?.commits);
+  const selection = useSelection(snapshot);
   const location = usePlace(snapshot, selection.selectedId);
   const tabbing = useTabs({ tabs, setTabs, snapshot, load: repo.load, close: repo.close, rememberPlace: location.rememberPlace });
   // Named sets of tabs, one open at a time (src/lib/workspaces.ts). Its Fetch all and Pull
@@ -193,39 +148,6 @@ export default function App() {
     notify: setToast,
   });
   const [workspacesOpen, setWorkspacesOpen] = useState(false);
-  // A tab's "Repository Settings…": once that tab's repository is open.
-  const [settingsFor, setSettingsFor] = useState<string | null>(null);
-  useEffect(() => {
-    if (settingsFor && snapshot?.path === settingsFor) {
-      setSettingsFor(null);
-      setDialog({ kind: "repoSettings" });
-    }
-  }, [settingsFor, snapshot?.path]);
-  // Under the tab, joined to it, as the menus of the other things in the tab bar are.
-  const tabMenu = (path: string, element: HTMLElement) =>
-    menu.under(
-      element,
-      tabMenuItems({
-        path,
-        count: tabs.length,
-        index: tabs.findIndex((tab) => tab.path === path),
-        settings: () => {
-          setSettingsFor(path);
-          tabbing.switchTab(path);
-        },
-        reveal: () => revealItemInDir(path).catch((e) => repo.setError({ message: String(e) })),
-        close: () => tabbing.closeTab(path),
-        closeOthers: () => tabbing.closeOthers(path),
-        moveLeft: () => tabbing.nudgeTab(path, -1),
-        moveRight: () => tabbing.nudgeTab(path, 1),
-        reopen: tabbing.canReopen ? tabbing.reopenTab : null,
-        workspaces: workspaces.state.list
-          .filter((each) => each.id !== workspaces.state.current)
-          .map((each) => ({ name: each.name, onSelect: () => workspaces.moveTabTo(path, each.id) })),
-      }),
-      240,
-      "left",
-    );
   // The commits a branch is missing, listed on their own from Compare: a search keeps to them.
   const tips = useMemo(() => branchTips(snapshot), [snapshot]);
   const missing = useMissing(repoPath, tips);
@@ -258,8 +180,7 @@ export default function App() {
   const lfsHealth = useLfsHealth(snapshot);
   const worktrees = useWorktrees(snapshot);
   const overlaps = useChangedElsewhere(snapshot);
-  // On another server, its pull requests are looked for too: it may run Forgejo.
-  const prs = usePullRequests(repoPath, Boolean(snapshot?.webRemotes.some((remote) => remote.host !== "bitbucket")));
+  const prs = usePullRequests(repoPath, asksForRequests(snapshot));
   const marks = useMemo(() => bisectMarks(snapshot?.bisect), [snapshot?.bisect]);
   const editing = useMemo(() => editingMarks(snapshot?.operation?.editing), [snapshot?.operation?.editing]);
   const prLookup = useMemo(() => makeLookup(prs.list, showRequest), [prs.list, showRequest]);
@@ -320,7 +241,7 @@ export default function App() {
     open: showRequest,
   });
   // Another repository: its own pull requests.
-  useEffect(() => setShownRequest(null), [repoPath]);
+  useEffect(() => closeRequest(), [repoPath, closeRequest]);
   const checks = useFileChecks(snapshot, preferences.largeFileMB);
 
   const history = useActionHistory(snapshot);
@@ -328,12 +249,13 @@ export default function App() {
     snapshot,
     record: history.record,
     load: repo.load,
+    loadChanges: repo.loadChanges,
     protectedHead: settings.protectedHead,
     openDialog: setDialog,
     setError: repo.setError,
     notify: setToast,
     blockFocusRefresh: repo.blockFocusRefresh,
-    showChanges: () => selection.setSelectedId(WORKTREE_ID),
+    showChanges: () => selection.select(WORKTREE_ID),
     after: (action: Action, remote: boolean, outcome) => {
       // Locks change when you lock or unlock, and may have changed on the server; a push
       // can open the way for a pull request, and a fetch can bring new ones.
@@ -378,242 +300,17 @@ export default function App() {
       if (paths.length > 0) await act({ kind: "lockFiles", paths });
     });
 
-  // The latest state, for timers and window events that outlive a render.
-  const latest = useRef({ snapshot, dialog, running, refresh: repo.refresh });
-  latest.current = { snapshot, dialog, running, refresh: repo.refresh };
-  const idle = () => !latest.current.dialog && !latest.current.running;
-  const refreshAround = () => {
-    lfs.refresh();
-    prs.refresh();
-  };
-
-  // A folder dropped onto the window opens; a patch file is offered to apply. Coming back to
-  // the window picks up changes made elsewhere (a commit in the terminal, an edit in the editor).
-  const activity = useActivityLog();
-  const dropping = useFolderDrop((path) => {
-    if (latest.current.dialog) return;
-    if (isPatchFile(path) && latest.current.snapshot && !latest.current.snapshot.bare) setDialog({ kind: "applyPatch", file: path });
-    else repo.load(path, "open");
-  });
-  // A folder from Explorer's Open in Tributary, while it's running: it opens in its tab, over
-  // any window that was open (it was asked for).
-  useOpenFolder((path) => {
-    setDialog(null);
-    repo.load(path, "open");
-  });
-  useWindowFocus(() => {
-    if (!latest.current.snapshot || !idle() || repo.blockFocusRefresh.current) return;
-    if (Date.now() - repo.lastLoad.current < FOCUS_REFRESH_INTERVAL) return;
-    latest.current.refresh();
-    refreshAround();
-  });
-  // Changes made outside the app show at once (while nothing of the app's own is running:
-  // its own actions reload when they finish).
-  useRepositoryWatch(repoPath ?? null, () => {
-    if (!latest.current.snapshot || !idle() || repo.blockFocusRefresh.current) return;
-    latest.current.refresh();
-  });
-  // Every workspace's repositories, not just the open one's: their history, the scheduled
-  // fetch and background fetches go on while you're in another.
-  useLocalHistory({ tabs: workspaces.all, minutes: preferences.historyMinutes, maxMB: preferences.historyMaxMB, days: preferences.historyDays });
-  const fetchLatestNow = useScheduledFetch({
-    tabs: workspaces.all,
-    days: preferences.scheduleDays,
-    time: preferences.scheduleTime,
-    last: preferences.scheduleLast,
-    setLast: preferences.setScheduleLast,
-    setRun: preferences.setScheduleRun,
-    activePath: snapshot?.path ?? null,
-    fetchActive: async () => Boolean(await act({ kind: "fetchLatest" })),
-    notify: setToast,
-  });
-  // Your forks with Auto on, synced by themselves (Settings → Forks), on the servers you sign in to.
-  const forkServers = useForkServers();
-  useForkSync({
-    shown: preferences.forksShown,
-    auto: preferences.forksAuto,
-    servers: forkServers,
-    every: preferences.forksEvery,
-    run: preferences.forksRun,
-    setRun: preferences.setForksRun,
-    notify: setToast,
-    onShow: snapshot
-      ? () => {
-          setTeamOpen(false);
-          setShownRequest(null);
-          setForksOpen(true);
-        }
-      : null,
-  });
-  // A pull request merged or closed on the site moved the remote's branches: fetch now.
-  const prLeftOpen = useLeftOpen(repoPath, prs.list);
   // A new version: said once it's ready to install (or if it couldn't be downloaded).
   const showUpdate = useCallback(() => showOverlay("update"), [showOverlay]);
   useUpdateNotice(updates, setToast, showUpdate);
-  const tabNews = useBackgroundFetch({
-    nudge: prLeftOpen,
-    snapshot,
-    tabs: workspaces.all,
-    enabled: preferences.autoFetch,
-    minutes: preferences.fetchMinutes,
-    notices: preferences.newCommitNotices,
-    isBusy: () => !idle(),
-    afterFetch: () => {
-      if (idle()) latest.current.refresh();
-      refreshAround();
-    },
-    notify: setToast,
-    pull: () => act({ kind: "pull" }),
-    show: (id) => selection.select(id),
-    // In its workspace, switching to it if that's another.
-    switchTab: workspaces.openRepository,
-  });
-  // The "only this branch" setting changed: reload.
-  const firstParentLoaded = snapshot?.firstParent;
-  useEffect(() => {
-    if (firstParentLoaded !== undefined && firstParentLoaded !== firstParentOnly) latest.current.refresh();
-  }, [firstParentOnly, firstParentLoaded]);
-  // A file's history or a search's matches shown on their own, another file's or search's,
-  // or all of the history again: reload.
-  const partLoaded = snapshot && [...snapshot.paths, "", ...snapshot.only].join("\n");
-  const partWanted = [...highlight.onlyPaths, "", ...wantedOnly].join("\n");
-  useEffect(() => {
-    if (partLoaded !== undefined && partLoaded !== partWanted) latest.current.refresh();
-  }, [partLoaded, partWanted]);
+  const { activity, dropping, fetchLatestNow, forkServers, tabNews } = useBackgroundWork({ snapshot, repoPath, preferences, firstParentOnly, dialog, setDialog, running, act, repo, selection, highlight, lfs, prs, workspaces, wantedOnly, setToast, showForks, openThemes: sharedThemes.openFiles });
   const zoomBy = useZoom(preferences.zoom, preferences.setZoom);
 
   // Each recent commit's CI, for the dots in the list.
   // When a pull request's checks change, its commit's dot is asked about again.
   const prChecks = useMemo(() => prs.list.map((pr) => `${pr.remote}/${pr.branch}:${pr.checks}`).join(","), [prs.list]);
   const ciStates = useCiStates(snapshot, prChecks);
-  // The editor and terminal "Open in …" uses.
-  const openApps = useOpenApps();
-  // The menus: in the macOS menu bar, or in the tab bar elsewhere.
-  const menuBarContext: MenuBarContext = {
-    snapshot,
-    running: running !== null,
-    head: snapshot?.headCommit ? selection.byId.get(snapshot.headCommit) : undefined,
-    preferences,
-    hiddenCount: settings.hiddenCount,
-    highlightingMine: highlight.highlightingMine,
-    teamOpen,
-    forksOpen,
-    canReopenTab: tabbing.canReopen,
-    usesLocks: Boolean(lfs.locks),
-    usesLfs: Boolean(checks?.usesLfs),
-    lfsPointers: lfsHealth.health?.pointers ?? 0,
-    openApps,
-    do: {
-      open: repo.pick,
-      clone: () => setDialog({ kind: "clone" }),
-      create: repo.create,
-      settings: () => openSettings(),
-      palette: () => overlays.show("palette"),
-      shortcuts: () => overlays.show("shortcuts"),
-      zoom: zoomBy,
-      newTab: tabbing.newTab,
-      closeTab: tabbing.closeTab,
-      reopenTab: tabbing.reopenTab,
-      search: search.focus,
-      showAllBranches: settings.showAllBranches,
-      highlightMine: highlight.highlightMine,
-      team: toggleTeam,
-      forks: preferences.forksShown ? toggleForks : undefined,
-      viewOptions: toggleView,
-      resetLayout: () => {
-        preferences.setColumnWidths({ refs: null, graph: null });
-        preferences.setColumnOptions(DEFAULT_COLUMNS);
-        preferences.setSidebarWidth(220);
-        preferences.setDetailsWidth(380);
-      },
-      refresh: repo.refresh,
-      act: (action) => act(action),
-      dialog: setDialog,
-      select: selection.select,
-      history: highlight.pickHistory,
-      lockFiles,
-      reveal: () => repoPath && revealItemInDir(repoPath).catch((e) => repo.setError({ message: String(e) })),
-      openIn: (app) => repoPath && openInApp(app.id, repoPath).catch((e) => repo.setError({ message: String(e) })),
-      diagnostics: () => overlays.show("diagnostics"),
-      tours: () => overlays.show("tours"),
-      notices: () => overlays.show("licences"),
-      about: () => overlays.show("about"),
-    },
-  };
-  const menus = appMenus(menuBarContext);
-  useNativeMenu(menus, { settings: () => openSettings() });
-  const menuBar = useMenuBar(menus, menu.setMenu);
-
-  useKeyboardShortcuts({
-    togglePalette: () => overlays.toggle("palette"),
-    openSettings: () => openSettings(),
-    open: repo.pick,
-    newTab: tabbing.newTab,
-    closeTab: tabbing.closeCurrent,
-    reopenTab: tabbing.reopenTab,
-    showTab: (index) => tabs[index] && tabbing.switchTab(tabs[index].path),
-    showWorkspace: (index) => workspaces.state.list[index] && workspaces.switchWorkspace(workspaces.state.list[index].id),
-    cycleTab: tabbing.cycle,
-    moveTab: (step) => snapshot && tabbing.nudgeTab(snapshot.path, step),
-    refresh: repo.refresh,
-    focusSearch: search.focus,
-    goToCommit: () => snapshot && setDialog({ kind: "goToCommit" }),
-    toggleSidebar: () => preferences.setSidebarOpen((open) => !open),
-    toggleActivity: () => preferences.setActivityOpen((open) => !open),
-    toggleTeam,
-    toggleView: () => snapshot && toggleView(),
-    zoom: zoomBy,
-    showShortcuts: () => overlays.show("shortcuts"),
-    openMenuBar: menuBar.openFirst,
-    // Stop highlighting first, then drop a multiple selection, then close the details.
-    // A file's history, a search, then the selection, as their bars' Close (Esc) say.
-    escape: () =>
-      highlight.focus ? highlight.clear() : search.query.trim() ? search.clear() : missing.request && !selection.multi ? missing.close() : selection.clearStep(),
-  });
-
-  /** The command palette: everything, with a repository open; otherwise opening one. */
-  const workspaceCommands = [
-    { id: "workspaces", label: t("app.workspaces"), keywords: t("app.repositoriesOverviewGroupProjectsFetch"), icon: <WorkspacesIcon />, run: () => setWorkspacesOpen(true) },
-    ...workspaces.state.list.flatMap((each, index) => {
-      if (each.id === workspaces.state.current) return [];
-      const keys = workspaceKeys(index);
-      return [{ id: `workspace:${each.id}`, label: t("app.switchToEachname", { eachName: each.name }), group: t("app.workspace"), shortcut: keys && shortcutLabel(keys), run: () => workspaces.switchWorkspace(each.id) }];
-    }),
-  ];
-  const commands = () =>
-    [...(snapshot
-      ? paletteCommands({
-          menus,
-          snapshot,
-          tabs,
-          canChange: !snapshot.bare && running === null,
-          localBranches: counts.localBranches,
-          branchLabel: snapshot.headBranch ?? "HEAD",
-          focused: highlight.focus !== null,
-          preferences,
-          run: (action, options) => act(action, options),
-          switchTab: tabbing.switchTab,
-          setFocus: highlight.setFocus,
-          setHidden: settings.setHidden,
-          openSettings: () => openSettings(),
-          highlightMine: highlight.highlightMine,
-          customCommands: {
-            list: customCommands.list,
-            pick: (command) => void customCommands.pick(command, { kind: "head" }, commandRepository(snapshot)),
-            add: () => customCommands.edit(null, "palette"),
-            manage: customCommands.openSettings,
-          },
-        })
-      : [...startCommands(menuBarContext), ...(tabbing.canReopen ? [reopenTabCommand(menuBarContext)] : []), settingsCommand(menuBarContext), ...helpCommandsFor(menuBarContext), ...aboutCommandsFor(menuBarContext)].map((c) => ({
-          id: c.id,
-          label: c.label,
-          keywords: c.keywords,
-          icon: c.icon,
-          shortcut: c.keys && shortcutLabel(c.keys),
-          run: c.run,
-        }))),
-    ...workspaceCommands,
-  ];
+  const { menuBar, commands, tabMenu } = useAppCommands({ snapshot, repoPath, tabs, preferences, running, act, repo, selection, search, missing, highlight, settings, counts, lfs, lfsHealth, checks, customCommands, tabbing, workspaces, overlays, menu, teamOpen, forksOpen, toggleTeam, toggleForks, toggleView, setDialog, setWorkspacesOpen, openSettings, lockFiles, zoomBy });
 
   // With more than one workspace, an empty one still shows the switcher to leave it.
   const showTabBar = Boolean(snapshot) || tabs.length > 0 || workspaces.state.list.length > 1 || menuBar.element !== undefined;
@@ -644,24 +341,7 @@ export default function App() {
               onContextMenu={tabMenu}
               menuBar={menuBar.element}
               switcher={<WorkspaceSwitcher workspaces={workspaces} tabs={tabs} openPath={repoPath} news={tabNews} open={workspacesOpen} setOpen={setWorkspacesOpen} />}
-              extra={
-                // Once it's downloaded (or the download failed, to try again).
-                updates.available &&
-                (updates.ready || updates.error?.step === "download") && (
-                  <button
-                    className="update-pill"
-                    onClick={() => overlays.show("update")}
-                    title={
-                      updates.ready
-                        ? t("app.tributaryVersionIsReadyRestartTo", { version: updates.available.version })
-                        : t("app.tributaryVersionIsAvailable", { version: updates.available.version })
-                    }
-                  >
-                    <DownloadIcon size={13} />
-                    <span className="button-label">{updates.waiting ? t("app.restarting") : updates.ready ? t("app.restartToUpdate") : t("app.update")}</span>
-                  </button>
-                )
-              }
+              extra={<UpdatePill updates={updates} onShow={() => overlays.show("update")} />}
               news={tabNews}
               busy={busyTabs(actions.runs)}
             />
@@ -674,9 +354,11 @@ export default function App() {
             ) : (
               <GitNeededBanner install={git} />
             ))}
+          {!snapshot && loadedAgain}
           {snapshot ? (
             <RepositoryView
               snapshot={snapshot}
+              loadedAgain={loadedAgain}
               repo={repo}
               selection={selection}
               search={search}
@@ -705,6 +387,7 @@ export default function App() {
               closeTab={tabbing.closeTab}
               lockFiles={lockFiles}
               openSettings={openSettings}
+              openThemes={() => overlays.show("themes")}
               notify={setToast}
               teamOpen={teamOpen}
               onCloseTeam={closeTeam}
@@ -779,6 +462,7 @@ export default function App() {
             customCommands={customCommands}
             commandRepository={snapshot ? commandRepository(snapshot) : null}
             commandSite={snapshot ? siteOf(snapshot) : "GitHub"}
+            sharedThemes={sharedThemes}
             toast={toast}
             notify={setToast}
             hideToast={hideToast}

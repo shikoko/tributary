@@ -1,33 +1,35 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { chosenIn, linesLabel, linesOf, NOTHING_CHOSEN, readAgain, type Chosen } from "../../lib/lineSelection";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { languageFor } from "../../lib/syntax";
-import type { Action, FileDiff, LineMode } from "../../api";
-import type { CommitSteps, DiffTarget } from "../../lib/diffTargets";
+import type { Action, FileDiff } from "../../api";
+import { nextConflict, type CommitSteps, type DiffTarget } from "../../lib/diffTargets";
 import { getReady, loadDiff } from "../../lib/fileDiffs";
 import { toolLabel, useDiffTools } from "../../lib/diffTools";
-import { isTopView } from "../../lib/overlays";
+import { filesAreSelected, isTopView } from "../../lib/overlays";
 import { useStoredState } from "../../lib/settings";
 import { describeActor, useActorNames } from "../../lib/actorNames";
-import { BlameIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, CloseIcon, ExternalLinkIcon, SplitIcon, WrapIcon } from "../Icons";
+import { BlameIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, ExternalLinkIcon, SplitIcon, WrapIcon } from "../Icons";
 import { DiffBinary } from "./DiffBinary";
 import { DiffMedia } from "./DiffMedia";
 import { changedPictures } from "../../lib/embeddedPictures";
 import { describeOwners, useCodeOwners } from "../../lib/codeOwners";
 import { FileKindIcon } from "../FileKindIcon";
 import { ConflictEditor } from "./ConflictEditor";
-import { DiffLines, type LineNotes, type LinePicking } from "./DiffLines";
+import { DeletedConflict } from "./DeletedConflict";
+import { isKeptOrDeleted } from "../../lib/conflictedFiles";
+import { DiffLines, type LineNotes } from "./DiffLines";
 import { selectAllCode } from "./diffSelection";
+import { LineBar } from "./LineBar";
+import { useLineChoice } from "./useLineChoice";
 import { ReviewThreads, type ReviewNotes } from "./ReviewThreads";
 import { placeThreads, threadsOn, type ReviewThread } from "../../lib/reviewThreads";
 import { DiffSubmodule } from "./DiffSubmodule";
 import { Loader } from "../Loader";
 import { Button } from "../ui/Button";
+import { CloseDiff } from "./CloseDiff";
 import { CommitBar } from "./CommitBar";
 import { t } from "../../i18n";
 import { SwitchHighlight } from "../SwitchHighlight";
-
-/** The key that closes the changes, as keyboards label it in every language. */
-const ESC = "Esc";
+import { whileCurrent } from "../../lib/whileCurrent";
 
 interface Props {
   repoPath: string;
@@ -64,7 +66,8 @@ const SPLIT_MIN_WIDTH = 640;
 /**
  * A file's changes over the commit list: text line by line, images side by side, other
  * files by their size. Esc closes, [ and ] go to the previous and next file, and for a
- * commit's file, Alt+↑ and Alt+↓ to the same file in the newer and older commit.
+ * commit's file, Alt+↑ and Alt+↓ to the same file in the newer and older commit. In your own
+ * changes, S, U and R stage, unstage and discard the lines chosen, or that text is selected in.
  */
 export function DiffView({ repoPath, targets, index, onIndex, onClose, run, version, onChooseTool, sides, onBlame, back, review, commits, nearby, notify }: Props) {
   const view = useRef<HTMLElement>(null);
@@ -92,27 +95,39 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
   const actorFiles = useMemo(() => [target.file], [target.file]);
   const actor = useActorNames(repoPath, actorAt, source.kind === "range" ? source.from : null, actorFiles).get(target.file.path);
   const key = JSON.stringify([target.source, target.file.path, target.file.oldPath, ignoreWhitespace]);
-  // Lines chosen to stage, unstage or discard (lib/lineSelection.ts), with the changes they
-  // were chosen in.
-  const [chosen, setChosen] = useState<Chosen>(NOTHING_CHOSEN);
-  const selectedCount = useRef(0);
+  const diff = loaded?.key === key ? loaded.diff : null;
+  const error = loaded?.key === key ? loaded.error : null;
+  const side = target.source.kind === "staged" || target.source.kind === "unstaged" ? target.source.kind : null;
+  /** Why lines can't be chosen here, if they can't. */
+  const notPickable = !side
+    ? null
+    : target.file.status === "untracked"
+      ? t("diffView.stageTheNewFileFirstThen")
+      : target.file.status === "conflicted"
+        ? t("diffView.resolveTheConflictFirst")
+        : target.file.oldPath
+          ? t("diffView.renamedFilesAreStagedWhole")
+          : diff?.lfs
+            ? t("diffView.filesStoredWithGitLfsAre")
+            : ignoreWhitespace
+              ? t("diffView.turnOffIgnoreWhitespaceToChoose")
+              : null;
+  // Focused by clicking in it or selecting its text, rather than with Tab: a key pressed then
+  // (S, say) doesn't draw the focus ring around all of the changes.
+  const [clickedIn, setClickedIn] = useState(false);
+  // Lines chosen to stage, unstage or discard.
+  const { picking, bar, latest: choice, reading, read } = useLineChoice({ changes: key, hunks: diff?.hunks ?? null, path: target.file.path, side, notPickable, body, run, notify });
 
   useEffect(() => {
-    let current = true;
-    // Lines chosen in another file's changes are let go.
-    setChosen((was) => (was.key === key ? was : NOTHING_CHOSEN));
-    loadDiff(repoPath, target, ignoreWhitespace)
-      .then((diff) => {
-        if (!current) return;
+    reading(key);
+    return whileCurrent(
+      loadDiff(repoPath, target, ignoreWhitespace),
+      (diff) => {
         setLoaded({ key, diff, error: null });
-        // Read again (coming back to the window, a file saved elsewhere, lines staged), the
-        // chosen lines that are still there, just as they were, stay chosen.
-        setChosen((was) => readAgain(was, key, diff.hunks));
-      })
-      .catch((e) => current && setLoaded({ key, diff: null, error: String(e) }));
-    return () => {
-      current = false;
-    };
+        read(key, diff.hunks);
+      },
+      (e) => setLoaded({ key, diff: null, error: String(e) }),
+    );
     // Your own changes are read again whenever the repository reloads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, repoPath, live ? version : null]);
@@ -145,24 +160,22 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
         return;
       }
       const step = event.key === "[" ? -1 : event.key === "]" ? 1 : 0;
-      // Esc lets go of chosen lines first.
-      if (event.key === "Escape" && selectedCount.current > 0) setChosen(NOTHING_CHOSEN);
-      else if (event.key === "Escape") onClose();
-      else if (step && targets[index + step]) onIndex(index + step);
-      else return;
+      // Esc lets go of selected text or chosen lines first, then of files selected beside these changes.
+      if (event.key === "Escape") {
+        if (!choice.current.letGo()) {
+          if (filesAreSelected()) return;
+          onClose();
+        }
+      } else if (step && targets[index + step]) onIndex(index + step);
+      // S, U or R, when lines are chosen.
+      else if (!choice.current.applyByKey(event)) return;
       event.preventDefault();
       event.stopPropagation();
     };
     // Before the app's own shortcuts, so Esc closes this first.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [index, targets, onIndex, onClose, commits]);
-
-  const diff = loaded?.key === key ? loaded.diff : null;
-  const error = loaded?.key === key ? loaded.error : null;
-  const selected = chosenIn(chosen, key, diff?.hunks ?? null);
-  selectedCount.current = selected.size;
-  const setSelected = (lines: Set<string>) => setChosen({ key, hunks: diff?.hunks ?? null, lines });
+  }, [index, targets, onIndex, onClose, commits, choice]);
 
   // Once these are shown, the files likely next are got ready: the next and previous ones,
   // and the same file in the next commit.
@@ -172,35 +185,11 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
     for (const next of [targets[index + 1], targets[index - 1], ...(nearby ?? [])]) if (next) getReady(repoPath, next, ignoreWhitespace);
   }, [shown, targets, index, nearby, repoPath, ignoreWhitespace]);
 
-  const [applying, setApplying] = useState(false);
-  const side = target.source.kind === "staged" || target.source.kind === "unstaged" ? target.source.kind : null;
-  /** Why lines can't be chosen here, if they can't. */
-  const notPickable = !side
-    ? null
-    : target.file.status === "untracked"
-      ? t("diffView.stageTheNewFileFirstThen")
-      : target.file.status === "conflicted"
-        ? t("diffView.resolveTheConflictFirst")
-        : target.file.oldPath
-          ? t("diffView.renamedFilesAreStagedWhole")
-          : diff?.lfs
-            ? t("diffView.filesStoredWithGitLfsAre")
-            : ignoreWhitespace
-              ? t("diffView.turnOffIgnoreWhitespaceToChoose")
-              : null;
-  const apply = async (mode: LineMode, keys: Iterable<string>) => {
-    setApplying(true);
-    try {
-      await run({ kind: "applyLines", file: target.file.path, mode, ...linesOf(keys) });
-    } finally {
-      setApplying(false);
-    }
-  };
-  const picking: LinePicking | undefined =
-    side && !notPickable ? { side, selected, onSelect: setSelected, onApply: (mode, keys) => void apply(mode, keys), busy: applying } : undefined;
   const path = target.file.path;
   const slash = path.lastIndexOf("/");
   const conflicted = target.file.status === "conflicted";
+  // One side deleted it: it's kept or deleted, which merge tools don't do.
+  const deletedConflict = target.conflict && isKeptOrDeleted(target.conflict) ? target.conflict : null;
   // SVGs and 3D models stored as text (OBJ, glTF) can show either way: as what they are,
   // or line by line.
   const [modelsAsText, setModelsAsText] = useStoredState("diff.modelsAsText", false);
@@ -210,7 +199,6 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
   const both = Boolean(diff?.media && diff.hunks.length > 0);
   const showMedia = Boolean(diff?.media && !(both && asText));
   const tools = useDiffTools(repoPath);
-  const closeId = useId();
   const owners = useCodeOwners(repoPath, path);
   const tool = tools ? (conflicted ? tools.merge : tools.diff) : null;
   /** Open the file in the diff (or merge) tool, or choose one first. */
@@ -297,7 +285,7 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
           </label>
         )}
 
-        {(conflicted || (target.file.status !== "untracked" && !diff?.submodule)) && (
+        {!deletedConflict && (conflicted || (target.file.status !== "untracked" && !diff?.submodule)) && (
           <Button
             kind="outline" className="tool-button"
             onClick={openInTool}
@@ -349,25 +337,21 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
             <BlameIcon size={15} />
           </Button>
         )}
-        {/* Set apart from the view's icons, with its key, so it's clear how to leave. Its name is
-            what it does, then the key it shows ("Close the changes Esc"): speech control finds a
-            button by the words on it. */}
-        <Button kind="outline" className="tool-button diff-close" onClick={onClose} title={t("common.closeEsc")} aria-labelledby={`${closeId}-name ${closeId}-key`}>
-          <span id={`${closeId}-name`} hidden>
-            {t("diffView.closeTheChanges")}
-          </span>
-          <kbd id={`${closeId}-key`} className="diff-close-key">
-            <span className="diff-close-key-label">{ESC}</span>
-          </kbd>
-          <CloseIcon />
-        </Button>
+        <CloseDiff onClose={onClose} />
       </header>
       {commits && <CommitBar steps={commits} />}
       {/* It scrolls: from the keyboard too, once it has focus. */}
-      <div className="diff-body" ref={body} tabIndex={0}>
+      <div
+        className={`diff-body${clickedIn ? " clicked-in" : ""}`}
+        ref={body}
+        tabIndex={0}
+        onFocus={(event) => event.target === event.currentTarget && setClickedIn(!event.currentTarget.matches(":focus-visible"))}
+      >
         {review && elsewhere.length > 0 && <ReviewElsewhere threads={elsewhere} review={review} />}
-        {conflicted && live ? (
-          <ConflictEditor repoPath={repoPath} path={path} mine={sides.mine} theirs={sides.theirs} version={version} run={run} />
+        {deletedConflict ? (
+          <DeletedConflict key={path} repoPath={repoPath} conflict={deletedConflict} mine={sides.mine} theirs={sides.theirs} version={version} run={run} />
+        ) : conflicted && live ? (
+          <ConflictEditor repoPath={repoPath} path={path} mine={sides.mine} theirs={sides.theirs} version={version} run={run} next={nextConflict(targets, path)?.file.path ?? null} />
         ) : error ? (
           <div className="diff-message">
             <strong>{t("diffView.couldntReadTheChanges")}</strong>
@@ -387,28 +371,7 @@ export function DiffView({ repoPath, targets, index, onIndex, onClose, run, vers
           <DiffLines hunks={diff.hunks} picking={picking} language={languageFor(path)} split={split && roomy} wrap={wrap} pictures={pictures} notes={notes} notify={notify} />
         )}
       </div>
-        {picking && selected.size > 0 && (
-          <div className="line-bar" role="toolbar" aria-label={t("diffView.chosenLines")}>
-            <span>{t("diffView.lineslabelChosen", { linesLabel: linesLabel(selected.size) })}</span>
-            {picking.side === "unstaged" ? (
-              <>
-                <Button kind="outline" disabled={applying} onClick={() => void apply("discard", selected)} title={t("diffView.undoThemInTheFileYou")}>
-                  <span className="button-label">{t("diffView.discard")}</span>
-                </Button>
-                <Button kind="primary" disabled={applying} onClick={() => void apply("stage", selected)}>
-                  {t("diffView.stageLineslabel", { linesLabel: linesLabel(selected.size) })}
-                </Button>
-              </>
-            ) : (
-              <Button kind="primary" disabled={applying} onClick={() => void apply("unstage", selected)}>
-                {t("diffView.unstageLineslabel", { linesLabel: linesLabel(selected.size) })}
-              </Button>
-            )}
-            <Button kind="icon" onClick={() => setChosen(NOTHING_CHOSEN)} title={t("diffView.letGoOfThemEsc")} aria-label={t("diffView.letGoOfTheChosenLines")}>
-              <CloseIcon size={13} />
-            </Button>
-          </div>
-        )}
+      {bar && <LineBar {...bar} />}
     </section>
   );
 }

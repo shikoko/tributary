@@ -310,6 +310,41 @@ try {
     await app.click(".menu-item", "Check Project Setup");
     await app.waitFor(".setup-item", { timeout: 20_000 });
   });
+
+  await step("shows a theme's file that's double-clicked, and adds it", async () => {
+    // The system starts Tributary again with the file: that copy hands it to this one, and quits.
+    const file = join(sandbox, "Paper Lantern.tributary-theme");
+    writeFileSync(file, JSON.stringify({ tributaryTheme: 1, name: "Paper Lantern", startedFrom: "tributary-light", main: { accent: "#a84a24" }, colours: {} }));
+    const [start, startArgs] = !windows && !process.env.DISPLAY ? ["xvfb-run", ["-a", binary, file]] : [binary, [file]];
+    execFileSync(start, startArgs, { env, timeout: 30_000, stdio: "ignore" });
+    await app.waitFor(".theme-question", { text: "Paper Lantern.tributary-theme" });
+    await app.click(".theme-question button", "Add");
+    await app.waitFor(".theme-item[aria-checked='true']", { text: "Paper Lantern" });
+  });
+
+  // On Windows, a copy that wasn't installed, like the one these tests build, is the portable
+  // version: it looks for a newer one (every release is newer than a build of the source), but
+  // only says where to download it.
+  if (windows) {
+    await step("points a copy that wasn't installed to the newest release's .zip", async () => {
+      const found = await app.executeAsync(
+        `const [done] = arguments;
+         window.__TAURI_INTERNALS__.invoke("check_for_update", { beta: false }).then((update) => done({ update }), (error) => done({ error: error?.message ?? String(error) }));`,
+        [],
+      );
+      // Only GitHub's to answer: without it, there's nothing to test.
+      if (found.error) return console.log(`    (GitHub didn't answer: ${found.error})`);
+      const { version, portable, ready } = found.update;
+      const wanted = `https://github.com/shikoko/tributary/releases/download/v${version}/Tributary_${version}_x64-portable.zip`;
+      if (portable !== wanted || ready) throw new Error(`It's offered ${JSON.stringify({ version, portable, ready })}, not ${wanted}`);
+      const refused = await app.executeAsync(
+        `const [done] = arguments;
+         window.__TAURI_INTERNALS__.invoke("download_update").then(() => done(null), (error) => done(error?.message ?? String(error)));`,
+        [],
+      );
+      if (!refused?.includes("no update to download")) throw new Error(`The setup was downloaded, or it said: ${refused}`);
+    });
+  }
 } finally {
   await app.quit();
 }

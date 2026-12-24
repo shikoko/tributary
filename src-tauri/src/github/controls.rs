@@ -29,7 +29,7 @@ async fn node(
 ) -> Result<(String, String)> {
     let answer = api_request(
         client,
-        format!("https://api.github.com/repos/{full_name}/pulls/{number}"),
+        crate::github::url(&format!("/repos/{full_name}/pulls/{number}")),
         Some(token),
     )
     .send()
@@ -53,7 +53,7 @@ async fn mutate(
     variables: serde_json::Value,
 ) -> Result<()> {
     let answer: serde_json::Value = client
-        .post("https://api.github.com/graphql")
+        .post(crate::github::url("/graphql"))
         .bearer_auth(token)
         .json(&serde_json::json!({ "query": query, "variables": variables }))
         .send()
@@ -143,9 +143,9 @@ pub(crate) async fn change(
                 return Err("Name someone to ask (not the pull request's author), like maya or @studio/art.".into());
             }
             let answer = client
-                .post(format!(
-                    "https://api.github.com/repos/{full_name}/pulls/{number}/requested_reviewers"
-                ))
+                .post(crate::github::url(&format!(
+                    "/repos/{full_name}/pulls/{number}/requested_reviewers"
+                )))
                 .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28")
                 .bearer_auth(token)

@@ -1,6 +1,7 @@
 import type { Action, Lock, Overlap, PullRequest, RepoSnapshot, RequestConversation, RequestDetails } from "../api";
 import { BlameView } from "../components/BlameView";
 import { ChecksView, type ChecksOf } from "../components/ChecksView";
+import { ConflictsFixed } from "../components/diff/ConflictsFixed";
 import { DiffView } from "../components/diff/DiffView";
 import type { ReviewNotes } from "../components/diff/ReviewThreads";
 import { PullRequestView } from "../components/PullRequestView";
@@ -34,6 +35,10 @@ export interface ForksControl {
 
 interface Props {
   snapshot: RepoSnapshot;
+  /** Carry on with the merge or rebase that stopped (useCarryOn). */
+  onCarryOn: () => void;
+  /** Something is running. */
+  busy: boolean;
   views: FileViews;
   highlight: Highlight;
   run: (action: Action) => void | Promise<unknown>;
@@ -76,6 +81,8 @@ export interface RewriteShown {
 /** What shows over the commit list: a file's changes, who changed each line, team activity, a pull request, a commit's checks. */
 export function ListOverlays({
   snapshot,
+  onCarryOn,
+  busy,
   views,
   highlight,
   run,
@@ -139,6 +146,9 @@ export function ListOverlays({
   return (
     <>
       {!overRequest && diff}
+      {views.allFixed !== null && snapshot.operation && (
+        <ConflictsFixed count={views.allFixed} kind={snapshot.operation.kind} busy={busy} onCarryOn={onCarryOn} onLookOver={views.lookOver} onClose={closeDiff} />
+      )}
       {forks.open && (
         <ForksView auto={forks.auto} setAuto={forks.setAuto} servers={forks.servers} every={forks.every} onSignIn={forks.onSignIn} openUrl={openInBrowser} onClose={forks.onClose} />
       )}

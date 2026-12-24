@@ -1,17 +1,20 @@
 //! Staging, committing, discarding and ignoring changes in the working tree.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use super::Extra;
 use super::backups::{DISCARDED, back_up_rewrite, forget_old_discards};
 use super::stash::stash_top;
-use super::support::{LITERAL, count, describe_files, in_batches, now_millis, ref_id};
+use super::support::{LITERAL, describe_files, in_batches, now_millis, ref_id};
 use super::validate::{check_file_paths, check_paths, check_patterns, commit_id, current_branch};
 use crate::error::{Error, Result};
 use crate::git::Git;
+use crate::repo::{FileChange, has_unfixed_conflicts, operation_under_way, worktree_status};
+use crate::said::{Said, said};
 
 /// Stage files (`git add`).
-pub(super) fn stage(git: &Git, paths: Vec<String>) -> Result<String> {
+pub(super) fn stage(git: &Git, paths: Vec<String>) -> Result<Said> {
     let paths = check_paths(&paths)?;
     // A few thousand at once (a filtered list) would be too long for one command line.
     for batch in in_batches(&paths) {
@@ -19,11 +22,14 @@ pub(super) fn stage(git: &Git, paths: Vec<String>) -> Result<String> {
         args.extend(batch);
         git.run_with_env(&args, &LITERAL)?;
     }
-    Ok(format!("Staged {}", count(paths.len(), "file")))
+    Ok(said!(
+        "done.stagedFiles",
+        files = said!("count.file", count = paths.len())
+    ))
 }
 
 /// Unstage files, keeping their changes in the working tree.
-pub(super) fn unstage(repo: &gix::Repository, git: &Git, paths: Vec<String>) -> Result<String> {
+pub(super) fn unstage(repo: &gix::Repository, git: &Git, paths: Vec<String>) -> Result<Said> {
     let paths = check_paths(&paths)?;
     let command: &[&str] = if repo.head_id().is_ok() {
         &["restore", "--staged", "--"]
@@ -36,13 +42,33 @@ pub(super) fn unstage(repo: &gix::Repository, git: &Git, paths: Vec<String>) -> 
         args.extend(batch);
         git.run_with_env(&args, &LITERAL)?;
     }
-    Ok(format!("Unstaged {}", count(paths.len(), "file")))
+    Ok(said!(
+        "done.unstagedFiles",
+        files = said!("count.file", count = paths.len())
+    ))
 }
 
 /// Stage every change, including untracked files. While a commit is being edited,
 /// submodules only as they were before aren't staged
 /// ([`crate::repo::submodules_as_before_editing`]).
-pub(super) fn stage_all(repo: &gix::Repository, git: &Git) -> Result<String> {
+///
+/// Files with conflicts still in them aren't staged either: that would mark them as fixed.
+pub(super) fn stage_all(repo: &gix::Repository, git: &Git) -> Result<Said> {
+    if has_unfixed_conflicts(repo) {
+        let changes = worktree_status(repo).unwrap_or_default();
+        // One with no conflicts left in its text was fixed in an editor.
+        let unfixed: HashSet<&str> = changes
+            .conflicts
+            .iter()
+            .filter(|file| file.fixed.is_none() && file.conflicts != Some(0))
+            .map(|file| file.path.as_str())
+            .collect();
+        let paths = paths_without(&changes.unstaged, &unfixed);
+        if paths.is_empty() {
+            return Ok(said!("done.stagedAllChanges"));
+        }
+        return stage(git, paths);
+    }
     let left = crate::repo::submodules_as_before_editing(repo);
     let excluded: Vec<String> = left
         .iter()
@@ -54,17 +80,45 @@ pub(super) fn stage_all(repo: &gix::Repository, git: &Git) -> Result<String> {
         args.extend(excluded.iter().map(String::as_str));
     }
     git.run(&args)?;
-    Ok("Staged all changes".into())
+    Ok(said!("done.stagedAllChanges"))
 }
 
 /// Unstage everything.
-pub(super) fn unstage_all(repo: &gix::Repository, git: &Git) -> Result<String> {
+///
+/// `git reset` also gives up a merge (or the like) that's under way, and forgets which files
+/// had conflicts. So during one, only the staged files are unstaged, without those that had
+/// conflicts: they're fixed, or still to fix.
+pub(super) fn unstage_all(repo: &gix::Repository, git: &Git) -> Result<Said> {
+    if operation_under_way(repo) || has_unfixed_conflicts(repo) {
+        let changes = worktree_status(repo).unwrap_or_default();
+        let conflicted = changes
+            .conflicts
+            .iter()
+            .map(|file| file.path.as_str())
+            .collect();
+        let paths = paths_without(&changes.staged, &conflicted);
+        if paths.is_empty() {
+            return Ok(said!("done.unstagedAllChanges"));
+        }
+        return unstage(repo, git, paths);
+    }
     if repo.head_id().is_ok() {
         git.run(&["reset", "--quiet"])?;
     } else {
         git.run(&["rm", "--cached", "--quiet", "-r", "."])?;
     }
-    Ok("Unstaged all changes".into())
+    Ok(said!("done.unstagedAllChanges"))
+}
+
+/// The paths of `files`, without those in `left_out`. A renamed file has its old path too, as
+/// both are staged or unstaged together.
+fn paths_without(files: &[FileChange], left_out: &HashSet<&str>) -> Vec<String> {
+    files
+        .iter()
+        .filter(|file| !left_out.contains(file.path.as_str()))
+        .flat_map(|file| file.old_path.iter().chain([&file.path]))
+        .cloned()
+        .collect()
 }
 
 /// Commit the staged changes, or amend the last commit.
@@ -77,10 +131,10 @@ pub(super) fn commit(
     message: String,
     amend: bool,
     no_verify: bool,
-) -> Result<String> {
+) -> Result<Said> {
     let message = message.trim();
     if message.is_empty() {
-        return Err("Write a commit message first.".into());
+        return Err(said!("failed.writeACommitMessageFirst").into());
     }
     let mut args = vec!["commit", "--quiet", "--cleanup=strip", "--message", message];
     if amend {
@@ -101,11 +155,12 @@ pub(super) fn commit(
     }
     let id = git.run(&["rev-parse", "--short", "HEAD"])?;
     let summary = message.lines().next().unwrap_or_default();
-    Ok(format!(
-        "{} {}: {summary}",
-        if amend { "Amended" } else { "Committed" },
-        id.trim()
-    ))
+    let id = id.trim();
+    Ok(if amend {
+        said!("done.amendedIdSummary", id, summary)
+    } else {
+        said!("done.committedIdSummary", id, summary)
+    })
 }
 
 /// The remote branch that already has commit `id`, if one does: the checked-out branch's
@@ -156,14 +211,45 @@ pub(super) fn discard_files(
 /// Throw away every uncommitted change: new files are deleted too (ignored ones stay).
 /// What they were is kept for [`BACKUP_DAYS`] days, to undo with
 /// [`Action::RestoreDiscarded`].
-pub(super) fn discard_all(repo: &gix::Repository, git: &Git, extra: &mut Extra) -> Result<String> {
+pub(super) fn discard_all(repo: &gix::Repository, git: &Git, extra: &mut Extra) -> Result<Said> {
     stash_away(repo, git, &[], extra)?;
-    Ok("Discarded all uncommitted changes".into())
+    Ok(said!("done.discardedAllUncommittedChanges"))
 }
 
 /// Take the changes to `paths` (all of them when there are none) out of the working tree,
 /// untracked files too, and keep them under [`DISCARDED`] for undo (in `extra.backup`).
 fn stash_away(repo: &gix::Repository, git: &Git, paths: &[&str], extra: &mut Extra) -> Result<()> {
+    // Hundreds of files at once would be too long for one command line on Windows, so they
+    // go in batches, each kept on its own.
+    let batches: Vec<&[&str]> = if paths.is_empty() {
+        vec![&[]]
+    } else {
+        in_batches(paths).collect()
+    };
+    let reference = format!("{DISCARDED}{}", now_millis());
+    let mut kept = 0;
+    for batch in batches {
+        match stash_batch_away(git, batch, &kept_part(&reference, kept)) {
+            Ok(true) => kept += 1,
+            Ok(false) => {}
+            Err(error) => {
+                // All or nothing: the batches before it go back.
+                let _ = put_back(repo, git, &reference);
+                return Err(error);
+            }
+        }
+    }
+    if kept == 0 {
+        return Err(said!("failed.thereWereNoChangesToDiscard").into());
+    }
+    forget_old_discards(repo, git);
+    extra.backup = Some(reference);
+    Ok(())
+}
+
+/// Take the changes to `paths` (all of them when there are none) away, and keep them at
+/// `reference`. False when they have none.
+fn stash_batch_away(git: &Git, paths: &[&str], reference: &str) -> Result<bool> {
     let before = stash_top(git);
     // A stash keeps the changes (untracked files too) and removes them in one go.
     let mut args = vec![
@@ -184,15 +270,21 @@ fn stash_away(repo: &gix::Repository, git: &Git, paths: &[&str], extra: &mut Ext
         git.run_with_env(&args, &LITERAL)?;
     }
     let Some(stash) = stash_top(git).filter(|top| Some(top) != before.as_ref()) else {
-        return Err("There were no changes to discard.".into());
+        return Ok(false);
     };
     // Keep it out of the stash list, where it would only be in the way.
-    let reference = format!("{DISCARDED}{}", now_millis());
-    git.run(&["update-ref", &reference, stash.trim()])?;
+    git.run(&["update-ref", reference, stash.trim()])?;
     git.run(&["stash", "drop", "--quiet"])?;
-    forget_old_discards(repo, git);
-    extra.backup = Some(reference);
-    Ok(())
+    Ok(true)
+}
+
+/// Where the `part`th batch of changes discarded together is kept: the first at `reference`
+/// itself, the others beside it.
+fn kept_part(reference: &str, part: usize) -> String {
+    match part {
+        0 => reference.to_owned(),
+        _ => format!("{reference}.{part}"),
+    }
 }
 
 /// Put back changes thrown away by [`Action::DiscardFiles`].
@@ -200,22 +292,35 @@ pub(super) fn restore_discarded(
     repo: &gix::Repository,
     git: &Git,
     reference: String,
-) -> Result<String> {
+) -> Result<Said> {
     if !reference.starts_with(DISCARDED) || ref_id(repo, &reference).is_none() {
-        return Err("Those changes aren't kept any more.".into());
+        return Err(said!("failed.thoseChangesArentKeptAnyMore").into());
     }
-    match git.run(&["stash", "apply", "--quiet", "--index", &reference]) {
-        Err(error)
-            if error.to_string().contains("--index") || error.to_string().contains("index") =>
-        {
-            git.run(&["stash", "apply", "--quiet", &reference])?;
+    put_back(repo, git, &reference)?;
+    Ok(said!("done.putTheDiscardedChangesBack"))
+}
+
+/// Put back every batch of changes kept at `reference`, the last one first: when one can't be,
+/// `reference` is still there to try again with.
+fn put_back(repo: &gix::Repository, git: &Git, reference: &str) -> Result<()> {
+    let parts: Vec<String> = (0..)
+        .map(|part| kept_part(reference, part))
+        .take_while(|part| ref_id(repo, part).is_some())
+        .collect();
+    for part in parts.iter().rev() {
+        match git.run(&["stash", "apply", "--quiet", "--index", part]) {
+            Err(error)
+                if error.to_string().contains("--index") || error.to_string().contains("index") =>
+            {
+                git.run(&["stash", "apply", "--quiet", part])?;
+            }
+            result => {
+                result?;
+            }
         }
-        result => {
-            result?;
-        }
+        git.run(&["update-ref", "-d", part])?;
     }
-    git.run(&["update-ref", "-d", &reference])?;
-    Ok("Put the discarded changes back".into())
+    Ok(())
 }
 
 /// Add patterns (like `*.log` or `Saved/`) to the repository's `.gitignore`.

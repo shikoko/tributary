@@ -64,7 +64,9 @@ tauri-plugin-single-instance = "2.5.5"
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
+# No `panic = "abort"`: a panic unwinds (Rust's default), so one in a command's work comes
+# back to the window as an error ("The work stopped unexpectedly") instead of closing the
+# app. Either way, problems.rs notes it in the problems log.
 strip = true
 
 # The Dock icon on macOS, which follows the app's theme (app_icon.rs).
@@ -77,6 +79,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 # Tauri uses, so the window handle it gives fits (see .github/dependabot.yml).
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
+# The window's web view, as Tauri uses it: to hear when its process stops (web_content.rs).
+webview2-com = "0.39"
 
 # Spell checking in text fields on Linux, which WebKitGTK leaves off (spelling.rs). The same
 # version Tauri's webview uses.
@@ -85,6 +89,7 @@ webkit2gtk = "3"
 
 [lints.rust]
 # The only exceptions, allowed where they are: setting the app's icon on macOS and Windows (app_icon.rs),
+# hearing from WebView2 that the window's process stopped (web_content.rs),
 # and the tests keeping this computer's git config away from the app's git (tests/common/mod.rs).
 unsafe_code = "deny"
 

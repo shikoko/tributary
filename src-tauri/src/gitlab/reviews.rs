@@ -10,6 +10,7 @@ use crate::requests::error_message;
 use crate::reviews::{
     Comment, Conversation, LineSide, MergeMethod, MergeRequestOptions, ReviewVerdict, in_threads,
 };
+use crate::said::said;
 
 #[derive(Deserialize)]
 struct RawUser {
@@ -53,9 +54,9 @@ struct RawProject {
 
 /// The token's way in (header or bearer), or why GitLab won't take it.
 async fn bearer(client: &reqwest::Client, project: &Project, token: &str) -> Result<bool> {
-    auth_mode(client, project, token).await?.ok_or_else(|| {
-        "GitLab didn't accept the token git keeps for it. Push or fetch to sign in again, or open it on GitLab.".into()
-    })
+    auth_mode(client, project, token)
+        .await?
+        .ok_or_else(|| said!("failed.gitLabRefusedTheTokenOrOpenItThere").into())
 }
 
 /// Turn a discussion into comments: its first note, then the replies to it.
@@ -271,7 +272,7 @@ pub(crate) async fn review(
 ) -> Result<String> {
     match verdict {
         ReviewVerdict::RequestChanges => {
-            Err("GitLab doesn't take requests for changes from here: say what should change in a comment.".into())
+            Err(said!("failed.gitLabTakesNoRequestsForChanges").into())
         }
         ReviewVerdict::Comment => comment(project, token, iid, body, None).await,
         ReviewVerdict::Approve => {

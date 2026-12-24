@@ -1,71 +1,8 @@
-// The smoke test: Bisecting, resolving conflicts, comparing branches, blame and searching history.
+// The smoke test: Bisecting, comparing branches, blame and searching history.
 import { execFileSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { decodePng } from "../../../e2e/png.mjs";
-
-/**
- * Where the search box's kind of search ("Everything") is drawn in its box, in `page`'s own
- * screen pixels: the rows of the box above its capitals and below them, and the row of their
- * baseline and of the baseline of what's typed beside it (the box's placeholder). The words are
- * swapped for H's for it, in their own font and place (flat on the baseline, as tall as
- * capitals), and put back. The box's rows are those, in a column just after the H's, unlike
- * the search box's background above it; a row is the H's where, between their ends, one pixel
- * differs from the next by at least half the most any does. Their baseline is the last such
- * row. The rows above them are what's left of the box over the capitals' height in whole
- * screen pixels (the name's own height, --cap-pixels), as in centred.mjs: their top row is
- * only partly covered, and with the font hinted, as on the CI's Linux, it can be too faint to
- * count.
- */
-async function searchKindRows(page) {
-  const scale = await page.evaluate(() => devicePixelRatio);
-  const where = await page.evaluate(() => {
-    const label = document.querySelector(".search-mode-label");
-    const input = document.querySelector(".search input");
-    window.__searchKind = [label.firstChild.data, input.placeholder];
-    label.firstChild.data = "HH";
-    input.placeholder = "HH";
-    const range = document.createRange();
-    range.selectNodeContents(label);
-    const words = range.getBoundingClientRect();
-    const box = label.parentElement.getBoundingClientRect();
-    const capitals = label.getBoundingClientRect().height;
-    // The placeholder's H's, from where the box's words start, as wide as the name's.
-    const typed = input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft);
-    return { top: box.top, bottom: box.bottom, left: words.left, right: words.right, typed, capitals };
-  });
-  let shot;
-  try {
-    shot = decodePng(await page.screenshot());
-  } finally {
-    await page.evaluate(() => {
-      const [name, placeholder] = window.__searchKind;
-      document.querySelector(".search-mode-label").firstChild.data = name;
-      document.querySelector(".search input").placeholder = placeholder;
-    });
-  }
-  const difference = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-  const column = Math.round((where.right + 4) * scale);
-  const outside = shot.at(column, Math.round((where.top - 2) * scale));
-  let [top, bottom] = Array(2).fill(Math.round(((where.top + where.bottom) / 2) * scale));
-  while (difference(shot.at(column, top - 1), outside) > 6) top--;
-  while (difference(shot.at(column, bottom + 1), outside) > 6) bottom++;
-  /** The last row of the H's between `left` and `right` (CSS pixels): their baseline. */
-  const baseline = (left, right) => {
-    const rows = [];
-    for (let y = top; y <= bottom; y++) {
-      let sharpest = 0;
-      for (let x = Math.ceil(left * scale) + 1; x < Math.floor(right * scale); x++) sharpest = Math.max(sharpest, difference(shot.at(x, y), shot.at(x - 1, y)));
-      rows.push(sharpest);
-    }
-    const full = Math.max(...rows);
-    return bottom - [...rows].reverse().findIndex((value) => value >= full / 2);
-  };
-  const last = baseline(where.left, where.right);
-  const height = bottom - top + 1;
-  const below = bottom - last;
-  return { height, above: height - below - Math.round(where.capitals * scale), below, baseline: last, typedBaseline: baseline(where.typed, where.typed + where.right - where.left) };
-}
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { searchKindRows } from "../searchKind.mjs";
 
 export default async function ({ browserName, browser, userAgent, preview, page, demos, folder, locks, step, accessible, expect, dismissToast, row, scrollList, openNotebook }) {
   await openNotebook();
@@ -165,60 +102,6 @@ export default async function ({ browserName, browser, userAgent, preview, page,
     }
   });
 
-  await step("resolves a merge conflict here, conflict by conflict, and undoes it", async () => {
-    const folder = demos.notebook;
-    const who = { GIT_AUTHOR_NAME: "Priya Nair", GIT_AUTHOR_EMAIL: "priya@example.com", GIT_COMMITTER_NAME: "Priya Nair", GIT_COMMITTER_EMAIL: "priya@example.com" };
-    const git = (args, env = {}, input) => execFileSync("git", ["-C", folder, ...args], { encoding: "utf8", env: { ...process.env, ...who, ...env }, input });
-    const store = join(folder, "src", "store.ts");
-    const before = readFileSync(store, "utf8");
-    const head = git(["rev-parse", "HEAD"]).trim();
-    const staged = git(["diff", "--cached", "--name-only"]).trim().split("\n").filter(Boolean);
-    // Theirs, on a branch made without checking it out; mine, committed on main.
-    const blob = git(["hash-object", "-w", "--stdin"], {}, before.replace("const VERSION = 2;", "const VERSION = 4;"));
-    const index = join(folder, ".git", "smoke-theirs.index");
-    git(["read-tree", "HEAD"], { GIT_INDEX_FILE: index });
-    git(["update-index", "--cacheinfo", `100644,${blob.trim()},src/store.ts`], { GIT_INDEX_FILE: index });
-    const tree = git(["write-tree"], { GIT_INDEX_FILE: index }).trim();
-    rmSync(index, { force: true });
-    git(["branch", "smoke/version", git(["commit-tree", tree, "-p", "HEAD", "-m", "Version 4"]).trim()]);
-    writeFileSync(store, before.replace("const VERSION = 2;", "const VERSION = 3;"));
-    git(["commit", "-q", "-m", "Version 3", "--", "src/store.ts"]);
-    // A merge needs nothing staged.
-    if (staged.length) git(["reset", "-q", "--", ...staged]);
-    try {
-      git(["merge", "smoke/version"]);
-    } catch {
-      // It stops with the conflict, as it should.
-    }
-    expect(git(["ls-files", "-u"]).includes("src/store.ts"), "no conflict to resolve");
-    await page.keyboard.press("F5");
-    await page.locator(".commit-row", { has: page.locator(".summary.wip") }).click();
-    await page.locator(".details .conflicts .file", { hasText: "store.ts" }).click();
-    const card = page.locator(".conflict-card").first();
-    await card.waitFor({ timeout: 10_000 });
-    const save = page.getByRole("button", { name: "Save and mark resolved" });
-    expect(await save.isDisabled(), "saving before every conflict was resolved");
-    await card.getByRole("button", { name: "Theirs", exact: true }).click();
-    await save.click();
-    await page.locator(".toast", { hasText: "Resolved the conflicts in store.ts" }).waitFor({ timeout: 10_000 });
-    expect(git(["ls-files", "-u"]).trim() === "", "still conflicted after saving");
-    expect(readFileSync(store, "utf8").includes("const VERSION = 4;"), "theirs wasn't kept");
-    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
-    await page.locator(".toast", { hasText: "Put the conflicts back" }).waitFor({ timeout: 10_000 });
-    expect(readFileSync(store, "utf8").includes("<<<<<<<"), "the conflict didn't come back");
-    await dismissToast();
-    await page.keyboard.press("Escape");
-    // Back as it was, for the steps after this one.
-    git(["merge", "--abort"]);
-    git(["reset", "-q", "--soft", head]);
-    git(["reset", "-q", "--", "src/store.ts"]);
-    writeFileSync(store, before);
-    if (staged.length) git(["add", "--", ...staged]);
-    git(["branch", "-q", "-D", "smoke/version"]);
-    await page.keyboard.press("F5");
-    await page.locator(".operation-bar").waitFor({ state: "detached", timeout: 10_000 });
-  });
-
   await step("compares a branch with the checked-out one, and opens a file's change", async () => {
     await page.locator(".commit-list .ref-pill:is([title^='Branch feature/export (local'], [data-hint^='Branch feature/export (local'])").first().click({ button: "right" });
     await page.locator(".menu-item", { hasText: "Compare with main" }).click();
@@ -234,6 +117,19 @@ export default async function ({ browserName, browser, userAgent, preview, page,
     await view.waitFor({ state: "detached", timeout: 5000 });
     await panel.getByRole("button", { name: "Directly" }).click();
     await panel.locator(".files h3", { hasText: /different files/ }).waitFor({ timeout: 10_000 });
+    // In their folders, by the switch every list of files shares: folded, opened, and back.
+    await panel.getByRole("button", { name: "Tree" }).click();
+    const src = panel.getByRole("button", { name: "src", exact: true });
+    await src.waitFor({ timeout: 5000 });
+    const listed = () => panel.locator(".file:not(.file-folder)").count();
+    const open = await listed();
+    await accessible("a comparison's files in their folders");
+    await src.click();
+    expect((await src.getAttribute("aria-expanded")) === "false" && (await listed()) < open, `${await listed()} of ${open} files are listed with src folded`);
+    await src.click();
+    expect((await listed()) === open, `${await listed()} of ${open} files are listed with src open again`);
+    await panel.getByRole("button", { name: "List" }).click();
+    await src.waitFor({ state: "detached", timeout: 5000 });
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "detached", timeout: 5000 });
   });

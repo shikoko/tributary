@@ -9,6 +9,7 @@ import { describeProblem, keepProblem } from "../lib/problems";
 import { openInBrowser } from "../lib/weblinks";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { keepFailure } from "../lib/problems";
 
 /** The bug report form's System for this computer. */
 export const thisSystem = (): ReportSystem => (isMac ? "macOS" : isWindows ? "Windows" : "Linux");
@@ -61,7 +62,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 }
 
 /** What's shown instead of the interface when an error stopped it. */
-export function ErrorScreen({ problem, log }: { problem: string; log: string | null }) {
+function ErrorScreen({ problem, log }: { problem: string; log: string | null }) {
   const [copied, setCopied] = useState(false);
   const [headline] = problem.split("\n");
   const copy = async () => {
@@ -81,7 +82,7 @@ export function ErrorScreen({ problem, log }: { problem: string; log: string | n
         </p>
         <div className="error-screen-buttons">
           {log && (
-            <Button kind="secondary" onClick={() => void revealItemInDir(log).catch(() => {})}>
+            <Button kind="secondary" onClick={() => void revealItemInDir(log).catch(keepFailure("showing the problems log"))}>
               {t("errorScreen.showProblemReports")}
             </Button>
           )}

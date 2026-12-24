@@ -12,6 +12,7 @@ import { Switch } from "./ui/Switch";
 import { localeOr, t } from "../i18n";
 import { tx } from "../i18n/rich";
 import { SwitchHighlight } from "./SwitchHighlight";
+import { useCloseOnEscape } from "../lib/overlays";
 
 /** How many forks are compared with their originals at once. */
 const AT_ONCE = 4;
@@ -101,16 +102,7 @@ export function ForksView({ auto, setAuto, servers, every, onSignIn, openUrl, on
     };
   }, [round, compare, servers]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector('[role="menu"], [role="dialog"], [aria-modal="true"]')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  useCloseOnEscape(onClose);
 
   const sync = useCallback(
     async (fork: Fork) => {

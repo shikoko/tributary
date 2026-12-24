@@ -4,6 +4,7 @@ import { KEY_PAGES, LOCAL_ADDRESS, PROVIDERS, STYLES, useAiSettings, withProvide
 import type { SettingRow } from "./SettingsDialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 const COMPANY: Record<AiProvider, string> = { anthropic: "Anthropic", openai: "OpenAI", gemini: t("aiSettingsRows.google"), local: t("aiSettingsRows.theServer") };
 
@@ -31,13 +32,7 @@ export function useAiRows(open: boolean): SettingRow[] {
     setKeyError(null);
     setTyped("");
     if (!open || !on) return;
-    let current = true;
-    aiKey(setup)
-      .then((found) => current && setKey(found))
-      .catch(() => current && setKey({ kept: false, ends: null }));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(aiKey(setup), (found) => setKey(found), () => setKey({ kept: false, ends: null }));
     // `where` stands for the provider and the server's address.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, on, where]);
@@ -48,13 +43,8 @@ export function useAiRows(open: boolean): SettingRow[] {
     setModels(null);
     setModelsError(null);
     if (!open || !on || !ready) return;
-    let current = true;
-    aiModels(setup)
-      .then((found) => current && setModels(found))
-      .catch((reason) => current && setModelsError(asAppError(reason).message));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(aiModels(setup), (found) => setModels(found), (reason) => setModelsError(asAppError(reason).message));
+    // `where` stands for the provider and the server's address, and `key?.ends` for a new key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, on, ready, where, key?.ends]);
 
@@ -79,6 +69,16 @@ export function useAiRows(open: boolean): SettingRow[] {
       setKeyError(asAppError(reason).message);
     }
     setSaving(false);
+  };
+  // The key stays kept, and says so, if git's credential helper couldn't forget it.
+  const forget = async () => {
+    setKeyError(null);
+    try {
+      await aiForgetKey(setup);
+      setKey({ kept: false, ends: null });
+    } catch (reason) {
+      setKeyError(asAppError(reason).message);
+    }
   };
   const page = KEY_PAGES[setup.provider];
   const picked = models?.models.find((model) => model.id === models.picked);
@@ -119,15 +119,12 @@ export function useAiRows(open: boolean): SettingRow[] {
           label: t("aiSettingsRows.apiKey"),
           hint: t("aiSettingsRows.theOneEndingInValueKept", { value: key.ends ?? "…" }),
           content: (
-            <Button
-              kind="outline"
-              onClick={async () => {
-                await aiForgetKey(setup).catch(() => {});
-                setKey({ kept: false, ends: null });
-              }}
-            >
-              {t("aiSettingsRows.forgetIt")}
-            </Button>
+            <div className="settings-action">
+              <Button kind="outline" onClick={() => void forget()}>
+                {t("aiSettingsRows.forgetIt")}
+              </Button>
+              {keyError && <p className="review-error">{keyError}</p>}
+            </div>
           ),
         }
       : {

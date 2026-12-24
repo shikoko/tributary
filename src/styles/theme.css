@@ -1,6 +1,7 @@
 /* Colours come from these roles, so the light theme, the accent colour and the diff colours
-   can change them. The accent's variations are set from JavaScript (lib/appearance.ts),
-   from the colour chosen in Settings; these are the defaults. Roles ending in -rgb are the
+   can change them. All of them are set from JavaScript (lib/applyAppearance.ts) from the
+   theme chosen (lib/themes/); these are Tributary's own two, to start with, and
+   lib/themes/tributary.ts has the same. Roles ending in -rgb are the
    same colour as channels, for see-through versions: rgb(var(--accent-rgb) / 0.1). */
 :root {
   /* Surfaces. The graph canvas reads --bg, --bg-selected, --graph-ring and --match. */
@@ -201,7 +202,7 @@
   --scrim: rgba(25, 30, 40, 0.32);
   --scrim-soft: rgba(25, 30, 40, 0.22);
   --sunken: rgba(0, 0, 0, 0.025);
-  --knob: #ffffff;
+  --knob: #7d8594;
   --on-lane: #ffffff;
   --on-lane-rgb: 255 255 255;
   --on-danger: #ffffff;
@@ -263,12 +264,12 @@
   --purple: #7a4ce3;
   --purple-rgb: 122 76 227;
   --syntax-keyword: #a626a4;
-  --syntax-string: #2f7d32;
-  --syntax-number: #b45309;
+  --syntax-string: #2e7a31;
+  --syntax-number: #ae5009;
   --syntax-comment: #616774;
   --syntax-function: #1d5fd1;
   --syntax-type: #8a5a00;
-  --syntax-attribute: #0f7f8f;
+  --syntax-attribute: #0e7685;
   --syntax-tag: #c62d42;
   --teal: #00957f;
   --teal-rgb: 0 149 127;
@@ -457,6 +458,16 @@ button:disabled {
   border: 3px solid transparent;
   border-radius: var(--radius-md);
   background-clip: padding-box;
+}
+
+/* WebKit has no least length of its own: in a long history the thumb was too short to see. This
+   is WebView2's (useMarkJump's SHORTEST_THUMB says it too). */
+::-webkit-scrollbar-thumb:vertical {
+  min-height: 17px;
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+  min-width: 17px;
 }
 
 ::-webkit-scrollbar-thumb:hover {

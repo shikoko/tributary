@@ -17,6 +17,8 @@ The language pickers (Settings → General, and the globe under the start screen
 
 Keys are an area and a name, like `welcome.openRepositoryKey`: the area is the part of the app the phrase is in. They're names, not the words: a key stays the same when its English changes.
 
+Phrases in the `done.` area say what an action has just done ("Pushed main to origin"), in the message shown after it. Phrases in the `failed.` area say why one couldn't be done ("Write a commit message first."), in the message shown instead.
+
 ## Placeholders
 
 `{name}` in a phrase is filled in by the app: a branch, a file, a number, or another phrase. Keep every placeholder the English has, spelled the same, and put each where your language needs it. Don't add any.
@@ -64,11 +66,25 @@ Use them only where your language needs them; English rarely does.
 ## Words
 
 - **Plain and everyday**, as the English is: short sentences, no jargon beyond git's. Say what happens, as you'd tell a colleague.
-- **Git's words** stay as git users in your language say them. Where they keep the English (commit, branch, merge, rebase, push, pull, fetch, stash, tag, HEAD, cherry-pick are often left as they are), keep it; where there's a usual word, use it. Be consistent across the file.
+- **Git's words** stay as git users in your language say them. Where they keep the English (commit, branch, merge, rebase, push, pull, fetch, stash, tag, HEAD, cherry-pick are often left as they are), keep it; where there's a usual word, use it. Be consistent across the file: [GLOSSARY.md](GLOSSARY.md) lists the words that come up most, what each means here, and the words each language chose.
 - **Names stay as they are**: Tributary, GitHub, GitLab, Bitbucket, Codeberg, Forgejo, Git LFS, Unity, Unreal, Jira, Linear, and commands in code like `git reflog`.
 - **Keys on the keyboard** (Ctrl, Shift, Enter, Esc) stay as the keyboard shows them.
 - **Punctuation** is your language's: full-width in Chinese, « » in Russian and French if that's usual.
 - Menus and buttons are short: keep them about as long as the English where you can, as space is tight.
+
+## The same phrase in two places
+
+Some English phrases are under more than one key, like "Uncommitted changes" in the list and in a working tree's details. Word them the same under each key, so the same thing reads the same everywhere.
+
+Where your language can't, because English uses one phrase for two things (a noun on a label and a verb on a button, like "Stash") or because the words agree with something around them that English doesn't mark, list the phrase under your language in `../twoWays.json`, with the reason:
+
+```json
+"xx": {
+  "Stash": "A noun on the commit's label, a verb on the dialog's button"
+}
+```
+
+A phrase listed with `null` was worded two ways when this check came in and hasn't been looked at yet: make it read the same, or put the reason in place of `null`. Take a phrase out of the list once it reads the same everywhere.
 
 ## Checking
 
@@ -80,7 +96,8 @@ It runs the translation tests (`src/i18n/*.test.ts`), which `npm test` and the c
 
 - **missing** phrases, plural forms among them (an empty one counts as missing);
 - **extra** ones: keys English doesn't have, or plural forms your language doesn't use;
-- **placeholders** lost or made up, and plural blocks that aren't closed or have no `other` form.
+- **placeholders** lost or made up, and plural blocks that aren't closed or have no `other` form;
+- **phrases worded two ways**: an English phrase under several keys that reads differently under some of them, unless `../twoWays.json` lists it (see above).
 
 They also check `languages.ts` lists each file. When English gains a phrase, every language needs it before the checks pass: add it in the same pull request, or in English for now if there's nobody to translate it.
 

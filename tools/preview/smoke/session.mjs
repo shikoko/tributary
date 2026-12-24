@@ -5,7 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { CONTROLS, describe as describeAligned, EXCEPT, misaligned } from "../aligned.mjs";
-import { describeOffCentre, moving, offCentre as offInPixels, probe, restore } from "../../e2e/centred.mjs";
+import { describeOffCentre, moved, moving, offCentre as offInPixels, probe, restore } from "../../e2e/centred.mjs";
 import { buildDemos, demoEnv, STUDIO_PULL_REQUEST_CONVERSATIONS, STUDIO_PULL_REQUESTS } from "../demo.mjs";
 import { startLockServer } from "../lfs-locks.mjs";
 import { startPreview } from "../server.mjs";
@@ -20,6 +20,7 @@ import { macFocus } from "./mac-focus.mjs";
 export function studioFakes(demos) {
   const commitChecks = {
     site: "GitHub",
+    forge: "github",
     url: "https://github.com/example/feast/commit/4f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39/checks",
     canRerun: true,
     checks: [
@@ -115,6 +116,28 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
   };
 
   /**
+   * Waits until nothing in `locator` (the whole page, when not given) is moving: no animation
+   * with an end is running (one that goes on, like a spinner, doesn't count), for a few frames
+   * in a row, as one can start when another ends, or a moment after what it moves is there.
+   * Nor is the commit list waiting for its new width to stay put (`list-resizing`, for 160 ms
+   * after the details have slid away): its columns ease to their places only after that.
+   */
+  session.still = async (locator = page.locator("html")) => {
+    const moving = await locator.evaluate(async (element) => {
+      const started = performance.now();
+      const running = () => element.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().endTime !== Infinity);
+      const settling = () => document.body.classList.contains("list-resizing");
+      for (let quiet = 0; quiet < 3; ) {
+        quiet = running().length > 0 || settling() ? 0 : quiet + 1;
+        if (performance.now() - started > 5000) return [...running().map((animation) => animation.animationName ?? animation.transitionProperty ?? "an animation"), ...(settling() ? ["the commit list's width"] : [])];
+        await new Promise((done) => requestAnimationFrame(done));
+      }
+      return [];
+    });
+    session.expect(moving.length === 0, `still moving after 5 seconds: ${[...new Set(moving)].join(", ")}`);
+  };
+
+  /**
    * Back to `size` after a narrower window, once the full sidebar is back from its strip (a
    * narrow window has one) and has finished coming in: a click while it slides in can land
    * on another row than meant, or rest on a lane and dim the others.
@@ -122,7 +145,7 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
   session.restoreSize = async (size) => {
     await page.setViewportSize(size);
     await page.waitForFunction(() => !document.querySelector(".sidebar-strip"), null, { timeout: 5000 });
-    await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 5000 });
+    await session.still();
   };
 
   session.expect = (condition, message) => {
@@ -140,12 +163,17 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
     // words can be in its middle by their measurements and still be a pixel off (centred.mjs).
     if (frame === page) {
       await page.waitForFunction(`(${moving})() === 0`, null, { timeout: 3000 }).catch(() => {});
-      const measured = await page.evaluate(`(${probe})(${JSON.stringify(CONTROLS)}, ${JSON.stringify(EXCEPT)})`);
+      // Again if something moved before the screenshot was taken.
+      let measured;
       let picture;
-      try {
-        picture = await page.screenshot();
-      } finally {
-        await page.evaluate(`(${restore})()`);
+      for (let [tries, again] = [0, true]; again && tries < 4; tries++) {
+        measured = await page.evaluate(`(${probe})(${JSON.stringify(CONTROLS)}, ${JSON.stringify(EXCEPT)})`);
+        try {
+          picture = await page.screenshot();
+          again = await page.evaluate(`(${moved})()`);
+        } finally {
+          await page.evaluate(`(${restore})()`);
+        }
       }
       found.push(...describeOffCentre(offInPixels(picture, measured)).map((line) => `in pixels: ${line}`));
     }
@@ -163,7 +191,7 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
    */
   session.accessible = async (where, frame = page, { within = null } = {}) => {
     // Once what's moving has stopped: halfway through fading in, text reads as fainter than it is.
-    await frame.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 5000 });
+    await session.still(frame.locator("html"));
     if (!(await frame.evaluate(() => "axe" in window))) await frame.addScriptTag({ content: axeSource });
     const problems = await frame.evaluate(async ([faded, within]) => {
       const { violations } = await window.axe.run(within ? document.querySelector(within) : document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } });
@@ -172,7 +200,7 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
           .filter((node) => violation.id !== "color-contrast" || !document.querySelector(node.target.join(" "))?.closest(faded))
           .map((node) => `${violation.id} at ${node.target.join(" ")}${violation.id === "color-contrast" ? ` (${node.any[0]?.data?.contrastRatio} to 1)` : ""}`),
       );
-    }, [":is(.refs-cell, .message-labels) .ref-pill:not(.current)", within]);
+    }, [":is(.refs-cell, .message-labels, .under-labels) .ref-pill:not(.current)", within]);
     session.expect(problems.length === 0, `${where}: ${[...new Set(problems)].slice(0, 6).join("; ")}`);
     await session.centred(where, frame);
   };
@@ -188,6 +216,9 @@ export async function startSession({ browser, browserName, userAgent, likeAMac =
     if (await page.locator(".toast").count()) await page.locator(".toast span").first().click();
     await page.locator(".toast").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
   };
+  /** What the watcher reports when the repository at `path` changes: its files and its history just now, or `at` those times. */
+  session.reportChange = (path, at = { files: Date.now(), history: Date.now() }) =>
+    page.evaluate((changed) => window.__PREVIEW__.emit("repo-changed", changed), { path, files: null, history: null, ...at });
   session.row = (text) => page.locator(".commit-row", { hasText: text }).first();
   /** Scroll the commit list to its end (only the rows on screen are drawn), or back to the top. */
   session.scrollList = (where) => page.locator(".list-scroller").evaluate((element, end) => element.scrollTo(0, end ? element.scrollHeight : 0), where === "end");

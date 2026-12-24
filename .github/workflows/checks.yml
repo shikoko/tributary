@@ -1,9 +1,10 @@
 name: Checks
 
 # Every pull request into develop or main is checked, and can only be merged once the
-# checks pass (a ruleset makes them required). Pull requests from forks run without any
-# secrets, and nothing they run needs one: only the Bitbucket tests on a merge into
-# develop use the BITBUCKET_TEST_* secrets, and do nothing without them.
+# checks pass: the rulesets on develop and main require the last job, All checks, which
+# passes once every other job has passed or was skipped. Pull requests from forks run
+# without any secrets, and nothing they run needs one: only the Bitbucket tests on a merge
+# into develop use the BITBUCKET_TEST_* secrets, and do nothing without them.
 #
 # Each merge into develop is checked again too, as merged: a pull request is merged
 # straight after it's rebased onto develop, without waiting for its checks to run again, so
@@ -28,10 +29,11 @@ permissions:
 # purpose, with its own run of the checks, rather than one that happens by itself.
 jobs:
   # What changed decides what runs. Only words and pictures (Markdown, docs/, the issue
-  # forms, the licence, the website in site/): nothing is built or tested. Nothing on the Rust side (src-tauri/,
+  # forms, the licence, the website in site/): nothing is built or tested, though a change
+  # to the website's scripts is linted (App). Nothing on the Rust side (src-tauri/,
   # package.json, this workflow and its scripts): the Rust jobs on Linux, macOS and Windows
-  # are skipped, which are most of the wait; the smoke test still builds the Rust side on
-  # Linux.
+  # and the WSL tests are skipped, which are most of the wait; the smoke test still builds
+  # the Rust side on Linux.
   changes:
     name: What changed
     runs-on: ubuntu-24.04
@@ -40,6 +42,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.files.outputs.code }}
+      app: ${{ steps.files.outputs.app }}
       rust: ${{ steps.files.outputs.rust }}
     steps:
       - uses: actions/checkout@v7
@@ -53,6 +56,12 @@ jobs:
           python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --quiet --break-system-packages pyyaml
           python3 .github/scripts/check-workflows.py
 
+      # At most 500 lines a file of code, the website's too, so it runs here, where nothing
+      # is skipped. The files that were longer when the limit came in may only get shorter
+      # (.github/scripts/long-files.json).
+      - name: File lengths
+        run: node .github/scripts/file-lengths.mjs
+
       - name: Which parts?
         id: files
         env:
@@ -63,23 +72,27 @@ jobs:
           changed=$(git diff --name-only "$BASE...$HEAD" 2>/dev/null || true)
           echo "$changed"
           code=true
+          app=true
           rust=true
           if [ -n "$changed" ] && ! grep -qvE '(\.md$|^docs/|^LICENSE$|^\.github/ISSUE_TEMPLATE/|^site/)' <<<"$changed"; then
             echo "::notice::Only documentation or the website changed: the app isn't built or tested."
             code=false
             rust=false
-          elif [ -n "$changed" ] && ! grep -qE '^(src-tauri/|src/api/generated\.ts$|package\.json$|\.github/workflows/checks\.yml$|\.github/scripts/)' <<<"$changed"; then
-            echo "::notice::Nothing on the Rust side changed: its checks on Linux, macOS and Windows are skipped (the smoke test still builds it)."
+            grep -qE '^site/.*\.js$' <<<"$changed" || app=false
+          elif [ -n "$changed" ] && ! grep -qE '^(src-tauri/|src/api/generated\.ts$|src/i18n/locales/en\.json$|package\.json$|\.github/workflows/checks\.yml$|\.github/scripts/)' <<<"$changed"; then
+            echo "::notice::Nothing on the Rust side changed: its checks on Linux, macOS, Windows and WSL are skipped (the smoke test still builds it)."
             rust=false
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
 
-  # The app's TypeScript: types, lint and unit tests.
+  # The app's TypeScript: types, lint and unit tests. Also run for a change to the
+  # website's scripts alone, which are linted with the rest.
   app:
     name: App
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -108,7 +121,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ fromJSON('{"Linux":"ubuntu-24.04","macOS":"macos-latest","Windows":"windows-latest"}')[matrix.system] }}
-    # Windows took 10 minutes at most, and a few more setting up WSL; more without its cache.
+    # Windows took 15 minutes at most; more without its cache.
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -125,11 +138,11 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      # The Rust in rust-toolchain.toml, with clippy and rustfmt.
+      - name: Rust
+        run: rustup toolchain install
 
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
@@ -183,15 +196,63 @@ jobs:
           BITBUCKET_TEST_REPO: ${{ vars.BITBUCKET_TEST_REPO }}
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test bitbucket_live -- --ignored --nocapture
 
-      # Repositories inside WSL run git there (src-tauri/tests/wsl.rs): a Debian with git and
-      # an Alpine without.
+  # Repositories inside WSL run git there (src-tauri/tests/wsl.rs), in a Debian with git and
+  # an Alpine without. A job of its own, as GitHub's Windows machines now and then freeze once
+  # WSL's virtual machine is running (about 1 run in 80): nothing on the machine answers any
+  # more, so no step's time limit stops it, only the job's does, and its log is lost.
+  # rerun-without-runner.yml then runs this job again, by this name.
+  wsl:
+    name: WSL tests (Windows)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: windows-latest
+    # Short, as a frozen machine holds up All checks until 5 minutes after it.
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # The Rust in rust-toolchain.toml.
+      - name: Rust
+        run: rustup toolchain install
+
+      # The cache the Rust job makes on Windows (named after that job), only read here.
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          shared-key: rust
+          save-if: false
+
+      # The app is built with its pages in it.
+      - name: Pages
+        run: |
+          npm ci
+          npx vite build
+
+      - name: Build the tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test wsl --no-run
+
+      # The distributions' images for the WSL step, kept between runs so an unreachable
+      # download site (salsa.debian.org) doesn't stop them. A new wsl.sh downloads them again.
+      - name: WSL images
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/wsl/debian.wsl
+            ${{ runner.temp }}/wsl/alpine.tar.gz
+          key: wsl-images-${{ hashFiles('.github/scripts/wsl.sh') }}
+
       - name: WSL
-        if: runner.os == 'Windows'
-        timeout-minutes: 15
         run: .github/scripts/wsl.sh
 
       - name: WSL tests
-        if: runner.os == 'Windows'
         env:
           TRIBUTARY_WSL_DISTRO: Debian-13
           TRIBUTARY_WSL_BARE_DISTRO: Alpine-3.24
@@ -213,9 +274,11 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      # The Rust in rust-toolchain.toml.
+      - name: Rust
+        run: rustup toolchain install
 
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
@@ -274,9 +337,11 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      # The Rust in rust-toolchain.toml.
+      - name: Rust
+        run: rustup toolchain install
 
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
@@ -326,9 +391,11 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      # The Rust in rust-toolchain.toml.
+      - name: Rust
+        run: rustup toolchain install
 
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
@@ -352,3 +419,25 @@ jobs:
           name: desktop-test-failures
           path: tools/e2e/output
           if-no-files-found: ignore
+
+  # The one check the rulesets on develop and main require, so they don't have to name every
+  # job above, and a job What changed skipped counts as passed (a ruleset would wait for a
+  # skipped job's check forever). It runs whatever the others did, and fails if any of them
+  # failed or was cancelled.
+  passed:
+    name: All checks
+    needs: [changes, app, rust, wsl, smoke, webkit, desktop]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(", ")')
+          if [ -n "$failed" ]; then
+            echo "::error::These jobs didn't pass: $failed"
+            exit 1
+          fi

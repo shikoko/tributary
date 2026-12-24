@@ -13,7 +13,8 @@ use ts_rs::TS;
 use crate::error::{Error, Result};
 use crate::git::{Credential, Git};
 use crate::github::client;
-use crate::requests::{Site, site_of};
+use crate::said::said;
+use crate::site::{IssueSite, on_site, site_of};
 
 /// Which tracker a repository's issues are in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -75,7 +76,7 @@ fn git() -> Result<Git> {
 pub fn jira_base(site: &str) -> Result<String> {
     let site = site.trim().trim_end_matches('/');
     if site.is_empty() {
-        return Err("Enter your Jira's address first, like https://studio.atlassian.net.".into());
+        return Err(said!("failed.enterYourJirasAddressFirst").into());
     }
     let base = if site.contains("://") {
         site.to_owned()
@@ -100,7 +101,7 @@ fn credential_host(tracker: &Tracker) -> Result<String> {
                 .unwrap_or_default())
         }
         TrackerKind::Linear => Ok(LINEAR_HOST.to_owned()),
-        _ => Err("GitHub, GitLab and Forgejo issues use the site's own sign-in.".into()),
+        _ => Err(said!("failed.thoseIssuesUseTheSitesSignIn").into()),
     }
 }
 
@@ -163,9 +164,7 @@ async fn linear(query: &str, variables: Value, key: &str) -> Result<Value> {
         .await
         .map_err(|e| format!("Couldn't reach Linear ({e})"))?;
     if response.status().as_u16() == 401 {
-        return Err(
-            "Linear didn't accept the API key: sign in again in the repository's settings.".into(),
-        );
+        return Err(said!("failed.linearRefusedTheKey").into());
     }
     let answer: Value = response
         .json()
@@ -194,24 +193,13 @@ pub async fn issues(path: &Path, tracker: &Tracker, keys: &[String]) -> Result<V
                 .iter()
                 .filter_map(|key| key.trim_start_matches('#').parse().ok())
                 .collect();
-            match site_of(path).await? {
-                Site::GitHub {
-                    full_name, token, ..
-                } => crate::github::issues::issues(&full_name, token.as_deref(), &numbers).await,
-                Site::GitLab { project, token } => {
-                    crate::gitlab::issues::issues(&project, token.as_deref(), &numbers).await
-                }
-                Site::Forgejo { repo, sign_in } => {
-                    crate::forgejo::issues::issues(&repo, sign_in.as_ref(), &numbers).await
-                }
-                // Bitbucket's own issues are mostly turned off for Jira: they aren't read.
-                Site::Bitbucket { .. } => Ok(Vec::new()),
-            }
+            let site = site_of(path).await?;
+            on_site!(&site, site => site.issues(&numbers).await)
         }
         TrackerKind::Jira => {
             let base = jira_base(&tracker.site)?;
             let credential = stored(tracker)
-                .ok_or("Sign in to Jira in the repository's settings to see its issues.")?;
+                .ok_or_else(|| said!("failed.signInToTrackerForItsIssues", tracker = "Jira"))?;
             let client = client()?;
             let mut found = Vec::new();
             for key in keys {
@@ -228,7 +216,7 @@ pub async fn issues(path: &Path, tracker: &Tracker, keys: &[String]) -> Result<V
         }
         TrackerKind::Linear => {
             let credential = stored(tracker)
-                .ok_or("Sign in to Linear in the repository's settings to see its issues.")?;
+                .ok_or_else(|| said!("failed.signInToTrackerForItsIssues", tracker = "Linear"))?;
             // One query, an alias for each issue.
             let query = keys
                 .iter()
@@ -261,36 +249,13 @@ pub async fn issues(path: &Path, tracker: &Tracker, keys: &[String]) -> Result<V
 pub async fn my_issues(path: &Path, tracker: &Tracker) -> Result<Vec<Issue>> {
     match tracker.kind {
         TrackerKind::Github | TrackerKind::Gitlab | TrackerKind::Forgejo => {
-            match site_of(path).await? {
-                Site::GitHub {
-                    full_name, token, ..
-                } => {
-                    let token = token.ok_or(
-                        "Sign in to GitHub (Settings, Accounts) to see the issues assigned to you.",
-                    )?;
-                    crate::github::issues::assigned(&full_name, &token).await
-                }
-                Site::GitLab { project, token } => {
-                    let token = token.ok_or("Git has no token for this GitLab server yet: push or fetch once to sign in.")?;
-                    crate::gitlab::issues::assigned(&project, &token).await
-                }
-                Site::Forgejo { repo, sign_in } => {
-                    let sign_in = sign_in.ok_or_else(|| {
-                        let site = repo.site();
-                        format!("Sign in to {site} (Settings, Accounts) to see the issues assigned to you.")
-                    })?;
-                    crate::forgejo::issues::assigned(&repo, &sign_in).await
-                }
-                Site::Bitbucket { .. } => Err(
-                    "Tributary doesn't read Bitbucket's issues: pick Jira in the repository's settings."
-                        .into(),
-                ),
-            }
+            let site = site_of(path).await?;
+            on_site!(&site, site => site.assigned().await)
         }
         TrackerKind::Jira => {
             let base = jira_base(&tracker.site)?;
-            let credential =
-                stored(tracker).ok_or("Sign in to Jira in the repository's settings first.")?;
+            let credential = stored(tracker)
+                .ok_or_else(|| said!("failed.signInToTrackerFirst", tracker = "Jira"))?;
             let mut jql = "assignee = currentUser() AND statusCategory != Done".to_owned();
             let keys: Vec<&str> = tracker
                 .keys
@@ -325,10 +290,7 @@ pub async fn my_issues(path: &Path, tracker: &Tracker) -> Result<Vec<Issue>> {
             }
             if !answer.status().is_success() {
                 return Err(match answer.status().as_u16() {
-                    401 | 403 => {
-                        "Jira didn't accept the key: sign in again in the repository's settings."
-                            .into()
-                    }
+                    401 | 403 => said!("failed.jiraRefusedTheKey").into(),
                     status => format!("Jira couldn't list your issues ({status}).").into(),
                 });
             }
@@ -347,8 +309,8 @@ pub async fn my_issues(path: &Path, tracker: &Tracker) -> Result<Vec<Issue>> {
                 .unwrap_or_default())
         }
         TrackerKind::Linear => {
-            let credential =
-                stored(tracker).ok_or("Sign in to Linear in the repository's settings first.")?;
+            let credential = stored(tracker)
+                .ok_or_else(|| said!("failed.signInToTrackerFirst", tracker = "Linear"))?;
             let query = format!(
                 "query {{ viewer {{ assignedIssues(first: 50, orderBy: updatedAt, filter: {{ state: {{ type: {{ nin: [\"completed\", \"canceled\"] }} }} }}) {{ nodes {{ {LINEAR_FIELDS} }} }} }} }}"
             );
@@ -388,7 +350,7 @@ async fn who(tracker: &Tracker, credential: &Credential) -> Result<String> {
             let data = linear("query { viewer { name } }", json!({}), &credential.password).await?;
             Ok(data["viewer"]["name"].as_str().unwrap_or("you").to_owned())
         }
-        _ => Err("GitHub, GitLab and Forgejo issues use the site's own sign-in.".into()),
+        _ => Err(said!("failed.thoseIssuesUseTheSitesSignIn").into()),
     }
 }
 
@@ -427,7 +389,7 @@ pub async fn tracker_status(path: &Path, tracker: &Tracker) -> Result<TrackerSta
 pub async fn tracker_sign_in(tracker: &Tracker, user: &str, token: &str) -> Result<TrackerStatus> {
     let token = token.trim();
     if token.is_empty() {
-        return Err("Paste the token first.".into());
+        return Err(said!("failed.pasteTheTokenFirst").into());
     }
     let credential = Credential {
         username: match tracker.kind {

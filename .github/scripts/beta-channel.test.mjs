@@ -1,97 +1,129 @@
-// beta-channel.sh against a stand-in for gh that keeps the repository in a folder, and
-// answers as gh does: GitHub's JSON on stdout, and a failure for a 404.
-import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+// beta-channel.sh and channel-version.sh against a stand-in for GitHub (stand-in-gh.mjs).
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { gitHub } from "./betas.test-helper.mjs";
 
-const script = join(dirname(fileURLToPath(import.meta.url)), "beta-channel.sh");
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const LATEST = "beta/latest.json";
+const WINDOWS_LINUX = "beta/windows-linux.json";
 
-// The stand-in. $STATE holds the branch's file (file), whether the branch is there (branch),
-// what was sent (calls), and whether the release tagged beta can change (frozen).
-const GH = `#!/usr/bin/env bash
-echo "$*" >> "$STATE/calls"
-missing() { echo '{"message":"Not Found","status":"404"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
-decode() { node -e 'process.stdout.write(Buffer.from(JSON.parse(require("fs").readFileSync(0, "utf8")).content, "base64"))'; }
-case "$*" in
-  "api repos/o/r/contents/beta/latest.json?ref=updates -H Accept: application/vnd.github.raw")
-    [ -f "$STATE/file" ] && cat "$STATE/file" || missing ;;
-  "api repos/o/r/contents/beta/latest.json?ref=updates --jq .sha") [ -f "$STATE/file" ] && echo old-sha || missing ;;
-  "api repos/o/r/branches/updates") [ -f "$STATE/branch" ] && echo '{"name":"updates"}' || missing ;;
-  "api -X PUT repos/o/r/contents/beta/latest.json --input -")
-    body=$(cat); echo "$body" > "$STATE/put.json"; decode <<<"$body" > "$STATE/file"; echo '{}' ;;
-  "api -X POST repos/o/r/git/blobs --input - --jq .sha") decode > "$STATE/blob"; echo blob-sha ;;
-  "api -X POST repos/o/r/git/trees --input - --jq .sha") cat > "$STATE/tree.json"; echo tree-sha ;;
-  "api -X POST repos/o/r/git/commits --input - --jq .sha") cat > "$STATE/commit.json"; echo commit-sha ;;
-  "api -X POST repos/o/r/git/refs --input -") cat > "$STATE/ref.json"; touch "$STATE/branch"; cp "$STATE/blob" "$STATE/file"; echo '{}' ;;
-  "release view beta --repo o/r") ;;
-  "release upload beta "*" --repo o/r --clobber") [ -f "$STATE/frozen" ] && { echo "HTTP 422: immutable" >&2; exit 1; } || cp "$4" "$STATE/release" ;;
-  *) echo "unexpected: $*" >&2; exit 9 ;;
-esac
-`;
-
-describe.skipIf(process.platform === "win32")("the beta channel", () => {
-  let folder;
-  let state;
+describe.skipIf(process.platform === "win32")("the beta channels", { timeout: 30_000 }, () => {
+  let github;
 
   beforeEach(() => {
-    folder = mkdtempSync(join(tmpdir(), "beta-channel-"));
-    state = join(folder, "state");
-    mkdirSync(join(folder, "bin"));
-    mkdirSync(state);
-    writeFileSync(join(folder, "bin", "gh"), GH);
-    chmodSync(join(folder, "bin", "gh"), 0o755);
+    github = gitHub();
   });
-  afterEach(() => rmSync(folder, { recursive: true, force: true }));
+  afterEach(() => github.remove());
 
-  /** Points the channel at `version`; what it printed. */
-  const point = (version) => {
-    const manifest = join(folder, "latest.json");
-    writeFileSync(manifest, JSON.stringify({ version, platforms: {} }));
-    const run = spawnSync("bash", [script, manifest], {
-      cwd: root,
-      encoding: "utf8",
-      env: { ...process.env, PATH: `${join(folder, "bin")}:${process.env.PATH}`, STATE: state, GITHUB_REPOSITORY: "o/r", GH_TOKEN: "x" },
-    });
-    expect(run.status, run.stderr).toBe(0);
-    return run.stdout;
+  /** Points the channels at `version`; what it printed, and whether it passed. */
+  const point = (version, ...channels) =>
+    github.script(`echo '${JSON.stringify({ version, platforms: {} })}' > latest.json; .github/scripts/beta-channel.sh latest.json ${channels.join(" ")}`);
+  /** Channels that are there already, by the version each offers. */
+  const channels = (versions) => {
+    mkdirSync(join(github.state, "updates", "beta"), { recursive: true });
+    for (const [path, version] of Object.entries(versions)) writeFileSync(join(github.state, "updates", path), JSON.stringify({ version, platforms: {} }));
   };
-  const offered = () => JSON.parse(readFileSync(join(state, "file"), "utf8")).version;
-  const json = (name) => JSON.parse(readFileSync(join(state, name), "utf8"));
+  const offered = (path) => github.json(`updates/${path}`)?.version;
 
   it("makes the branch the first time, with only the channel on it", () => {
-    expect(point("0.17.1-beta.1")).toContain("The beta channel offers 0.17.1-beta.1 now.");
-    expect(offered()).toBe("0.17.1-beta.1");
-    expect(json("tree.json").tree).toEqual([{ path: "beta/latest.json", mode: "100644", type: "blob", sha: "blob-sha" }]);
-    expect(json("commit.json").parents).toEqual([]);
-    expect(json("ref.json")).toEqual({ ref: "refs/heads/updates", sha: "commit-sha" });
-    // The release tagged beta follows, for copies of 0.17.0 and earlier.
-    expect(JSON.parse(readFileSync(join(state, "release"), "utf8")).version).toBe("0.17.1-beta.1");
+    expect(point("0.17.1-beta.1", LATEST).output).toContain("beta/latest.json offers 0.17.1-beta.1 now.");
+    expect(offered(LATEST)).toBe("0.17.1-beta.1");
+    expect(github.json("trees.json").tree).toEqual([{ path: LATEST, mode: "100644", type: "blob", sha: "blob-sha" }]);
+    expect(github.json("commits.json")).toMatchObject({ message: "Beta channel: 0.17.1-beta.1 (macOS)", parents: [] });
+    expect(github.json("refs.json")).toEqual({ ref: "refs/heads/updates", sha: "commits-sha" });
   });
 
-  it("points it at a newer version, and leaves it for an older one", () => {
-    point("0.17.1-beta.1");
-    expect(point("0.17.1-beta.2")).toContain("offers 0.17.1-beta.2 now (it offered 0.17.1-beta.1)");
-    expect(json("put.json")).toMatchObject({ branch: "updates", sha: "old-sha", message: "Beta channel: 0.17.1-beta.2" });
-    expect(offered()).toBe("0.17.1-beta.2");
-    expect(point("0.17.1-beta.1")).toContain("offers 0.17.1-beta.2, which is newer than 0.17.1-beta.1");
-    expect(offered()).toBe("0.17.1-beta.2");
-    // A release is newer than its betas.
-    point("0.17.1");
-    expect(offered()).toBe("0.17.1");
+  it("adds a channel to the branch, beside the one that's there", () => {
+    channels({ [LATEST]: "0.27.0-beta.85" });
+    expect(point("0.27.0-beta.86", WINDOWS_LINUX).passed).toBe(true);
+    expect([offered(WINDOWS_LINUX), offered(LATEST)]).toEqual(["0.27.0-beta.86", "0.27.0-beta.85"]);
   });
 
-  it("goes on when the release tagged beta can't change any more", () => {
-    writeFileSync(join(state, "frozen"), "");
-    expect(point("0.17.1-beta.1")).toContain("::warning::The release tagged beta couldn't be pointed at 0.17.1-beta.1");
-    expect(offered()).toBe("0.17.1-beta.1");
-    expect(existsSync(join(state, "release"))).toBe(false);
+  it("points one at a newer version, and leaves it for an older one", () => {
+    channels({ [LATEST]: "0.17.1-beta.9" });
+    expect(point("0.17.1-beta.10", LATEST).output).toContain("offers 0.17.1-beta.10 now (it offered 0.17.1-beta.9)");
+    expect(github.read("commits")).toBe("Beta channel: 0.17.1-beta.10 (macOS)\n");
+    expect(point("0.17.1-beta.9", LATEST).output).toContain("offers 0.17.1-beta.10, which isn't older than 0.17.1-beta.9");
+    expect(offered(LATEST)).toBe("0.17.1-beta.10");
   });
 
-  it("is what CI's bash reads", () => {
-    execFileSync("bash", ["-n", script]);
+  it("points both at a release, wherever each was", () => {
+    channels({ [LATEST]: "0.17.1-beta.7", [WINDOWS_LINUX]: "0.17.1-beta.9" });
+    expect(point("0.17.1", WINDOWS_LINUX, LATEST).passed).toBe(true);
+    expect([offered(WINDOWS_LINUX), offered(LATEST)]).toEqual(["0.17.1", "0.17.1"]);
+  });
+
+  it("names each commit for the systems it brings the version to", () => {
+    channels({ [LATEST]: "0.17.1-beta.7", [WINDOWS_LINUX]: "0.17.1-beta.7" });
+    point("0.17.1-beta.8", WINDOWS_LINUX);
+    point("0.17.1-beta.8", LATEST);
+    point("0.17.1", WINDOWS_LINUX, LATEST);
+    expect(github.read("commits").trim().split("\n")).toEqual([
+      "Beta channel: 0.17.1-beta.8 (Windows and Linux)",
+      "Beta channel: 0.17.1-beta.8 (macOS)",
+      "Beta channel: 0.17.1 (Windows and Linux)",
+      "Beta channel: 0.17.1 (macOS)",
+    ]);
+  });
+
+  it("only points a channel it knows", () => {
+    const result = point("0.17.1-beta.8", "beta/lastest.json");
+    expect(result.passed).toBe(false);
+    expect(result.output).toContain("::error::beta/lastest.json isn't a beta channel.");
+    expect(offered("beta/lastest.json")).toBeUndefined();
+  });
+
+  it("points the one that's behind when the other is ahead already", () => {
+    channels({ [LATEST]: "0.17.1-beta.7", [WINDOWS_LINUX]: "0.18.0-beta.1" });
+    expect(point("0.17.1", WINDOWS_LINUX, LATEST).passed).toBe(true);
+    expect([offered(WINDOWS_LINUX), offered(LATEST)]).toEqual(["0.18.0-beta.1", "0.17.1"]);
+  });
+
+  it("doesn't take a channel it can't read for an empty one", () => {
+    channels({ [LATEST]: "0.17.1-beta.9" });
+    github.write("errors.json", { "contents/beta/latest.json": 503 });
+    const result = point("0.17.1-beta.8", LATEST);
+    expect(result.passed).toBe(false);
+    expect(result.output).toContain("Couldn't read what the beta channel beta/latest.json offers");
+    expect(offered(LATEST)).toBe("0.17.1-beta.9");
+  });
+
+  it("asks again when GitHub has a temporary error", () => {
+    channels({ [LATEST]: "0.17.1-beta.7" });
+    github.write("errors.json", { "application/vnd.github.raw": [503, 502] });
+    expect(point("0.17.1-beta.8", LATEST).passed).toBe(true);
+    expect(offered(LATEST)).toBe("0.17.1-beta.8");
+  });
+
+  it("doesn't undo what another build did at the same time", () => {
+    channels({ [LATEST]: "0.17.1-beta.7" });
+    // Changed after its sha is read, whichever version is read then.
+    for (const version of ["0.17.1-beta.9", "0.17.1-beta.7"]) {
+      github.write("meanwhile.json", { path: LATEST, version });
+      point("0.17.1-beta.8", LATEST);
+      expect(offered(LATEST)).toBe(version);
+    }
+  });
+
+  it("points the release tagged beta with beta/latest.json, for copies of 0.17.0 and earlier", () => {
+    github.write("releases.json", [{ id: 1, tag_name: "beta", draft: false, prerelease: true, created_at: "2026-11-01T00:00:00Z", assets: [] }]);
+    point("0.17.1-beta.1", LATEST);
+    point("0.17.1-beta.2", WINDOWS_LINUX);
+    expect(github.json("files/beta/latest.json").version).toBe("0.17.1-beta.1");
+    // And goes on when it can't change any more.
+    github.write("errors.json", { "release upload beta": 422 });
+    const result = point("0.17.1-beta.2", LATEST);
+    expect(result.passed).toBe(true);
+    expect(result.output).toContain("::warning::The release tagged beta couldn't be pointed at 0.17.1-beta.2");
+    expect(offered(LATEST)).toBe("0.17.1-beta.2");
+  });
+
+  it("read as nothing only when they aren't there", () => {
+    const read = () => github.script(`.github/scripts/channel-version.sh ${LATEST}`);
+    expect(read()).toEqual({ passed: true, output: "" });
+    channels({ [LATEST]: "0.17.1-beta.9" });
+    expect(read()).toEqual({ passed: true, output: "0.17.1-beta.9\n" });
+    writeFileSync(join(github.state, "updates", LATEST), "<html>Unicorn!</html>");
+    expect(read().passed).toBe(false);
   });
 });

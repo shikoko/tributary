@@ -4,7 +4,9 @@ Runs Tributary in an ordinary browser, against real repositories, without buildi
 desktop app. The frontend is the real one (`dist/`); its commands are answered by the
 app's own Rust code, running headless (`src-tauri/examples/headless.rs`). Only what
 needs a desktop is faked (`shim.js`): the file picker asks with a prompt, links open in
-a new browser tab, notifications go to the console, and there are no updates.
+a new browser tab, notifications go to the console, and there are no updates. The fake
+sign-ins and pull requests are in `shim/`, each a function `shim.js` calls; the server sends
+them and `shim.js` as one script.
 
 ```bash
 npm run preview:build
@@ -38,7 +40,8 @@ npm run preview:screenshots
 
 Takes the README's pictures (`docs/images`) from fresh demo repositories, at twice the
 size for sharp screens: each one sets up its scene (a merge conflict, a bisect, a pull
-request, …) and captures it. `-- --only blame,bisect` takes just those, and a folder after
+request, …) and captures it; the scenes are in `screenshots/`, with what they share (the
+browser, the demos, opening a window) in `screenshots/session.mjs`. `-- --only blame,bisect` takes just those, and a folder after
 `--` saves them somewhere else. The README's opening image (`hero.png`) and the social preview
 (`social-preview.png`) are made from the overview with `hero.html`, whenever the overview is
 taken (or with `--only hero`).
@@ -55,10 +58,12 @@ the mouse is, and saved as an animated WebP in `docs/release-notes/v0.6.0/`. A s
 which part of the window to show (16:10, like 720 by 450) and what happens in it, and ends
 where it started, as they loop: undone, the pointer back where it was. What can't be undone
 on screen, like a push, passes `{ fadeBack: true }` to `record`, and its end fades back to
-its start (`clips/v0.9.0.mjs`'s Sync does). `-- v0.6.0 --only <name>` records just that one. Put each
+its start (`clips/v0.9.0.mjs`'s Sync does). The browser hides its scrollbars, unless the scene
+opens its window with `{ scrollbars: true }`. `-- v0.6.0 --only <name>` records just that one. Put each
 under its item in the notes, as `![what it shows](v0.6.0/<name>.webp)` on its own indented
 line; `src/lib/whatsNew.test.ts` fails if a new thing has none, or one is over 400 KB. See
-`clips/v0.5.0.mjs` for the first ones.
+`clips/v0.5.0.mjs` for the first ones. A version with more scenes than fit in 500 lines keeps
+them in a folder of its name, as `clips/v0.24.0/` and `clips/readme/` do.
 
 The README's own moving pictures are recorded the same way, from `clips/readme.mjs`, into
 `docs/images/clips/`:
@@ -108,9 +113,15 @@ tabs, files, requests, app, work, remote, views). Each file runs in a worker pro
 and demo repositories of its own, so what one file's steps change, another's never find. Three files
 run at a time on four cores (`-- --workers 2`, or `SMOKE_WORKERS`, says how many). A file that fails
 is run once more from the start: when it passes then, its first failures are listed as flaky at the
-end, and the run passes. `-- --only history,tabs` runs just those files. The helpers every step uses
+end, and the run passes. What both tries said about their failures is printed under the file, and
+on GitHub each failed or flaky step is also an annotation on the run: `node
+tools/preview/smoke/flakes.mjs --runs 50 --branch develop` counts them over recent runs of Checks,
+worst first (it needs `gh`, signed in). `-- --only history,tabs` runs just those files. The helpers every step uses
 (`step`, `accessible`, `row`, `toast`, …) come from `smoke/session.mjs`, and a file's steps start
-on the notebook demo, opened from the start screen.
+on the notebook demo, opened from the start screen. A file that would run past 500 lines keeps its
+later steps in a folder of its own name (`smoke/steps/history/`): it calls each of those files in
+turn, with the same helpers, so they run on its window and demos as if they were still in it. What
+several of them share goes in that folder's `kit.mjs` (`smoke/steps/custom/kit.mjs`).
 
 ## Scripting the fakes
 

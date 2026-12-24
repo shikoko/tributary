@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CommitRow } from "../../api";
-import type { CanvasColors } from "../../lib/appearance";
+import type { CanvasColors } from "../../lib/applyAppearance";
 import { markRect, marksNear, scrollMarks } from "./canvases";
 
 const commit = (id: string, column: number, branches: string[] = []) =>
@@ -41,7 +41,17 @@ describe("scrollMarks", () => {
       ["selected", 2],
     ]);
     expect(marksNear(marks, 11).map((mark) => mark.kind)).toEqual(["match"]);
-    expect(marksNear(marks, 30)).toEqual([]);
+  });
+
+  it("reaches a little further for the nearest commit's marks when none is that near", () => {
+    expect(marksNear(marks, 31).map((mark) => [mark.kind, mark.index])).toEqual([
+      ["branch", 2],
+      ["selected", 2],
+    ]);
+    // Both 5px away: one commit's, not both.
+    expect(new Set(marksNear(marks, 20).map((mark) => mark.index)).size).toBe(1);
+    expect(marksNear(marks, 33)).toEqual([]);
+    expect(marksNear([], 5)).toEqual([]);
   });
 
   it("places each mark on the strip: branch tips inset, the checked-out commit full width and thicker", () => {

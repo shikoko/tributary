@@ -1,14 +1,38 @@
-import { t } from "../i18n";
-import { CUSTOM_COMMANDS, moveCommands, readCommands } from "./customCommands";
 // Moving Tributary's settings to another computer: everything kept in local storage,
 // except what only makes sense here (open tabs, places in lists, what you last saw of each
-// repository, folders, commit messages being written, notices dismissed, the accounts signed in to here). Repository settings (pins, protected and hidden branches, the issue tracker)
-// go along, and land on the repository with the same folder name there. So do custom commands
-// kept to one repository; which commands have run here (and so run without a warning) doesn't.
+// repository, folders, commit messages being written, what the Activity panel shows, notices
+// dismissed, the accounts signed in to here). Repository settings (pins, protected and hidden
+// branches, the issue tracker) go along, and so do custom commands; which commands have run
+// here (and so run without a warning) doesn't. What importing them changes is worked out in
+// app/settingsImport.
+import { t } from "../i18n";
 
-const PREFIX = "tributary.";
-/** Kept here only. */
-const LOCAL_ONLY = [/^tabs\./, /^place\./, /^seen\./, /^speed\.offered$/, /^clone\.parent$/, /^recentRepositories$/, /^commitDrafts$/, /Dismissed$/, /^accounts\.signedIn$/, /^identities\.used$/, /^customCommands\.trusted$/];
+export const PREFIX = "tributary.";
+/** Kept here only: never exported, and never taken from a file that has it. */
+const LOCAL_ONLY = [
+  /^tabs\./,
+  /^place\./,
+  /^seen\./,
+  /^speed\.offered$/,
+  /^clone\.parent$/,
+  /^recentRepositories$/,
+  /^commitDrafts$/,
+  /^history$/,
+  // A notice's own, or a repository's ("lfsNoticeDismissed:/Users/maya/feast").
+  /Dismissed(:|$)/,
+  /^accounts\.signedIn$/,
+  /^identities\.used$/,
+  /^customCommands\.trusted$/,
+  // What ran last here, and what's been shown here.
+  /^schedule\.(last|run)$/,
+  /^forks\.run$/,
+  /^whatsNew\.seen$/,
+  /^tours\.first$/,
+  /^settingsImport\./,
+];
+
+/** Whether the setting `name` (without "tributary.") only makes sense on the computer it's on. */
+export const staysHere = (name: string) => LOCAL_ONLY.some((pattern) => pattern.test(name));
 
 export interface SettingsFile {
   app: "Tributary";
@@ -26,64 +50,23 @@ export function collectSettings(storage: Storage, now = new Date()): SettingsFil
     const key = storage.key(index);
     if (!key?.startsWith(PREFIX)) continue;
     const name = key.slice(PREFIX.length);
-    if (LOCAL_ONLY.some((pattern) => pattern.test(name))) continue;
+    if (staysHere(name)) continue;
     const value = storage.getItem(key);
     if (value !== null) settings[name] = value;
   }
   return { app: "Tributary", version: 1, exported: now.toISOString(), settings };
 }
 
-/** A repository setting's key ("pins:/Users/maya/feast") as its name and folder. */
-function repoKey(key: string): { name: string; path: string } | null {
-  const at = key.indexOf(":");
-  if (at <= 0) return null;
-  const path = key.slice(at + 1);
-  return /^([a-zA-Z]:)?[\\/]/.test(path) ? { name: key.slice(0, at), path } : null;
-}
-
-const folderName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? path;
-
-/**
- * Put the settings of `file` in `storage`. Repository settings go to the repository with
- * the same folder name among `repositories` (the ones known here) when their folder isn't
- * there; those with no match are kept as they were saved.
- */
-export function applySettings(file: unknown, storage: Storage, repositories: string[]): { settings: number; repositories: number } {
-  const parsed = file as Partial<SettingsFile> | null;
-  if (!parsed || parsed.app !== "Tributary" || parsed.version !== 1 || typeof parsed.settings !== "object" || !parsed.settings) {
+/** The text of a file of settings, read back. */
+export function readSettingsText(text: string): SettingsFile {
+  let file: Partial<SettingsFile> | null = null;
+  try {
+    file = JSON.parse(text) as Partial<SettingsFile> | null;
+  } catch {
+    // Not JSON, so not one of Tributary's.
+  }
+  if (!file || file.app !== "Tributary" || file.version !== 1 || typeof file.settings !== "object" || !file.settings) {
     throw new Error(t("settingsTransfer.thatIsntAFileOfTributarys"));
   }
-  const known = new Set(repositories);
-  const byName = new Map(repositories.map((path) => [folderName(path), path]));
-  let settings = 0;
-  const moved = new Set<string>();
-  for (const [key, value] of Object.entries(parsed.settings)) {
-    if (typeof value !== "string" || LOCAL_ONLY.some((pattern) => pattern.test(key))) continue;
-    try {
-      JSON.parse(value);
-    } catch {
-      continue;
-    }
-    // Commands kept to some repositories: to the ones with the same folder names here.
-    if (key === CUSTOM_COMMANDS) {
-      const saved = readCommands(JSON.parse(value));
-      const commands = moveCommands(saved, repositories);
-      commands.forEach((command, index) => command.repositories.forEach((path, at) => path !== saved[index].repositories[at] && moved.add(path)));
-      storage.setItem(PREFIX + key, JSON.stringify(commands));
-      settings++;
-      continue;
-    }
-    const repo = repoKey(key);
-    let target = key;
-    if (repo && !known.has(repo.path)) {
-      const here = byName.get(folderName(repo.path));
-      if (here) {
-        target = `${repo.name}:${here}`;
-        moved.add(here);
-      }
-    }
-    storage.setItem(PREFIX + target, value);
-    settings++;
-  }
-  return { settings, repositories: moved.size };
+  return { app: "Tributary", version: 1, exported: typeof file.exported === "string" ? file.exported : "", settings: file.settings };
 }

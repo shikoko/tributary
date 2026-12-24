@@ -1,6 +1,7 @@
 // Calling the backend: Tauri's invoke, checked against the command list (each command's
 // arguments and result, `Commands` in generated.ts), with a failure as an AppError.
 import { invoke as tauriInvoke, type InvokeArgs, type InvokeOptions } from "@tauri-apps/api/core";
+import { phraseOf } from "../i18n";
 import type { Commands, ErrorKind, Failure } from "./generated";
 export type { Commands, ErrorKind, Failure };
 
@@ -40,10 +41,13 @@ function isFailure(value: unknown): value is Failure {
   return typeof value === "object" && value !== null && typeof (value as Failure).message === "string";
 }
 
-/** What a command (or anything else) failed with, as an AppError. */
+/**
+ * What a command (or anything else) failed with, as an AppError: in the language in use when
+ * the backend said it as a phrase.
+ */
 export function asAppError(reason: unknown): AppError {
   if (reason instanceof AppError) return reason;
-  if (isFailure(reason)) return new AppError(reason.message, reason.kind ?? null);
+  if (isFailure(reason)) return new AppError((reason.said && phraseOf(reason.said)) ?? reason.message, reason.kind ?? null);
   if (reason instanceof Error) return new AppError(reason.message);
   return new AppError(String(reason));
 }

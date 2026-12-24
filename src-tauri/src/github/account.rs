@@ -53,14 +53,10 @@ fn git() -> Result<Git> {
 
 /// Who `token` belongs to, or None if GitHub doesn't accept it.
 async fn user(token: &str) -> Result<Option<Account>> {
-    let response = api_request(
-        &client()?,
-        "https://api.github.com/user".into(),
-        Some(token),
-    )
-    .send()
-    .await
-    .map_err(|e| format!("Couldn't reach GitHub ({e})"))?;
+    let response = api_request(&client()?, crate::github::url("/user"), Some(token))
+        .send()
+        .await
+        .map_err(|e| format!("Couldn't reach GitHub ({e})"))?;
     match response.status().as_u16() {
         200..=299 => response
             .json()

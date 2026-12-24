@@ -11,6 +11,7 @@ import {
 } from "../api";
 import { relativeTime } from "../lib/format";
 import { forgeSite, requestNoun, requestNumber } from "../lib/pullRequests";
+import { SITES } from "../lib/sites";
 import { noteMergedHere } from "../lib/requestNews";
 import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
@@ -60,8 +61,8 @@ export function MergeRequestDialog({
   const [method, setMethod] = useState<MergeMethod>(methods[0] ?? "merge");
   const noun = requestNoun(details.forge);
   const number = requestNumber(details);
-  // GitLab and Forgejo summaries start as the site's own (left empty); GitHub's as the title and number.
-  const [title, setTitle] = useState(details.forge === "github" ? `${details.title} (${number})` : "");
+  // As the site starts it: GitHub's as the title and number, the others' left empty (their own).
+  const [title, setTitle] = useState(SITES[details.forge].squashTitle ? `${details.title} (${number})` : "");
   const [message, setMessage] = useState("");
   const [deleteBranch, setDeleteBranch] = useState(true);
   const [running, setRunning] = useState(false);

@@ -1,4 +1,4 @@
-import type { FileChange } from "../api";
+import type { FileChange, FileSize } from "../api";
 
 /** How many of a folder's files (all the way down) were added, changed or deleted. */
 export interface ChangeCounts {
@@ -15,6 +15,8 @@ export interface FolderRow {
   depth: number;
   open: boolean;
   counts: ChangeCounts;
+  /** How big its changed files are together, as they are now; 0 while it isn't known. */
+  bytes: number;
 }
 
 export interface FileRow {
@@ -24,6 +26,8 @@ export interface FileRow {
 }
 
 export type TreeRow = FolderRow | FileRow;
+
+export const isFolderRow = (row: TreeRow) => row.kind === "folder";
 
 interface Folder {
   name: string;
@@ -53,6 +57,13 @@ function counts(of: Folder): ChangeCounts {
   return total;
 }
 
+function bytesIn(of: Folder, sizes: ReadonlyMap<string, FileSize>): number {
+  let total = 0;
+  for (const file of of.files) total += sizes.get(file.path)?.after ?? 0;
+  for (const inner of of.folders.values()) total += bytesIn(inner, sizes);
+  return total;
+}
+
 /** A folder holding nothing but one other folder is shown as one, with the two names joined. */
 function joined(of: Folder): Folder {
   let current = of;
@@ -74,9 +85,10 @@ function nameOf(file: FileChange): string {
 /**
  * `files` as a tree, in rows: each folder (folders first, then files, each by name), then
  * what's in it, unless it's in `closed` (by its path). A chain of folders with nothing else
- * in them is one row ("Content/Props"). Files at the top have no folder.
+ * in them is one row ("Content/Props"). Files at the top have no folder. `sizes` says how big
+ * the files are, for the folders' totals.
  */
-export function fileTreeRows(files: FileChange[], closed: ReadonlySet<string> = new Set()): TreeRow[] {
+export function fileTreeRows(files: FileChange[], closed: ReadonlySet<string> = new Set(), sizes?: ReadonlyMap<string, FileSize>): TreeRow[] {
   const top = folder("", "");
   for (const file of files) {
     const path = file.path.endsWith("/") ? file.path.slice(0, -1) : file.path;
@@ -95,7 +107,7 @@ export function fileTreeRows(files: FileChange[], closed: ReadonlySet<string> = 
     for (const key of [...at.folders.keys()].sort(byName)) {
       const shown = joined(at.folders.get(key)!);
       const open = !closed.has(shown.path);
-      rows.push({ kind: "folder", path: shown.path, name: shown.name, depth, open, counts: counts(shown) });
+      rows.push({ kind: "folder", path: shown.path, name: shown.name, depth, open, counts: counts(shown), bytes: sizes ? bytesIn(shown, sizes) : 0 });
       if (open) walk(shown, depth + 1);
     }
     for (const file of [...at.files].sort((a, b) => byName(nameOf(a), nameOf(b)))) rows.push({ kind: "file", file, depth });

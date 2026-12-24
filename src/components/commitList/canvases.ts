@@ -1,13 +1,14 @@
 import { useLayoutEffect, type RefObject } from "react";
 import type { CommitRow } from "../../api";
 import { laneColor } from "../../lib/colors";
-import type { CanvasColors, CurveStyle } from "../../lib/appearance";
+import type { CurveStyle } from "../../lib/appearance";
+import type { CanvasColors } from "../../lib/applyAppearance";
 import type { GraphColours } from "../../lib/branchColours";
 import type { Slot } from "../../lib/days";
 import type { Lane } from "../../lib/lanes";
 import { canvasScale } from "../../lib/platform";
 import { paintGraph } from "../graphPainter";
-import { DENSE_ROW_HEIGHT, GRAPH_PADDING, nodeAvatarSize } from "./layout";
+import { GRAPH_PADDING, nodeAvatarSize } from "./layout";
 
 /**
  * Size a canvas for `ratio` of its pixels to a CSS pixel (the screen's pixel density unless
@@ -35,6 +36,8 @@ interface GraphInput {
   last: number;
   width: number;
   rowHeight: number;
+  /** Compact rows, whose pictures are smaller. */
+  dense: boolean;
   headId: string | null;
   selectedId: string | null;
   focusIds: Set<string> | null;
@@ -51,7 +54,7 @@ interface GraphInput {
 
 /** Draw the graph for the rendered rows. */
 export function useGraphCanvas(canvas: RefObject<HTMLCanvasElement | null>, input: GraphInput) {
-  const { commits, slots, first, last, width, rowHeight, headId, selectedId, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes } = input;
+  const { commits, slots, first, last, width, rowHeight, dense, headId, selectedId, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes } = input;
   useLayoutEffect(() => {
     if (!canvas.current) return;
     // Finer than the screen below 200%, for smooth curves (see canvasScale).
@@ -72,11 +75,11 @@ export function useGraphCanvas(canvas: RefObject<HTMLCanvasElement | null>, inpu
       colours: graphColours,
       curves,
       avatars,
-      pictureSize: nodeAvatarSize(rowHeight === DENSE_ROW_HEIGHT),
+      pictureSize: nodeAvatarSize(dense),
       litLanes,
       blurScale: scale / (window.devicePixelRatio || 1),
     });
-  }, [canvas, commits, slots, first, last, width, headId, selectedId, rowHeight, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes]);
+  }, [canvas, commits, slots, first, last, width, headId, selectedId, rowHeight, dense, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes]);
 }
 
 /** A mark next to the scrollbar. */
@@ -129,10 +132,18 @@ export function scrollMarks(input: MarkInput): ScrollMark[] {
 
 /** How close to a mark the pointer has to be to point at it, in pixels. */
 const NEAR = 4;
+/** How close when no mark is that near: marks are 2 pixels tall, which is little to hit. */
+export const REACH = 7;
 
-/** The marks the pointer is on, at `y` down the strip, nearest first. */
+/**
+ * The marks the pointer is on, at `y` down the strip, nearest first: those within a few
+ * pixels, or else the nearest commit's a little further away.
+ */
 export function marksNear(marks: ScrollMark[], y: number): ScrollMark[] {
-  return marks.filter((mark) => Math.abs(mark.y - y) <= NEAR).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y));
+  const away = (mark: ScrollMark) => Math.abs(mark.y - y);
+  const reached = marks.filter((mark) => away(mark) <= REACH).sort((a, b) => away(a) - away(b));
+  const near = reached.filter((mark) => away(mark) <= NEAR);
+  return near.length > 0 ? near : reached.filter((mark) => mark.index === reached[0].index);
 }
 
 /** How thick each kind of mark is, and how far in from the strip's edges. */

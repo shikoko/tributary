@@ -1,16 +1,18 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { commitDetails, commitTemplate, pushedTo, type Action, type LargeFile, type NameProblem, type RepoSnapshot } from "../../api";
 import { OpenRepositoryContext } from "../../app/OpenRepository";
 import { branchIssueKey, branchNameFromSummary, fromTemplate, useIssueTracker, withIssueKey } from "../../lib/issues";
 import { describeMeta, type MetaWarning } from "../../lib/unityMeta";
+import { countConflicts } from "../../lib/conflictedFiles";
 import { baseName } from "../../lib/paths";
 import { modKey } from "../../lib/platform";
-import { ContextMenu, type MenuItem } from "../ContextMenu";
-import { BranchIcon, ChevronDownIcon, PencilIcon, WarningIcon } from "../Icons";
+import { ContextMenu } from "../ContextMenu";
+import { BranchIcon, ChevronDownIcon, ShieldIcon } from "../Icons";
 import { Button } from "../ui/Button";
 import { useAiMessage } from "./AiMessage";
 import { t } from "../../i18n";
-import { tx } from "../../i18n/rich";
+import { whileCurrent } from "../../lib/whileCurrent";
+import { AmendNote, CommitLabel, commitChoices } from "./CommitButton";
 
 export interface CommitDraft {
   summary: string;
@@ -105,14 +107,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
   const wantPushed = (menu !== null || draft.amend) && head !== null && !editing;
   useEffect(() => {
     if (!wantPushed || !head) return;
-    let live = true;
-    pushedTo(snapshot.path, head).then(
-      (to) => live && setPushed({ id: head, to }),
-      () => live && setPushed(null),
-    );
-    return () => {
-      live = false;
-    };
+    return whileCurrent(pushedTo(snapshot.path, head), (to) => setPushed({ id: head, to }), () => setPushed(null));
     // Asked again when a push or a fetch may have changed the answer.
   }, [wantPushed, snapshot.path, head, snapshot.upstream?.commit, snapshot.lastFetched]);
   const lastPushedTo = pushed !== null && pushed.id === head ? pushed.to : undefined;
@@ -175,12 +170,17 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.amend]);
 
+  // git refuses to commit while a file has conflicts. A merge can be committed with nothing
+  // staged: every conflict fixed by keeping what was there.
+  const { total: conflicts, left: conflictsLeft } = countConflicts(snapshot.worktree);
+  const merged = snapshot.operation?.kind === "merge" && conflicts > 0 && conflictsLeft === 0;
   const canCommit =
     !busy &&
     !committing &&
+    conflictsLeft === 0 &&
     draft.summary.trim() !== "" &&
     !untouched &&
-    (stagedCount > 0 || draft.amend) &&
+    (stagedCount > 0 || draft.amend || merged) &&
     !snapshot.bare &&
     target !== "";
   const summary = withKey && !draft.amend && !editing ? withIssueKey(draft.summary.trim(), issueKey) : draft.summary.trim();
@@ -351,7 +351,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
       )}
       {protectedHead && protectedHead === branch && newBranch === null && canBranch && (
         <div className="commit-protected">
-          <WarningIcon size={12} />
+          <ShieldIcon size={13} />
           <span>{t("commitBox.branchIsProtected", { branch })}</span>
           <Button kind="link" onClick={toNewBranch}>
             {t("commitBox.commitToANewBranch")}
@@ -384,7 +384,9 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
             onClick={() => commit()}
             disabled={!canCommit}
             title={
-              stagedCount === 0 && !draft.amend
+              conflictsLeft > 0
+                ? t("commitBox.filesStillHaveConflicts", { count: conflictsLeft })
+                : stagedCount === 0 && !draft.amend && !merged
                 ? t("commitBox.stageTheFilesYouWantTo")
                 : untouched
                   ? t("commitBox.fillInTheTemplateFirst")
@@ -396,15 +398,17 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
             }
           >
             <CommitLabel
-              key={`${target ?? branch}-${draft.amend}-${committing}`}
+              key={`${target ?? branch}-${draft.amend}-${committing}-${conflictsLeft > 0}`}
               start={
                 committing
                   ? t("commitBox.committing")
+                  : conflictsLeft > 0
+                    ? t("commitBox.fixTheConflictsFirst")
                   : draft.amend
                     ? t("commitBox.amendCommit")
-                    : t("commitBox.commitValue", { value: stagedCount > 0 ? t("count.file", { count: stagedCount }) : "" }).trim()
+                    : merged ? t("operationBar.commitMerge") : t("commitBox.commitValue", { value: stagedCount > 0 ? t("count.file", { count: stagedCount }) : "" }).trim()
               }
-              branch={committing || draft.amend ? null : target !== null ? target || "a new branch" : branch}
+              branch={committing || draft.amend || merged || conflictsLeft > 0 ? null : target !== null ? target || "a new branch" : branch}
             />
           </Button>
           <Button
@@ -415,7 +419,7 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
               const box = menuButton.current?.getBoundingClientRect();
               if (box) setMenu({ x: box.right - 260, y: box.bottom + 2, above: box.top - 2 });
             }}
-            disabled={busy || committing || snapshot.bare}
+            disabled={busy || committing || snapshot.bare || conflictsLeft > 0}
             title={t("commitBox.whereToCommit")}
             aria-label={t("commitBox.whereToCommit")}
             aria-haspopup="menu"
@@ -445,109 +449,5 @@ export function CommitBox({ snapshot, draft, onDraft, stagedCount, largeStaged, 
         />
       )}
     </div>
-  );
-}
-
-/**
- * The Commit button's menu: where the commit goes (the branch you're on, or a new branch),
- * or into the last commit instead. `pushed`: the remote branch that already has the last
- * commit, when one does.
- */
-export function commitChoices(
-  state: { branch: string | null; newBranch: boolean; amend: boolean; canBranch: boolean; canAmend: boolean; pushed?: string | null },
-  on: { here: () => void; newBranch: () => void; amend: () => void },
-): MenuItem[] {
-  const { branch, pushed } = state;
-  return [
-    {
-      label: branch ? t("commitBox.commitToBranch", { branch }) : t("commitBox.commitHereWithoutABranch"),
-      detail: branch ? t("commitBox.theBranchYoureOn") : undefined,
-      checked: !state.newBranch && !state.amend,
-      onSelect: on.here,
-    },
-    {
-      label: t("commitBox.commitToANewBranch2"),
-      detail: branch ? t("commitBox.yourChangesMoveToItBranch", { branch }) : t("commitBox.yourChangesMoveToIt"),
-      checked: state.newBranch && !state.amend,
-      disabled: !state.canBranch,
-      onSelect: on.newBranch,
-    },
-    {
-      label: t("commitBox.amendTheLastCommit"),
-      detail: pushed ? <span className="bad">{t("commitBox.alreadyPushedToRemote", { remote: pushed })}</span> : t("commitBox.addTheseChangesToTheLastCommit"),
-      checked: state.amend,
-      disabled: !state.canAmend,
-      separated: true,
-      onSelect: on.amend,
-    },
-  ];
-}
-
-/**
- * Above the Commit button while amending: says so, with Cancel to make a new commit instead,
- * and warns when the commit is already on a remote (`pushed`), as it then needs a force push.
- */
-export function AmendNote({ pushed, onCancel }: { pushed: string | null | undefined; onCancel: () => void }) {
-  return (
-    <div className={`commit-amend${pushed ? " pushed" : ""}`} role="status">
-      <span className="commit-amend-title">
-        {pushed ? <WarningIcon size={13} /> : <PencilIcon size={13} />}
-        <span className="commit-amend-words">{t("commitBox.amendingTheLastCommit")}</span>
-        <Button kind="link" onClick={onCancel} title={t("commitBox.makeANewCommitInstead")}>
-          {t("common.cancel")}
-        </Button>
-      </span>
-      <span className="commit-amend-hint">{pushed ? t("commitBox.itsAlreadyPushedToRemote", { remote: pushed }) : t("commitBox.yourStagedChangesGoIntoIt")}</span>
-    </div>
-  );
-}
-
-/**
- * The Commit button's words, with the branch the commit goes to. When there isn't room for
- * all of its name, the folders go first, as on the history's labels: "…/welcome-tour", not
- * "feature/welc…". The button's tooltip has the whole name.
- */
-export function CommitLabel({ start, branch }: { start: string; branch: string | null }) {
-  const element = useRef<HTMLSpanElement>(null);
-  const [short, setShort] = useState(false);
-  const [measured, setMeasured] = useState(0);
-  // Shown in full, does it fit? Checked before it's painted.
-  useLayoutEffect(() => {
-    const span = element.current;
-    if (span && !short && span.scrollWidth > span.clientWidth + 1) setShort(true);
-  }, [short, measured]);
-  // The panel resized: try the whole name again.
-  useEffect(() => {
-    const box = element.current?.closest(".commit-box");
-    if (!box) return;
-    let width = box.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (box.clientWidth === width) return;
-      width = box.clientWidth;
-      setShort(false);
-      setMeasured((count) => count + 1);
-    });
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, []);
-  const slash = branch?.lastIndexOf("/") ?? -1;
-  return (
-    <span ref={element} className="button-label">
-      {start}
-      {branch && (
-        <>
-          {tx("commitBox.toPart", { part: <span className="commit-branch">
-            {short && slash > 0 && slash < branch.length - 1 ? (
-              <>
-                <span className="commit-branch-folder">…/</span>
-                {branch.slice(slash + 1)}
-              </>
-            ) : (
-              branch
-            )}
-          </span> })}
-        </>
-      )}
-    </span>
   );
 }

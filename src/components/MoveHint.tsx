@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { BranchMove } from "../api";
 import { checkMove, describeKeep, describeMove, describePush } from "../lib/branchMoves";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /**
  * A menu item's second line about moving `branch` to commit `to`, worked out by git: how far
@@ -12,13 +13,7 @@ import { t } from "../i18n";
 export function MoveHint({ repo, branch, to, at, kind }: { repo: string; branch: string; to: string; at: string; kind: "move" | "push" | "keep" }) {
   const [check, setCheck] = useState<BranchMove | null | "failed">(null);
   useEffect(() => {
-    let current = true;
-    checkMove(repo, branch, to, at)
-      .then((found) => current && setCheck(found))
-      .catch(() => current && setCheck("failed"));
-    return () => {
-      current = false;
-    };
+    return whileCurrent(checkMove(repo, branch, to, at), (found) => setCheck(found), () => setCheck("failed"));
   }, [repo, branch, to, at]);
   if (check === null) return <span>{t("branchMoves.checking")}</span>;
   const said = check === "failed" ? null : kind === "move" ? describeMove(check) : kind === "push" ? (check.push ? describePush(check.push) : null) : describeKeep(check, branch);

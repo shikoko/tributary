@@ -14,13 +14,17 @@ use crate::git::Credential;
 use crate::github::{CheckState, Forge, PullRequest};
 use crate::links::Host;
 use crate::requests::error_message;
+use crate::said::said;
 
 pub mod account;
+pub(crate) mod actions;
 pub(crate) mod ci;
+pub(crate) mod files;
 pub(crate) mod forks;
 pub(crate) mod issues;
 pub(crate) mod pulls;
 pub(crate) mod servers;
+pub(crate) mod site;
 
 /// Codeberg's server: the best-known Forgejo one.
 pub(crate) const CODEBERG: &str = "codeberg.org";
@@ -174,6 +178,9 @@ pub(crate) async fn get_json<T: serde::de::DeserializeOwned>(
     answer.json().await.ok()
 }
 
+/// How a server's answer starts when what was asked for isn't there, or isn't shown to you.
+const NOT_FOUND: &str = "The target couldn't be found";
+
 /// Send `body` to the API with `method`, signed in, and read the answer, or say what went
 /// wrong while trying `doing` (like "merge it").
 pub(crate) async fn send(
@@ -199,15 +206,20 @@ pub(crate) async fn send(
         return Ok(answer);
     }
     let site = repo.site();
-    let message = error_message(&answer)
-        .filter(|message| !message.trim().is_empty())
-        .unwrap_or_else(|| status.to_string());
+    let said = error_message(&answer).filter(|message| !message.trim().is_empty());
+    // A 404 for what isn't there, or isn't shown to you, always says the same; one for a
+    // person or a team it doesn't know names them.
+    let names_whats_missing = status == reqwest::StatusCode::NOT_FOUND
+        && said
+            .as_ref()
+            .is_some_and(|message| !message.starts_with(NOT_FOUND));
+    let message = said.unwrap_or_else(|| status.to_string());
     Err(match status.as_u16() {
         401 => format!(
             "{site} didn't accept the sign-in git keeps for it: sign in again (Settings, Accounts)."
         )
         .into(),
-        403 | 404 => format!(
+        403 | 404 if !names_whats_missing => format!(
             "{site} didn't let you {doing} ({message}). The token may not be allowed to write here."
         )
         .into(),
@@ -217,10 +229,7 @@ pub(crate) async fn send(
 
 /// The sign-in, or what to do without one: writing anything needs it.
 pub(crate) fn needs_sign_in(repo: &Repo, sign_in: Option<Credential>) -> Result<Credential> {
-    sign_in.ok_or_else(|| {
-        let site = repo.site();
-        format!("Sign in to {site} first (Settings, Accounts), or open it on {site}.").into()
-    })
+    sign_in.ok_or_else(|| said!("failed.signInToSiteOrOpenItThere", site = repo.site()).into())
 }
 
 /// The sign-in git uses for the server in the repository at `path`, if any (see
@@ -229,7 +238,7 @@ pub(crate) fn stored_sign_in(path: &Path, repo: &Repo) -> Option<Credential> {
     crate::accounts::repo_sign_in(path, &repo.remote, &repo.host)
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct RawUser {
     pub(crate) login: String,
 }

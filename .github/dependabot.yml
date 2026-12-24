@@ -55,10 +55,16 @@ updates:
       # Remove this once Tauri moves to a newer one.
       - dependency-name: windows
         update-types: ["version-update:semver-major"]
+      # The same goes for the window's web view (web_content.rs).
+      - dependency-name: webview2-com
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
-  # The actions the workflows use (actions/checkout and the like).
+  # The actions the workflows use (actions/checkout and the like), and the ones the local
+  # SignPath action uses, which Dependabot only finds when its folder is named. Actions that
+  # aren't GitHub's own are pinned to a commit, with their version in a comment: Dependabot
+  # raises both.
   - package-ecosystem: github-actions
-    directory: /
+    directories: [/, /.github/actions/signpath]
     schedule:
       interval: weekly
       day: monday

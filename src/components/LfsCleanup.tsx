@@ -5,18 +5,13 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { tx } from "../i18n/rich";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** How much space the repository's Git LFS files take here; null while looking, or without LFS. */
 function useLfsStorage(repoPath: string): LfsStorage | null | undefined {
   const [storage, setStorage] = useState<LfsStorage | null | undefined>(undefined);
   useEffect(() => {
-    let live = true;
-    lfsStorage(repoPath)
-      .then((found) => live && setStorage(found))
-      .catch(() => live && setStorage(null));
-    return () => {
-      live = false;
-    };
+    return whileCurrent(lfsStorage(repoPath), (found) => setStorage(found), () => setStorage(null));
   }, [repoPath]);
   return storage;
 }

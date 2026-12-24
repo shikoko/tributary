@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fileChecks, type FileChecks, type Lock, type RepoSnapshot } from "../api";
+import { whileCurrent } from "../lib/whileCurrent";
 
 /** The changed files that are big and not in Git LFS, and those that are lockable. */
 export function useFileChecks(snapshot: RepoSnapshot | null, largeFileMB: number): FileChecks | null {
@@ -27,13 +28,11 @@ export function useFileChecks(snapshot: RepoSnapshot | null, largeFileMB: number
       setChecks(null);
       return;
     }
-    let live = true;
-    fileChecks(repoPath, changedFiles, Math.max(1, largeFileMB) * 1_000_000, deletedFiles)
-      .then((found) => live && setChecks(found))
-      .catch(() => live && setChecks(null));
-    return () => {
-      live = false;
-    };
+    return whileCurrent(
+      fileChecks(repoPath, changedFiles, Math.max(1, largeFileMB) * 1_000_000, deletedFiles),
+      (found) => setChecks(found),
+      () => setChecks(null),
+    );
     // The signature stands for the list of files.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoPath, signature, largeFileMB]);

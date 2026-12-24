@@ -10,7 +10,8 @@
 //                  number), their comments from conversations (by number), and the new
 //                  pull request dialog from newRequest; commenting, reviewing and merging
 //                  change those
-//   update         an update to offer, like { version: "0.2.0", notes: "…", date: null }
+//   update         an update to offer, like { version: "0.2.0", notes: "…", date: null };
+//                  with portable (its .zip's address), as the portable version is offered it
 //   updatedBy      how this copy gets new versions (an UpdatedBy): "itself", unless it's
 //                  "dnf", "dnfWithoutRepository" or "nothing", as About Tributary shows them
 //   github         a stand-in GitHub sign-in, like { account: null, browserSignIn: true },
@@ -30,6 +31,7 @@
 //                  WslRepository, like { distro: "Debian", path: "/home/sam/notebook",
 //                  git: "2.47.3" }), as if they were there
 // and read what happened from it afterwards: opened (links and revealed files), notified.
+/* global shimAccounts, shimRequests */
 (() => {
   const preview = (window.__PREVIEW__ = {
     pick: undefined,
@@ -116,290 +118,11 @@
       }, 100);
     });
 
-  /** Any token but "bad" signs in, as a made-up user, after a moment. */
-  // Signed in already: the token is another account's (Maya's work one), which joins `others`.
-  const fakeSignIn = (token) =>
-    new Promise((resolve, reject) =>
-      setTimeout(() => {
-        if (token === "bad") return reject("GitHub didn't accept that token. Check that it was copied whole and hasn't expired.");
-        if (preview.github.account && preview.github.account.login !== "maya-acme") {
-          const work = { login: "maya-acme", name: "Maya Chen" };
-          preview.github.others = { ...preview.github.others, [work.login]: work };
-          return resolve(work);
-        }
-        preview.github.account = { login: "maya-chen", name: "Maya Chen" };
-        resolve(preview.github.account);
-      }, 400),
-    );
-  /** One of your GitHub accounts, when faked: `login`'s (one of `others`), else the default one. */
-  const fakeGitHubAccount = (login) => (login && login !== preview.github.account?.login ? (preview.github.others?.[login] ?? null) : (preview.github.account ?? null));
-  /** Signing out of one: when it's the default, another becomes it. */
-  const fakeGitHubSignOut = (login) => {
-    const others = { ...preview.github.others };
-    if (!login || login === preview.github.account?.login) {
-      const [next] = Object.keys(others);
-      preview.github.account = next ? others[next] : null;
-      if (next) delete others[next];
-    } else delete others[login];
-    preview.github.others = others;
-    return null;
-  };
-  /** The account a repository signs in as, when faked (`repoAccount`: a RepoAccount, with `access` by user). */
-  const fakeRepoAccount = () => {
-    const { access: _access, chosen: _chosen, ...account } = preview.repoAccount;
-    return structuredClone(account);
-  };
+  // Signing in to each site, and your forks there (shim/accounts.js).
+  const { fakeBitbucketSignIn, fakeForgejoSignIn, fakeForkStatus, fakeForks, fakeGitHubAccount, fakeGitHubSignOut, fakeGitLabSignIn, fakeRepoAccount, fakeSignIn, fakeSyncFork } = shimAccounts({ preview, server });
 
-  /** Your forks, when faked: one by its name, its comparison, and syncing it (which changes it). */
-  const allFakeForks = () => [...(preview.github?.forks ?? []), ...(preview.gitlab?.forks ?? []), ...(preview.forgejo?.forks ?? []), ...(preview.bitbucket?.forks ?? [])];
-  const fakeFork = (fork) => allFakeForks().find((each) => each.fork.server === fork.server && each.fork.owner === fork.owner && each.fork.name === fork.name);
-  /** Your forks on each server, as the backend lists them: GitHub, your GitLab server, your Forgejo ones, then Bitbucket. */
-  const fakeForks = ({ gitlab, forgejo }) => {
-    const on = (forge, server, site, signedIn, entries) => ({
-      forge,
-      server,
-      site,
-      signedIn,
-      forks: signedIn ? (entries ?? []).filter((each) => each.fork.server === server).map((each) => structuredClone(each.fork)) : [],
-      error: null,
-    });
-    return {
-      servers: [
-        on("gitHub", "github.com", "GitHub", Boolean(preview.github.account), preview.github.forks),
-        on("gitLab", gitlab, "GitLab", Boolean(preview.gitlab?.account), preview.gitlab?.forks),
-        ...forgejo.map((host) => on("forgejo", host, forgejoName(host), Boolean(preview.forgejo?.accounts?.[host]), preview.forgejo?.forks)),
-        on("bitbucket", "bitbucket.org", "Bitbucket", Boolean(preview.bitbucket?.account), preview.bitbucket?.forks),
-      ],
-    };
-  };
-  const fakeForkStatus = (fork) =>
-    new Promise((resolve, reject) =>
-      setTimeout(() => {
-        const entry = fakeFork(fork);
-        if (!entry) return reject(`${fork.site} didn't compare it with ${fork.parent.owner}/${fork.parent.name} (Not Found).`);
-        resolve(structuredClone(entry.status));
-      }, 150),
-    );
-  const fakeSyncFork = (fork) =>
-    new Promise((resolve) =>
-      setTimeout(() => {
-        const entry = fakeFork(fork);
-        (preview.syncedForks ??= []).push(fork.server === "github.com" ? `${fork.owner}/${fork.name}` : `${fork.server}/${fork.owner}/${fork.name}`);
-        const merges = fork.forge === "gitHub";
-        const outcome = entry.sync ?? (entry.status.new === 0 ? "upToDate" : entry.status.own > 0 ? (merges ? "merged" : "refused") : "fastForward");
-        if (outcome === "fastForward" || outcome === "merged") entry.status = { new: 0, own: entry.status.own + (outcome === "merged" ? 1 : 0), commits: [] };
-        const message =
-          outcome === "conflict"
-            ? "There are merge conflicts"
-            : outcome === "refused"
-              ? `It has commits of its own, so it can't move straight on to the original's, and ${fork.site} can't merge them by itself. Merge ${fork.parent.owner}/${fork.parent.name} into it in a clone.`
-              : fork.syncBy === "git"
-                ? `Pushed ${fork.parent.owner}/${fork.parent.name}'s ${fork.parent.branch} to ${fork.branch}.`
-                : `Successfully fetched and ${outcome === "merged" ? "merged" : "fast-forwarded"} from upstream ${fork.parent.owner}:${fork.parent.branch}.`;
-        resolve({ outcome, message });
-      }, 400),
-    );
-
-  /** The same for GitLab. */
-  const fakeGitLabSignIn = (token) =>
-    new Promise((resolve, reject) =>
-      setTimeout(() => {
-        if (token === "bad") return reject("GitLab didn't accept that token. Check that it was copied whole and hasn't expired.");
-        preview.gitlab.account = { username: "maya.chen", name: "Maya Chen" };
-        resolve(preview.gitlab.account);
-      }, 400),
-    );
-
-  /**
-   * Forgejo servers, when they're faked: preview.forgejo is { accounts: { host: account },
-   * repos: { host: [AccountRepo] } }. The token "bad" isn't accepted, and a server named
-   * like "nothing.example" doesn't run Forgejo.
-   */
-  const forgejoName = (host) => (host === "codeberg.org" ? "Codeberg" : host);
-  const fakeForgejoSignIn = ({ host, token }) =>
-    new Promise((resolve, reject) =>
-      setTimeout(() => {
-        if (host.startsWith("nothing.")) return reject(`${host} doesn't answer as a Forgejo server does: check its name.`);
-        if (token === "bad") return reject(`${forgejoName(host)} didn't accept that token. Check that it was copied whole and hasn't expired.`);
-        const account = { username: "maya", name: "Maya Chen" };
-        (preview.forgejo.accounts ??= {})[host] = account;
-        (preview.forgejoSignIns ??= []).push(host);
-        resolve(account);
-      }, 400),
-    );
-
-  /** Bitbucket, when it's faked: an email and any token but "bad" sign in, as a made-up user. */
-  const fakeBitbucketSignIn = ({ email, token }) =>
-    new Promise((resolve, reject) =>
-      setTimeout(() => {
-        if (token === "bad")
-          return reject(
-            "Bitbucket didn't accept that email and token. Check that the email is your Atlassian account's, and that the token was copied whole, is for Bitbucket, and hasn't expired.",
-          );
-        const gitNote = token.endsWith("-gcm")
-          ? "Git Credential Manager didn't keep the token for git: it checks Bitbucket sign-ins in a way API tokens don't pass. Run git config --global credential.bitbucketValidateStoredCredentials false, then sign in again."
-          : null;
-        preview.bitbucket.account = { username: "maya-chen", name: "Maya Chen", email: email.trim(), picture: null, gitNote };
-        resolve(preview.bitbucket.account);
-      }, 400),
-    );
-
-  /** Pull requests, when they're faked: their details, and opening new ones. */
-  const faking = () => preview.pullRequests !== undefined;
-  const fakeDetails = ({ path, number }) => {
-    const known = preview.pullRequestDetails?.[number];
-    if (known) return withCommits(path, structuredClone(known));
-    const pr = (preview.pullRequests || []).find((each) => each.number === number);
-    if (!pr) return Promise.reject(`GitHub didn't show pull request #${number}: it isn't there.`);
-    return {
-      number,
-      title: pr.title,
-      url: pr.url,
-      body: "",
-      author: pr.author,
-      state: pr.draft ? "draft" : "open",
-      base: "main",
-      branch: pr.branch,
-      created: new Date().toISOString(),
-      additions: null,
-      deletions: null,
-      files: null,
-      comments: 0,
-      mergeable: pr.draft ? null : "checking",
-      reviews: [],
-      checks: [],
-      forge: pr.forge || "github",
-    };
-  };
-  /**
-   * A faked request's two commits, when the script didn't give them: as its site would say
-   * them, the branch it goes into and its own branch, on its remote, as they are here. The
-   * app reads its files from them.
-   */
-  const withCommits = async (path, details) => {
-    if (details.baseSha && details.headSha) return details;
-    const remote = (preview.pullRequests || []).find((pr) => pr.number === details.number)?.remote ?? "origin";
-    const find = (name) => server("find_commit", { path, query: `${remote}/${name}` }).catch(() => null);
-    const [baseSha, headSha] = await Promise.all([details.baseSha ?? find(details.base), details.headSha ?? find(details.branch)]);
-    return { ...details, baseSha, headSha };
-  };
-  /** A request's conversation, made up when the script didn't give one. */
-  const conversationOf = (number) => {
-    preview.conversations = preview.conversations || {};
-    preview.conversations[number] = preview.conversations[number] || { comments: [], you: "maya-chen", mergeMethods: ["merge", "squash", "rebase"], canRequestChanges: true, tasks: [] };
-    return preview.conversations[number];
-  };
-  const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 300));
-
-  // Why the demo's audio loudness check failed: its job's steps, and the end of its log.
-  const DEMO_CHECK_LOG = {
-    steps: [
-      { name: "Set up job", state: "success", startedAt: null, finishedAt: null },
-      { name: "Check out", state: "success", startedAt: null, finishedAt: null },
-      { name: "Install ffmpeg", state: "success", startedAt: null, finishedAt: null },
-      { name: "Check loudness", state: "failure", startedAt: null, finishedAt: null },
-      { name: "Post Check out", state: null, startedAt: null, finishedAt: null },
-    ],
-    step: "Check loudness",
-    lines: [
-      ["command", "Run python tools/check_loudness.py --max -14"],
-      ["plain", "Checking 214 sound files in Content/Audio"],
-      ["plain", "  ok        Tavern/fire_crackle.wav      -18.2 LUFS"],
-      ["plain", "  ok        Tavern/door_creak.wav        -16.9 LUFS"],
-      ["plain", "  TOO LOUD  Tavern/door_slam.wav          -9.4 LUFS"],
-      ["plain", "  TOO LOUD  Music/tavern_theme.ogg       -11.8 LUFS"],
-      ["warning", "warning: Music/tavern_theme.ogg has no loudness tag"],
-      ["plain", "212 of 214 files are at -14 LUFS or quieter"],
-      ["error", "2 files are louder than -14 LUFS"],
-      ["error", "Process completed with exit code 1."],
-    ].map(([kind, text]) => ({ kind, text })),
-    cut: true,
-    missing: null,
-    canRerun: true,
-  };
-  const say = (number, body, more = {}) => {
-    const conversation = conversationOf(number);
-    const id = `fake${conversation.comments.length + 1}`;
-    conversation.comments.push({ id, author: conversation.you, body, created: new Date().toISOString(), review: null, path: null, line: null, side: null, outdated: false, hunk: null, thread: null, reply: false, ...more });
-  };
-  const fakeComment = ({ number, body, thread }) => {
-    if (thread) {
-      // After the thread's last comment.
-      const comments = conversationOf(number).comments;
-      const at = comments.map((comment) => comment.thread).lastIndexOf(thread) + 1;
-      // On the line its thread is on, as GitHub says a reply is.
-      const first = comments.find((comment) => comment.thread === thread);
-      const where = { path: first?.path ?? null, line: first?.line ?? null, side: first?.side ?? null, outdated: first?.outdated ?? false };
-      comments.splice(at, 0, { id: `fake${comments.length + 1}`, author: conversationOf(number).you, body, created: new Date().toISOString(), review: null, ...where, hunk: null, thread, reply: true });
-    } else say(number, body);
-    return later(thread ? "Replied" : "Commented");
-  };
-  /** A task ticked off, or not done again, by you. */
-  const fakeSetTask = ({ number, task, done }) => {
-    const found = conversationOf(number).tasks.find((each) => each.id === task);
-    if (!found) return Promise.reject("Bitbucket couldn't tick the task off: it isn't there, or you can't see it.");
-    Object.assign(found, { done, doneBy: done ? "Maya Chen" : null });
-    return later(structuredClone(found));
-  };
-  const fakeReview = ({ number, verdict, body }) => {
-    const state = { approve: "approved", requestChanges: "changesRequested", comment: "commented" }[verdict];
-    say(number, body, { review: state });
-    const details = preview.pullRequestDetails?.[number];
-    if (details) {
-      const you = conversationOf(number).you;
-      details.reviews = [...details.reviews.filter((review) => review.author !== you), { author: you, state }];
-    }
-    return later({ approve: `Approved #${number}`, requestChanges: `Asked for changes to #${number}`, comment: `Reviewed #${number}` }[verdict]);
-  };
-  const fakeChange = ({ number, change }) => {
-    const details = preview.pullRequestDetails?.[number];
-    if (change.kind === "draft") {
-      if (details) details.state = change.draft ? "draft" : "open";
-      return later(change.draft ? `#${number} is a draft again` : `#${number} is ready for review`);
-    }
-    if (change.kind === "autoMerge") {
-      if (details) details.autoMerge = change.on;
-      return later(change.on ? `#${number} merges by itself once its checks pass` : `#${number} won't merge by itself`);
-    }
-    if (details) details.reviews = [...details.reviews, ...change.reviewers.map((name) => ({ author: name.replace(/^@/, ""), state: "requested" }))];
-    return later(`Asked ${change.reviewers.join(", ")} to review #${number}`);
-  };
-  const fakeMerge = ({ number, options }) => {
-    const details = preview.pullRequestDetails?.[number];
-    if (details) Object.assign(details, { state: "merged", mergeable: null });
-    preview.merged = { number, ...options };
-    return later(`Merged #${number}${options.deleteBranch && details ? ` and deleted ${details.branch}` : ""}`);
-  };
-  const fakeCreate = ({ request }) =>
-    new Promise((resolve, reject) =>
-      setTimeout(() => {
-        const list = preview.pullRequests || [];
-        if (list.some((pr) => pr.branch === request.branch)) return reject(`GitHub didn't open it: A pull request already exists for example:${request.branch}.`);
-        const number = Math.max(14, ...list.map((pr) => pr.number)) + 1;
-        const pr = { number, title: request.title, url: `https://github.com/example/feast/pull/${number}`, remote: "origin", branch: request.branch, draft: request.draft, author: "maya-chen", checks: null, forge: "github" };
-        preview.pullRequests = [...list, pr];
-        preview.created = request;
-        resolve(pr);
-      }, 300),
-    );
-  // Opening a pull request: steered by newRequest (a NewRequestInfo's fields), and its into
-  // ({ "<branch>": a RequestChanges' fields }) for what it brings into another branch picked.
-  const fakeRequestInfo = ({ branch }) => {
-    const { into, ...info } = preview.newRequest || {};
-    return {
-      forge: "github",
-      remote: "origin",
-      bases: ["main"],
-      base: "main",
-      signedIn: true,
-      onRemote: true,
-      unpushed: 0,
-      commits: [{ summary: `Work on ${branch}`, body: "" }],
-      owners: [],
-      ...info,
-    };
-  };
-  const fakeRequestChanges = ({ base }) => ({ unpushed: 0, commits: [], owners: [], ...(preview.newRequest?.into?.[base] || {}) });
+  // Pull requests, when they're faked (shim/requests.js).
+  const { DEMO_CHECK_LOG, conversationOf, fakeChange, fakeComment, fakeCreate, fakeDetails, fakeMerge, fakeRequestChanges, fakeRequestInfo, fakeReview, fakeSetTask, faking } = shimRequests({ preview, server });
 
   /** Commands that don't need the server, by name. */
   const local = {
@@ -439,6 +162,12 @@
       document.documentElement.style.zoom = String(value);
       return null;
     },
+    // Loaded again after its page's process stopped, once, when a step sets this and reloads.
+    take_loaded_again: () => {
+      const again = sessionStorage.getItem("preview.loadedAgain") !== null;
+      sessionStorage.removeItem("preview.loadedAgain");
+      return again;
+    },
     check_for_update: () => (preview.update ? { ...preview.update, ready: Boolean(preview.downloaded) } : null),
     updated_by: () => preview.updatedBy,
     download_update: downloadUpdate,
@@ -451,12 +180,15 @@
     my_issues: (args) => (preview.issues ? preview.issues.all.filter((issue) => preview.issues.mine.includes(issue.key)) : server("my_issues", args)),
     tracker_status: (args) => (preview.issues ? { signedIn: Boolean(preview.issues.user), user: preview.issues.user ?? null } : server("tracker_status", args)),
     tracker_sign_in: (args) => (preview.issues ? ((preview.issues.user = "Maya Chen"), { signedIn: true, user: "Maya Chen" }) : server("tracker_sign_in", args)),
-    tracker_sign_out: (args) => (preview.issues ? ((preview.issues.user = null), null) : server("tracker_sign_out", args)),
+    // `signOutFails`: what git's credential helper says when it can't forget the key.
+    tracker_sign_out: (args) =>
+      preview.issues ? (preview.issues.signOutFails ? Promise.reject(preview.issues.signOutFails) : ((preview.issues.user = null), null)) : server("tracker_sign_out", args),
     // Writing commit messages with AI: steered by ai ({ key, models, written, delay }) when it's
     // set, for pictures; else the app's own backend (the smoke test runs a stand-in model server).
     ai_key: (args) => (preview.ai ? { kept: Boolean(preview.ai.key), ends: preview.ai.key ? preview.ai.key.slice(-4) : null } : server("ai_key", args)),
     ai_save_key: (args) => (preview.ai ? ((preview.ai.key = args.key), { kept: true, ends: args.key.slice(-4) }) : server("ai_save_key", args)),
-    ai_forget_key: (args) => (preview.ai ? ((preview.ai.key = null), null) : server("ai_forget_key", args)),
+    // `forgetFails`: what git's credential helper says when it can't forget the key.
+    ai_forget_key: (args) => (preview.ai ? (preview.ai.forgetFails ? Promise.reject(preview.ai.forgetFails) : ((preview.ai.key = null), null)) : server("ai_forget_key", args)),
     ai_models: (args) => (preview.ai?.models ? structuredClone(preview.ai.models) : server("ai_models", args)),
     write_commit_message: (args) =>
       preview.ai?.written
@@ -482,9 +214,9 @@
           return state ? [[id, state]] : [];
         }),
       ),
-    commit_checks: () => preview.commitChecks || { checks: [], canRerun: false, site: "GitHub", url: null },
+    commit_checks: () => preview.commitChecks || { checks: [], canRerun: false, site: "GitHub", forge: "github", url: null },
     // A commit's checks run by run, as graphs: steered by commitRuns.
-    commit_runs: () => preview.commitRuns || { runs: [], others: [], canRerun: false, signedIn: false, site: "GitHub", url: null },
+    commit_runs: () => preview.commitRuns || { runs: [], others: [], canRerun: false, signedIn: false, site: "GitHub", forge: "github", url: null },
     change_request: (args) => (faking() ? fakeChange(args) : server("change_request", args)),
     // Running a commit's failed and cancelled checks again: what it says is steered by rerunSaid.
     rerun_failed_checks: ({ id }) => ((preview.reranChecks ??= []).push(id), preview.rerunSaid ?? "Running the failed jobs again"),

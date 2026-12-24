@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createPullRequest, newRequestInfo, requestChanges, type Forge, type NewRequestInfo, type PullRequest, type RequestChanges } from "../api";
 import { forgeSite, requestNoun, resuggest, suggestRequest, type RequestForm } from "../lib/pullRequests";
+import { SITES } from "../lib/sites";
 import { Dialog } from "./Dialog";
 import { Loader } from "./Loader";
 import { MarkdownField } from "./MarkdownField";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { t } from "../i18n";
+import { whileCurrent } from "../lib/whileCurrent";
 
 interface Props {
   repoPath: string;
@@ -26,9 +28,9 @@ interface Props {
   signIn: (forge: Forge) => void;
 }
 
-/** Whether the site can be asked for `owner`'s review: people, and teams except on GitLab and Bitbucket (not email addresses). */
+/** Whether the site can be asked for `owner`'s review: people, and teams where the site asks them (not email addresses). */
 function canAsk(owner: string, forge: NewRequestInfo["forge"]): boolean {
-  return owner.startsWith("@") && ((forge !== "gitlab" && forge !== "bitbucket") || !owner.includes("/"));
+  return owner.startsWith("@") && (SITES[forge].asksTeams || !owner.includes("/"));
 }
 
 /** What's suggested from the commits a request would bring in: their messages, and the owners of the files they change that the site can ask. */
@@ -89,10 +91,9 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
   };
 
   useEffect(() => {
-    let current = true;
-    newRequestInfo(repoPath, branch, local)
-      .then((found) => {
-        if (!current) return;
+    return whileCurrent(
+      newRequestInfo(repoPath, branch, local),
+      (found) => {
         setInfo(found);
         suggest(found, found.forge);
         const start = found.base !== null && found.base !== branch ? found.base : (found.bases.find((name) => name !== branch) ?? "");
@@ -100,11 +101,9 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
         picked.current = start;
         // Its commits were read for the remote's default branch, when it has one.
         if (start && start !== found.base) readChanges(found, start);
-      })
-      .catch((e) => current && setLoadError(String(e)));
-    return () => {
-      current = false;
-    };
+      },
+      (e) => setLoadError(String(e)),
+    );
     // Read once for the branch: picking another branch to merge into reads its commits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoPath, branch, local]);
@@ -252,8 +251,8 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
                       title={
                         askable
                           ? undefined
-                          : owner.includes("/") && (info.forge === "gitlab" || info.forge === "bitbucket")
-                            ? t("createPullRequestDialog.valueCantAskAGroup", { value: info.forge === "gitlab" ? "GitLab" : "Bitbucket" })
+                          : owner.includes("/") && !SITES[info.forge].asksTeams
+                            ? t("createPullRequestDialog.valueCantAskAGroup", { value: forgeSite(info.forge, "") })
                             : t("createPullRequestDialog.onlyPeopleWithAnAccountCan")
                       }
                     >
@@ -288,7 +287,7 @@ export function CreatePullRequestDialog({ repoPath, branch, local, checkedOut, b
           )}
           {!info.signedIn && (
             <p className="dialog-note-line request-sign-in">
-              {info.forge !== "gitlab" ? (
+              {!SITES[info.forge].tokenFromGit ? (
                 <>
                   {t("createPullRequestDialog.toOpenItFromHereSign", { site })}{" "}
                   <Button type="button" kind="link" onClick={() => signIn(info.forge)}>

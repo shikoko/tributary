@@ -135,3 +135,12 @@
     box-shadow: none;
   }
 }
+
+/* Over the scrollbar, where the mark the pointer is on is: it takes the press that goes to
+   the mark's commit, which the scrollbar would page the list with (useMarkJump). */
+.mark-target {
+  position: absolute;
+  z-index: 2; /* over the list, whose scrollbar it is */
+  right: 0;
+  cursor: pointer;
+}

@@ -225,6 +225,11 @@ export type ActionInfo = {
    * It rewrites the checked-out branch's history.
    */
   rewrites: Rewrite | null;
+  /**
+   * It changes nothing but the uncommitted changes (it stages or unstages some of them,
+   * or changes files), so only they are read again after it.
+   */
+  changesOnly: boolean;
 };
 
 /**
@@ -517,6 +522,40 @@ export type BranchActivity = {
 };
 
 /**
+ * A branch where it is: here, or on the remote.
+ */
+export type BranchCopy = {
+  id: string;
+  /**
+   * Its last commit's summary, commit time and author.
+   */
+  summary: string;
+  time: number;
+  author: string;
+  /**
+   * The last commit's author is who you commit as here.
+   */
+  mine: boolean;
+  /**
+   * All its commits are in the branch chosen. On the remote: in what the remote has of it,
+   * as what's only merged here is still nowhere else.
+   */
+  merged: boolean;
+  /**
+   * How many of its commits aren't (0 when merged).
+   */
+  unmerged: number;
+  /**
+   * It's at the chosen branch's own last commit: merged just now, or only just made.
+   */
+  atTip: boolean;
+  /**
+   * Its last commit is older than the time asked for: an old branch nobody works on.
+   */
+  idle: boolean;
+};
+
+/**
  * What moving a branch to a commit would do.
  */
 export type BranchMove = {
@@ -545,10 +584,19 @@ export type BranchMove = {
 export type BranchPerson = { name: string; email: string; commits: number };
 
 /**
- * A local branch, the commit it points to and, to restore it as it was, its upstream
- * (`branch.<name>.remote` and `branch.<name>.merge`).
+ * A branch and the commit it points to: a local one with, to restore it as it was, its
+ * upstream (`branch.<name>.remote` and `branch.<name>.merge`), or a remote's.
  */
-export type BranchTip = { name: string; id: string; remote?: string | null; merge?: string | null };
+export type BranchTip = {
+  name: string;
+  id: string;
+  remote?: string | null;
+  merge?: string | null;
+  /**
+   * The remote whose branch it is, like `origin`: none for a local branch.
+   */
+  onRemote?: string | null;
+};
 
 /**
  * A branch with commits the remote doesn't have (see [`branches_to_push`]).
@@ -651,9 +699,13 @@ export type CheckLog = {
    */
   missing: string | null;
   /**
-   * The job can be run again from here (signed in).
+   * The job can be run again from here.
    */
   canRerun: boolean;
+  /**
+   * Signed in to its site: when it can't be run again even so, it's up to the site.
+   */
+  signedIn: boolean;
 };
 
 /**
@@ -766,6 +818,7 @@ export type Commands = {
     };
     returns: RepoSnapshot;
   };
+  uncommitted_changes: { args: { path: string }; returns: WorktreeStatus | null };
   commit_details: { args: { path: string; id: string }; returns: CommitDetails };
   compare_commits: {
     args: { path: string; from: string; to: string; split: boolean };
@@ -786,7 +839,14 @@ export type Commands = {
     returns: { [key in string]: ActorName };
   };
   init_repository: { args: { path: string }; returns: string };
-  prune_candidates: { args: { path: string; idleDays?: number | null }; returns: PruneInfo };
+  prune_candidates: {
+    args: { path: string; idleDays?: number | null; into?: string | null };
+    returns: PruneInfo;
+  };
+  merged_counts: {
+    args: { path: string; into: Array<string>; without: Array<string> };
+    returns: Array<number>;
+  };
   branch_backups: { args: { path: string }; returns: Array<Backup> };
   lost_commits: { args: { path: string; reference: string }; returns: LostCommits };
   upstream_choices: { args: { path: string; branch: string }; returns: UpstreamChoices };
@@ -809,6 +869,10 @@ export type Commands = {
       threshold: number;
     };
     returns: FileChecks;
+  };
+  file_sizes: {
+    args: { path: string; source: DiffSource; files: Array<FileChange> };
+    returns: { [key in string]: FileSize };
   };
   lfs_health: { args: { path: string }; returns: LfsHealth | null };
   changed_elsewhere: { args: { path: string; changed: Array<string> }; returns: Array<Overlap> };
@@ -835,6 +899,8 @@ export type Commands = {
   branch_move: { args: { path: string; branch: string; to: string }; returns: BranchMove };
   save_settings_file: { args: { file: string; text: string }; returns: void };
   read_settings_file: { args: { file: string }; returns: string };
+  save_theme_file: { args: { file: string; text: string }; returns: void };
+  read_theme_file: { args: { file: string }; returns: string };
   export_settings_to_repository: { args: { url: string; contents: string }; returns: string };
   import_settings_from_repository: { args: { url: string }; returns: string };
   change_request: {
@@ -909,6 +975,7 @@ export type Commands = {
   team_activity: { args: { path: string; days: number }; returns: TeamActivity };
   blame_file: { args: { path: string; file: string; at?: string | null }; returns: Blame };
   conflict_text: { args: { path: string; file: string }; returns: ConflictText };
+  conflict_sides: { args: { path: string; file: string }; returns: ConflictSides };
   lfs_storage: { args: { path: string }; returns: LfsStorage | null };
   avatars: {
     args: { path: string; emails: Array<string> };
@@ -1010,8 +1077,9 @@ export type Commands = {
   stop_update_restart: { args: Record<string, never>; returns: void };
   updated_by: { args: Record<string, never>; returns: UpdatedBy };
   report_problem: { args: { what: string }; returns: string | null };
-  take_recovery_note: { args: Record<string, never>; returns: string | null };
+  take_loaded_again: { args: Record<string, never>; returns: boolean };
   startup_folders: { args: Record<string, never>; returns: Array<string> };
+  themes_to_open: { args: Record<string, never>; returns: Array<string> };
   action_info: { args: { action: Action }; returns: ActionInfo };
   cancel_action: { args: { path?: string | null }; returns: boolean };
   activity_log: { args: Record<string, never>; returns: Array<LogEntry> };
@@ -1052,6 +1120,11 @@ export type CommitChecks = {
    * "GitHub", "GitLab", or a Forgejo server: "Codeberg", or its name.
    */
   site: string;
+  /**
+   * Which site it is, for what the interface calls things there (a GitLab pipeline's
+   * jobs, a Bitbucket pipeline's steps).
+   */
+  forge: Forge;
   /**
    * The commit's checks on the site.
    */
@@ -1148,6 +1221,10 @@ export type CommitRuns = {
    */
   site: string;
   /**
+   * Which site it is, as for [`CommitChecks`].
+   */
+  forge: Forge;
+  /**
    * The commit's checks on the site.
    */
   url: string | null;
@@ -1230,14 +1307,69 @@ export type Comparison = {
 };
 
 /**
+ * What each side did to a conflicted file. "Mine" is the checked-out branch, or the branch
+ * being rebased.
+ */
+export type ConflictKind =
+  | "bothChanged"
+  | "mineDeleted"
+  | "theirsDeleted"
+  | "bothDeleted"
+  | "onlyMine"
+  | "onlyTheirs";
+
+/**
+ * The last commit on each side that changed a conflicted file, since the two split.
+ */
+export type ConflictSides = {
+  mine: SideCommit | null;
+  theirs: SideCommit | null;
+  /**
+   * The same for each conflict in its text, in order: the last commit that changed those
+   * lines. Empty when it isn't text to fix line by line.
+   */
+  conflicts: Array<OneConflictSides>;
+};
+
+/**
  * A conflicted file as it is now, with git's conflict markers, to resolve in the app.
  */
 export type ConflictText = {
   /**
-   * None when it can't be resolved here, and why.
+   * None when it can't be fixed line by line, and why: one of its versions is taken whole.
    */
   text: string | null;
-  reason: string | null;
+  whole: WholeBecause | null;
+  /**
+   * Whether theirs comes before mine in each conflict: while rebasing, git writes the
+   * branch being rebased onto first, and your own commit after it.
+   */
+  theirsFirst: boolean;
+};
+
+/**
+ * One of the versions git has of a conflicted file.
+ */
+export type ConflictVersion =
+  | "base"
+  | "mine"
+  | "theirs";
+
+/**
+ * A file with conflicts, or one that had them.
+ */
+export type ConflictedFile = {
+  path: string;
+  kind: ConflictKind;
+  /**
+   * How many conflicts there are in its text. None when it isn't text, when it can't be
+   * merged line by line, and once it's fixed.
+   */
+  conflicts: number | null;
+  /**
+   * How it was fixed, or None while it isn't.
+   */
+  fixed: FixedWith | null;
 };
 
 /**
@@ -1291,7 +1423,8 @@ export type DiffSource =
   | { kind: "commit"; id: string }
   | { kind: "staged" }
   | { kind: "unstaged" }
-  | { kind: "range"; from: string; to: string };
+  | { kind: "range"; from: string; to: string }
+  | { kind: "conflict"; from: ConflictVersion; to: ConflictVersion };
 
 export type DiffToolSettings = {
   /**
@@ -1374,9 +1507,10 @@ export type ErrorKind =
   | { kind: "aiSetup" };
 
 /**
- * How an error reaches the frontend: its message, and its kind when that's known.
+ * How an error reaches the frontend: its message, its kind when that's known, and the
+ * phrase its message is (in English) when it was said as one.
  */
-export type Failure = { message: string; kind: ErrorKind | null };
+export type Failure = { message: string; kind: ErrorKind | null; said?: Said };
 
 export type FileChange = {
   path: string;
@@ -1483,6 +1617,25 @@ export type FileMatch = { path: string; commits: number };
  */
 export type FileOwners = { path: string; owners: Array<string> };
 
+/**
+ * A changed file's size, in bytes, before the change and after it.
+ */
+export type FileSize = {
+  /**
+   * None for a new file, or when it isn't known.
+   */
+  before: number | null;
+  /**
+   * None for a deleted file, or when it isn't known.
+   */
+  after: number | null;
+  /**
+   * Git LFS stores it (its newest version), or will once it's staged. Never for a file under
+   * 1 MB that isn't staged: it isn't looked up.
+   */
+  lfs: boolean;
+};
+
 export type FileStatus =
   | "added"
   | "modified"
@@ -1491,6 +1644,15 @@ export type FileStatus =
   | "copied"
   | "untracked"
   | "conflicted";
+
+/**
+ * What a conflicted file was fixed with.
+ */
+export type FixedWith =
+  | "mine"
+  | "theirs"
+  | "deleted"
+  | "edited";
 
 /**
  * A folder that could be checked out.
@@ -2589,6 +2751,11 @@ export type NewRequestInfo = {
   owners: Array<string>;
 };
 
+/**
+ * Who changed the lines of one conflict on each side, where that's known.
+ */
+export type OneConflictSides = { mine: SideCommit | null; theirs: SideCommit | null };
+
 export type Operation = {
   kind: OperationKind;
   /**
@@ -2611,9 +2778,28 @@ export type Operation = {
    * be saved as it from the commit box.
    */
   editing: EditingCommit | null;
+  /**
+   * Which of its commits (or patches) a rebase stopped at.
+   */
+  progress: OperationProgress | null;
 };
 
 export type OperationKind = "merge" | "rebase" | "cherryPick" | "revert" | "applyPatches" | "other";
+
+/**
+ * Which commit a rebase, or applying patches, stopped at, and how many there are.
+ */
+export type OperationProgress = {
+  /**
+   * Counted from 1.
+   */
+  step: number;
+  total: number;
+  /**
+   * The first line of its message.
+   */
+  summary: string | null;
+};
 
 /**
  * The latest change to a file on another branch.
@@ -2660,6 +2846,10 @@ export type Outcome = {
    * The commit it made in place of the one it was about (with a new message), to show.
    */
   commit?: string;
+  /**
+   * The message as a phrase of the interface's, for it to show in its language.
+   */
+  said?: Said;
 };
 
 /**
@@ -2774,39 +2964,24 @@ export type ProjectSetup = {
 };
 
 /**
- * A local branch that could be pruned: its remote branch is gone, it's merged, or (when
- * asked) nobody has committed to it for a while.
+ * A branch that could be pruned, here, on the remote, or in both places.
  */
 export type PruneCandidate = {
   name: string;
-  id: string;
   /**
-   * Its last commit's summary and commit time.
+   * The local branch, if there is one.
    */
-  summary: string;
-  time: number;
+  here: BranchCopy | null;
   /**
-   * The remote branch it tracked, like `origin/feat/x`.
+   * The remote's branch of the same name, if it has one.
    */
-  upstream: string | null;
+  there: BranchCopy | null;
   /**
-   * Its remote branch was deleted (usually: its pull request was merged).
+   * The local branch's remote branch was deleted (usually: its pull request was merged).
    */
   gone: boolean;
   /**
-   * All its commits are in the base branch (or the local branch of that name).
-   */
-  merged: boolean;
-  /**
-   * How many of its commits aren't in the base branch (0 when merged).
-   */
-  unmerged: number;
-  /**
-   * Its last commit is older than the time asked for: an old branch nobody works on.
-   */
-  idle: boolean;
-  /**
-   * Its upstream configuration, to put back if the prune is undone.
+   * The local branch's upstream configuration, to put back if the prune is undone.
    */
   remote: string | null;
   merge: string | null;
@@ -2817,9 +2992,22 @@ export type PruneCandidate = {
  */
 export type PruneInfo = {
   /**
-   * What "merged" is measured against, like `origin/main`.
+   * The branch "merged" is measured against, like `main`.
    */
-  base: string | null;
+  into: string | null;
+  /**
+   * The branches it could be measured against, by name: the usual ones first, then the
+   * others, the last worked on first.
+   */
+  choices: Array<string>;
+  /**
+   * The remote whose branches are listed too, like `origin`.
+   */
+  remote: string | null;
+  /**
+   * The remote has the branch chosen, so its branches can be measured against it.
+   */
+  shared: boolean;
   candidates: Array<PruneCandidate>;
 };
 
@@ -3164,6 +3352,21 @@ export type RepoAccount = {
 };
 
 /**
+ * The open repository changed: what did, and when each last did (milliseconds since 1970).
+ */
+export type RepoChanged = {
+  path: string;
+  /**
+   * Its files, or what's staged of them: the uncommitted changes.
+   */
+  files: number | null;
+  /**
+   * Anything else about it: its commits, branches, settings, a merge under way.
+   */
+  history: number | null;
+};
+
+/**
  * Who commits are made as here, and where that comes from.
  */
 export type RepoIdentity = {
@@ -3489,11 +3692,11 @@ export type RequestComment = {
   side: LineSide | null;
   /**
    * The lines it was on have changed since it was written, so `line` is where they were
-   * then (GitHub).
+   * then (GitHub and Forgejo).
    */
   outdated: boolean;
   /**
-   * The lines it's about, from the diff (GitHub).
+   * The lines it's about, from the diff (GitHub and Forgejo).
    */
   hunk: string | null;
   /**
@@ -3699,6 +3902,25 @@ export type Running =
   | "discard";
 
 /**
+ * A phrase from en.json, with its placeholders' values.
+ */
+export type Said = {
+  /**
+   * Its key (for a phrase with plural forms, the part before `_one`).
+   */
+  key: string;
+  /**
+   * Its placeholders' values, by name.
+   */
+  values: { [key in string]: SaidValue };
+};
+
+/**
+ * What fills a placeholder.
+ */
+export type SaidValue = string | number | Said;
+
+/**
  * Every kind of match for a search at once, but code (which takes longer, and is asked for
  * on its own).
  */
@@ -3845,6 +4067,19 @@ export type ShelfFile = {
  * Which version of a conflicted file to keep.
  */
 export type Side = "mine" | "theirs";
+
+/**
+ * A commit that made one side of a conflict.
+ */
+export type SideCommit = {
+  id: string;
+  summary: string;
+  author: string;
+  /**
+   * When it was written, in seconds since the Unix epoch.
+   */
+  time: number;
+};
 
 /**
  * One of your accounts on a server, to sign in to it as.
@@ -4437,7 +4672,7 @@ export type UnseenCommits = {
 };
 
 /**
- * A newer version that can be installed.
+ * A newer version, to install or (for the portable version) to download.
  */
 export type UpdateInfo = {
   version: string;
@@ -4457,6 +4692,10 @@ export type UpdateInfo = {
    * Downloaded (and its signature checked), ready to install.
    */
   ready: boolean;
+  /**
+   * Where its .zip is, when this copy is the portable version: Tributary can't install it.
+   */
+  portable: string | null;
 };
 
 /**
@@ -4541,6 +4780,16 @@ export type WebRemote = {
   url: string;
 };
 
+/**
+ * Why a conflicted file can't be fixed line by line in the app.
+ */
+export type WholeBecause =
+  | "gone"
+  | "tooBig"
+  | "notText"
+  | "notUtf8"
+  | "notMerged";
+
 export type WorkCommit = {
   time: number;
   /**
@@ -4591,6 +4840,10 @@ export type WorktreeStatus = {
    * Changes in the working tree, compared to the index, and untracked files.
    */
   unstaged: Array<FileChange>;
+  /**
+   * The files a merge or the like left in conflict, and the ones of them already fixed.
+   */
+  conflicts: Array<ConflictedFile>;
 };
 
 /**

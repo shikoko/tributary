@@ -1,0 +1,42 @@
+{
+  "fr": {
+    "(no message)": null,
+    "{names} and {count} more": null,
+    "{size}, the same size": null,
+    "Added, {size}": null,
+    "Branch labels beside the message": null,
+    "Branch labels in a column": null,
+    "Clone": null,
+    "Highlight {branch}'s history": null,
+    "Lock files": null,
+    "Make a token on {value}": null,
+    "not signed": null,
+    "People": null,
+    "Rebased": null,
+    "Signed in to Bitbucket as {value}": null,
+    "Staged": null,
+    "Stash": null,
+    "Stored with Git LFS": null,
+    "Summaries up to 50 characters (72 at most) show in full in most places": null,
+    "The check passed": null,
+    "The job passed": null,
+    "Uncommitted changes": null,
+    "Who changed each line": null
+  },
+  "ru": {
+    "a commit": "History describes checking out a commit directly, while the push warning counts one unseen commit.",
+    "Clone": "The dialog button is a verb, while the recovery list names the operation.",
+    "Rebased": "The rewrite list names an operation, while the restore badge describes what happened to a branch.",
+    "Stash": "The commit label names the saved changes, while the dialog button performs the action.",
+    "Stored with Git LFS": "The diff describes one file, while the settings row describes several files.",
+    "the first commit": "The details label uses the nominative, while the release range starts with a preposition requiring the genitive.",
+    "the remote branch": "The push warning locates commits in a branch, while the replacement prompt names the branch as its direct object.",
+    "the server": "The token link follows a preposition, while the AI settings use the server as a subject."
+  },
+  "zh-CN": {
+    "a commit": "The history message refers to an unspecified commit, while the push warning counts exactly one.",
+    "Always": "Each button names the action it will repeat automatically: releasing locks or updating submodules.",
+    "Next": "The release notes advance to another item, while the tour and command setup advance to another step.",
+    "Messages": "The theme group covers interface messages, while the search filter refers to commit messages."
+  }
+}

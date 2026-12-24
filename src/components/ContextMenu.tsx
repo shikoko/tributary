@@ -1,8 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { stepFocus, usingKeyboard } from "../lib/inputMode";
 import { CheckIcon, ChevronRightIcon } from "./Icons";
 import { cornerOf, Joint, jointCorners, useJoinedButton } from "./Joint";
 import { hang, hangsFrom, JOINT_GAP, snap, type Box } from "../lib/joint";
+
+/** Something to know about what a menu is for (that a branch is protected): it can't be picked. */
+export interface MenuNote {
+  label: string;
+  detail: string;
+  icon: ReactNode;
+}
 
 export interface MenuItem {
   label: string;
@@ -12,6 +19,8 @@ export interface MenuItem {
   danger?: boolean;
   /** Draw a divider above this item. */
   separated?: boolean;
+  /** Said above this item, with a divider between them: for a menu's first one (noted). */
+  note?: MenuNote;
   /** For on/off settings: show a check mark when true. */
   checked?: boolean;
   /** An on/off setting that picking turns on or off, leaving the menu open (its `checked` flips). */
@@ -46,6 +55,9 @@ interface Props {
    *  upwards from here (its bottom edge here), instead of being pushed up over the button. */
   above?: number;
   items: MenuItem[];
+  /** Which menu this is, where another can be shown in its place without this one closing
+   *  first (as the menu bar's ← and → do): each one starts with the focus at its top. */
+  shown?: unknown;
   onClose: () => void;
   /** For a menu bar's menu: ← and → open the menu next to it. */
   onSideways?: (step: 1 | -1) => void;
@@ -59,7 +71,7 @@ const HOVER_MS = 140;
  * system menu: ↑ ↓ Home End move, a letter jumps to the next item starting with it,
  * Enter picks, → opens a submenu and ← closes it, Esc and Tab close.
  */
-export function ContextMenu({ x, y, anchor, above, items, onClose, onSideways }: Props) {
+export function ContextMenu({ x, y, anchor, above, items, shown, onClose, onSideways }: Props) {
   const backdrop = useRef<HTMLDivElement>(null);
   // Esc closes it wherever the focus is. A menu opened with the mouse doesn't always keep
   // the focus it takes (WebKit can give it back to what was clicked), and then its own
@@ -84,7 +96,7 @@ export function ContextMenu({ x, y, anchor, above, items, onClose, onSideways }:
         onClose();
       }}
     >
-      <MenuPanel x={x} y={y} anchor={anchor} above={above} items={items} onClose={onClose} onSideways={onSideways} focusFirst={usingKeyboard()} />
+      <MenuPanel x={x} y={y} anchor={anchor} above={above} items={items} shown={shown} onClose={onClose} onSideways={onSideways} />
     </div>
   );
 }
@@ -98,15 +110,18 @@ interface PanelProps {
   /** Where its bottom edge goes instead when it doesn't fit below y (see ContextMenu). */
   above?: number;
   items: MenuItem[];
+  /** Which menu this is (see ContextMenu). */
+  shown?: unknown;
   /** Closes the whole menu. */
   onClose: () => void;
   onSideways?: (step: 1 | -1) => void;
   /** A submenu: closes it, back to its parent. */
   onBack?: () => void;
-  focusFirst: boolean;
+  /** A submenu: opened by a key, which goes into it. */
+  byKey?: boolean;
 }
 
-function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onBack, focusFirst }: PanelProps) {
+function MenuPanel({ x, y, anchor, flipX, above, items, shown, onClose, onSideways, onBack, byKey }: PanelProps) {
   const menu = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number; width?: number; listHeight?: number; button?: Box; radius?: number }>({ left: x, top: y });
@@ -114,6 +129,7 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
   useJoinedButton(anchor?.element, "raised", joined);
   const [open, setOpen] = useState<{ index: number; x: number; y: number; flipX: number; keyboard: boolean } | null>(null);
   const hover = useRef(0);
+  const noteId = useId();
   // The on/off items that stay open (`stays`) turned on or off here, by index: for these items
   // only, so another menu shown in its place starts afresh.
   const [flips, setFlips] = useState<{ items: MenuItem[]; at: ReadonlySet<number> }>({ items, at: new Set() });
@@ -152,11 +168,25 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
       button,
       radius: anchor ? cornerOf(anchor.element) : undefined,
     });
+  }, [x, y, anchor, flipX, above, items]);
+
+  // Where the focus starts, with no submenu open. Only when the menu opens: the app drawing it
+  // again (a refresh behind it) leaves the highlight where the arrow keys have put it.
+  const top = !onBack;
+  useLayoutEffect(() => {
+    setOpen(null);
     // Opened from the keyboard: start on the first item. With the mouse: nothing highlighted.
     const first = list.current?.querySelector<HTMLButtonElement>(".menu-item:not(:disabled)");
-    if (focusFirst && first) first.focus();
-    else if (!onBack) element.focus();
-  }, [x, y, anchor, flipX, above, items, focusFirst, onBack]);
+    if ((top ? usingKeyboard() : byKey) && first) first.focus();
+    else if (top) menu.current!.focus();
+  }, [shown, top, byKey]);
+  // The item with the focus can go: it's not in the menu any more, it's turned off, or the
+  // pointer closed the submenu it was in. The menu takes the focus back, or its keys would stop.
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    const lost = !focused || focused === document.body || (menu.current!.contains(focused) && focused.matches(":disabled"));
+    if (top && lost) menu.current!.focus();
+  });
 
   const buttons = () => [...(list.current?.querySelectorAll<HTMLButtonElement>(":scope > div > .menu-item:not(:disabled)") ?? [])];
   const openSubmenu = (index: number, button: HTMLElement, keyboard: boolean) => {
@@ -178,6 +208,7 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
         className={`context-menu${joined ? " joined" : ""}`}
         style={{ left: position.left, top: position.top, ...jointCorners(position.button ?? null, panel) }}
         role="menu"
+        aria-describedby={items[0]?.note ? noteId : undefined}
         tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
@@ -230,7 +261,16 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
         <div ref={list} className={position.listHeight === undefined ? undefined : "menu-scroll"} style={position.listHeight === undefined ? undefined : { maxHeight: position.listHeight }}>
           {items.map((item, index) => (
             <div key={item.label}>
-              {item.separated && <div className="menu-separator" role="separator" />}
+              {item.note && (
+                <div className="menu-note" id={noteId}>
+                  <span className="menu-icon">{item.note.icon}</span>
+                  <span className="menu-text">
+                    <span className="menu-label">{item.note.label}</span>
+                    <span className="menu-detail">{item.note.detail}</span>
+                  </span>
+                </div>
+              )}
+              {(item.separated || item.note) && <div className="menu-separator" role="separator" />}
               <button
                 className={`menu-item${item.danger ? " danger" : ""}${open?.index === index ? " open" : ""}`}
                 // An on/off setting says whether it's on.
@@ -292,7 +332,7 @@ function MenuPanel({ x, y, anchor, flipX, above, items, onClose, onSideways, onB
             items={items[open.index].submenu!}
             onClose={onClose}
             onBack={closeSubmenu}
-            focusFirst={open.keyboard}
+            byKey={open.keyboard}
           />
         )}
       </div>

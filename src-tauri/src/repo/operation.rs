@@ -21,6 +21,19 @@ pub struct Operation {
     /// A rebase stopped for a commit's contents to be edited: its changes are staged, to
     /// be saved as it from the commit box.
     pub editing: Option<EditingCommit>,
+    /// Which of its commits (or patches) a rebase stopped at.
+    pub progress: Option<OperationProgress>,
+}
+
+/// Which commit a rebase, or applying patches, stopped at, and how many there are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationProgress {
+    /// Counted from 1.
+    pub step: u32,
+    pub total: u32,
+    /// The first line of its message.
+    pub summary: Option<String>,
 }
 
 /// The file in git's rebase folder that says the rebase stopped for a commit's contents to
@@ -55,6 +68,14 @@ pub enum OperationKind {
     ApplyPatches,
     /// Something else.
     Other,
+}
+
+/// Whether a merge, rebase, cherry-pick or revert is waiting to be continued or aborted. A
+/// bisect isn't stuck on anything: it has its own bar (see bisect.rs).
+pub(crate) fn operation_under_way(repo: &gix::Repository) -> bool {
+    use gix::state::InProgress;
+    repo.state()
+        .is_some_and(|state| !matches!(state, InProgress::Bisect))
 }
 
 /// A merge, rebase, cherry-pick or revert that is waiting to be continued or aborted.
@@ -134,12 +155,7 @@ pub(crate) fn operation(repo: &gix::Repository) -> Option<Operation> {
             ]
             .iter()
             .find_map(|file| std::fs::read_to_string(repo.git_dir().join(file)).ok())
-            .and_then(|text| {
-                text.lines()
-                    .map(str::trim)
-                    .find(|line| !line.is_empty())
-                    .map(str::to_owned)
-            })
+            .and_then(|text| first_line(&text))
             .map(|subject| format!("the patch \"{subject}\""))
             .or_else(|| Some("the patch".to_owned())),
         ),
@@ -155,7 +171,80 @@ pub(crate) fn operation(repo: &gix::Repository) -> Option<Operation> {
         mine,
         theirs,
         editing,
+        progress: progress(repo, kind),
     })
+}
+
+/// Which commit a rebase stopped at, or which patch.
+fn progress(repo: &gix::Repository, kind: OperationKind) -> Option<OperationProgress> {
+    if !matches!(kind, OperationKind::Rebase | OperationKind::ApplyPatches) {
+        return None;
+    }
+    let read = |file: &str| std::fs::read_to_string(repo.git_dir().join(file)).ok();
+    let (step, total) = match read("rebase-merge/done") {
+        Some(done) => {
+            let left = read("rebase-merge/git-rebase-todo").unwrap_or_default();
+            let step = commits_in_todo(&done);
+            (step, step + commits_in_todo(&left))
+        }
+        // Patches, and rebases done with them.
+        None => {
+            let number = |file: &str| read(file)?.trim().parse::<u32>().ok();
+            (number("rebase-apply/next")?, number("rebase-apply/last")?)
+        }
+    };
+    if step == 0 || step > total {
+        return None;
+    }
+    let message = match kind {
+        OperationKind::Rebase => read("REBASE_HEAD")
+            .and_then(|id| ObjectId::from_hex(id.trim().as_bytes()).ok())
+            .and_then(|id| {
+                let commit = repo.find_commit(id).ok()?;
+                Some(commit.message_raw().ok()?.to_str_lossy().into_owned())
+            }),
+        _ => read("rebase-apply/msg-clean").or_else(|| read("rebase-apply/final-commit")),
+    };
+    let summary = message.as_deref().and_then(first_line);
+    Some(OperationProgress {
+        step,
+        total,
+        summary,
+    })
+}
+
+/// How many of a rebase's steps make a commit: its list also has steps that move branches
+/// along, run commands or mark places.
+fn commits_in_todo(list: &str) -> u32 {
+    let commits = list.lines().filter(|line| {
+        matches!(
+            line.split_whitespace().next(),
+            Some(
+                "pick"
+                    | "p"
+                    | "reword"
+                    | "r"
+                    | "edit"
+                    | "e"
+                    | "squash"
+                    | "s"
+                    | "fixup"
+                    | "f"
+                    | "merge"
+                    | "m"
+            )
+        )
+    });
+    u32::try_from(commits.count()).unwrap_or(u32::MAX)
+}
+
+/// The first line of `message` that has anything in it.
+fn first_line(message: &str) -> Option<String> {
+    message
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(str::to_owned)
 }
 
 /// The commit being edited, while the rebase is stopped for it: its marker is there and
@@ -221,4 +310,22 @@ pub(super) fn name_at(repo: &gix::Repository, id: ObjectId) -> Option<String> {
     }
     found.sort();
     found.into_iter().next().map(|(_, name)| name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_the_steps_that_make_commits() {
+        let list = "pick 1111111 One\n# a note\n\nupdate-ref refs/heads/feature/a\nf 2222222 Two\nexec npm test\nlabel onto\nreset onto\nmerge -C 3333333 topic\nedit 4444444 Four\nbreak\ndrop 5555555 Five\n";
+        assert_eq!(commits_in_todo(list), 4);
+        assert_eq!(commits_in_todo(""), 0);
+    }
+
+    #[test]
+    fn takes_a_messages_first_line() {
+        assert_eq!(first_line("\n  Add tags \n\nWhy"), Some("Add tags".into()));
+        assert_eq!(first_line("\n \n"), None);
+    }
 }
