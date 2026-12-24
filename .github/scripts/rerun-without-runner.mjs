@@ -1,21 +1,28 @@
-// Runs again the jobs of a finished run that GitHub cancelled because no runner took them:
+// Runs again the jobs of a finished run that GitHub cancelled because no runner took them, or
+// because the machine they ran on froze:
 //
 //     node .github/scripts/rerun-without-runner.mjs <run id> [--dry-run]
 //
 // When GitHub has no free machine of a kind (mostly its macOS arm64 ones, in the afternoons
 // and evenings UTC), a job waits about 15 minutes and is then cancelled before any of its
 // steps, with "The job was not acquired by Runner of type hosted even after multiple
-// attempts". Nothing was wrong with the change, so the run's failed jobs are re-run, which
+// attempts". And the WSL tests' machine now and then stops answering, until the job's time
+// limit ends it. Nothing was wrong with the change, so the run's failed jobs are re-run, which
 // waits for a machine again. Nothing is re-run when any other job failed (a re-run wouldn't
 // make that one pass), when a newer run of the same branch has replaced it, or after
 // MAX_ATTEMPTS. Checks' All checks job fails whenever another job does, so it doesn't count
-// as one that failed by itself; re-running the failed jobs runs it again too. With --dry-run it only says what it would do. Used by
-// rerun-without-runner.yml; tested by rerun-without-runner.test.mjs.
+// as one that failed by itself; re-running the failed jobs runs it again too. With --dry-run
+// it only says what it would do. Used by rerun-without-runner.yml; tested by
+// rerun-without-runner.test.mjs.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 /** What GitHub says about a job that never got a runner. */
 export const NO_RUNNER = "was not acquired by Runner";
+/** The job whose machine can freeze, which only its time limit ends (see checks.yml). */
+export const CAN_FREEZE = "WSL tests (Windows)";
+/** What GitHub says about a job that its time limit ended. */
+export const OUT_OF_TIME = "exceeded the maximum execution time";
 /** The first run and up to three re-runs: about an hour of waiting for a machine. */
 export const MAX_ATTEMPTS = 4;
 /** Checks' last job, which only says whether all the others passed. */
@@ -34,20 +41,24 @@ const UNFINISHED = new Set(["failure", "cancelled", "timed_out", "startup_failur
  */
 export function decide({ run, jobs, messages, newest }) {
   const unfinished = jobs.filter((job) => UNFINISHED.has(job.conclusion) && job.name !== ALL_CHECKS);
-  const noRunner = unfinished.filter((job) => (messages[job.id] ?? []).some((message) => message.includes(NO_RUNNER)));
+  const says = (job, text) => (messages[job.id] ?? []).some((message) => message.includes(text));
+  const noRunner = unfinished.filter((job) => says(job, NO_RUNNER));
+  const frozen = unfinished.filter((job) => job.name === CAN_FREEZE && says(job, OUT_OF_TIME));
+  const again = [...noRunner, ...frozen];
   const names = (list) => list.map((job) => job.name).join(", ");
-  if (!noRunner.length) return { rerun: false, why: "No job was left without a runner." };
-  if (noRunner.length < unfinished.length) {
-    const others = unfinished.filter((job) => !noRunner.includes(job));
-    return { rerun: false, why: `${names(noRunner)} got no runner, but ${names(others)} didn't pass either: left as it is.` };
+  if (!again.length) return { rerun: false, why: "No job was left without a runner." };
+  const what = [noRunner.length && `${names(noRunner)} got no runner`, frozen.length && `${names(frozen)} ran out of time`].filter(Boolean).join(" and ");
+  if (again.length < unfinished.length) {
+    const others = unfinished.filter((job) => !again.includes(job));
+    return { rerun: false, why: `${what}, but ${names(others)} didn't pass either: left as it is.` };
   }
   if (newest && newest.id !== run.id) {
-    return { rerun: false, why: `${names(noRunner)} got no runner, but a newer run of ${run.head_branch} (${newest.id}) has replaced this one.` };
+    return { rerun: false, why: `${what}, but a newer run of ${run.head_branch} (${newest.id}) has replaced this one.` };
   }
   if (run.run_attempt >= MAX_ATTEMPTS) {
-    return { rerun: false, why: `${names(noRunner)} got no runner after ${run.run_attempt} tries: left for re-running by hand.` };
+    return { rerun: false, why: `${what} after ${run.run_attempt} tries: left for re-running by hand.` };
   }
-  return { rerun: true, why: `${names(noRunner)} got no runner: running ${noRunner.length === 1 ? "it" : "them"} again (try ${run.run_attempt + 1} of ${MAX_ATTEMPTS}).` };
+  return { rerun: true, why: `${what}: running ${again.length === 1 ? "it" : "them"} again (try ${run.run_attempt + 1} of ${MAX_ATTEMPTS}).` };
 }
 
 function api(path, ...options) {
@@ -64,7 +75,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const messages = {};
   for (const job of jobs) {
     // A job that started has its runner; only one that never did can have been left without.
-    if (UNFINISHED.has(job.conclusion) && !job.runner_id) {
+    if (UNFINISHED.has(job.conclusion) && (!job.runner_id || job.name === CAN_FREEZE)) {
       messages[job.id] = api(`repos/${repo}/check-runs/${job.id}/annotations`).map((annotation) => annotation.message);
     }
   }
