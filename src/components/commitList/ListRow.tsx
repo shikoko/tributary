@@ -91,6 +91,9 @@ export const ListRow = memo(function ListRow(props: RowProps) {
   const onDot = !authorNode && ciDots !== "beside";
   // A line from the label to the commit's node in the graph (which can be narrower than its lane).
   const lane = laneX(commit.graph.column, metrics);
+  // Where that is on screen, with the graph scrolled sideways (useGraphScroll), and the line's end: at most at the column's edge.
+  const nodeLeft = `calc(${lane}px - var(--graph-left, 0px))`;
+  const lineEnd = `clamp(0px, ${lane}px - var(--graph-left, 0px), var(--graph-width))`;
   const time = options.dateKind === "committed" ? commit.commitTime : commit.time;
   // With the hover card on, it says what these would (see hints.ts).
   const inCard = useContext(HintsInCardContext);
@@ -173,14 +176,14 @@ export const ListRow = memo(function ListRow(props: RowProps) {
             besideMessage
               ? {
                   // In the graph's column (see .ref-connector), from the node to the label at the start of the message.
-                  left: `min(${lane}px, var(--graph-width))`,
-                  width: `calc(var(--graph-width) - min(${lane}px, var(--graph-width)) + var(--space-10))`,
+                  left: lineEnd,
+                  width: `calc(var(--graph-width) - ${lineEnd} + var(--space-10))`,
                   background: color,
                 }
               : {
                   // Placed in the graph's column (see .ref-connector), from just inside the label's.
                   left: -REFS_PADDING,
-                  width: `calc(min(${lane}px, var(--graph-width)) + ${REFS_PADDING}px)`,
+                  width: `calc(${lineEnd} + ${REFS_PADDING}px)`,
                   background: color,
                 }
           }
@@ -190,7 +193,7 @@ export const ListRow = memo(function ListRow(props: RowProps) {
         {authorNode && (
           <span
             className={`graph-node${head ? " head" : ""}${selected ? " selected" : ""}${lit ? " lit" : ""}`}
-            style={{ left: lane, ["--lane" as string]: color }}
+            style={{ left: nodeLeft, ["--lane" as string]: color }}
             title={authorTitle}
           >
             <Avatar name={commit.authorName} email={commit.authorEmail} size={nodeAvatarSize(dense)} />
@@ -200,7 +203,7 @@ export const ListRow = memo(function ListRow(props: RowProps) {
           <span
             className={`graph-ci ${ci}${onDot ? ` on-dot ${ciDots}` : ""}`}
             style={{
-              left: lane,
+              left: nodeLeft,
               ["--lane" as string]: color,
               ["--ci-offset" as string]: onDot ? "0px" : `${ciOffset({ avatar: authorNode, dense, head, merge: commit.parents.length > 1 })}px`,
             }}

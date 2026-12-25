@@ -6,6 +6,8 @@ export interface ListPlace {
    * it goes back to, as commits come and go above it. None at the top, where the newest show.
    */
   row?: { id: string; past: number };
+  /** How far the graph is scrolled sideways, when more lanes are on screen than fit. */
+  left?: number;
 }
 
 /** Where you were in each repository: the selected commit and how far the list was scrolled. */

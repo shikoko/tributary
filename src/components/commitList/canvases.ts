@@ -35,6 +35,8 @@ interface GraphInput {
   first: number;
   last: number;
   width: number;
+  /** How far the graph is scrolled sideways: what's drawn at the canvas's left edge. */
+  left: number;
   rowHeight: number;
   /** Compact rows, whose pictures are smaller. */
   dense: boolean;
@@ -54,13 +56,14 @@ interface GraphInput {
 
 /** Draw the graph for the rendered rows. */
 export function useGraphCanvas(canvas: RefObject<HTMLCanvasElement | null>, input: GraphInput) {
-  const { commits, slots, first, last, width, rowHeight, dense, headId, selectedId, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes } = input;
+  const { commits, slots, first, last, width, left, rowHeight, dense, headId, selectedId, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes } = input;
   useLayoutEffect(() => {
     if (!canvas.current) return;
     // Finer than the screen below 200%, for smooth curves (see canvasScale).
     const scale = canvasScale();
     const ctx = prepare(canvas.current, width, Math.max(0, last - first) * rowHeight, scale);
     if (!ctx) return;
+    ctx.translate(-left, 0);
     paintGraph(ctx, commits, slots, first, last, {
       rowHeight,
       laneWidth,
@@ -79,7 +82,7 @@ export function useGraphCanvas(canvas: RefObject<HTMLCanvasElement | null>, inpu
       litLanes,
       blurScale: scale / (window.devicePixelRatio || 1),
     });
-  }, [canvas, commits, slots, first, last, width, headId, selectedId, rowHeight, dense, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes]);
+  }, [canvas, commits, slots, first, last, width, left, headId, selectedId, rowHeight, dense, focusIds, colors, graphColours, curves, laneWidth, avatars, litLanes]);
 }
 
 /** A mark next to the scrollbar. */

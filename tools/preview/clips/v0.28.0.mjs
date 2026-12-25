@@ -2,7 +2,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { BRISK, press, rest } from "./v0.27.0/common.mjs";
+import { addParallelBranches, PARALLEL_BRANCHES } from "../demo/parallel.mjs";
+import { BRISK, press, rest, showKey } from "./v0.27.0/common.mjs";
 
 const KB = 1000;
 const MB = 1_000_000;
@@ -77,6 +78,63 @@ export default {
       git("clean", "--quiet", "-fd");
       git("reset", "--quiet", "--hard", start);
       git("stash", "apply", "--quiet", "--index", aside);
+    }
+  },
+
+  /**
+   * Twenty branches side by side, more than the graph has room for: along to the last of them with
+   * Shift and the wheel, back with the scrollbar, then to a commit's branch by picking it.
+   */
+  async "scroll-sideways"({ open, point, pause, demos, record }) {
+    addParallelBranches(demos.notebook);
+    // No notice about the submodule over the list, nor cards over the commits the pointer passes.
+    execFileSync("git", ["-C", demos.notebook, "-c", "protocol.file.allow=always", "submodule", "update", "--quiet"]);
+    // Fewer columns, for the labels and the messages to have room beside this many lanes.
+    const shown = { author: false, date: true, sha: false, dateFormat: "relative", dateKind: "authored" };
+    const storage = { "tributary.previews": false, "tributary.sidebar.open": false, "tributary.columns.shown": shown };
+    const page = await open(demos.notebook, { width: 1240, height: 560, scrollbars: true, storage });
+    try {
+      const bar = page.locator(".graph-scrollbar");
+      const summary = (text) => page.locator(".commit-row", { hasText: text }).locator(".summary");
+      await bar.waitFor({ timeout: 15_000 });
+      await page.waitForTimeout(900);
+      const list = await page.locator(".list-body").boundingBox();
+      const header = await page.locator(".list-header").boundingBox();
+      // With the status bar, so the pointer is in it on the scrollbar, at the bottom of the list.
+      const region = { x: Math.round(list.x), y: Math.round(header.y), width: Math.round(list.width), height: Math.round(560 - header.y) };
+      // As far down as shows both commits it picks.
+      await summary("Prepare the 0.3 release notes").evaluate((element) => element.closest(".commit-row").scrollIntoView({ block: "start" }));
+      await page.locator(".list-scroller").evaluate((element) => element.scrollBy(0, -72));
+      await page.waitForTimeout(1200);
+      const track = await bar.boundingBox();
+      const start = { x: track.x + track.width * 0.45, y: list.y + list.height * 0.45 };
+      await rest(page, start);
+      await record(page, region, async () => {
+        await pause(page, 900);
+        await showKey(page, "Shift", 1700);
+        await pause(page, 350);
+        await page.keyboard.down("Shift");
+        for (let turn = 0; turn < 8; turn++) {
+          await page.mouse.wheel(0, 90);
+          await pause(page, 120);
+        }
+        await page.keyboard.up("Shift");
+        await pause(page, 1100);
+        // The scrollbar's thumb, at the end of its track, dragged back.
+        await point(page, { x: track.x + track.width - 70, y: track.y + 6 }, { pace: BRISK });
+        await pause(page, 250);
+        await page.mouse.down();
+        await point(page, { x: track.x + 50, y: track.y + 6 }, { pace: 16 });
+        await page.mouse.up();
+        await pause(page, 700);
+        await press(page, point, pause, summary("High-contrast theme"), 1500);
+        await press(page, point, pause, summary("Prepare the 0.3 release notes"), 1000);
+        await point(page, start, { pace: BRISK });
+        await pause(page, 500);
+      }, { width: 900 });
+    } finally {
+      await page.close();
+      execFileSync("git", ["-C", demos.notebook, "branch", "--quiet", "-D", ...PARALLEL_BRANCHES]);
     }
   },
 };

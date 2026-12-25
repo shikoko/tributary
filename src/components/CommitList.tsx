@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { PAGE_SIZE, type CommitDetails, type CommitRow, type RepoSnapshot } from "../api";
 import { countChanges } from "../lib/changes";
 import { slotsFor } from "../lib/days";
@@ -12,9 +12,11 @@ import { lanesOf, laneTips, type LaneLabel } from "../lib/lanes";
 import { BackToTop } from "./commitList/BackToTop";
 import { useGraphCanvas } from "./commitList/canvases";
 import { FOOTER_HEIGHT, GRAPH_PADDING, labelsUnderMessage, laneWidthFor, rowHeightFor, useColumnLayout, type ColumnOptions, type ColumnWidths } from "./commitList/layout";
+import { GraphScrollbar } from "./commitList/GraphScrollbar";
 import { ListHeader } from "./commitList/ListHeader";
 import { DaySeparator, ListRow, type RowHandlers } from "./commitList/ListRow";
 import { glowRect, MarkGlow, MarkHover } from "./commitList/MarkHover";
+import { useGraphScroll } from "./commitList/useGraphScroll";
 import { useMarkJump } from "./commitList/useMarkJump";
 import { useMarkStrip } from "./commitList/useMarkStrip";
 import { placeAt, scrollTopFor, useKeepPlace } from "./commitList/useKeepPlace";
@@ -135,7 +137,7 @@ export function CommitList(props: Props) {
   const avatars = nodes === "authors";
   const laneWidth = laneWidthFor(avatars, dense);
   const layout = useColumnLayout({ commits, slots, rowHeight, scrollTop, viewport, settledWidth, columnWidths, show, laneWidth, authorsOnGraph: avatars });
-  const { first, last, columns, refsWidth, graphWidth } = layout;
+  const { first, last, columns, refsWidth, graphWidth, lanesWidth } = layout;
 
   useLayoutEffect(() => {
     const element = scroller.current!;
@@ -210,18 +212,43 @@ export function CommitList(props: Props) {
   const tipIds = useMemo(() => (laneLabel ? laneTips(commits, laneLabel) : []), [laneLabel, commits]);
   const litLanes = useMemo(() => lanesOf(commits, indexById, tipIds), [commits, indexById, tipIds]);
   const graphColours = useContext(GraphColoursContext);
-  useGraphCanvas(canvas, { commits, slots, first, last, width: graphWidth, rowHeight, dense, headId: headCommit, selectedId, focusIds: brightIds, colors, graphColours, curves, laneWidth, avatars, litLanes });
   const marked = useMemo(() => selectedIds ?? new Set(selectedId ? [selectedId] : []), [selectedIds, selectedId]);
   // The marks beside the scrollbar, and the card for those the pointer is on.
   const { markAt, setMarkAt, near, tipMarks, tipStrip, body } = useMarkStrip(markerCanvas, { commits, slotOf, indexById, rowHeight, contentHeight, viewport, matchIds, headId: headCommit, marked, leftOffId: props.leftOffId, colors, tipIds });
-  const scrolledTo = (top: number) => {
+  const metrics = useMemo(() => ({ rowHeight, laneWidth, padding: GRAPH_PADDING }), [rowHeight, laneWidth]);
+  const scrolledTo = (top: number, left = graph.left) => {
     setScrollTop(top);
-    props.onPlaceChange(placeAt({ commits, slots }, rowHeight, top));
+    props.onPlaceChange({ ...placeAt({ commits, slots }, rowHeight, top), ...(left > 0 && { left }) });
   };
+  // More lanes than the graph has room for: it scrolls sideways.
+  const graph = useGraphScroll({
+    body,
+    scroller,
+    lanesWidth,
+    width: graphWidth,
+    metrics,
+    commits,
+    indexById,
+    slotOf,
+    scrollTop,
+    height: viewport.height,
+    selectedId,
+    picks: props.picks,
+    start: props.initialPlace && (props.initialPlace.left ?? 0),
+    onScroll: (left) => {
+      hidePreview();
+      scrolledTo(scrollTop, left);
+    },
+  });
+  useGraphCanvas(canvas, { commits, slots, first, last, width: graphWidth, left: graph.left, rowHeight, dense, headId: headCommit, selectedId, focusIds: brightIds, colors, graphColours, curves, laneWidth, avatars, litLanes });
   useKeepPlace(scroller, { commits, slots }, rowOf, rowHeight, scrollTop, scrolledTo);
   const { arrival, outline, pickedHere } = useRevealSelected(scroller, { selectedId, selectedIndex, picks: props.picks, restored: props.initialPlace !== null }, slotOf, rowHeight);
   // A click on a mark goes to its commit.
-  const markJump = useMarkJump({ scroller, markAt, setMarkAt, near, scrollTop, contentHeight, viewport, slotOf, rowHeight, onStrip: hidePreview, onJump: (index) => outline(commits[index].id) });
+  const goneTo = (index: number) => {
+    outline(commits[index].id);
+    graph.reveal(commits[index].id);
+  };
+  const markJump = useMarkJump({ scroller, markAt, setMarkAt, near, scrollTop, contentHeight, viewport, slotOf, rowHeight, onStrip: hidePreview, onJump: goneTo });
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (commits.length === 0) return;
@@ -234,13 +261,12 @@ export function CommitList(props: Props) {
       const next = Math.min(commits.length - 1, Math.max(0, from + moves[event.key]));
       pickedHere();
       onSelect(commits[next].id, { extend: event.shiftKey });
-    } else {
+    } else if (!graph.onKey(event)) {
       return;
     }
     event.preventDefault();
   };
 
-  const metrics = useMemo(() => ({ rowHeight, laneWidth, padding: GRAPH_PADDING }), [rowHeight, laneWidth]);
   // One set of handlers for every row, reading the latest props when called, so rows don't
   // re-render just because the list did.
   const handlers = useRef<RowHandlers>(null!);
@@ -315,10 +341,10 @@ export function CommitList(props: Props) {
 
   return (
     <section
-      className={`commit-list${dense ? " dense" : ""}${labelsUnderMessage(show) ? " two-line" : ""}${props.prNumbers ? " pr-numbers" : ""}${layout.graphGrowing ? " graph-growing" : ""}${litLanes.length > 0 ? " lane-lit" : ""}`}
+      className={`commit-list${dense ? " dense" : ""}${labelsUnderMessage(show) ? " two-line" : ""}${props.prNumbers ? " pr-numbers" : ""}${layout.graphGrowing ? " graph-growing" : ""}${graph.wide ? " graph-wide" : ""}${litLanes.length > 0 ? " lane-lit" : ""}`}
       aria-label={t("common.commits")}
       // The rows' columns: set here, so a new width restyles the rows without re-rendering them.
-      style={{ ["--list-columns" as string]: columns, ["--refs-width" as string]: `${refsWidth}px`, ["--graph-width" as string]: `${graphWidth}px` }}
+      style={{ ["--list-columns" as string]: columns, ["--refs-width" as string]: `${refsWidth}px`, ["--graph-width" as string]: `${graphWidth}px`, ...(graph.style as CSSProperties) }}
     >
       <ListHeader
         columns={columns}
@@ -374,6 +400,7 @@ export function CommitList(props: Props) {
           )}
         </div>
         {markJump.target && <div className="mark-target" aria-hidden {...markJump.target} />}
+        {graph.wide && <GraphScrollbar bar={graph.bar} lanesWidth={lanesWidth} onPress={graph.onPress} onScroll={graph.onScroll} />}
         <BackToTop scroller={scroller} scrollTop={scrollTop} height={viewport.height} scrollbar={viewport.scrollbar || 6} />
       </div>
       {preview && <CommitPreview commit={preview.commit} x={preview.x} y={preview.y} hint={preview.hint} loadDetails={props.loadDetails} />}
