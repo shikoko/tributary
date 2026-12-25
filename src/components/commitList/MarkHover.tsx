@@ -4,6 +4,7 @@ import { useThemeColors } from "../../app/useAppearance";
 import { GraphColoursContext } from "../../app/useGraphColours";
 import { laneColor } from "../../lib/colors";
 import { compactTime } from "../../lib/format";
+import { refPills } from "../../lib/refs";
 import { Avatar } from "../Avatar";
 import { markRect, type ScrollMark } from "./canvases";
 import { t } from "../../i18n";
@@ -31,10 +32,12 @@ interface Entry {
   y: number;
   /** Where its marks are drawn, together, on the strip. */
   rect: { x: number; y: number; width: number; height: number };
-  /** Its branches, or what the mark is when it has none. */
+  /** Its branches (a remote's as origin/feature, unless you have it there too), or what the mark is when it has none. */
   names: string[];
   /** "Checked out · Selected": what else its marks say. */
   states: string;
+  /** None of its marks is drawn: it's too close to another's. */
+  crowded: boolean;
 }
 
 /** A commit's marks on a strip `width` wide, drawn on top of each other: the rectangle they make. */
@@ -88,8 +91,8 @@ export function MarkHover({ near, strip, commits, headBranch }: Props) {
     const own = near.filter((mark) => mark.index === index);
     const kinds = new Set(own.map((mark) => mark.kind));
     // The mark it's shown by: its branch's, if it has one.
-    const shownBy = (["branch", "head", "selected", "leftOff", "match"] as const).map((kind) => own.find((mark) => mark.kind === kind)).find(Boolean)!;
-    const branches = commit.refs.filter((ref) => ref.kind === "branch").map((ref) => ref.name);
+    const shownBy = (["branch", "remote", "head", "selected", "leftOff", "match"] as const).map((kind) => own.find((mark) => mark.kind === kind)).find(Boolean)!;
+    const branches = refPills(commit.refs).filter((pill) => pill.kind === "branch").map((pill) => pill.name);
     const names =
       branches.length > 0
         ? branches
@@ -100,7 +103,7 @@ export function MarkHover({ near, strip, commits, headBranch }: Props) {
             : kinds.has("leftOff")
               ? [t("markHover.whereYouLeftOff")]
               : [t("markHover.matchesTheSearch")];
-    const color = kinds.has("branch")
+    const color = kinds.has("branch") || kinds.has("remote")
       ? (graphColours.byId.get(commit.id)?.node ?? laneColor(commit.graph.column, colors.lanes))
       : kinds.has("head")
         ? colors.accent
@@ -119,7 +122,7 @@ export function MarkHover({ near, strip, commits, headBranch }: Props) {
       .join(" · ");
     // Its marks, drawn on top of each other: the rectangle they make, to light up.
     const rect = glowRect(own, strip.width);
-    return { commit, color, y: shownBy.y, rect, names, states };
+    return { commit, color, y: shownBy.y, rect, names, states, crowded: own.every((mark) => mark.crowded) };
   });
   const key = indexes.join(",");
 
@@ -142,8 +145,8 @@ export function MarkHover({ near, strip, commits, headBranch }: Props) {
   const style = { top, right: window.innerWidth - (strip.right - strip.width) + 10, "--point": `${strip.top + at - top}px` } as CSSProperties;
   return (
     <>
-      {/* The marks the pointer is on light up, over the scrollbar. */}
-      {entries.map((entry) => (
+      {/* The marks the pointer is on light up, over the scrollbar: those that are drawn, and the one a click goes to. */}
+      {entries.filter((entry, place) => place === 0 || !entry.crowded).map((entry) => (
         <MarkGlow key={`glow-${entry.commit.id}`} color={entry.color} rect={entry.rect} strip={strip} />
       ))}
       <div ref={card} className={`mark-card${shown ? " shown" : ""}`} style={style} role="tooltip">

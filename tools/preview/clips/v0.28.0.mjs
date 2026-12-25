@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { addBranchesOnOrigin, addOlderHistory, BRANCHES_ON_ORIGIN, OLDER_BRANCH } from "../demo/older.mjs";
 import { addParallelBranches, PARALLEL_BRANCHES } from "../demo/parallel.mjs";
 import { BRISK, press, rest, showKey } from "./v0.27.0/common.mjs";
 
@@ -135,6 +136,55 @@ export default {
     } finally {
       await page.close();
       execFileSync("git", ["-C", demos.notebook, "branch", "--quiet", "-D", ...PARALLEL_BRANCHES]);
+    }
+  },
+
+  /**
+   * The marks of branches that are only on origin, on the right of the strip beside the scrollbar:
+   * one of your own pointed at, then one of those, which is clicked, and back up to the first.
+   */
+  async "remote-marks"({ open, point, pause, demos, record }) {
+    const git = (...args) => execFileSync("git", ["-C", demos.notebook, ...args]);
+    addOlderHistory(demos.notebook, 150);
+    addBranchesOnOrigin(demos.notebook);
+    const window = { width: 900, height: 560 };
+    const shown = { author: false, date: true, sha: false, dateFormat: "relative", dateKind: "authored" };
+    const storage = { "tributary.previews": false, "tributary.sidebar.open": false, "tributary.columns.shown": shown };
+    const page = await open(demos.notebook, { ...window, storage, scrollbars: true });
+    try {
+      await page.waitForTimeout(1200);
+      const list = await page.locator(".list-body").boundingBox();
+      const card = page.locator(".mark-card.shown");
+      const middle = { x: list.x + list.width * 0.6, y: list.y + 200 };
+      const [left, right] = [list.x + list.width - 9, list.x + list.width - 3];
+      /** Where the mark whose card says `branch` is: the strip is pointed at from its top down. */
+      const markOf = async (branch, x) => {
+        for (let y = Math.round(list.y) + 2; y < list.y + list.height; y += 2) {
+          await page.mouse.move(x, y);
+          await page.waitForTimeout(110);
+          if ((await card.locator(".mark-entry-name").first().textContent({ timeout: 50 }).catch(() => "")) === branch) return { x, y: y + 1 };
+        }
+        throw new Error(`no mark for ${branch}`);
+      };
+      const mine = await markOf(OLDER_BRANCH, left);
+      const theirs = await markOf("origin/feature/tables", right);
+      const region = { x: Math.round(list.x + list.width) - 540, y: Math.round(list.y), width: 560, height: 350 };
+      await rest(page, middle);
+      await record(page, region, async () => {
+        await pause(page, 500);
+        await point(page, mine, { pace: BRISK });
+        await pause(page, 1300);
+        await point(page, theirs, { pace: BRISK });
+        await pause(page, 1100);
+        await page.mouse.click(theirs.x, theirs.y);
+        await pause(page, 1900);
+        await point(page, middle, { pace: BRISK });
+        await pause(page, 500);
+      }, { fadeBack: true, width: 960 });
+    } finally {
+      await page.close();
+      git("branch", "-D", OLDER_BRANCH);
+      for (const branch of BRANCHES_ON_ORIGIN) git("update-ref", "-d", `refs/remotes/${branch}`);
     }
   },
 };

@@ -166,3 +166,22 @@ describe("a repository that opens", () => {
     expect(list({ initialPlace: { scrollTop: 900 } }).scrollTop()).toBe(900);
   });
 });
+
+describe("the marks beside the scrollbar of the branch whose label is pointed at", () => {
+  it("light up, where it is here and where it is on its remote", () => {
+    const labelled = snapshot(MAIN);
+    const label = (index: number, kind: string, name: string) => ((labelled.commits[index] as { refs: unknown }).refs = [{ kind, name, current: false }]);
+    label(20, "branch", "door");
+    label(60, "remote", "origin/door");
+    label(120, "remote", "origin/window");
+    const { again } = list({ snapshot: labelled });
+    const lit = () => [...document.querySelectorAll<HTMLElement>(".mark-glow")].map((mark) => Math.round((parseFloat(mark.style.top) / (ON_SCREEN * ROW)) * MAIN.length));
+    expect(lit()).toEqual([]);
+    again({ laneLabel: { kind: "remote", name: "origin/window" } });
+    expect(lit()).toEqual([120]);
+    again({ laneLabel: { kind: "branch", name: "door" } });
+    expect(lit()).toEqual([20, 60]);
+    again({ laneLabel: null });
+    expect(lit()).toEqual([]);
+  });
+});

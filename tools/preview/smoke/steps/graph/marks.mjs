@@ -1,27 +1,36 @@
 // The smoke test's graph steps, continued: the marks beside the scrollbar, what they say and where a click on one goes.
+import { execFileSync } from "node:child_process";
+import { OLDER_BRANCH } from "../../../demo/older.mjs";
 import { withOlderHistory } from "./older.mjs";
 
 /** Runs among `graph.mjs`'s steps, on the same window and demos. */
 export default async function (context) {
-  const { page, step, expect, still } = context;
+  const { page, demos, step, expect, still } = context;
   const list = page.locator(".list-scroller");
   const card = page.locator(".mark-card");
 
-  // The marks, from their canvas: the middle of each run of painted rows.
+  // The marks, from their canvas: the middle of each run of painted rows. `marks` has those on the
+  // strip's left half (your branches) and `right` on its right half (the remotes'), and both have
+  // the ones across all of it. `x` is on the left half and `xRight` on the right (a whole
+  // pixel: Chromium takes one that's part of the way to the details panel's edge for being on it).
   const read = () => page.evaluate(() => {
     const canvas = document.querySelector(".list-markers");
     const box = canvas.getBoundingClientRect();
-    const data = canvas.getContext("2d").getImageData(Math.floor(canvas.width / 2), 0, 1, canvas.height).data;
-    const marks = [];
-    for (let y = 0, start = -1; y <= canvas.height; y++) {
-      const painted = y < canvas.height && data[y * 4 + 3] > 0;
-      if (painted && start < 0) start = y;
-      if (!painted && start >= 0) {
-        marks.push(((start + y) / 2) * (box.height / canvas.height));
-        start = -1;
+    const runs = (across) => {
+      const data = canvas.getContext("2d").getImageData(Math.floor(canvas.width * across), 0, 1, canvas.height).data;
+      const marks = [];
+      for (let y = 0, start = -1; y <= canvas.height; y++) {
+        const painted = y < canvas.height && data[y * 4 + 3] > 0;
+        if (painted && start < 0) start = y;
+        if (!painted && start >= 0) {
+          marks.push(((start + y) / 2) * (box.height / canvas.height));
+          start = -1;
+        }
       }
-    }
-    return { x: box.left + box.width / 2, top: box.top, marks };
+      return marks;
+    };
+    const at = (across) => box.left + box.width * across;
+    return { x: at(0.25), xRight: Math.floor(at(0.85)), top: box.top, marks: runs(0.25), right: runs(0.85) };
   });
   // Once they've stopped moving: the list draws them again a moment after what it shows
   // changes (a hidden branch shown again), and a pointer put on a mark's old place finds nothing.
@@ -105,6 +114,66 @@ export default async function (context) {
       expect((await page.evaluate(() => document.activeElement?.className)) === "list-scroller", "the list hasn't got the focus");
       await page.locator(".arrival").waitFor({ state: "detached", timeout: 5000 });
       await away(strip);
+    });
+
+    await step("marks the branches that are only on a remote on the right, and goes to one", async () => {
+      const git = (args, input) => execFileSync("git", ["-C", demos.notebook, ...args], { input, encoding: "utf8" });
+      const ref = "refs/remotes/origin/release/first";
+      const crowd = git(["rev-list", "--max-count=140", OLDER_BRANCH]).trim().split("\n").map((id, index) => [`refs/remotes/origin/crowd/${index}`, id]);
+      const label = page.locator(".sidebar .sidebar-name", { hasText: /^(release|crowd)/ }).first();
+      const before = await readMarks();
+      try {
+        git(["update-ref", ref, `${OLDER_BRANCH}~80`]);
+        const summary = git(["log", "-1", "--format=%s", ref]).trim();
+        await page.keyboard.press("F5");
+        // Once it's marked: one more on the right, and as many as there were on the left.
+        let strip = await readMarks();
+        for (let tries = 0; tries < 20 && strip.right.length === before.right.length; tries++) strip = await readMarks();
+        expect(strip.right.length === before.right.length + 1, `${strip.right.length} marks on the right, and there were ${before.right.length}`);
+        expect(strip.marks.length === before.marks.length, "a remote's branch is marked on the left too");
+        const mark = strip.right.find((y) => !before.right.some((was) => Math.abs(was - y) < 3));
+        await page.mouse.move(strip.xRight, strip.top + mark);
+        await card.locator(".mark-entry-name", { hasText: "origin/release/first" }).waitFor({ timeout: 5000 });
+        await page.mouse.down();
+        await page.mouse.up();
+        await page.locator(".commit-row .arrival").waitFor({ timeout: 5000 });
+        const off = await fromTheMiddle(summary);
+        expect(off !== null && Math.abs(off) <= 1, `"${summary}" is ${off}px from the middle of the list`);
+        await away(strip);
+        // One on almost every commit: they don't run together.
+        git(["update-ref", "--stdin"], crowd.map(([name, id]) => `create ${name} ${id}\n`).join(""));
+        await page.keyboard.press("F5");
+        for (let tries = 0; tries < 20 && strip.right.length < 50; tries++) strip = await readMarks();
+        const gaps = strip.right.slice(1).map((y, index) => y - strip.right[index]);
+        expect(strip.right.length >= 50, `only ${strip.right.length} marks on the right for ${crowd.length} branches`);
+        expect(Math.min(...gaps) >= 3, `marks ${Math.min(...gaps)}px apart`);
+        expect(strip.marks.length === before.marks.length, "your own branches' marks changed");
+      } finally {
+        git(["update-ref", "--stdin"], [`delete ${ref}\n`, ...crowd.map(([name]) => `delete ${name}\n`)].join(""));
+        await list.evaluate((element) => element.scrollTo(0, 0));
+        await page.keyboard.press("F5");
+        await label.waitFor({ state: "detached", timeout: 10_000 });
+      }
+    });
+
+    await step("keeps the details panel's edge off the marks, and still drags it", async () => {
+      const width = () => page.locator(".details-frame").evaluate((element) => element.getBoundingClientRect().width);
+      const box = await page.locator(".list-body").boundingBox();
+      const [edge, y] = [box.x + box.width, Math.round(box.y + box.height / 2)];
+      const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).className, { x: edge - 1, y });
+      expect(!under.includes("resize-handle"), "the panel's edge lies over the marks on the right");
+      const before = await width();
+      const drag = async (from, to) => {
+        await page.mouse.move(from, y);
+        await page.mouse.down();
+        await page.mouse.move(to, y, { steps: 4 });
+        await page.mouse.up();
+      };
+      await drag(edge + 2, edge - 38);
+      const wider = await width();
+      await drag(edge - 38, edge + 2);
+      expect(wider === before + 40, `dragged 40px, the panel went from ${before}px to ${wider}px wide`);
+      expect((await width()) === before, "the panel isn't as wide as it was");
     });
 
     await step("scrolls with the wheel over a mark, and with the scrollbar where there's none", async () => {

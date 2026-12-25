@@ -1,5 +1,5 @@
 import { useLayoutEffect, type RefObject } from "react";
-import type { CommitRow } from "../../api";
+import type { CommitRow, RefKind } from "../../api";
 import { laneColor } from "../../lib/colors";
 import type { CurveStyle } from "../../lib/appearance";
 import type { CanvasColors } from "../../lib/applyAppearance";
@@ -87,14 +87,26 @@ export function useGraphCanvas(canvas: RefObject<HTMLCanvasElement | null>, inpu
 
 /** A mark next to the scrollbar. */
 export interface ScrollMark {
-  /** A branch's tip, a search match, the checked-out commit, a selected one, or where you left off (useSinceLastHere). */
-  kind: "branch" | "match" | "head" | "selected" | "leftOff";
+  /**
+   * A branch's tip ("remote" when it's only a remote's branches that are there, not one of
+   * your own), a search match, the checked-out commit, a selected one, or where you left off
+   * (useSinceLastHere).
+   */
+  kind: "branch" | "remote" | "match" | "head" | "selected" | "leftOff";
   /** The commit it marks. */
   index: number;
   /** How far down the strip it is, in pixels. */
   y: number;
   color: string;
+  /** Not drawn: it's a remote branch's, too close to another's (APART). It can still be pointed at. */
+  crowded?: boolean;
 }
+
+/**
+ * How far apart the marks of remote branches are at least, in pixels: there can be hundreds,
+ * which would fill the strip from top to bottom.
+ */
+const APART = 4;
 
 interface MarkInput {
   commits: CommitRow[];
@@ -120,11 +132,22 @@ export function scrollMarks(input: MarkInput): ScrollMark[] {
   const { commits, slotOf, indexById, rowHeight, contentHeight, height, matchIds, headId, selectedIds, leftOffId, colors, graphColours } = input;
   const total = Math.max(contentHeight, height);
   const marks: ScrollMark[] = [];
+  const yOf = (index: number) => ((slotOf[index] + 0.5) * rowHeight * height) / total;
   const add = (kind: ScrollMark["kind"], index: number | undefined, color: string) => {
-    if (index !== undefined) marks.push({ kind, index, color, y: ((slotOf[index] + 0.5) * rowHeight * height) / total });
+    if (index !== undefined) marks.push({ kind, index, color, y: yOf(index) });
   };
+  // The last remote branch's mark drawn so far: the commits go down the strip in order.
+  let drawnAt = -Infinity;
   commits.forEach((commit, index) => {
-    if (commit.refs.some((ref) => ref.kind === "branch")) add("branch", index, graphColours?.byId.get(commit.id)?.node ?? laneColor(commit.graph.column, colors.lanes));
+    const has = (kind: RefKind) => commit.refs.some((ref) => ref.kind === kind);
+    const local = has("branch");
+    if (!local && !has("remote")) return;
+    const color = graphColours?.byId.get(commit.id)?.node ?? laneColor(commit.graph.column, colors.lanes);
+    if (local) return add("branch", index, color);
+    const y = yOf(index);
+    const crowded = Math.round(y) - drawnAt < APART;
+    if (!crowded) drawnAt = Math.round(y);
+    marks.push({ kind: "remote", index, color, y, ...(crowded && { crowded }) });
   });
   matchIds?.forEach((id) => add("match", indexById.get(id), colors.match));
   if (leftOffId) add("leftOff", indexById.get(leftOffId), colors.accent);
@@ -140,18 +163,28 @@ export const REACH = 7;
 
 /**
  * The marks the pointer is on, at `y` down the strip, nearest first: those within a few
- * pixels, or else the nearest commit's a little further away.
+ * pixels, or else the nearest commit's a little further away. Your branches are on the
+ * strip's left and the remotes' on its right (markRect): with some of both there, those on
+ * the side the pointer is on (`right`) come before the other side's.
  */
-export function marksNear(marks: ScrollMark[], y: number): ScrollMark[] {
+export function marksNear(marks: ScrollMark[], y: number, right = false): ScrollMark[] {
   const away = (mark: ScrollMark) => Math.abs(mark.y - y);
-  const reached = marks.filter((mark) => away(mark) <= REACH).sort((a, b) => away(a) - away(b));
-  const near = reached.filter((mark) => away(mark) <= NEAR);
-  return near.length > 0 ? near : reached.filter((mark) => mark.index === reached[0].index);
+  const [here, across] = right ? (["remote", "branch"] as const) : (["branch", "remote"] as const);
+  const inOrder = (found: ScrollMark[]) => {
+    const both = found.some((mark) => mark.kind === here);
+    const last = (mark: ScrollMark) => Number(both && mark.kind === across);
+    return found.sort((a, b) => last(a) - last(b) || away(a) - away(b));
+  };
+  const near = marks.filter((mark) => away(mark) <= NEAR);
+  if (near.length > 0) return inOrder(near);
+  const reached = inOrder(marks.filter((mark) => away(mark) <= REACH));
+  return reached.filter((mark) => mark.index === reached[0].index);
 }
 
-/** How thick each kind of mark is, and how far in from the strip's edges. */
+/** How thick each kind of mark is, and how far in from the strip's edges (a branch's is on one side: markRect). */
 const MARK_SIZE: Record<ScrollMark["kind"], { size: number; inset: number }> = {
-  branch: { size: 2, inset: 3 },
+  branch: { size: 2, inset: 1 },
+  remote: { size: 2, inset: 1 },
   match: { size: 2, inset: 1 },
   head: { size: 3, inset: 0 },
   selected: { size: 2, inset: 0 },
@@ -160,13 +193,24 @@ const MARK_SIZE: Record<ScrollMark["kind"], { size: number; inset: number }> = {
 
 /**
  * Where a mark is drawn on a strip `width` wide: its rectangle, in pixels from the strip's
- * top left. The insets are for the 12px strip beside a scrollbar: a narrower one takes less off.
+ * top left. Your branches' marks are on its left half and the remotes' on its right, a pixel
+ * apart, so neither hides the other. The insets are for the 12px strip beside a scrollbar: a
+ * narrower one takes less off (nothing, for a branch's half: there's little enough of it).
  */
 export function markRect(mark: ScrollMark, width: number) {
-  const { size } = MARK_SIZE[mark.kind];
-  const inset = MARK_SIZE[mark.kind].inset * Math.min(1, width / 12);
-  return { x: inset, y: Math.round(mark.y - size / 2), width: width - inset * 2, height: size };
+  const { size, inset: most } = MARK_SIZE[mark.kind];
+  const y = Math.round(mark.y - size / 2);
+  if (mark.kind === "branch" || mark.kind === "remote") {
+    const inset = width < 12 ? 0 : most;
+    const middle = Math.round(width / 2);
+    return mark.kind === "branch" ? { x: inset, y, width: middle - inset, height: size } : { x: middle + 1, y, width: width - inset - middle - 1, height: size };
+  }
+  const inset = most * Math.min(1, width / 12);
+  return { x: inset, y, width: width - inset * 2, height: size };
 }
+
+/** How strong a remote branch's mark is drawn: fainter than your own branches'. */
+const REMOTE_ALPHA = 0.6;
 
 /**
  * Draws the marks next to the scrollbar: branch tips, search matches, the checked-out commit
@@ -187,8 +231,9 @@ export function useScrollMarkers(
     const ctx = prepare(canvas.current, width, height);
     if (!ctx) return;
     for (const mark of marks) {
-      if (lit.has(mark.index)) continue;
+      if (mark.crowded || lit.has(mark.index)) continue;
       const rect = markRect(mark, width);
+      ctx.globalAlpha = mark.kind === "remote" ? REMOTE_ALPHA : 1;
       ctx.fillStyle = mark.color;
       ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
     }

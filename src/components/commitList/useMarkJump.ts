@@ -80,7 +80,7 @@ export function useMarkJump(input: Input) {
         onStrip();
         const strip = { top: rect.top, right: rect.right, bottom: rect.top + viewport.height, width };
         const y = Math.min(Math.max(event.clientY - rect.top, 0), viewport.height);
-        setMarkAt({ y, onBar: event.clientX >= rect.right - viewport.scrollbar, strip });
+        setMarkAt({ y, onBar: event.clientX >= rect.right - viewport.scrollbar, onRight: event.clientX >= rect.right - width / 2, strip });
       } else if (markAt) setMarkAt(null);
     },
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
