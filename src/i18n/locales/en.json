@@ -3175,7 +3175,6 @@
   "toolbar.finder": "Finder",
   "toolbar.explorer": "Explorer",
   "toolbar.openTheRepositoryElsewhere": "Open the repository elsewhere",
-  "toolbar.closeRepository": "Close repository",
   "multiSelectPanel.mergeCommitsCanOnlyBeCherry": "Merge commits can only be cherry-picked or reverted one at a time.",
   "multiSelectPanel.stashesCantBeCherryPickedThis": "Stashes can't be cherry-picked this way.",
   "multiSelectPanel.selectedCommits": "Selected commits",

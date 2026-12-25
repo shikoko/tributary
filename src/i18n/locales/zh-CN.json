@@ -3074,7 +3074,6 @@
   "toolbar.finder": "Finder",
   "toolbar.explorer": "文件资源管理器",
   "toolbar.openTheRepositoryElsewhere": "在其他位置打开仓库",
-  "toolbar.closeRepository": "关闭仓库",
   "multiSelectPanel.mergeCommitsCanOnlyBeCherry": "合并提交每次只能拣选或还原一个。",
   "multiSelectPanel.stashesCantBeCherryPickedThis": "无法以这种方式拣选贮藏。",
   "multiSelectPanel.selectedCommits": "选中的提交",

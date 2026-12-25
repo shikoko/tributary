@@ -3276,7 +3276,6 @@
   "toolbar.finder": "le Finder",
   "toolbar.explorer": "l’Explorateur de fichiers",
   "toolbar.openTheRepositoryElsewhere": "Ouvrir le dépôt ailleurs",
-  "toolbar.closeRepository": "Fermer le dépôt",
   "multiSelectPanel.mergeCommitsCanOnlyBeCherry": "Les commits de fusion ne peuvent être picorés ou annulés qu’un par un.",
   "multiSelectPanel.stashesCantBeCherryPickedThis": "Les remises ne peuvent pas être picorées de cette façon.",
   "multiSelectPanel.selectedCommits": "Commits sélectionnés",
