@@ -1,0 +1,58 @@
+/* The order a list of files is in, at the end of its filter box (components/FileSortButton.tsx). */
+.file-filter {
+  container: file-filter / inline-size;
+}
+
+.file-sort {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 24px;
+  /* Half the box at most, so there's room to type in a narrow panel. */
+  max-width: 50%;
+  /* Odd, for words at --type-sm: see --cap-pixels. */
+  height: 23px;
+  padding: 0 var(--space-6);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--type-sm);
+}
+
+/* While something's typed, how many files match is there too: in a narrow panel, the order is
+   its arrow alone. */
+.file-filter-count ~ .file-sort {
+  max-width: 35%;
+}
+
+@container file-filter (max-width: 300px) {
+  .file-filter-count ~ .file-sort > .button-label {
+    display: none;
+  }
+}
+
+.file-sort svg {
+  flex: none;
+}
+
+.file-sort .button-label {
+  overflow-x: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-sort:hover,
+.file-sort.chosen,
+.file-sort[aria-expanded="true"] {
+  color: var(--text);
+}
+
+/* When a file last changed, after its size, in a list that goes by it. */
+.file-when {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+}

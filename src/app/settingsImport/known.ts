@@ -3,12 +3,14 @@
 // A new setting goes here too: known.test.ts fails until it does, or until settingsTransfer.ts
 // says it stays on its computer.
 import { SKIP_INTRO_KEY } from "../../components/IgnoreReasonDialog";
+import { sortInWords } from "../../components/FileSortButton";
 import { SIDEBAR_SECTIONS } from "../../components/sidebar/WorkLists";
 import { availableLanguages, SYSTEM, t } from "../../i18n";
 import { pickApps } from "../../lib/apps";
 import { UPDATE_OTHERS_KEY } from "../../lib/branchUpdate";
 import { ALL_KEY } from "../../lib/commitChanges";
 import { FOLDED_KEY } from "../../lib/detailsParts";
+import { BY_PATH, isFileSort, type FileSort } from "../../lib/fileSort";
 import { fullForkKey } from "../../lib/forks";
 import { forgejoName, GITLAB_COM } from "../useAccounts";
 import { aiSetup, commitColumns } from "./combined";
@@ -163,6 +165,13 @@ const layout: Setting[] = [
   unsaid<unknown>("layout", FOLDED_KEY, FOLDED, [], Array.isArray),
   unsaid<unknown>("layout", ALL_KEY, FOLDED, null, (value) => value === null || isBoolean(value)),
   choice("layout", "files.layout", t("filesLayoutSwitch.showTheFiles"), "list", { list: t("filesLayoutSwitch.list"), tree: t("filesLayoutSwitch.tree") }),
+  setting<FileSort>({
+    key: "files.sort",
+    kind: "layout",
+    fallback: BY_PATH,
+    read: (value) => (isFileSort(value) ? value : undefined),
+    changes: (from, to) => said(t("fileSort.sortTheFiles"), sortInWords(from), sortInWords(to)),
+  }),
 ];
 
 /** Every setting listed on the page, in its order there. */

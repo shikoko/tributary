@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DiffSource, FileChange, FileSize } from "../api";
 import { act, later, render, waitFor } from "../test/interface";
-import { isLargeOutsideLfs, totalSize, useFileSizes, type FileSizes } from "./fileSizes";
+import { isLargeOutsideLfs, readFileSizes, totalSize, useFileSizes, type FileSizes } from "./fileSizes";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("../api/invoke", async (original) => ({ ...(await original<typeof import("../api/invoke")>()), invoke }));
@@ -86,6 +86,29 @@ describe("the sizes of a list's files", () => {
     await act(async () => again.resolve({ "a.umap": size(1, 3), "b.umap": size(null, 4) }));
     expect(shown?.reading).toBe(false);
     expect(shown?.of.get("a.umap")).toEqual(size(1, 3));
+  });
+
+  it("are asked for once by two places showing the same list", async () => {
+    invoke.mockResolvedValue({ "a.umap": size(1, 2) });
+    const files = [change("a.umap")];
+    render(<Sizes source={UNSTAGED} files={files} />);
+    expect(await readFileSizes("/work/game", UNSTAGED, files)).toEqual(new Map([["a.umap", size(1, 2)]]));
+    const source = commit();
+    const [one, other] = await Promise.all([readFileSizes("/work/game", source), readFileSizes("/work/game", source)]);
+    expect(one).toBe(other);
+    expect(await readFileSizes("/work/game", source)).toBe(one);
+    expect(invoke).toHaveBeenCalledTimes(2);
+    // Read again, your changes are another list. Staged ones always were.
+    await readFileSizes("/work/game", UNSTAGED, [...files]);
+    await readFileSizes("/work/game", { kind: "staged" }, files);
+    expect(invoke).toHaveBeenCalledTimes(4);
+  });
+
+  it("are asked for again after they couldn't be read", async () => {
+    const source = commit();
+    invoke.mockRejectedValueOnce(new Error("busy")).mockResolvedValue({ "a.umap": size(1, 2) });
+    await expect(readFileSizes("/work/game", source)).rejects.toThrow("busy");
+    expect((await readFileSizes("/work/game", source)).size).toBe(1);
   });
 
   it("aren't asked for when there are no files, and a failure leaves the list without them", async () => {

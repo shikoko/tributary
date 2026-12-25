@@ -30,18 +30,25 @@ fn reads_the_sizes_of_many_files() {
         sizes.len(),
         started.elapsed()
     );
-    let of = |path: &str| sizes.get(path).copied();
+    let of = |path: &str| {
+        sizes.get(path).map(|size| FileSize {
+            changed_at: None,
+            ..*size
+        })
+    };
     let size = |before, after| {
         Some(FileSize {
             before,
             after,
             lfs: false,
+            changed_at: None,
         })
     };
     assert_eq!(sizes.len(), 1002);
     assert_eq!(of("Art/Rocks/1000.txt"), size(Some(6), Some(13)));
     assert_eq!(of("Art/Trees/1.txt"), size(Some(11), None));
     assert_eq!(of("Art/new.txt"), size(None, Some(3)));
+    assert!(sizes["Art/new.txt"].changed_at.is_some());
 
     let id = repo.sh("git rev-parse HEAD");
     let started = Instant::now();

@@ -1,4 +1,5 @@
 import type { FileChange, FileSize } from "../api";
+import { BY_PATH, byName, byNumber, folderNumber, sortFiles, type FileSort } from "./fileSort";
 
 /** How many of a folder's files (all the way down) were added, changed or deleted. */
 export interface ChangeCounts {
@@ -74,21 +75,26 @@ function joined(of: Folder): Folder {
   return current;
 }
 
-const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+/** Every file in the folder, all the way down. */
+const filesIn = (of: Folder): FileChange[] => [...of.files, ...[...of.folders.values()].flatMap(filesIn)];
 
-/** A file's name in its folder ("dir/" for an untracked folder, listed whole). */
-function nameOf(file: FileChange): string {
-  const path = file.path.endsWith("/") ? file.path.slice(0, -1) : file.path;
-  return path.slice(path.lastIndexOf("/") + 1);
+/** The folders in `of`, each as it's shown: by size or time in that order, else by name. */
+function foldersIn(of: Folder, sort: FileSort, sizes: ReadonlyMap<string, FileSize> | undefined): Folder[] {
+  const folders = [...of.folders.keys()].sort(byName).map((key) => joined(of.folders.get(key)!));
+  if ((sort.by === "size" || sort.by === "time") && sizes?.size) {
+    const numbers = new Map(folders.map((folder) => [folder, folderNumber(filesIn(folder), sort, sizes)]));
+    return folders.sort((a, b) => byNumber(numbers.get(a)!, numbers.get(b)!, sort.reversed));
+  }
+  return sort.reversed && (sort.by === "path" || sort.by === "name") ? folders.reverse() : folders;
 }
 
 /**
- * `files` as a tree, in rows: each folder (folders first, then files, each by name), then
- * what's in it, unless it's in `closed` (by its path). A chain of folders with nothing else
+ * `files` as a tree, in rows: each folder (folders first, then files, each in the order of
+ * `sort`, or by name), then what's in it, unless it's in `closed` (by its path). A chain of folders with nothing else
  * in them is one row ("Content/Props"). Files at the top have no folder. `sizes` says how big
  * the files are, for the folders' totals.
  */
-export function fileTreeRows(files: FileChange[], closed: ReadonlySet<string> = new Set(), sizes?: ReadonlyMap<string, FileSize>): TreeRow[] {
+export function fileTreeRows(files: FileChange[], closed: ReadonlySet<string> = new Set(), sizes?: ReadonlyMap<string, FileSize>, sort: FileSort = BY_PATH): TreeRow[] {
   const top = folder("", "");
   for (const file of files) {
     const path = file.path.endsWith("/") ? file.path.slice(0, -1) : file.path;
@@ -102,15 +108,17 @@ export function fileTreeRows(files: FileChange[], closed: ReadonlySet<string> = 
     }
     at.files.push(file);
   }
+  // In a folder, a file's path is its name. By size or time, files are by name until it's known.
+  const unknown = (sort.by === "size" || sort.by === "time") && !sizes?.size;
+  const inFolder: FileSort = sort.by === "path" || unknown ? { by: "name", reversed: sort.reversed && !unknown } : sort;
   const rows: TreeRow[] = [];
   const walk = (at: Folder, depth: number) => {
-    for (const key of [...at.folders.keys()].sort(byName)) {
-      const shown = joined(at.folders.get(key)!);
+    for (const shown of foldersIn(at, sort, sizes)) {
       const open = !closed.has(shown.path);
       rows.push({ kind: "folder", path: shown.path, name: shown.name, depth, open, counts: counts(shown), bytes: sizes ? bytesIn(shown, sizes) : 0 });
       if (open) walk(shown, depth + 1);
     }
-    for (const file of [...at.files].sort((a, b) => byName(nameOf(a), nameOf(b)))) rows.push({ kind: "file", file, depth });
+    for (const file of sortFiles(at.files, inFolder, sizes)) rows.push({ kind: "file", file, depth });
   };
   walk(top, 0);
   return rows;

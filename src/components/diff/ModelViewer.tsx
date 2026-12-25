@@ -293,7 +293,7 @@ function ModelFacts({ before, after }: { before: ModelFacts | null; after: Model
           );
         })}
         <tr className={before && after && size(before) !== size(after) ? "changed" : undefined}>
-          <th>{t("modelViewer.size")}</th>
+          <th>{t("common.size")}</th>
           <td>{size(before)}</td>
           <td>{size(after)}</td>
         </tr>

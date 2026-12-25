@@ -1634,6 +1634,11 @@ export type FileSize = {
    * 1 MB that isn't staged: it isn't looked up.
    */
   lfs: boolean;
+  /**
+   * When the file last changed on disk (Unix time), a staged one before it was staged. Only
+   * for staged and unstaged files that aren't deleted: git doesn't keep it.
+   */
+  changedAt?: number;
 };
 
 export type FileStatus =
