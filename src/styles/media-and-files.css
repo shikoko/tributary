@@ -350,7 +350,8 @@
   color: var(--text-muted);
 }
 
-.file-filter:focus-within {
+/* Typed in: not when its order or its × has the focus, which shows on them. */
+.file-filter:has(> input:focus) {
   border-color: var(--accent);
 }
 

@@ -1,4 +1,4 @@
-//! How big changed files are, before the change and after it.
+//! How big changed files are, before the change and after it, and when yours last changed.
 
 use super::*;
 use tributary_lib::actions::{DiffSource, FileSize, file_sizes};
@@ -20,11 +20,21 @@ fn size(before: Option<u64>, after: Option<u64>) -> FileSize {
         before,
         after,
         lfs: false,
+        changed_at: None,
     }
 }
 
-/// The sizes of `source`'s files, by name.
+/// The sizes of `source`'s files, by name, without when they last changed.
 fn sizes(repo: &TempRepo, source: &DiffSource) -> Vec<(String, FileSize)> {
+    let mut found = with_times(repo, source);
+    for (_, size) in &mut found {
+        size.changed_at = None;
+    }
+    found
+}
+
+/// The sizes of `source`'s files, by name.
+fn with_times(repo: &TempRepo, source: &DiffSource) -> Vec<(String, FileSize)> {
     let status = repo::uncommitted_changes(repo.path())
         .unwrap()
         .unwrap_or_default();
@@ -87,6 +97,77 @@ fn sizes_of_unstaged_and_staged_files() {
             named("gone.txt", size(Some(3000), None)),
             named("grows.txt", size(Some(2000), Some(5000))),
         ]
+    );
+}
+
+/// When each of `source`'s files last changed, by name.
+fn times(repo: &TempRepo, source: &DiffSource) -> Vec<(String, Option<i64>)> {
+    with_times(repo, source)
+        .into_iter()
+        .map(|(path, size)| (path, size.changed_at))
+        .collect()
+}
+
+/// Has the file on disk say it last changed at `time`.
+fn changed_at(repo: &TempRepo, file: &str, time: u64) {
+    std::fs::File::options()
+        .write(true)
+        .open(repo.path().join(file))
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(time))
+        .unwrap();
+}
+
+#[test]
+fn your_files_say_when_they_last_changed() {
+    let repo = TempRepo::new("sizes-times");
+    write(&repo, "a.txt", 10);
+    write(&repo, "gone.txt", 10);
+    write(&repo, "lines.txt", 10);
+    let id = commit_all(&repo, "First");
+    write(&repo, "a.txt", 20);
+    changed_at(&repo, "a.txt", 1_700_000_100);
+    write(&repo, "Art/new.txt", 30);
+    changed_at(&repo, "Art/new.txt", 1_700_000_200);
+    std::fs::remove_file(repo.path().join("gone.txt")).unwrap();
+    let wanted = [
+        ("Art/new.txt".to_owned(), Some(1_700_000_200)),
+        ("a.txt".to_owned(), Some(1_700_000_100)),
+        ("gone.txt".to_owned(), None),
+    ];
+    assert_eq!(times(&repo, &DiffSource::Unstaged), wanted);
+    // Staged, they say the same, whatever happens to the file on disk after that.
+    repo.git(&["add", "--all"]);
+    write(&repo, "a.txt", 25);
+    changed_at(&repo, "a.txt", 1_700_000_900);
+    assert_eq!(times(&repo, &DiffSource::Staged), wanted);
+    assert_eq!(
+        times(&repo, &DiffSource::Unstaged),
+        [("a.txt".to_owned(), Some(1_700_000_900))]
+    );
+    // git keeps no such thing with a commit.
+    assert_eq!(
+        times(&repo, &commit(&id)),
+        ["a.txt", "gone.txt", "lines.txt"].map(|file| (file.to_owned(), None))
+    );
+}
+
+#[test]
+fn a_file_with_some_lines_staged_says_when_it_changed_on_disk() {
+    let repo = TempRepo::new("sizes-times-lines");
+    write(&repo, "a.txt", 10);
+    commit_all(&repo, "First");
+    // What's staged isn't the file on disk, so git notes nothing about that.
+    write(&repo, "staged.txt", 15);
+    let blob = repo.git(&["hash-object", "-w", "staged.txt"]);
+    std::fs::remove_file(repo.path().join("staged.txt")).unwrap();
+    let entry = format!("100644,{blob},a.txt");
+    repo.git(&["update-index", "--cacheinfo", &entry]);
+    write(&repo, "a.txt", 20);
+    changed_at(&repo, "a.txt", 1_700_000_300);
+    assert_eq!(
+        times(&repo, &DiffSource::Staged),
+        [("a.txt".to_owned(), Some(1_700_000_300))]
     );
 }
 

@@ -1,5 +1,6 @@
 import { Fragment, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FileSizesShown } from "../lib/fileSizes";
+import { FileSortButton } from "./FileSortButton";
 import { CloseIcon, SearchIcon } from "./Icons";
 import { Button } from "./ui/Button";
 import { locale, t } from "../i18n";
@@ -100,10 +101,12 @@ interface FilterProps {
   /** How many files match, and how many there are. */
   shown: number;
   total: number;
+  /** The files say when they last changed, so they can be sorted by it. */
+  times?: boolean;
 }
 
-/** A field to narrow a long file list down by name or folder. */
-export function FileFilter({ value, onChange, shown, total }: FilterProps) {
+/** A field to narrow a long file list down by name or folder, and the order it's in. */
+export function FileFilter({ value, onChange, shown, total, times }: FilterProps) {
   return (
     <div className="file-filter">
       <SearchIcon size={13} />
@@ -130,6 +133,7 @@ export function FileFilter({ value, onChange, shown, total }: FilterProps) {
           </Button>
         </>
       )}
+      <FileSortButton times={times} />
     </div>
   );
 }

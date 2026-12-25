@@ -2,6 +2,7 @@ import { useContext, useMemo, useState, type ReactNode } from "react";
 import type { DiffSource, FileChange, Lock, Overlap } from "../../api";
 import { folderKey, inFolder, placesOf } from "../../lib/fileSelection";
 import { FileSizesShown } from "../../lib/fileSizes";
+import { sortFiles, type FileSort } from "../../lib/fileSort";
 import { fileTreeRows, isFolderRow } from "../../lib/fileTree";
 import { keyLetter } from "../../lib/keyLetter";
 import type { SelectHow } from "../../lib/selection";
@@ -16,6 +17,7 @@ import { t } from "../../i18n";
 interface Props {
   title: string;
   files: FileChange[];
+  sort: FileSort;
   empty: string;
   bulk: { label: string; onClick: () => void };
   fileAction: (file: FileChange) => { label: string; icon: ReactNode; onClick: () => void };
@@ -40,7 +42,7 @@ interface Props {
  * them. As a tree of their folders (the List or Tree choice), each folder has a button for
  * everything changed in it.
  */
-export function FileSection({ title, files, empty, bulk, fileAction, folderAction, busy, lockOf, onFileMenu, elsewhereOf, source, onOpen, isShown, picking }: Props) {
+export function FileSection({ title, files: listed, sort, empty, bulk, fileAction, folderAction, busy, lockOf, onFileMenu, elsewhereOf, source, onOpen, isShown, picking }: Props) {
   const [layout] = useFilesLayout();
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (path: string) =>
@@ -51,7 +53,8 @@ export function FileSection({ title, files, empty, bulk, fileAction, folderActio
       return next;
     });
   const sizes = useContext(FileSizesShown);
-  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(files, closed, sizes?.of) : null), [layout, files, closed, sizes?.of]);
+  const files = useMemo(() => sortFiles(listed, sort, sizes?.of), [listed, sort, sizes?.of]);
+  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(files, closed, sizes?.of, sort) : null), [layout, files, closed, sizes?.of, sort]);
   const inside = (folder: string) => inFolder(files, folder);
   const { chosen } = picking;
   const pick = (key: string) => (how: SelectHow) => picking.onPick(placesOf(files, rows), key, how);
@@ -62,6 +65,7 @@ export function FileSection({ title, files, empty, bulk, fileAction, folderActio
     <FileLine
       file={file}
       depth={depth}
+      when={sort.by === "time"}
       action={{ ...fileAction(file), disabled: busy }}
       lock={lockOf(file.path)}
       elsewhere={elsewhereOf?.(file.path)}

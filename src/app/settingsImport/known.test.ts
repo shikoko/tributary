@@ -95,6 +95,7 @@ describe("the settings importing knows", () => {
       "forks.auto": ["maya/notebook", "github.com/maya/studio"],
       zoom: 1.25,
       "drops.branch": "squash",
+      "files.sort": { by: "size", reversed: true },
     };
     const lines = planImport(stored(file), here(), new Set()).kinds.flatMap(({ id, changes }) => changes.map(({ label, from, to }) => `${id}: ${label}: ${from} → ${to}`));
     expect(lines).toEqual([
@@ -110,6 +111,7 @@ describe("the settings importing knows", () => {
       "fetching: Fetches at: 07:00 → 08:30",
       "history: Keep snapshots of your changes: Every 10 minutes → Never",
       "files: Warn about big files outside Git LFS: Bigger than 10 MB → Bigger than 25 MB",
+      "layout: Sort the files: Path → Size · Smallest first",
     ]);
     // What they are now is what they'd be again, going back.
     const back = planImport(stored(Object.fromEntries(Object.keys(file).map((key) => [key, SETTINGS.find((setting) => setting.key === key)!.fallback]))), here(file), new Set());

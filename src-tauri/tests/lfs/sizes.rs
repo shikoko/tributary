@@ -28,9 +28,19 @@ fn files_in_git_lfs_have_their_own_size() {
         file_sizes(repo.path(), &source, &files)
             .unwrap()
             .get(file)
-            .copied()
+            .map(|size| FileSize {
+                changed_at: None,
+                ..*size
+            })
     };
-    let size = |before, after, lfs| Some(FileSize { before, after, lfs });
+    let size = |before, after, lfs| {
+        Some(FileSize {
+            before,
+            after,
+            lfs,
+            changed_at: None,
+        })
+    };
     write("level.umap", 50_000);
     write("plain.bin", 60_000);
     repo.git(&["add", "--all"]);

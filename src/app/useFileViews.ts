@@ -5,6 +5,7 @@ import { countConflicts } from "../lib/conflictedFiles";
 import { afterConflict, commitTargets, findTarget, highlightedFirst, rangeTargets, worktreeTargets, type CommitSteps, type DiffTarget, type ShownDiff } from "../lib/diffTargets";
 import type { CommitDetailsCache } from "./useCommitDetails";
 import { useComparison } from "./useComparison";
+import { useListedOrder } from "./useListedOrder";
 import type { Highlight } from "./useHighlight";
 import type { Selection } from "./useSelection";
 import { whileCurrent } from "../lib/whileCurrent";
@@ -53,13 +54,30 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
   // An open pull request's files: shown over it, whatever is selected under it.
   const requestOrigin = request ? `request:${request.key}` : null;
   const commitFiles = diffAt && diffAt.origin !== WORKTREE_ID ? details.cache.current.get(diffAt.origin)?.files : undefined;
+  // What the file shown is one of: your changes, or the files between two commits, or a commit's.
+  const inWorktree = diffAt?.origin === WORKTREE_ID;
+  const range = useMemo(() => {
+    if (!diffAt) return null;
+    if (diffAt.origin === requestOrigin && request) return { from: request.base, to: request.head, files: request.files, label: request.label };
+    if (diffAt.origin === compareOrigin && compared) return { from: compared.base, to: compared.to.id, files: compared.files, label: `${compared.from.label} → ${compared.to.label}` };
+    return null;
+  }, [diffAt, compareOrigin, compared, requestOrigin, request]);
+  const {
+    worktree: listedWorktree,
+    files: listedFiles,
+    listCommit,
+  } = useListedOrder({
+    repoPath: snapshot.path,
+    worktree: inWorktree ? snapshot.worktree : null,
+    source: range ? { kind: "range", from: range.from, to: range.to } : diffAt && !inWorktree ? { kind: "commit", id: diffAt.origin } : null,
+    files: range?.files ?? commitFiles,
+  });
   const diffTargets: DiffTarget[] = useMemo(() => {
     if (!diffAt) return [];
-    if (diffAt.origin === WORKTREE_ID) return worktreeTargets(snapshot.worktree);
-    if (diffAt.origin === requestOrigin && request) return rangeTargets(request.base, request.head, request.files, request.label);
-    if (diffAt.origin === compareOrigin && compared) return rangeTargets(compared.base, compared.to.id, compared.files, `${compared.from.label} → ${compared.to.label}`);
-    return commitTargets(diffAt.origin, highlightedFirst(commitFiles ?? [], highlight.isHistoryFile), byId.get(diffAt.origin)?.kind === "stash");
-  }, [diffAt, snapshot.worktree, commitFiles, highlight.isHistoryFile, byId, compareOrigin, compared, requestOrigin, request]);
+    if (diffAt.origin === WORKTREE_ID) return worktreeTargets(listedWorktree);
+    if (range) return rangeTargets(range.from, range.to, listedFiles, range.label);
+    return commitTargets(diffAt.origin, highlightedFirst(listedFiles, highlight.isHistoryFile), byId.get(diffAt.origin)?.kind === "stash");
+  }, [diffAt, listedWorktree, range, listedFiles, highlight.isHistoryFile, byId]);
   const diffIndex = diffAt && (diffAt.origin === origin || diffAt.origin === requestOrigin) ? findTarget(diffTargets, diffAt.source, diffAt.path) : -1;
   const shownDiff = diffIndex >= 0 ? diffTargets[diffIndex] : null;
   // Every conflicted file is fixed: said in the changes' place, once the last one was.
@@ -111,9 +129,10 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
       for (let at = commitAt + delta; at >= 0 && at < commitRows.length; at += delta) {
         const commit = commitRows[at];
         const loaded = await details.load(commit.id).catch(() => null);
+        const listed = loaded && (await listCommit(commit.id, loaded.files));
         // Stepped again, or away, meanwhile.
-        if (step !== stepping.current || !loaded) return;
-        const targets = commitTargets(commit.id, highlightedFirst(loaded.files, highlight.isHistoryFile));
+        if (step !== stepping.current || !listed) return;
+        const targets = commitTargets(commit.id, highlightedFirst(listed, highlight.isHistoryFile));
         const target = targets.find((candidate) => candidate.file.path === diffAt.path) ?? targets[0];
         if (!target) continue;
         select(commit.id);
@@ -121,7 +140,7 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
         return;
       }
     },
-    [commitAt, commitRows, diffAt, details, highlight.isHistoryFile, select],
+    [commitAt, commitRows, diffAt, details, listCommit, highlight.isHistoryFile, select],
   );
   const commitSteps: CommitSteps | null =
     commitAt >= 0 ? { commit: commitRows[commitAt], position: commitAt, total: commitRows.length, more: Boolean(snapshot.truncated), onStep: (delta) => void stepCommit(delta) } : null;
@@ -136,16 +155,16 @@ export function useFileViews({ snapshot, selection, details, highlight, byId, cl
     const next = commitRows[commitAt + direction.current];
     if (!next) return;
     return whileCurrent(
-      details.load(next.id),
-      (loaded) => {
-        const targets = commitTargets(next.id, highlightedFirst(loaded.files, highlight.isHistoryFile));
+      details.load(next.id).then((loaded) => listCommit(next.id, loaded.files)),
+      (listed) => {
+        const targets = commitTargets(next.id, highlightedFirst(listed, highlight.isHistoryFile));
         const target = targets.find((candidate) => candidate.file.path === shownPath) ?? targets[0];
         setNearby(target ? [target] : []);
         prefetchLfs(snapshot.path, next.id);
       },
       () => {},
     );
-  }, [commitAt, commitRows, shownPath, snapshot.path, details, highlight.isHistoryFile]);
+  }, [commitAt, commitRows, shownPath, snapshot.path, details, listCommit, highlight.isHistoryFile]);
 
   // Who changed each line of a file: at a commit, or as it is in your working tree.
   const [blameAt, setBlameAt] = useState<{ path: string; at: string | null } | null>(null);
