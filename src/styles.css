@@ -34,6 +34,7 @@
 @import "./styles/activity-and-menu-bar.css";
 @import "./styles/mark-hover.css";
 @import "./styles/back-to-top.css";
+@import "./styles/graph-scrollbar.css";
 @import "./styles/rebase-and-dialogs.css";
 @import "./styles/branches-and-locks.css";
 @import "./styles/locks-and-file-history.css";

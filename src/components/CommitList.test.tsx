@@ -1,12 +1,8 @@
 // @vitest-environment happy-dom
-import { useRef, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RepoSnapshot } from "../api";
+import { layOutLists, List, ON_SCREEN, ROW, type Given } from "../test/commitList";
 import { act, commitRow, person, render, screen } from "../test/interface";
-import { CommitList, DEFAULT_COLUMNS } from "./CommitList";
-
-const ROW = 36;
-const ON_SCREEN = 20;
 
 const ids = (name: string, count: number) => Array.from({ length: count }, (_, index) => `${name}${index + 1}`);
 /** main's commits, m1 checked out, with those of a branch, x1 to x3, above m31. */
@@ -16,51 +12,9 @@ const WITH_X = [...MAIN.slice(0, 30), ...ids("x", 3), ...MAIN.slice(30)];
 const snapshot = (commits: string[], path = "/work/notebook") =>
   ({ path, commits: commits.map((id) => ({ ...commitRow(`Commit ${id}`, id), graph: { column: 0, lines: [] } })), headCommit: "m1", headBranch: "main", worktree: null, truncated: false }) as unknown as RepoSnapshot;
 
-type Given = Partial<ComponentProps<typeof CommitList>>;
-
-function List(given: Given) {
-  const viewButton = useRef<HTMLButtonElement>(null);
-  const nothing = () => {};
-  return (
-    <CommitList
-      snapshot={snapshot(WITH_X)}
-      selectedId="m1"
-      selectedIds={null}
-      picks={0}
-      onSelect={nothing}
-      matchIds={null}
-      focusIds={null}
-      dense={false}
-      columnWidths={{ refs: null, graph: null }}
-      onColumnWidths={nothing}
-      columnOptions={DEFAULT_COLUMNS}
-      daySeparators={false}
-      onHeaderContextMenu={nothing}
-      viewButton={viewButton}
-      onViewMenu={nothing}
-      onContextMenu={nothing}
-      onShowChecks={nothing}
-      onPillActivate={nothing}
-      onPillContextMenu={nothing}
-      onMorePills={nothing}
-      onPillFocus={nothing}
-      previews={false}
-      loadDetails={() => new Promise(() => {})}
-      onDropRef={nothing}
-      initialPlace={null}
-      onPlaceChange={nothing}
-      onLoadMore={nothing}
-      loadingMore={false}
-      laneLabel={null}
-      onLaneHover={nothing}
-      {...given}
-    />
-  );
-}
-
 /** The list drawn with `given`: its place, scrolling it, and drawing it again with more. */
 function list(given: Given = {}) {
-  let props = given;
+  let props = { snapshot: snapshot(WITH_X), ...given };
   const drawn = render(<List {...props} />);
   const scroller = () => screen.getByRole("listbox");
   const scrolled = () => act(() => void scroller().dispatchEvent(new Event("scroll", { bubbles: true })));
@@ -89,21 +43,7 @@ function list(given: Given = {}) {
 }
 
 beforeEach(() => {
-  // happy-dom lays nothing out: a list of 20 rows on screen, as long as its rows are tall.
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(ON_SCREEN * ROW);
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return parseFloat(this.querySelector<HTMLElement>(".list-spacer")?.style.height ?? "0");
-  });
-  // Nor does it stop at the list's ends.
-  const tops = new WeakMap<Element, number>();
-  const within = (element: Element, top: number) => Math.max(0, Math.min(top, element.scrollHeight - element.clientHeight));
-  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
-    return within(this, tops.get(this) ?? 0);
-  });
-  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, top: number) {
-    tops.set(this, within(this, top));
-  });
+  layOutLists();
 });
 
 afterEach(() => {

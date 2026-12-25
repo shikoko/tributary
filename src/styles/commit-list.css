@@ -139,7 +139,8 @@
    the width frame by frame). */
 body:not(.resizing):not(.list-resizing) .commit-list:not(.graph-growing) .commit-row,
 body:not(.resizing):not(.list-resizing) .commit-list:not(.graph-growing) .list-header,
-body:not(.resizing):not(.list-resizing) .commit-list:not(.graph-growing) .graph-layer {
+body:not(.resizing):not(.list-resizing) .commit-list:not(.graph-growing) .graph-layer,
+body:not(.resizing):not(.list-resizing) .commit-list:not(.graph-growing) .graph-scrollbar-layer {
   transition: grid-template-columns 160ms ease;
 }
 
