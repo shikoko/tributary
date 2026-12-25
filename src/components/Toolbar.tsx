@@ -94,7 +94,6 @@ interface Props {
   onOpenMenu: (anchor: HTMLElement) => void;
   /** This repository's own settings. */
   onSettings: () => void;
-  onClose: () => void;
 }
 
 export function Toolbar(props: Props) {
@@ -349,9 +348,6 @@ export function Toolbar(props: Props) {
           aria-label={t("toolbar.openTheRepositoryElsewhere")}
         >
           <ExternalLinkIcon />
-        </Button>
-        <Button kind="icon" onClick={props.onClose} title={t("toolbar.closeRepository")} aria-label={t("toolbar.closeRepository")}>
-          <CloseIcon />
         </Button>
       </div>
     </header>

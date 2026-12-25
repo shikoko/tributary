@@ -3377,7 +3377,6 @@
   "toolbar.finder": "Finder",
   "toolbar.explorer": "Проводнике",
   "toolbar.openTheRepositoryElsewhere": "Открыть репозиторий в другом месте",
-  "toolbar.closeRepository": "Закрыть репозиторий",
   "multiSelectPanel.mergeCommitsCanOnlyBeCherry": "Коммиты слияния можно переносить или отменять только по одному.",
   "multiSelectPanel.stashesCantBeCherryPickedThis": "Отложенные изменения нельзя перенести таким способом.",
   "multiSelectPanel.selectedCommits": "Выбранные коммиты",
