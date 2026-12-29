@@ -88,7 +88,7 @@ export default {
   /** What you did, with Undo while it's safe. */
   async "your-actions"() {
     const page = await issueBranch();
-    await page.locator(".commit-box .primary-small-button").click();
+    await page.locator(".commit-box .commit-button").click();
     await row(page, "FEAST-23: Add the opening hours").waitFor({ timeout: 10_000 });
     await page.locator(".sidebar-item", { hasText: /^\s*main\s*$/ }).first().dblclick();
     await page.locator(".status-bar button", { hasText: "Activity" }).click();
