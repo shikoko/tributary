@@ -391,3 +391,29 @@ fn keeps_the_end_of_a_long_forgejo_log() {
     assert_eq!(lines.len(), MOST_LINES);
     assert_eq!(lines[0].text, "line 5");
 }
+
+#[test]
+fn reads_one_steps_part_of_a_gitea_log() {
+    let log = "2026-12-29T01:14:42.4070487Z ::group::Run echo getting ready
+2026-12-29T01:14:42.4071182Z ::endgroup::
+2026-12-29T01:14:42.4100587Z getting ready
+2026-12-29T01:14:44.4106884Z ::group::Run cc lantern.c
+2026-12-29T01:14:44.4107225Z ::endgroup::
+2026-12-29T01:14:45.4120812Z ::error file=lantern.c,line=3::no wick
+2026-12-29T01:14:45.4121476Z   \u{274c}  Failure - Main Compile
+2026-12-29T01:14:47.4154730Z \u{1f3c1}  Job failed
+";
+    let at = |time: &str| seconds(time).unwrap();
+    let step = (at("2026-12-29T01:14:44Z"), at("2026-12-29T01:14:45Z"));
+    let compile = [
+        line("Run cc lantern.c", LogLineKind::Command),
+        line("no wick", LogLineKind::Error),
+        line("  \u{274c}  Failure - Main Compile", LogLineKind::Error),
+    ];
+    assert_eq!(gitea_lines(log, Some(step)), (compile.to_vec(), false));
+    // All of it when the step's times are unknown, or aren't the log's.
+    let (whole, _) = gitea_lines(log, None);
+    assert_eq!(whole.len(), 6);
+    assert_eq!(whole[1], line("getting ready", LogLineKind::Plain));
+    assert_eq!(gitea_lines(log, Some((0, 0))).0, whole);
+}

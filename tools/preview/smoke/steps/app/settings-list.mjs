@@ -82,10 +82,10 @@ export default async function ({ page, step, expect, accessible, still }) {
     // Letters further apart, so the longer names take two lines whatever the system's text is like.
     const spread = await page.addStyleTag({ content: ".settings-tab-text { letter-spacing: 1px; }" });
     try {
-      await tab("Codeberg and Forgejo").click();
+      await tab("Codeberg, Forgejo and Gitea").click();
       expect((await check("Settings, with long names")) > 0, "no name takes two lines");
       // The highlight is the row's: it grows with a second line, and a short name's row stays as it was.
-      const [long, short] = [await height("Codeberg and Forgejo"), await height("GitHub")];
+      const [long, short] = [await height("Codeberg, Forgejo and Gitea"), await height("GitHub")];
       expect(long > short + 9, `the row on two lines is ${long}px tall, and one on one line ${short}px`);
       expect(short === oneLine, `a one-line row went from ${oneLine}px to ${short}px`);
       await accessible("Settings, with long names", page, { within: ".settings-nav" });

@@ -1,4 +1,4 @@
-//! Reading the sites' logs: GitHub Actions', Forgejo Actions', GitLab Runner's and Bitbucket
+//! Reading the sites' logs: GitHub Actions', Forgejo's and Gitea's Actions', GitLab Runner's and Bitbucket
 //! Pipelines', and what each of their lines is.
 
 use crate::github::CheckState;
@@ -94,6 +94,16 @@ fn stamped(raw: &str) -> (Option<i64>, &str) {
 /// Each line starts with when it was written; GitHub marks errors with `##[error]`, and
 /// each command a step runs with `##[group]Run …` (its lines inside, up to `##[endgroup]`).
 pub(crate) fn github_lines(log: &str, window: Option<(i64, i64)>) -> (Vec<LogLine>, bool) {
+    lines_within(log, window, github_line)
+}
+
+/// The lines of `log` written between `window`'s seconds, or all of them, as `read` reads
+/// each; the end of them.
+fn lines_within(
+    log: &str,
+    window: Option<(i64, i64)>,
+    read: fn(&str) -> Option<LogLine>,
+) -> (Vec<LogLine>, bool) {
     let mut lines = Vec::new();
     let mut inside = window.is_none();
     for raw in log.lines() {
@@ -101,13 +111,13 @@ pub(crate) fn github_lines(log: &str, window: Option<(i64, i64)>) -> (Vec<LogLin
         if let (Some(at), Some((from, to))) = (stamp, window) {
             inside = at >= from && at <= to;
         }
-        if inside && let Some(line) = github_line(text) {
+        if inside && let Some(line) = read(text) {
             lines.push(line);
         }
     }
     // Nothing in the step's time (its times and the log's don't agree): the whole log.
     if lines.is_empty() && window.is_some() {
-        return github_lines(log, None);
+        return lines_within(log, None, read);
     }
     tail(lines)
 }
@@ -142,8 +152,8 @@ fn github_line(text: &str) -> Option<LogLine> {
 /// The lines of a Forgejo Actions job's log, or of one step's part of it; the end of them.
 ///
 /// Its runner writes them as GitHub's does (see [`github_lines`]), except that an error or a
-/// warning stays as its step wrote it (`::error file=app.ts,line=3::It broke`), and that the
-/// runner marks its own errors (`⚙️ [runner]: RUN exit status 3`).
+/// warning stays as its step wrote it (`::error file=app.ts,line=3::It broke`), as a group
+/// does (`::group::Install`), and that the runner marks its own errors (`⚙️ [runner]: RUN exit status 3`).
 pub(crate) fn forgejo_lines(log: &str) -> (Vec<LogLine>, bool) {
     tail(
         log.lines()
@@ -165,7 +175,9 @@ fn forgejo_line(text: &str) -> Option<LogLine> {
             "error" => LogLineKind::Error,
             "warning" => LogLineKind::Warning,
             "notice" => LogLineKind::Plain,
-            "debug" => return None,
+            // A command and its lines, as Gitea's runner writes them.
+            "group" => LogLineKind::Command,
+            "endgroup" | "debug" => return None,
             _ => return github_line(text),
         };
         return Some(LogLine {
@@ -178,6 +190,21 @@ fn forgejo_line(text: &str) -> Option<LogLine> {
         line.kind = LogLineKind::Error;
     }
     Some(line)
+}
+
+/// The lines of a Gitea Actions job's log written between `window`'s seconds (its failed
+/// step's start and end), or all of them; the end of them.
+///
+/// Its runner writes them as Forgejo's does, except that it says a step failed with a cross
+/// (`❌  Failure - Main Compile`).
+pub(crate) fn gitea_lines(log: &str, window: Option<(i64, i64)>) -> (Vec<LogLine>, bool) {
+    lines_within(log, window, |text| {
+        let mut line = forgejo_line(text)?;
+        if line.text.trim_start().starts_with('\u{274c}') {
+            line.kind = LogLineKind::Error;
+        }
+        Some(line)
+    })
 }
 
 /// What to call a GitLab job section, by its name (GitLab Runner's own), or its heading.

@@ -25,8 +25,17 @@ const ASKING: Duration = Duration::from_secs(5);
 /// A server that couldn't be reached is asked again after this long.
 const UNREACHABLE: Duration = Duration::from_secs(10 * 60);
 
-/// Each server's version of Forgejo (None: it runs Gitea), by its name, and when it said so.
-type Versions = HashMap<String, (Option<u32>, Instant)>;
+/// What a server runs, and which version of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Version {
+    /// 17 for "17.0.2+gitea-1.22.0".
+    Forgejo(u32),
+    /// (1, 26) for "1.26.4", and (28, 5) for "28.5.0", which came after 1.27.
+    Gitea(u32, u32),
+}
+
+/// Each server's version (None: it isn't one that's known), by its name, and when it said so.
+type Versions = HashMap<String, (Option<Version>, Instant)>;
 
 static VERSIONS: LazyLock<Mutex<Versions>> = LazyLock::new(Default::default);
 
@@ -126,6 +135,14 @@ async fn runs_forgejo(client: &reqwest::Client, scheme: &str, host: &str) -> Opt
 /// The version of Forgejo the repository's server runs, like 17; None when it runs Gitea, or
 /// couldn't be asked.
 pub(crate) async fn forgejo_version(repo: &Repo, sign_in: Option<&Credential>) -> Option<u32> {
+    match version(repo, sign_in).await? {
+        Version::Forgejo(version) => Some(version),
+        Version::Gitea(..) => None,
+    }
+}
+
+/// What the repository's server runs; None when it couldn't be asked.
+pub(crate) async fn version(repo: &Repo, sign_in: Option<&Credential>) -> Option<Version> {
     let known = {
         let versions = VERSIONS.lock().unwrap_or_else(|e| e.into_inner());
         versions.get(&repo.host).copied()
@@ -151,11 +168,15 @@ struct RawVersion {
     version: String,
 }
 
-/// "17.0.2+gitea-1.22.0" → 17: Forgejo's versions end with the Gitea version whose API they
-/// keep to, which Gitea's own ("1.22.6") don't.
-fn version_number(version: &str) -> Option<u32> {
-    let (forgejo, _) = version.split_once("+gitea-")?;
-    forgejo.split('.').next()?.parse().ok()
+/// "17.0.2+gitea-1.22.0" → Forgejo 17: its versions end with the Gitea version whose API they
+/// keep to, which Gitea's own ("1.26.4") don't.
+fn version_number(version: &str) -> Option<Version> {
+    if let Some((forgejo, _)) = version.split_once("+gitea-") {
+        return Some(Version::Forgejo(forgejo.split('.').next()?.parse().ok()?));
+    }
+    let mut numbers = version.split(['.', '+', '-']);
+    let mut next = || numbers.next()?.parse().ok();
+    Some(Version::Gitea(next()?, next()?))
 }
 
 /// `{"version": "11.0.1+gitea-1.22.0"}`, as Forgejo and Gitea answer their version page.
@@ -188,18 +209,23 @@ mod tests {
     }
 
     #[test]
-    fn reads_which_version_of_forgejo_a_server_runs() {
-        assert_eq!(version_number("17.0.2+gitea-1.22.0"), Some(17));
-        assert_eq!(version_number("7.0.16+gitea-1.21.11"), Some(7));
-        // A development version, as code.forgejo.org runs.
-        assert_eq!(
-            version_number("18.0.0-dev-423-f110e7b336+gitea-1.22.0"),
-            Some(18)
-        );
-        // Gitea's.
-        assert_eq!(version_number("1.22.6"), None);
-        assert_eq!(version_number("29.0.0+dev-661-gf2968818eb"), None);
-        assert_eq!(version_number(""), None);
+    fn reads_which_version_a_server_runs() {
+        use Version::{Forgejo, Gitea};
+        for (version, runs) in [
+            ("17.0.2+gitea-1.22.0", Some(Forgejo(17))),
+            ("7.0.16+gitea-1.21.11", Some(Forgejo(7))),
+            // A development version, as code.forgejo.org runs.
+            ("18.0.0-dev-423-f110e7b336+gitea-1.22.0", Some(Forgejo(18))),
+            ("1.22.6", Some(Gitea(1, 22))),
+            ("1.26.0-rc0", Some(Gitea(1, 26))),
+            ("28.5.0", Some(Gitea(28, 5))),
+            // A development version, as gitea.com runs.
+            ("29.0.0+dev-661-gf2968818eb", Some(Gitea(29, 0))),
+            ("main", None),
+            ("", None),
+        ] {
+            assert_eq!(version_number(version), runs, "{version}");
+        }
     }
 
     #[test]

@@ -193,6 +193,12 @@ fn merges_once_its_checks_pass(pull: &Open) {
         &format!("{}/branch_protections", pull.api),
         json!({ "rule_name": "main", "enable_status_check": true, "status_check_contexts": ["*"] }),
     );
+    // Gitea takes a moment to see whether a new pull request has conflicts.
+    let started = Instant::now();
+    while pull.details().mergeable != Some(Mergeable::Ready) {
+        assert!(started.elapsed() < PATIENCE, "#{number} can't be merged");
+        std::thread::sleep(Duration::from_millis(500));
+    }
     let on = format!("#{number} merges by itself once its checks pass");
     assert_eq!(pull.change(merge_by_itself(true)), on);
     assert!(pull.details().auto_merge);

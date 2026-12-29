@@ -175,7 +175,7 @@ describe("signing in to a Forgejo server", () => {
   it("asks which server when none is chosen, starting there", async () => {
     const you = person();
     render(<ForgejoSignInDialog host="" status={null} another onCancel={vi.fn()} onDone={vi.fn()} />);
-    expect(screen.getByRole("alertdialog", { name: "Sign in to a Forgejo server" })).toBeTruthy();
+    expect(screen.getByRole("alertdialog", { name: "Sign in to a Forgejo or Gitea server" })).toBeTruthy();
     // Another account on a server not chosen yet: what signing in does, as for the first.
     expect(screen.getByText(/With your sign-in, Tributary lists your repositories/)).toBeTruthy();
     const server = screen.getByLabelText("Server");

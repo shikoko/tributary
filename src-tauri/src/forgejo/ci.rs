@@ -61,6 +61,9 @@ fn read_context(context: &str) -> (Option<&str>, &str, Option<&str>) {
     }
 }
 
+/// What the status of a running job says: Forgejo's, and Gitea's from 1.27.
+const RUNNING: [&str; 2] = ["Has started running", "In progress"];
+
 /// How long a finished job took, from the end of its description, like "Successful in
 /// 1m2s" or "Failing after 30s", in seconds.
 fn took(description: &str) -> Option<u64> {
@@ -112,7 +115,7 @@ pub(crate) fn status_check(repo: &Repo, raw: RawStatus) -> Check {
             .and_then(|(end, took)| u64::try_from(end).ok()?.checked_sub(took))
             .map(crate::problems::rfc3339);
         (started, raw.updated_at)
-    } else if description.starts_with("Has started running") {
+    } else if RUNNING.iter().any(|said| description.starts_with(said)) {
         (raw.created_at, None)
     } else {
         (None, None)
@@ -272,11 +275,19 @@ mod tests {
         );
         assert_eq!(running.finished_at, None);
 
+        // As Gitea says it.
+        let going = status_check(&codeberg(), raw("pending", "In progress"));
+        assert_eq!(going.started_at, running.started_at);
+
         let waiting = status_check(&codeberg(), raw("pending", "Waiting to run"));
         assert_eq!((waiting.started_at, waiting.finished_at), (None, None));
 
         let cancelled = status_check(&codeberg(), raw("failure", "Has been cancelled"));
         assert_eq!(cancelled.state, Some(CheckState::Cancelled));
         assert_eq!(cancelled.started_at, None);
+
+        let canceled = status_check(&codeberg(), raw("failure", "Canceled after 6s"));
+        assert_eq!(canceled.state, Some(CheckState::Cancelled));
+        assert_eq!(canceled.started_at.as_deref(), Some("2026-12-05T13:05:56Z"));
     }
 }

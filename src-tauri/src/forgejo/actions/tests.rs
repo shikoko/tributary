@@ -79,6 +79,38 @@ fn runs_again_the_runs_with_failed_or_cancelled_jobs() {
 }
 
 #[test]
+fn reads_a_pages_numbers_whatever_its_server_is_called() {
+    let numbers = |url: &str| page_numbers(url).map(|page| (page.run, page.job));
+    // Gitea's, by its ids.
+    assert_eq!(
+        numbers("http://gitea.lan:3000/maya/notebook/actions/runs/1554332/jobs/2443155"),
+        Some((1_554_332, 2_443_155))
+    );
+    // A repository whose own name looks like a run's address.
+    assert_eq!(
+        numbers("https://git.example.org/actions/runs/actions/runs/7/jobs/2"),
+        Some((7, 2))
+    );
+    for url in ["", "https://git.example.org/maya/notebook/actions/runs/7"] {
+        assert_eq!(numbers(url), None, "{url}");
+    }
+}
+
+#[test]
+fn knows_which_versions_run_jobs_again() {
+    for (version, runs_again) in [
+        (Some(Version::Forgejo(16)), false),
+        (Some(Version::Forgejo(17)), true),
+        (Some(Version::Gitea(1, 25)), false),
+        (Some(Version::Gitea(1, 26)), true),
+        (Some(Version::Gitea(28, 0)), true),
+        (None, false),
+    ] {
+        assert_eq!(can_run_again(version), runs_again, "{version:?}");
+    }
+}
+
+#[test]
 fn reads_forgejos_words_for_how_a_job_went() {
     assert_eq!(state("success"), Some(CheckState::Success));
     assert_eq!(state("failure"), Some(CheckState::Failure));

@@ -5,9 +5,10 @@
 //! repository and the job's place in the run; the API goes by ids of its own. So a run is
 //! found by its number, and its jobs are listed to find the one. Forgejo 16 and later list a
 //! run's jobs and give their logs; 17 and later give their steps too, and run them again.
-//! Gitea's Actions have another API, so there (as on older servers) a job's page is what
-//! there is. A commit's runs, for a graph of each, are in `runs`.
+//! On older servers, a job's page is what there is. Gitea's Actions have another API: what's
+//! asked of it is in `gitea`. A commit's runs, for a graph of each, are in `runs`.
 
+mod gitea;
 mod runs;
 
 use std::collections::BTreeSet;
@@ -15,7 +16,8 @@ use std::collections::BTreeSet;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use super::{Repo, get, send, servers};
+use super::servers::{self, Version};
+use super::{Repo, get, send};
 use crate::ci::{Rerun, ended_badly, failed_and_cancelled};
 use crate::ci_log::{CheckLog, LogStep, elsewhere, forgejo_lines};
 use crate::error::Result;
@@ -28,6 +30,8 @@ pub(crate) use runs::commit_runs;
 
 /// The first version of Forgejo that runs jobs again when asked through its API.
 const RUNS_AGAIN: u32 = 17;
+/// The first version of Gitea that does.
+const GITEA_RUNS_AGAIN: (u32, u32) = (1, 26);
 
 #[derive(Deserialize)]
 struct RawRuns {
@@ -41,6 +45,9 @@ struct RawRun {
     /// Its number in the repository, as its page has it.
     #[serde(default)]
     index_in_repo: u64,
+    /// The same, as Gitea calls it.
+    #[serde(default)]
+    run_number: u64,
     /// Its workflow file, like "checks.yml".
     #[serde(default)]
     workflow_id: String,
@@ -106,26 +113,34 @@ fn state(status: &str) -> Option<CheckState> {
 /// A job as its page's address names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct JobPage {
-    /// The run's number in the repository.
+    /// The run's number in the repository (its id, on Gitea 1.26 and later).
     run: u64,
-    /// The job's place among the run's jobs, from 0.
+    /// The job's place among the run's jobs, from 0 (its id, on Gitea 1.26 and later).
     job: usize,
 }
 
+/// The run and the job in a job's page's address, `…/actions/runs/7/jobs/2`, maybe with the
+/// attempt after it.
+fn page_numbers(url: &str) -> Option<JobPage> {
+    let (_, rest) = url.rsplit_once("/actions/runs/")?;
+    let (run, job) = rest.split_once("/jobs/")?;
+    let job = job.split(['/', '?', '#']).next()?;
+    Some(JobPage {
+        run: run.parse().ok()?,
+        job: job.parse().ok()?,
+    })
+}
+
 /// The job whose page `url` is, if it's one of the repository's
-/// (`https://codeberg.org/maya/notebook/actions/runs/7/jobs/2`, maybe with the attempt after).
+/// (`https://codeberg.org/maya/notebook/actions/runs/7/jobs/2`).
 fn job_page(repo: &Repo, url: &str) -> Option<JobPage> {
     let rest = url.strip_prefix(&repo.base)?.strip_prefix('/')?;
     let (full_name, rest) = rest.split_at_checked(repo.full_name.len())?;
     if !full_name.eq_ignore_ascii_case(&repo.full_name) {
         return None;
     }
-    let (run, job) = rest.strip_prefix("/actions/runs/")?.split_once("/jobs/")?;
-    let job = job.split(['/', '?', '#']).next()?;
-    Some(JobPage {
-        run: run.parse().ok()?,
-        job: job.parse().ok()?,
-    })
+    rest.starts_with("/actions/runs/")
+        .then(|| page_numbers(rest))?
 }
 
 /// Whether a check is a job of the repository's own Forgejo Actions, not another service's.
@@ -136,16 +151,31 @@ pub(crate) fn is_job(repo: &Repo, check: &Check) -> bool {
         .is_some_and(|url| job_page(repo, url).is_some())
 }
 
-/// Whether the server runs jobs again when asked: signed in, on Forgejo 17 or later.
+/// Whether a server of this version runs jobs again when asked.
+fn can_run_again(version: Option<Version>) -> bool {
+    match version {
+        Some(Version::Forgejo(version)) => version >= RUNS_AGAIN,
+        Some(Version::Gitea(major, minor)) => (major, minor) >= GITEA_RUNS_AGAIN,
+        None => false,
+    }
+}
+
+/// Whether the server runs jobs again when asked: signed in, on Forgejo 17 or Gitea 1.26, or
+/// later.
 pub(crate) async fn runs_again(repo: &Repo, sign_in: Option<&Credential>) -> bool {
-    sign_in.is_some()
-        && servers::forgejo_version(repo, sign_in)
-            .await
-            .is_some_and(|version| version >= RUNS_AGAIN)
+    sign_in.is_some() && can_run_again(servers::version(repo, sign_in).await)
+}
+
+/// Whether the server runs Gitea.
+async fn is_gitea(repo: &Repo, sign_in: Option<&Credential>) -> bool {
+    matches!(
+        servers::version(repo, sign_in).await,
+        Some(Version::Gitea(..))
+    )
 }
 
 /// What `path` in the repository's Actions answers; None when the server doesn't have it (an
-/// older one, or Gitea, whose answers differ), or doesn't show it.
+/// older one), or doesn't show it.
 async fn ask<T: DeserializeOwned>(
     client: &reqwest::Client,
     repo: &Repo,
@@ -207,17 +237,31 @@ fn stopped_in(steps: &[LogStep]) -> Option<usize> {
         .or_else(|| after(0, CheckState::Cancelled))
 }
 
+/// What's said of a job whose log can't be had from here.
+fn on_its_page(repo: &Repo) -> CheckLog {
+    CheckLog {
+        missing: Some(format!("Its log is on {}: open it there.", repo.site())),
+        ..CheckLog::default()
+    }
+}
+
 /// Check `url`'s job: its steps, and the end of the log of the step it stopped at.
 pub(crate) async fn log(repo: &Repo, sign_in: Option<&Credential>, url: &str) -> Result<CheckLog> {
+    let gitea = is_gitea(repo, sign_in).await;
     let Some(page) = job_page(repo, url) else {
-        return Ok(elsewhere("Forgejo Actions"));
+        return Ok(elsewhere(if gitea {
+            "Gitea Actions"
+        } else {
+            "Forgejo Actions"
+        }));
     };
+    if gitea {
+        let can_rerun = runs_again(repo, sign_in).await;
+        return gitea::log(repo, sign_in, page, can_rerun).await;
+    }
     let client = client()?;
     let Some(id) = job_id(&client, repo, sign_in, page).await? else {
-        return Ok(CheckLog {
-            missing: Some(format!("Its log is on {}: open it there.", repo.site())),
-            ..CheckLog::default()
-        });
+        return Ok(on_its_page(repo));
     };
     let job: Option<RawJob> = ask(&client, repo, sign_in, &format!("jobs/{id}")).await?;
     let never_started = job.as_ref().is_some_and(|job| job.steps.is_none());
@@ -299,14 +343,18 @@ async fn run_job(repo: &Repo, sign_in: &Credential, id: u64) -> Result<()> {
 
 /// Run check `url`'s job again (and the jobs that wait for it, as Forgejo does).
 pub(crate) async fn rerun(repo: &Repo, sign_in: &Credential, url: &str) -> Result<String> {
-    let page = job_page(repo, url).ok_or("That isn't a Forgejo Actions job.")?;
+    let page = job_page(repo, url).ok_or("That isn't one of the repository's own jobs.")?;
     if !runs_again(repo, Some(sign_in)).await {
         return Err(said!("failed.cantRunSitesJobAgainYet", site = repo.site()).into());
     }
-    let id = job_id(&client()?, repo, Some(sign_in), page)
-        .await?
-        .ok_or_else(|| format!("{} didn't find that job.", repo.site()))?;
-    run_job(repo, sign_in, id).await?;
+    if is_gitea(repo, Some(sign_in)).await {
+        gitea::rerun(repo, sign_in, page).await?;
+    } else {
+        let id = job_id(&client()?, repo, Some(sign_in), page)
+            .await?
+            .ok_or_else(|| format!("{} didn't find that job.", repo.site()))?;
+        run_job(repo, sign_in, id).await?;
+    }
     Ok("Running the job again".to_owned())
 }
 
@@ -321,13 +369,16 @@ fn runs_to_rerun(repo: &Repo, checks: &[Check]) -> BTreeSet<u64> {
 }
 
 /// Run commit `sha`'s failed and cancelled jobs again: those of the runs its checks are
-/// from, each job by itself, as Forgejo only runs one job or the whole run again.
+/// from. Each job by itself on Forgejo, which only runs one job or the whole run again.
 pub(crate) async fn rerun_failed(repo: &Repo, sign_in: &Credential, sha: &str) -> Result<Rerun> {
     if !runs_again(repo, Some(sign_in)).await {
         return Err(said!("failed.cantRunSitesJobsAgainYet", site = repo.site()).into());
     }
     let client = client()?;
     let checks = super::ci::commit_checks(&client, repo, Some(sign_in), sha).await;
+    if is_gitea(repo, Some(sign_in)).await {
+        return gitea::rerun_failed(repo, sign_in, &checks).await;
+    }
     let mut rerun = Rerun::default();
     for number in runs_to_rerun(repo, &checks) {
         let mut jobs = jobs_of(&client, repo, Some(sign_in), number)
