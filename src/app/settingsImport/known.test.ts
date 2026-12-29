@@ -105,7 +105,7 @@ describe("the settings importing knows", () => {
       "general: When you drop a branch on a commit: Show the choices → Squash it into the checked-out branch",
       "general: Old branches to prune: None → No commits for 3 months",
       "accounts: GitLab server: gitlab.com → gitlab.example.com",
-      "accounts: Forgejo servers: None → Codeberg and git.example.com",
+      "accounts: Forgejo and Gitea servers: None → Codeberg and git.example.com",
       "forks: Forks with Auto on: None → notebook and studio",
       "fetching: How often: Every 5 minutes → Every 15 minutes",
       "fetching: Fetches at: 07:00 → 08:30",

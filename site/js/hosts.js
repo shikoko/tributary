@@ -10,7 +10,7 @@ export function initHosts() {
   const HOSTS = [
     { id: "gh", name: "GitHub", url: "git@github.com:inkwell/notebook.git", pr: "#24", note: "Signed in with a token, or in the browser with Git Credential Manager." },
     { id: "gl", name: "GitLab", url: "git@gitlab.example.com:inkwell/notebook.git", pr: "!24", note: "gitlab.com, or your company's own GitLab server." },
-    { id: "fj", name: "Codeberg", url: "https://codeberg.org/inkwell/notebook.git", pr: "#24", note: "Codeberg, and any other Forgejo server you sign in to." },
+    { id: "fj", name: "Codeberg", url: "https://codeberg.org/inkwell/notebook.git", pr: "#24", note: "Codeberg, and any other Forgejo or Gitea server you sign in to." },
     { id: "bb", name: "Bitbucket", url: "git@bitbucket.org:inkwell/notebook.git", pr: "#24", note: "Bitbucket Cloud, signed in with your Atlassian account and an API token." },
     { id: "any", name: "Any git server", url: "ssh://git@git.example.com/notebook.git", pr: null, note: "Over SSH or HTTPS, with your own keys and credentials." },
   ];

@@ -107,7 +107,7 @@ function shimAccounts({ preview, server }) {
   const fakeForgejoSignIn = ({ host, token }) =>
     new Promise((resolve, reject) =>
       setTimeout(() => {
-        if (host.startsWith("nothing.")) return reject(`${host} doesn't answer as a Forgejo server does: check its name.`);
+        if (host.startsWith("nothing.")) return reject(`${host} doesn't answer as a Forgejo or Gitea server does: check its name.`);
         if (token === "bad") return reject(`${forgejoName(host)} didn't accept that token. Check that it was copied whole and hasn't expired.`);
         const account = { username: "maya", name: "Maya Chen" };
         (preview.forgejo.accounts ??= {})[host] = account;
