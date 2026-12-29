@@ -178,6 +178,17 @@ export default async function (context) {
 
     await step("scrolls with the wheel over a mark, and with the scrollbar where there's none", async () => {
       await list.evaluate((element) => element.scrollTo(0, 0));
+      await page.evaluate(() => {
+        window.__moves = [];
+        const note = (text) => { window.__moves.push(`${Math.round(performance.now())} ${text}`.slice(0, 130)); };
+        for (const type of ["pointermove", "mousemove", "wheel", "pointerleave", "pointerout", "scroll", "resize", "blur", "focus"])
+          window.addEventListener(type, (e) => note(`${type} ${e.clientX ?? ""},${e.clientY ?? ""} b${e.buttons ?? ""} ${e.target?.className ?? ""}`), true);
+        new MutationObserver((all) => { for (const one of all) {
+          for (const node of one.addedNodes) if (node.classList?.contains("mark-card")) note(`+card ${node.innerText.split("\n")[0]}`);
+          for (const node of one.removedNodes) if (node.classList?.contains("mark-card")) note("-card");
+          if (one.type === "attributes" && one.target.classList?.contains("mark-card")) note(`card ${one.target.className} ${one.target.innerText.split("\n")[0]}`);
+        } }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+      });
       const strip = await pointAtTheLowest();
       await page.mouse.wheel(0, 200);
       await page.waitForFunction(() => document.querySelector(".list-scroller").scrollTop > 100, null, { timeout: 5000 });
@@ -185,8 +196,27 @@ export default async function (context) {
       const gap = strip.marks.findIndex((mark, index) => strip.marks[index + 1] - mark > 20);
       expect(gap >= 0, `no room between the marks at ${strip.marks.join(", ")}`);
       const between = strip.top + (strip.marks[gap] + strip.marks[gap + 1]) / 2;
+      const seen = () => page.evaluate(({ x, y }) => ({
+        now: Math.round(performance.now()),
+        under: document.elementsFromPoint(x, y).slice(0, 4).map((e) => e.className),
+        card: document.querySelector(".mark-card")?.innerText,
+        glow: [...document.querySelectorAll(".mark-glow")].map((g) => g.getAttribute("style")),
+        strip: JSON.stringify(document.querySelector(".list-markers").getBoundingClientRect()),
+        list: ["scrollTop", "scrollHeight", "clientHeight"].map((k) => document.querySelector(".list-scroller")[k]),
+        moves: window.__moves.slice(-30),
+      }), { x: strip.x, y: between });
+      context.log(`DIAG ${JSON.stringify({ x: strip.x, y: strip.y, top: strip.top, between, marks: strip.marks, right: strip.right })}`);
       await page.mouse.move(strip.x, between);
-      await card.waitFor({ state: "detached", timeout: 5000 });
+      try {
+        await card.waitFor({ state: "detached", timeout: 3000 });
+        context.log(`DIAG gone ${JSON.stringify(await seen())}`);
+      } catch (error) {
+        context.log(`DIAG stuck ${JSON.stringify(await seen(), null, 1)}`);
+        await page.mouse.move(strip.x, between + 1);
+        await page.waitForTimeout(500);
+        context.log(`DIAG after another move: ${await card.count()} card(s) ${JSON.stringify((await seen()).moves.slice(-6))}`);
+        throw error;
+      }
       const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).className, { x: strip.x, y: between });
       expect(!under.includes("mark-target"), "a click between the marks isn't the scrollbar's");
       await away(strip);
