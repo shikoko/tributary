@@ -9,7 +9,7 @@ import type { RefEntry } from "../lib/refs";
 import { useStoredState } from "../lib/settings";
 import { BranchIcon, BroomIcon, CloudIcon, GearIcon, PinIcon, PlusIcon, StashIcon, TagIcon, UnlockIcon, ViewIcon } from "./Icons";
 import { LockedFileList, SubmoduleList, WorktreeList } from "./sidebar/OtherLists";
-import { RefItem, type RefHandlers } from "./sidebar/RefItem";
+import { RefItem } from "./sidebar/RefItem";
 import { branchCount, branchGroups, shortName, sidebarLists, stashLabel } from "./sidebar/refTree";
 import { HeadingAction, RefTree, SidebarGroup, SidebarSection, type Folding } from "./sidebar/SidebarSection";
 import { SidebarFilter, VisibilityBar } from "./sidebar/SidebarTop";
@@ -112,23 +112,6 @@ export function Sidebar(props: Props) {
     isOpen: (key) => filtering || collapsed[key] === false,
     toggle: (key) => setCollapsed((current) => ({ ...current, [key]: current[key] === false })),
   };
-  // A lane lit from one of these labels goes out with the sidebar (the strip's panel closed
-  // with Esc, or the window made narrow): no pointer leaves the label then.
-  const litHere = useRef(false);
-  const { onLaneHover } = props;
-  useEffect(
-    () => () => {
-      if (litHere.current) onLaneHover(null);
-    },
-    [onLaneHover],
-  );
-  const handlers: RefHandlers = {
-    ...props,
-    onLaneHover: (label) => {
-      litHere.current = label !== null;
-      onLaneHover(label);
-    },
-  };
   const branchIcon = <BranchIcon size={13} />;
   const item = (entry: RefEntry, label: string, icon: ReactNode, depth = 0, key = `${entry.kind}:${entry.name}`) => (
     <RefItem
@@ -142,7 +125,7 @@ export function Sidebar(props: Props) {
       visibility={visibility}
       counts={entry.kind === "branch" ? aheadBehind.get(entry.name) : undefined}
       stack={entry.kind === "branch" ? props.stacks.get(entry.name) : undefined}
-      handlers={handlers}
+      handlers={props}
       localOnly={entry.kind === "branch" && !entry.hidden && groups.localOnly.has(entry.name)}
     />
   );

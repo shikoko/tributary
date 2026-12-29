@@ -87,3 +87,67 @@ describe("the sidebar's other rows", () => {
     expect(startsWithIcon(draw(entry("tag", "main"), { icon: <TagIcon size={13} /> }).icon, tag)).toBe(true);
   });
 });
+
+describe("the lane of the branch the pointer is on", () => {
+  const setUp = () => {
+    const handlers = { onSelect: vi.fn(), onActivate: vi.fn(), onContextMenu: vi.fn(), onFocus: vi.fn(), onToggleVisible: vi.fn(), onLaneHover: vi.fn() } satisfies RefHandlers;
+    const row = (shown: RefEntry) => (
+      <ul>
+        <RefItem entry={shown} label={shown.name} icon={<BranchIcon size={13} />} selected={false} visibility={{ hidden: [], solo: [] }} handlers={handlers} />
+      </ul>
+    );
+    return { row, onLaneHover: handlers.onLaneHover };
+  };
+  const shown = entry("branch", "feature/export");
+  const lane = { kind: "branch", name: "feature/export" };
+
+  it("lights up, and goes out as the pointer leaves", async () => {
+    const { row, onLaneHover } = setUp();
+    render(row(shown));
+    const you = person();
+    await you.hover(screen.getByRole("link"));
+    expect(onLaneHover.mock.calls).toEqual([[lane]]);
+    await you.unhover(screen.getByRole("link"));
+    expect(onLaneHover.mock.calls).toEqual([[lane], [null]]);
+  });
+
+  it("goes out as the branch is hidden, without the pointer leaving", async () => {
+    const { row, onLaneHover } = setUp();
+    const { rerender } = render(row(shown));
+    const you = person();
+    await you.hover(screen.getByRole("link"));
+    // Drawn again as it is, it stays lit.
+    rerender(row({ ...shown }));
+    expect(onLaneHover.mock.calls).toEqual([[lane]]);
+    rerender(row({ ...shown, hidden: true }));
+    expect(onLaneHover.mock.calls).toEqual([[lane], [null]]);
+    await you.unhover(screen.getByRole("link"));
+    rerender(row(shown));
+    expect(onLaneHover.mock.calls).toEqual([[lane], [null]]);
+  });
+
+  it("goes out when its row is taken away from under the pointer", async () => {
+    const { row, onLaneHover } = setUp();
+    const { unmount } = render(row(shown));
+    await person().hover(screen.getByRole("link"));
+    unmount();
+    expect(onLaneHover.mock.calls).toEqual([[lane], [null]]);
+  });
+
+  it("isn't put out by a row that lit nothing: a hidden branch, a stash, or one the pointer has left", async () => {
+    const { row, onLaneHover } = setUp();
+    const you = person();
+    for (const one of [{ ...shown, hidden: true }, entry("stash", "stash@{0}")]) {
+      const { unmount } = render(row(one));
+      await you.hover(screen.getByRole("link"));
+      await you.unhover(screen.getByRole("link"));
+      unmount();
+    }
+    expect(onLaneHover).not.toHaveBeenCalled();
+    const { unmount } = render(row(shown));
+    await you.hover(screen.getByRole("link"));
+    await you.unhover(screen.getByRole("link"));
+    unmount();
+    expect(onLaneHover.mock.calls).toEqual([[lane], [null]]);
+  });
+});

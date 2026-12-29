@@ -244,15 +244,32 @@ export default async function (context) {
   });
 
   await step("hides a branch, then shows everything again", async () => {
-    const themes = page.locator(".sidebar-item", { hasText: /^themes/ }).first();
-    // Its eye shows on hover or keyboard focus. Focus keeps it shown while the click scrolls
-    // the row into place, which can move it from under the pointer, and the eye with it.
-    await themes.focus();
-    await themes.locator(".sidebar-eye").click();
-    await page.locator(".sidebar-visibility", { hasText: "1 hidden" }).waitFor({ timeout: 10_000 });
-    await page.locator(".ref-pill", { hasText: "feature/themes" }).waitFor({ state: "detached", timeout: 10_000 });
-    await page.locator(".sidebar-visibility").getByRole("button", { name: "Show all" }).click();
-    await page.locator(".ref-pill", { hasText: "feature/themes" }).first().waitFor({ timeout: 10_000 });
+    const branch = (name) => page.locator(".sidebar-item", { has: page.locator(".sidebar-name", { hasText: new RegExp(`^${name}$`) }) }).first();
+    const label = (name) => page.locator(`.commit-row .ref-pill[data-drop-branch="feature/${name}"]`);
+    const hide = async (name, hidden) => {
+      // Its eye shows on hover or keyboard focus. Focus keeps it shown while the click scrolls
+      // the row into place, which can move it from under the pointer, and the eye with it.
+      await branch(name).focus();
+      await branch(name).locator(".sidebar-eye").click();
+      await page.locator(".sidebar-visibility", { hasText: `${hidden} hidden` }).waitFor({ timeout: 10_000 });
+      await label(name).waitFor({ state: "detached", timeout: 10_000 });
+    };
+    const showAll = async () => {
+      await page.locator(".sidebar-visibility").getByRole("button", { name: "Show all" }).click();
+      await label("themes").waitFor({ timeout: 10_000 });
+    };
+    await hide("themes", 1);
+    await showAll();
+    // The lane lit from a branch's row goes out when it's hidden there, and is out when it's shown
+    // again. With another hidden already, no other row moves under the pointer and lights its own.
+    await hide("export", 1);
+    await branch("themes").focus();
+    await branch("themes").locator(".sidebar-eye").hover();
+    await page.locator(".commit-list.lane-lit").waitFor({ timeout: 5000 });
+    await hide("themes", 2);
+    await showAll();
+    await page.mouse.move(5, 5);
+    await page.locator(".commit-list.lane-lit").waitFor({ state: "detached", timeout: 5000 });
   });
 
   await marks(context);
