@@ -1,12 +1,14 @@
-//! Forgejo's Actions on servers of every age, drafts on one that marks them its own way, and
-//! answering comments on lines on Gitea, against stand-ins for them on this computer
-//! (`stand_in`): what's asked of each, and what's said when an old one, or Gitea, can't.
-//! What a real server does is in `forgejo.rs`.
+//! Forgejo's and Gitea's Actions on servers of every age, drafts on one that marks them its
+//! own way, and answering comments on lines on Gitea, against stand-ins for them on this
+//! computer (`stand_in`): what's asked of each, and what's said when an old one can't. What a
+//! real server does is in `forgejo.rs`.
 
 // Test code may panic: a failed setup fails the test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
+#[path = "forgejo_stand_in/gitea.rs"]
+mod gitea;
 #[path = "forgejo_stand_in/lines.rs"]
 mod lines;
 #[path = "forgejo_stand_in/runs.rs"]
@@ -130,14 +132,8 @@ fn answer(asked: &Asked, version: &str, jobs: &Jobs) -> Reply {
     if path.starts_with("/commits/") {
         return reply(200, statuses(&jobs.lock().unwrap()));
     }
-    // Gitea has the same addresses, with other answers.
-    let gitea = !version.contains("+gitea-");
     let age = version.split('.').next().unwrap().parse().unwrap_or(0);
     match path {
-        "/actions/runs" if gitea => reply(
-            200,
-            json!({ "total_count": 1, "workflow_runs": [{ "id": 70, "run_number": 7 }] }),
-        ),
         "/actions/runs" => {
             assert_eq!(asked.query, "run_number=7&limit=1");
             reply(
@@ -329,35 +325,28 @@ fn reads_the_whole_log_on_forgejo_16_and_runs_nothing() {
     assert_eq!(lines, ["Getting ready", "cc lantern.c", "no wick"]);
     assert!(log.steps.is_empty() && log.step.is_none());
     assert!(!log.can_rerun && log.signed_in);
-    runs_nothing(&server);
+    runs_nothing(&server, &server.job(0));
 }
 
 #[test]
-fn points_to_the_site_on_older_servers_and_gitea() {
-    // Gitea 1.26 is newer than Forgejo 17's API, and answers the same addresses differently.
-    for (name, version) in [
-        ("forgejo-15", "15.0.3+gitea-1.22.0"),
-        ("gitea", "1.26.1"),
-        ("gitea-29", "29.0.0+dev-661-g1a2b3c4"),
-    ] {
-        let server = Server::start(name, version, &jobs());
-        server.sign_in();
-        let checks = server.checks();
-        assert_eq!((checks.checks.len(), checks.can_rerun), (5, false));
-        let log = server.log(&server.job(0));
-        let host = server.site.root.trim_start_matches("http://");
-        assert_eq!(
-            log.missing,
-            Some(format!("Its log is on {host}: open it there."))
-        );
-        assert!(log.lines.is_empty() && !log.can_rerun && log.signed_in);
-        runs_nothing(&server);
-    }
+fn points_to_the_site_on_forgejo_15() {
+    let server = Server::start("forgejo-15", "15.0.3+gitea-1.22.0", &jobs());
+    server.sign_in();
+    let checks = server.checks();
+    assert_eq!((checks.checks.len(), checks.can_rerun), (5, false));
+    let log = server.log(&server.job(0));
+    let host = server.site.root.trim_start_matches("http://");
+    assert_eq!(
+        log.missing,
+        Some(format!("Its log is on {host}: open it there."))
+    );
+    assert!(log.lines.is_empty() && !log.can_rerun && log.signed_in);
+    runs_nothing(&server, &server.job(0));
 }
 
 /// Asked to run a job again, it says the site has to, and asks the server for nothing.
-fn runs_nothing(server: &Server) {
-    let one = wait(ci_log::rerun_job(server.repo.path(), server.job(0))).unwrap_err();
+fn runs_nothing(server: &Server, job: &str) {
+    let one = wait(ci_log::rerun_job(server.repo.path(), job.to_owned())).unwrap_err();
     let all = wait(ci::rerun_failed(server.repo.path(), server.commit.clone())).unwrap_err();
     for (said, run) in [(one, "run it there."), (all, "run them there.")] {
         assert!(said.to_string().ends_with(run), "{said}");

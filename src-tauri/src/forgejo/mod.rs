@@ -1,4 +1,4 @@
-//! Codeberg and other Forgejo servers (Gitea's too: Forgejo shares its API). Here: which
+//! Codeberg and other Forgejo servers, and Gitea's, whose API Forgejo shares. Here: which
 //! repository on which server is behind the repository's remotes, asking the server's API,
 //! and its open pull requests for the branch labels, with how their checks went. A server
 //! is asked with the sign-in git keeps for it, when it has one; public repositories work
@@ -365,7 +365,12 @@ pub(crate) fn status_state(status: &str, description: &str) -> Option<CheckState
     match status {
         "success" => Some(CheckState::Success),
         "pending" => Some(CheckState::Pending),
-        _ if description.starts_with("Has been cancelled") => Some(CheckState::Cancelled),
+        _ if description.starts_with("Has been cancelled")
+            // As Gitea 1.27 and later say it.
+            || description.starts_with("Canceled") =>
+        {
+            Some(CheckState::Cancelled)
+        }
         "failure" | "error" => Some(CheckState::Failure),
         // Skipped, or a warning that holds nothing up.
         _ => None,
@@ -460,6 +465,10 @@ mod tests {
         );
         assert_eq!(
             status_state("failure", "Has been cancelled"),
+            Some(CheckState::Cancelled)
+        );
+        assert_eq!(
+            status_state("failure", "Canceled after 6s"),
             Some(CheckState::Cancelled)
         );
         assert_eq!(

@@ -1,6 +1,6 @@
 //! Why a check failed or was cancelled, without leaving the app: its job's steps, and the
 //! end of the log of the step it stopped at, from GitHub Actions, GitLab, Bitbucket
-//! Pipelines or Forgejo Actions. And running that one job again (on Bitbucket, its whole
+//! Pipelines, Forgejo Actions or Gitea Actions. And running that one job again (on Bitbucket, its whole
 //! pipeline).
 
 use std::path::Path;
@@ -14,7 +14,7 @@ use crate::site::{CheckSite, on_site, site_of};
 
 mod reading;
 
-pub(crate) use reading::{bitbucket_log, forgejo_lines, github_lines, gitlab_log};
+pub(crate) use reading::{bitbucket_log, forgejo_lines, gitea_lines, github_lines, gitlab_log};
 
 /// At most this many lines of a log are sent: the end of it, where it failed.
 const MOST_LINES: usize = 200;
