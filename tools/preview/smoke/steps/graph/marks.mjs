@@ -211,11 +211,10 @@ export default async function (context) {
         await card.waitFor({ state: "detached", timeout: 3000 });
         context.log(`DIAG gone ${JSON.stringify(await seen())}`);
       } catch (error) {
-        context.log(`DIAG stuck ${JSON.stringify(await seen(), null, 1)}`);
+        const stuck = await seen();
         await page.mouse.move(strip.x, between + 1);
         await page.waitForTimeout(500);
-        context.log(`DIAG after another move: ${await card.count()} card(s) ${JSON.stringify((await seen()).moves.slice(-6))}`);
-        throw error;
+        throw new Error(`DIAG stuck ${JSON.stringify({ x: strip.x, y: strip.y, top: strip.top, between, marks: strip.marks, right: strip.right })} ${JSON.stringify(stuck)} THEN ${await card.count()} card(s) ${JSON.stringify((await seen()).moves.slice(-6))}`, { cause: error });
       }
       const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).className, { x: strip.x, y: between });
       expect(!under.includes("mark-target"), "a click between the marks isn't the scrollbar's");
