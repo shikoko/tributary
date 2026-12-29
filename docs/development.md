@@ -82,7 +82,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 The integration tests create small repositories with the `git` command, so git needs to be installed to run them (and Git LFS, for the LFS tests; they're skipped without it).
 
-The tests for Codeberg and other Forgejo servers (`src-tauri/tests/forgejo.rs`) need a server, so a plain `cargo test` leaves them out. The `codeberg_` ones read a public repository on Codeberg, without signing in:
+The tests for Codeberg and other Forgejo or Gitea servers (`src-tauri/tests/forgejo.rs`) need a server, so a plain `cargo test` leaves them out. The `codeberg_` ones read a public repository on Codeberg, without signing in:
 
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --test forgejo -- --ignored codeberg_
@@ -94,7 +94,13 @@ The `server_` ones sign in to a Forgejo server and write to it: they open, revie
 cargo test --manifest-path src-tauri/Cargo.toml --test forgejo -- --ignored server_
 ```
 
-What the app does on servers of other versions, which list a commit's runs, read a job's log, run it again or take an answer to a comment on a line differently or not at all (Forgejo 16 and older, and Gitea), is tested against stand-ins for them in `src-tauri/tests/forgejo_stand_in.rs`, which a plain `cargo test` runs.
+`.github/scripts/forgejo.sh gitea` runs a Gitea server the same way, beside the Forgejo one, and prints its address and tokens under the same names. The `gitea_` tests are for its Actions, and the `server_` ones named here do the same on both:
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --test forgejo -- --ignored gitea_ server_from_a_clone server_changes
+```
+
+What the app does on servers of other versions, which list a commit's runs, read a job's log, run it again or take an answer to a comment on a line differently or not at all (Forgejo 16 and older, and each Gitea since 1.24), is tested against stand-ins for them in `src-tauri/tests/forgejo_stand_in.rs`, which a plain `cargo test` runs.
 
 GitHub's API has a stand-in too, in `src-tauri/tests/github.rs`: it answers as GitHub does for one repository (`src-tauri/tests/github/answers.rs`) and checks what the app asked for and sent, from the open pull requests without signing in, through signing in with a token and each pull request's checks (check runs, or else commit statuses, and the list asked for again with its ETag), to one pull request in full (reviews, checks named by their workflows), opening one with reviewers and merging one. A debug build talks to it through `TRIBUTARY_GITHUB_API`, which a release build ignores; the server itself is `src-tauri/tests/stand_in/mod.rs`, for any site's stand-in.
 

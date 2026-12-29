@@ -181,6 +181,16 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test forgejo -- --ignored server_ --nocapture
 
+      # The same on a Gitea server, and its Actions, whose API is another.
+      - name: Gitea
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: .github/scripts/forgejo.sh gitea
+
+      - name: Gitea tests
+        if: runner.os == 'Linux'
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test forgejo -- --ignored gitea_ server_from_a_clone server_changes --nocapture
+
       # Bitbucket Cloud itself (src-tauri/tests/bitbucket_live.rs; tests/bitbucket.rs, run
       # with the others, has a stand-in for it): public repositories read without signing
       # in, and a repository of the test account's own written to, from signing in to

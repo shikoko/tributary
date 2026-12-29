@@ -50,7 +50,7 @@ retry() {
 certs=$(mktemp -d)
 mkdir "$certs/server"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 \
-  -subj "/CN=Tributary tests" -keyout "$certs/ca.key" -out "$certs/ca.crt" 2>/dev/null
+  -subj "/CN=Tributary tests ($app)" -keyout "$certs/ca.key" -out "$certs/ca.crt" 2>/dev/null
 openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
   -subj "/CN=$host" -keyout "$certs/server/server.key" -out "$certs/server.csr" 2>/dev/null
 printf 'subjectAltName=DNS:%s\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' "$host" >"$certs/server.ext"
@@ -62,7 +62,7 @@ chmod a+rx "$certs/server"
 chmod a+r "$certs/server/server.crt" "$certs/server/server.key"
 
 echo "127.0.0.1 $host" | sudo tee -a /etc/hosts >/dev/null
-sudo cp "$certs/ca.crt" /usr/local/share/ca-certificates/tributary-tests.crt
+sudo cp "$certs/ca.crt" /usr/local/share/ca-certificates/"tributary-tests-$app.crt"
 sudo update-ca-certificates >/dev/null
 
 retry docker pull --quiet "$image"
