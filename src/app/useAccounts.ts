@@ -32,7 +32,7 @@ export { CODEBERG, forgejoName };
 /** Bitbucket's server: what your Bitbucket accounts are known by. */
 export const BITBUCKET_ORG = SITES.bitbucket.server;
 
-/** The Settings section with Codeberg and the other Forgejo servers. */
+/** The Settings section with Codeberg and the other Forgejo and Gitea servers. */
 export const FORGEJO_SECTION = "Codeberg and Forgejo";
 
 /** The Settings section for signing in to a site. */

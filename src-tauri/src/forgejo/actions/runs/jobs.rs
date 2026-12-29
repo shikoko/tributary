@@ -9,8 +9,8 @@ use crate::github::CheckState;
 use crate::github::runs::{FileJob, groups};
 use crate::requests::Check;
 
-/// What a status says of a job that waits for others (and Forgejo's word for it).
-const BLOCKED: &str = "Blocked by required conditions";
+/// What a status says of a job that waits for others: Forgejo's, and Gitea's from 28.
+const BLOCKED: [&str; 2] = ["Blocked by required conditions", "Waiting for needed jobs"];
 
 /// What Forgejo writes before the id of a job in another workflow file of the same run, when
 /// one calls the other: "__namespace..build" is build in the calling one, and
@@ -121,7 +121,12 @@ impl Jobs {
             jobs: checks.values().map(job_of).collect(),
             blocked: checks
                 .values()
-                .filter(|check| check.detail.as_deref() == Some(BLOCKED))
+                .filter(|check| {
+                    check
+                        .detail
+                        .as_deref()
+                        .is_some_and(|said| BLOCKED.contains(&said))
+                })
                 .filter_map(|check| check.url.clone())
                 .collect(),
             needs: HashMap::new(),

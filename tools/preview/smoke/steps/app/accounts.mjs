@@ -41,11 +41,11 @@ export default async function ({ page, step, accessible, expect, toast, dismissT
     await dismissToast();
   });
 
-  await step("signs in to Codeberg and another Forgejo server, and out of it", async () => {
+  await step("signs in to Codeberg and another server, and out of it", async () => {
     await page.evaluate(() => (window.__PREVIEW__.forgejo = { accounts: {} }));
     await page.keyboard.press("Control+Comma");
     await page.getByRole("tab", { name: "Accounts" }).click();
-    await page.locator(".settings-page-row", { hasText: "Codeberg and Forgejo" }).click();
+    await page.locator(".settings-page-row", { hasText: "Codeberg, Forgejo and Gitea" }).click();
     const panel = page.locator(".settings-panel");
     await panel.getByText("Codeberg, and any other server running Forgejo or Gitea.").waitFor({ timeout: 5000 });
     // Codeberg is always there to sign in to.
@@ -66,11 +66,11 @@ export default async function ({ page, step, accessible, expect, toast, dismissT
 
     // Another server: typed, checked, then listed under Codeberg.
     await page.locator(".settings-row", { hasText: "Another server" }).getByRole("button", { name: "Add…" }).click();
-    dialog = page.locator(".dialog", { hasText: "Sign in to a Forgejo server" });
+    dialog = page.locator(".dialog", { hasText: "Sign in to a Forgejo or Gitea server" });
     await dialog.getByLabel("Server").fill("nothing.example");
     await dialog.getByLabel("Access token").fill("forgejo-token");
     await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
-    await dialog.getByText("nothing.example doesn't answer as a Forgejo server does").waitFor({ timeout: 5000 });
+    await dialog.getByText("nothing.example doesn't answer as a Forgejo or Gitea server does").waitFor({ timeout: 5000 });
     await dialog.getByLabel("Server").fill("https://Git.Studio.example/");
     expect((await dialog.getByRole("button", { name: "Make a token on git.studio.example" }).getAttribute("data-url")) === "https://git.studio.example/user/settings/applications", "the token page isn't the server's");
     await accessible("the Forgejo sign-in");
@@ -80,15 +80,15 @@ export default async function ({ page, step, accessible, expect, toast, dismissT
     const server = page.locator(".settings-row", { hasText: "git.studio.example" });
     await server.getByText("Signed in as maya (Maya Chen).").waitFor({ timeout: 5000 });
     await dismissToast();
-    await accessible("Settings → Codeberg and Forgejo");
+    await accessible("Settings → Codeberg, Forgejo and Gitea");
 
     // Accounts says where you're signed in.
     await page.locator(".settings-panel-parent", { hasText: "Accounts" }).click();
-    await page.locator(".settings-page-row", { hasText: "Codeberg and Forgejo" }).getByText("Signed in on Codeberg and git.studio.example.").waitFor({ timeout: 5000 });
+    await page.locator(".settings-page-row", { hasText: "Codeberg, Forgejo and Gitea" }).getByText("Signed in on Codeberg and git.studio.example.").waitFor({ timeout: 5000 });
     await accessible("Settings → Accounts");
 
     // Signing out of a server other than Codeberg forgets it.
-    await page.getByRole("tab", { name: "Codeberg and Forgejo" }).click();
+    await page.getByRole("tab", { name: "Codeberg, Forgejo and Gitea" }).click();
     await server.getByRole("button", { name: "Sign out" }).click();
     text = await toast();
     expect(text.includes("Signed out of git.studio.example"), `toast "${text}"`);

@@ -81,9 +81,10 @@ async fn you(client: &reqwest::Client, host: &str, who: Who<'_>) -> Result<Optio
             Ok(Some(account))
         }
         401 | 403 => Ok(None),
-        404 => {
-            Err(format!("{host} doesn't answer as a Forgejo server does: check its name.").into())
-        }
+        404 => Err(format!(
+            "{host} doesn't answer as a Forgejo or Gitea server does: check its name."
+        )
+        .into()),
         status => Err(format!("{site} answered with an error ({status}).").into()),
     }
 }

@@ -15,5 +15,5 @@ export function filterFiles<T extends Pick<FileChange, "path" | "oldPath">>(file
   });
 }
 
-/** File lists longer than this get a filter. */
-export const FILTER_FROM = 30;
+/** File lists longer than this get a filter, with the order they're in (fileSort.ts) at its end. */
+export const FILTER_FROM = 10;

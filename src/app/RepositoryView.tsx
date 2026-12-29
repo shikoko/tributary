@@ -99,7 +99,6 @@ export interface RepositoryViewProps {
   menu: ContextMenuState;
   /** Open a repository (another working tree, say) in its tab. */
   openTab: (path: string) => void;
-  closeTab: (path: string) => void;
   /** Choose files to lock with Git LFS. */
   lockFiles: () => void;
   /** Open Settings, at a section (like "Diff and merge"). */
@@ -184,7 +183,6 @@ export function RepositoryView(props: RepositoryViewProps) {
           forks={props.forks.shown ? { open: props.forks.open, onToggle: props.forks.onToggle } : null}
           onOpenMenu={(anchor) => menu.under(anchor, openMenu())}
           onSettings={() => openDialog({ kind: "repoSettings" })}
-          onClose={() => props.closeTab(snapshot.path)}
         />
       )}
       {props.loadedAgain}

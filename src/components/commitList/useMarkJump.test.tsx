@@ -33,7 +33,7 @@ function setUp({ marks, scrollTop: from = 0, scrollbar = 12 }: Options) {
     const scroller = useRef<HTMLDivElement>(null);
     const [scrollTop, setScrollTop] = useState(from);
     const [markAt, setMarkAt] = useState<MarkAt | null>(null);
-    const near = markAt ? marksNear(marks, markAt.y) : [];
+    const near = markAt ? marksNear(marks, markAt.y, markAt.onRight) : [];
     const { body, target } = useMarkJump({
       scroller, markAt, setMarkAt, near, scrollTop, contentHeight: CONTENT, viewport: { height: HEIGHT, scrollbar }, slotOf, rowHeight: ROW, onStrip, onJump: (index) => jumps.push(index),
     });
@@ -120,6 +120,20 @@ describe("a click on a mark", () => {
     expect(pointedAt()).toBe("5025,5000");
     fireEvent.mouseDown(target()!, { button: 0 });
     expect(jumps).toEqual([5025]);
+  });
+
+  // Both on the same pixel of the scrollbar, whose middle is at 294.
+  it.each([
+    [290, 5000],
+    [293, 5000],
+    [294, 5005],
+    [299, 5005],
+  ])("goes to your branch or the remote's beside it, whichever's side is clicked (at %i)", (x, index) => {
+    const marks = [markOf(5000), markOf(5005, "remote")];
+    const { target, point, jumps } = setUp({ marks });
+    point(marks[0].y, x);
+    fireEvent.mouseDown(target()!, { button: 0 });
+    expect(jumps).toEqual([index]);
   });
 
   it("needn't be right on it: a few pixels away is near enough", () => {

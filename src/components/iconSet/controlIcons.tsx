@@ -45,6 +45,22 @@ export const ChevronUpIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Lines from long to short beside an arrow down: a list from its usual start. */
+export const SortDownIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4.5 3v10M2 10.5 4.5 13 7 10.5" />
+    <path d="M9.5 4h4.5M9.5 8h3.25M9.5 12h2" />
+  </Icon>
+);
+
+/** The other way round. */
+export const SortUpIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4.5 13V3M2 5.5 4.5 3 7 5.5" />
+    <path d="M9.5 4h2M9.5 8h3.25M9.5 12h4.5" />
+  </Icon>
+);
+
 /** Up to the top: unlike PushIcon, with nothing over it. */
 export const ArrowUpIcon = (p: IconProps) => (
   <Icon {...p}>

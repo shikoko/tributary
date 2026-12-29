@@ -58,7 +58,7 @@
 
 /* ---------- Works with ---------- */
 .works { position: relative; z-index: 2; max-width: calc(var(--max) + 2 * var(--gutter)); margin: 90px auto 0; padding: 0 var(--gutter); }
-.works-in { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--border); border-radius: 20px; background: color-mix(in srgb, var(--card) 70%, transparent); }
+.works-in { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, .75fr); border: 1px solid var(--border); border-radius: 20px; background: color-mix(in srgb, var(--card) 70%, transparent); }
 .works-in > div { padding: 22px 26px; }
 .works-in > div + div { border-left: 1px solid var(--border); }
 .works h2 { margin: 0 0 14px; font: 500 12.5px/1 var(--mono); letter-spacing: 0; }

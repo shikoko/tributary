@@ -71,6 +71,16 @@ describe("a commit's row", () => {
     expect(container.querySelector(".second-line")).toBeNull();
   });
 
+  it("has its picture where its lane is as the graph scrolls sideways, and the line to its label no further than the column's edges", () => {
+    // The third lane's middle is 80px into the graph.
+    const inLane = commit({ graph: { column: 2, lines: [] } });
+    const column = render(row("column", { commit: inLane })).container;
+    expect(column.querySelector<HTMLElement>(".graph-node")!.style.left).toBe("calc(80px - var(--graph-left, 0px))");
+    expect(column.querySelector<HTMLElement>(".ref-connector")!.style.width).toContain("clamp(0px, 80px - var(--graph-left, 0px), var(--graph-width))");
+    const message = render(row("message", { commit: inLane })).container;
+    expect(message.querySelector<HTMLElement>(".ref-connector")!.style.width).toContain("var(--graph-width) - clamp(0px, 80px - var(--graph-left, 0px), var(--graph-width))");
+  });
+
   it("has them under the message, with the author and the date after them", () => {
     const { container } = render(row("under"));
     expect(classes(container.querySelector(".description"))).toEqual(["first-line", "second-line"]);

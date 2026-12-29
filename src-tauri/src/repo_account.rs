@@ -259,7 +259,7 @@ pub async fn access(path: &Path, known: &[KnownAccount]) -> Result<Vec<AccountAc
 /// its remote's address when that names an account (which git would go by first).
 pub fn set(path: &Path, account: &KnownAccount) -> Result<RepoAccount> {
     let site = Site::of(path)?.ok_or(
-        "This repository's remotes aren't on GitHub, GitLab, Bitbucket or a Forgejo server.",
+        "This repository's remotes aren't on GitHub, GitLab, Bitbucket, or a Forgejo or Gitea server.",
     )?;
     if !account.host.eq_ignore_ascii_case(&site.host()) {
         return Err(format!("That account is on {}, not {}.", account.host, site.site()).into());

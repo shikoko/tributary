@@ -89,12 +89,14 @@ describe("the sizes of your changes", () => {
   });
 
   it("are read again with the working tree, not each time the panel is drawn", async () => {
-    const { rerender } = render(panel(worktree));
+    // Read just now: the files are in new arrays.
+    const read = { ...worktree, staged: [...worktree.staged], unstaged: [...worktree.unstaged] };
+    const { rerender } = render(panel(read));
     await waitFor(() => expect(asked()).toHaveLength(2));
     expect(asked().map(({ source, files }) => [source.kind, files.length])).toEqual([["staged", 1], ["unstaged", 3]]);
-    rerender(panel(worktree, true));
+    rerender(panel(read, true));
     expect(asked()).toHaveLength(2);
-    rerender(panel({ ...worktree, unstaged: [change(Dock)] }));
+    rerender(panel({ ...read, unstaged: [change(Dock)] }));
     await waitFor(() => expect(asked()).toHaveLength(3));
     expect(asked()[2]).toEqual({ path: "/work/game", source: { kind: "unstaged" }, files: [change(Dock)] });
   });

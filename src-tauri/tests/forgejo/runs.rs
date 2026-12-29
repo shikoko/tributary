@@ -103,7 +103,7 @@ fn server_draws_a_commits_runs() {
     std::fs::create_dir_all(repo.path().join(".forgejo/workflows")).unwrap();
     repo.commit(".forgejo/workflows/welcome.yml", WELCOME);
     repo.git(&["push", "--quiet", "origin", "main"]);
-    let commit = push(&server, &mut repo, "ci/release", RELEASE);
+    let commit = push(&server, &mut repo, "ci/release", ".forgejo", RELEASE);
 
     // While it builds: how far it is, and the jobs that wait for it, without any yet.
     let found = runs_once(&repo, &commit, |found| {

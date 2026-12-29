@@ -18,6 +18,8 @@ export interface MarkAt {
   y: number;
   /** On the scrollbar itself, not on the sliver of the rows beside it that counts as the strip too. */
   onBar: boolean;
+  /** On the strip's right half, where the marks of remote branches are. */
+  onRight: boolean;
   strip: Strip;
 }
 
@@ -55,7 +57,7 @@ export function useMarkStrip(canvas: RefObject<HTMLCanvasElement | null>, input:
     [commits, slotOf, indexById, rowHeight, contentHeight, viewport.height, matchIds, headId, marked, leftOffId, colors, graphColours],
   );
   const [markAt, setMarkAt] = useState<MarkAt | null>(null);
-  const near = useMemo(() => (markAt ? marksNear(marks, markAt.y) : []), [marks, markAt]);
+  const near = useMemo(() => (markAt ? marksNear(marks, markAt.y, markAt.onRight) : []), [marks, markAt]);
   // The lit branch's tips (not those the pointer is on, which MarkHover lights).
   const tipMarks = useMemo(() => {
     const tips = new Set(tipIds.map((id) => indexById.get(id)));

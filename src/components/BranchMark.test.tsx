@@ -31,7 +31,7 @@ describe("the checked-out branch in the toolbar", () => {
       <Toolbar
         historyLeft={null} snapshot={snapshot(head)} running={null} ahead={0} behind={0} search={search as never} searchInput={{ current: null }}
         onSearch={nothing} onSearchStep={nothing} onSearchMode={nothing} onRemote={nothing} onPushMenu={nothing} lastFetch={null}
-        sidebarOpen onToggleSidebar={nothing} teamOpen={false} onToggleTeam={nothing} forks={null} onOpenMenu={nothing} onSettings={nothing} onClose={nothing}
+        sidebarOpen onToggleSidebar={nothing} teamOpen={false} onToggleTeam={nothing} forks={null} onOpenMenu={nothing} onSettings={nothing}
       />,
     ).querySelector<HTMLElement>(".head-chip")!;
 

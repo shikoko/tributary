@@ -6,6 +6,7 @@ import { useUnitySetup } from "./UnitySettingsRows";
 import { conflictRows, filesToStage, filesToUnstage } from "../lib/conflictedFiles";
 import { FILTER_FROM, filterFiles } from "../lib/fileFilter";
 import { FileSizesShown, useFileSizes } from "../lib/fileSizes";
+import { sortFor, useFileSort } from "../lib/fileSort";
 import type { FilesMode, Side } from "../lib/fileSelection";
 import { FileFilter } from "./FileList";
 import { FilesLayoutSwitch } from "./FilesLayoutSwitch";
@@ -78,6 +79,8 @@ export function WorktreeDetailsPanel(props: Props) {
   // Many changes can be narrowed down (and then staged or unstaged a folder at a time).
   const [query, setQuery] = useState("");
   const total = status.staged.length + status.unstaged.length;
+  const [chosenSort] = useFileSort();
+  const sort = sortFor(chosenSort, total, true);
   const filtering = query.trim() !== "" && total > FILTER_FROM;
   // Unreal actors among the files, named as they are in the editor.
   const actors = useActorNames(snapshot.path, null, null, [...status.staged, ...status.unstaged]);
@@ -149,7 +152,7 @@ export function WorktreeDetailsPanel(props: Props) {
           {/* Merging is what brings the other branch's changes: no need to say it changed them. */}
           {editing ? <EditingCard editing={editing} /> : allConflicts.length === 0 && <ElsewhereWarning overlaps={props.overlaps} onShow={props.onShowCommit} />}
           <ChangeWarnings staged={status.staged} unstaged={status.unstaged} lockOf={lockOf} checks={checks} canLock={props.canLock} busy={busy} run={run} />
-          {total > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={conflicts.filter((row) => row.changed).length + staged.length + unstaged.length} total={total} />}
+          {total > FILTER_FROM && <FileFilter value={query} onChange={setQuery} shown={conflicts.filter((row) => row.changed).length + staged.length + unstaged.length} total={total} times />}
           {conflicts.length > 0 && (
             <ConflictList
               repoPath={snapshot.path}
@@ -168,6 +171,7 @@ export function WorktreeDetailsPanel(props: Props) {
             <FileSection
               title={t("worktreeDetails.staged")}
               files={staged}
+              sort={sort}
               source={STAGED}
               {...opening}
               empty={filtering ? t("worktreeDetails.noStagedFilesMatch") : t("worktreeDetails.nothingStagedYetStageTheFiles")}
@@ -189,6 +193,7 @@ export function WorktreeDetailsPanel(props: Props) {
             <FileSection
               title={t("worktreeDetails.unstaged")}
               files={unstaged}
+              sort={sort}
               source={UNSTAGED}
               {...opening}
               empty={filtering ? t("worktreeDetails.noOtherChangesMatch") : t("worktreeDetails.noOtherChanges")}

@@ -35,11 +35,11 @@
 <table>
   <tr>
     <td><b>Sites</b></td>
-    <td><img src="docs/images/logos/github.svg" width="14" height="14" alt=""> GitHub &nbsp; <img src="docs/images/logos/gitlab.svg" width="14" height="14" alt=""> GitLab &nbsp; <img src="docs/images/logos/bitbucket.svg" width="14" height="14" alt=""> Bitbucket &nbsp; <img src="docs/images/logos/codeberg.svg" width="14" height="14" alt=""> Codeberg &nbsp; <img src="docs/images/logos/forgejo.svg" width="14" height="14" alt=""> Forgejo &nbsp; <img src="docs/images/logos/git.svg" width="14" height="14" alt=""> any git server</td>
+    <td><img src="docs/images/logos/github.svg" width="14" height="14" alt=""> GitHub &nbsp; <img src="docs/images/logos/gitlab.svg" width="14" height="14" alt=""> GitLab &nbsp; <img src="docs/images/logos/bitbucket.svg" width="14" height="14" alt=""> Bitbucket &nbsp; <img src="docs/images/logos/codeberg.svg" width="14" height="14" alt=""> Codeberg &nbsp; <img src="docs/images/logos/forgejo.svg" width="14" height="14" alt=""> Forgejo &nbsp; <img src="docs/images/logos/gitea.svg" width="14" height="14" alt=""> Gitea &nbsp; <img src="docs/images/logos/git.svg" width="14" height="14" alt=""> any git server</td>
   </tr>
   <tr>
     <td><b>Issues</b></td>
-    <td>GitHub, GitLab and Codeberg issues &nbsp; <img src="docs/images/logos/jira.svg" width="14" height="14" alt=""> Jira &nbsp; <img src="docs/images/logos/linear.svg" width="14" height="14" alt=""> Linear</td>
+    <td>GitHub, GitLab, Codeberg, Forgejo and Gitea issues &nbsp; <img src="docs/images/logos/jira.svg" width="14" height="14" alt=""> Jira &nbsp; <img src="docs/images/logos/linear.svg" width="14" height="14" alt=""> Linear</td>
   </tr>
   <tr>
     <td><b>Systems</b></td>
@@ -80,7 +80,7 @@ PSD, TGA, DDS, EXR and more, SVGs, Blender and Unreal thumbnails: swipe across t
 
 ### Pull requests and checks, in the app
 
-Reviews, checks, comments and merging, on GitHub, GitLab, Bitbucket, Codeberg and other Forgejo servers. Bitbucket's tasks and Pipelines too.
+Reviews, checks, comments and merging, on GitHub, GitLab, Bitbucket, Codeberg, and other Forgejo or Gitea servers. Bitbucket's tasks and Pipelines too.
 
 <br clear="all"><br>
 
@@ -224,7 +224,7 @@ Finds what's wrong with an Unreal or Unity project's git setup, and fixes it.
 
 - **Clear and comfortable.** A colourful graph that's easy to follow, diffs coloured by syntax, a command palette for everything, and short guided tours to show you around.
 - **Hard to lose work.** Almost everything has Undo, your uncommitted changes are snapshotted every few minutes, and branches are backed up before they're rewritten or deleted.
-- **Works wherever your code lives.** Pull requests, checks and issues on GitHub, GitLab (gitlab.com or your own server), Codeberg and other Forgejo servers, pull requests, tasks and Pipelines on Bitbucket Cloud, and everything else works with any git server. Your forks on all of them stay in sync with their originals.
+- **Works wherever your code lives.** Pull requests, checks and issues on GitHub, GitLab (gitlab.com or your own server), Codeberg and other Forgejo or Gitea servers, pull requests, tasks and Pipelines on Bitbucket Cloud, and everything else works with any git server. Your forks on all of them stay in sync with their originals.
 - **At home with big files.** Textures, models, sounds and Unreal or Unity files show as what they are, Git LFS downloads are fast and checked for disk space, and locks are part of the everyday flow.
 - **Set up your way.** Your own commands in the menus, identities for work and personal projects, several accounts on one site, and the whole app in English, Chinese, French or Russian.
 - **Simple mode for artists, designers and writers.** It gives anyone who doesn't live in git just what they need: Get latest, their changes, Submit.
@@ -278,10 +278,10 @@ One line each here; the [feature guide](docs/features.md) has the details.
 → [More about investigating](docs/features.md#who-changed-what-and-why)
 
 ### Pull requests, CI and issues
-- Pull and merge requests in the app: open, review, comment and merge, and see an open one from its branch's commit. On GitHub, GitLab, Bitbucket, Codeberg and other Forgejo servers.
+- Pull and merge requests in the app: open, review, comment and merge, and see an open one from its branch's commit. On GitHub, GitLab, Bitbucket, Codeberg, and other Forgejo or Gitea servers.
 - Checks drawn as streams flowing into the verdict, over a timeline of each workflow run.
 - CI status on every commit (merges show it on their own dot), and re-running failed or cancelled jobs. Bitbucket Pipelines too, with each step's log.
-- GitHub, GitLab, Codeberg, Jira and Linear issues, with branches named after them.
+- GitHub, GitLab, Codeberg, Forgejo, Gitea, Jira and Linear issues, with branches named after them.
 - Code owners offered as reviewers when you open a pull request.
 - Your forks on GitHub, GitLab, Bitbucket and Codeberg: how far behind each is, and syncing them with their originals, by hand or by themselves.
 

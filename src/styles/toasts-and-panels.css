@@ -80,6 +80,17 @@
   left: 1px;
 }
 
+/* The details panel's is all on its own side of the border: on the other are the commit list's
+   scrollbar and the marks beside it, out to its very edge. */
+.resize-handle.panel-handle:has(+ .details-frame) {
+  margin: 0 calc(var(--space-4) * -1) 0 0;
+}
+
+.resize-handle.panel-handle:has(+ .details-frame):hover::after {
+  left: -1px;
+  pointer-events: none;
+}
+
 body.resizing,
 body.resizing * {
   cursor: col-resize !important;

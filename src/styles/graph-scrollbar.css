@@ -1,0 +1,58 @@
+/* The scrollbar along the bottom of the graph's column, when more lanes are on screen than fit
+   in it (GraphScrollbar). In the rows' columns, so it moves with the graph's, and over the rows. */
+.graph-scrollbar-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: var(--list-columns);
+  pointer-events: none;
+}
+
+.graph-scrollbar {
+  grid-column: 2;
+  min-width: 0;
+  height: 12px;
+  overflow-x: scroll;
+  overflow-y: hidden;
+  pointer-events: auto;
+  /* Not at once: while the list changes width, the graph can be too narrow for a moment. */
+  animation: graph-scrollbar-in 160ms ease 240ms backwards;
+}
+
+@keyframes graph-scrollbar-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.graph-scrollbar > div {
+  height: 1px;
+}
+
+/* The other scrollbars' colour, over the list's own: the lanes under it would show through. */
+.graph-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--scrollbar-hover), var(--scrollbar-hover));
+}
+
+.graph-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-faint);
+}
+
+/* The lines and the authors' pictures fade out at an edge with more lanes past it. */
+.commit-list.graph-wide :is(.graph-canvas, .graph-cell) {
+  mask-image: linear-gradient(to right, transparent, #000 var(--graph-fade-start), #000 calc(100% - var(--graph-fade-end)), transparent);
+}
+
+/* A mask keeps what's in it on one level: the pictures' has to be over the lines. */
+.commit-list.graph-wide .graph-cell {
+  z-index: 1;
+}
+
+/* While a label is dragged, the row under the scrollbar can be dropped on. */
+body.dragging-label .graph-scrollbar {
+  pointer-events: none;
+}

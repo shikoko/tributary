@@ -384,7 +384,6 @@ export default function App() {
               openDialog={setDialog}
               menu={menu}
               openTab={tabbing.switchTab}
-              closeTab={tabbing.closeTab}
               lockFiles={lockFiles}
               openSettings={openSettings}
               openThemes={() => overlays.show("themes")}

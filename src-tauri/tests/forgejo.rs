@@ -1,8 +1,8 @@
-//! Codeberg and other Forgejo servers. These need a server, so a plain `cargo test` leaves
-//! them out: the `codeberg_` ones read a public repository on Codeberg, without signing
-//! in (`cargo test --test forgejo -- --ignored codeberg_`); the `server_` ones sign in to
-//! a Forgejo server of their own and write to it (see `.github/scripts/forgejo.sh`, and
-//! docs/development.md).
+//! Codeberg and other Forgejo servers, and Gitea's. These need a server, so a plain `cargo
+//! test` leaves them out: the `codeberg_` ones read a public repository on Codeberg, without
+//! signing in (`cargo test --test forgejo -- --ignored codeberg_`); the `server_` ones sign in
+//! to a Forgejo server of their own and write to it, and the `gitea_` ones to a Gitea server
+//! (see `.github/scripts/forgejo.sh`, and docs/development.md).
 
 // Test code may panic: a failed setup fails the test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -33,6 +33,8 @@ mod changing;
 mod codeberg;
 #[path = "forgejo/from_a_clone.rs"]
 mod from_a_clone;
+#[path = "forgejo/gitea.rs"]
+mod gitea;
 #[path = "forgejo/lines.rs"]
 mod lines;
 #[path = "forgejo/runs.rs"]

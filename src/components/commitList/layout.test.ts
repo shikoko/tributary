@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ciOffset, DEFAULT_COLUMNS, fitColumns, labelsBesideMessage, labelsInColumn, labelsUnderMessage, rowHeightFor, rowRange } from "./layout";
+import { ciOffset, DEFAULT_COLUMNS, fitColumns, labelsBesideMessage, labelsInColumn, labelsUnderMessage, lanesWidth, rowHeightFor, rowRange } from "./layout";
 
 const fit = (width: number, lanes: number, extra: Partial<Parameters<typeof fitColumns>[0]> = {}) =>
   fitColumns({
@@ -22,7 +22,8 @@ describe("fitting the graph's lanes", () => {
   it("gives many lanes up to 40% of a wide list", () => {
     // 14 lanes need 412 px: more than the usual 320, and within 40% of 1200.
     expect(fit(1200, 14).graphWidth).toBe(10 * 2 + 14 * 28);
-    // 30 lanes would need 860 px: they get 40% (480 px), and the rest stay off the edge.
+    // 30 lanes need 860 px: they get 40% (480 px), and the graph scrolls sideways to the rest.
+    expect(lanesWidth(30, 28)).toBe(860);
     expect(fit(1200, 30).graphWidth).toBe(480);
     // A narrower list keeps the 320 px most.
     expect(fit(700, 14).graphWidth).toBeLessThanOrEqual(320);

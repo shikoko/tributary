@@ -1,4 +1,5 @@
-//! How big changed files are, before the change and after it, for the lists of files.
+//! How big changed files are, before the change and after it, and when yours last changed, for
+//! the lists of files.
 //!
 //! A file stored with Git LFS has the size of the file itself: git only has a small pointer to
 //! it, which says how big it is. Only sizes are read, not files: of the files in git, only the
@@ -7,6 +8,7 @@
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
 use std::path::Path;
+use std::time::UNIX_EPOCH;
 
 use gix::bstr::ByteSlice;
 use gix::index::entry::Flags;
@@ -47,6 +49,11 @@ pub struct FileSize {
     /// Git LFS stores it (its newest version), or will once it's staged. Never for a file under
     /// 1 MB that isn't staged: it isn't looked up.
     pub lfs: bool,
+    /// When the file last changed on disk (Unix time), a staged one before it was staged. Only
+    /// for staged and unstaged files that aren't deleted: git doesn't keep it.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changed_at: Option<i64>,
 }
 
 /// A file as git keeps it.
@@ -54,6 +61,13 @@ pub struct FileSize {
 struct Stored {
     bytes: u64,
     lfs: bool,
+}
+
+/// A file as it is on disk.
+#[derive(Clone, Copy)]
+struct OnDisk {
+    bytes: u64,
+    changed_at: Option<i64>,
 }
 
 /// How big the files `source` changed are, by path: a commit's or a comparison's own files, or
@@ -76,6 +90,10 @@ pub fn file_sizes(
         // Its versions are shown with their sizes where the conflict is.
         DiffSource::Conflict { .. } => Vec::new(),
     };
+    let noted = match source {
+        DiffSource::Staged => Some(noted_times(&repo, files)?),
+        _ => None,
+    };
     Ok(look_at_each(&repo, &versions, |repo, (path, versions)| {
         let before = versions.before.and_then(|id| stored(repo, id));
         let after = versions.after.and_then(|id| stored(repo, id));
@@ -84,6 +102,13 @@ pub fn file_sizes(
             before: before.map(|file| file.bytes),
             after: after.map(|file| file.bytes),
             lfs: newest.lfs,
+            changed_at: noted.as_ref().and_then(|noted| {
+                versions.after?;
+                noted.get(path).copied().or_else(|| {
+                    // Not noted for a file with only some of its lines staged.
+                    on_disk(&repo.workdir()?.join(path))?.changed_at
+                })
+            }),
         };
         Some((path.clone(), size))
     }))
@@ -174,6 +199,26 @@ fn staged(repo: &gix::Repository, files: &[FileChange]) -> Vec<(String, Versions
         .collect()
 }
 
+/// When each of the staged `files` last changed on disk before it was staged, as git noted then:
+/// none of them needs to be looked at.
+fn noted_times(
+    repo: &gix::Repository,
+    files: &[FileChange],
+) -> Result<HashMap<String, i64>, Error> {
+    let paths: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
+    check_file_paths(&paths)?;
+    let Ok(index) = repo.index_or_empty() else {
+        return Ok(HashMap::new());
+    };
+    Ok(paths
+        .into_iter()
+        .filter_map(|path| {
+            let noted = entry(&index, &path)?.stat.mtime.secs;
+            (noted != 0).then_some((path, i64::from(noted)))
+        })
+        .collect())
+}
+
 /// The staged version of the file at `path`, unless it's a submodule or only marked to be
 /// added (`git add --intent-to-add`), without anything in it yet.
 fn entry<'index>(
@@ -202,19 +247,21 @@ fn unstaged(
     let staged: Option<&gix::index::State> = index.as_ref().map(|index| &****index);
     let mut found = look_at_each(repo, files, |repo, file| {
         let path = workdir.join(&file.path);
-        let on_disk = size_on_disk(&path);
+        let on_disk = on_disk(&path);
+        let now = on_disk.map(|file| file.bytes);
         let entry = staged
             .filter(|_| had_one_before(file.status))
             .and_then(|index| entry(index, path_before(file)));
         let (before, after) = match entry {
-            Some(entry) => unstaged_sizes(repo, entry, &path, on_disk),
-            None => (None, on_disk),
+            Some(entry) => unstaged_sizes(repo, entry, &path, now),
+            None => (None, now),
         };
         (before.is_some() || after.is_some()).then(|| {
             let size = FileSize {
                 before,
                 after,
                 lfs: false,
+                changed_at: on_disk.and_then(|file| file.changed_at),
             };
             (file.path.clone(), size)
         })
@@ -257,11 +304,19 @@ fn look_up_lfs(
     }
 }
 
-/// How big the file at `path` is on disk, unless it's a folder or isn't there. A link has its own
+/// The file at `path` as it is on disk, unless it's a folder or isn't there. A link has its own
 /// size, as git keeps it, not that of what it leads to.
-fn size_on_disk(path: &Path) -> Option<u64> {
+fn on_disk(path: &Path) -> Option<OnDisk> {
     let metadata = std::fs::symlink_metadata(path).ok()?;
-    (!metadata.is_dir()).then_some(metadata.len())
+    let changed_at = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|since| since.as_secs() as i64);
+    (!metadata.is_dir()).then_some(OnDisk {
+        bytes: metadata.len(),
+        changed_at,
+    })
 }
 
 /// The sizes of the file at `path`, whose staged version is `entry` and which is `now` bytes

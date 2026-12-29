@@ -16,6 +16,7 @@ import { MessageText } from "./MessageText";
 import { RefPills } from "./RefPills";
 import { FileLine, FolderLine } from "./FileLine";
 import { FileSizesShown, useFileSizes } from "../lib/fileSizes";
+import { sortFiles, sortFor, useFileSort } from "../lib/fileSort";
 import { fileTreeRows, isFolderRow } from "../lib/fileTree";
 import { FilesLayoutSwitch, useFilesLayout } from "./FilesLayoutSwitch";
 import { FileFilter, FileList } from "./FileList";
@@ -135,7 +136,10 @@ export function CommitDetailsPanel(props: Props) {
   // The pull requests and issues it names, and its checks.
   const mentions = useMentions(`${details?.summary ?? commit.summary}\n${details?.body ?? ""}\n${commit.refs.map((ref) => ref.name).join("\n")}`, openRequests);
   const checks = useCommitChecks(repoPath, commit.id, props.notify);
-  const files = useMemo(() => filterFiles(highlightedFirst(details?.files ?? [], isHighlighted), query, actors), [details, isHighlighted, query, actors]);
+  const sizes = useFileSizes(repoPath, useMemo(() => ({ kind: "commit", id: commit.id }), [commit.id]), details?.files);
+  const [chosenSort] = useFileSort();
+  const sort = sortFor(chosenSort, details?.files.length ?? 0);
+  const files = useMemo(() => filterFiles(highlightedFirst(sortFiles(details?.files ?? [], sort, sizes?.of), isHighlighted), query, actors), [details, sort, sizes?.of, isHighlighted, query, actors]);
   // The files as a list, or as a tree of their folders (remembered); a new commit starts with every folder open.
   const [layout] = useFilesLayout();
   const [closedFolders, setClosedFolders] = useState({ id: commit.id, paths: new Set<string>() });
@@ -146,8 +150,7 @@ export function CommitDetailsPanel(props: Props) {
     else next.add(path);
     setClosedFolders({ id: commit.id, paths: next });
   };
-  const sizes = useFileSizes(repoPath, useMemo(() => ({ kind: "commit", id: commit.id }), [commit.id]), details?.files);
-  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(files, closed, sizes?.of) : null), [layout, files, closed, sizes?.of]);
+  const rows = useMemo(() => (layout === "tree" ? fileTreeRows(files, closed, sizes?.of, sort) : null), [layout, files, closed, sizes?.of, sort]);
   const fileLine = (file: FileChange, depth?: number) => (
     <FileLine
       file={file}

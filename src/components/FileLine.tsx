@@ -4,7 +4,7 @@ import { describeActor, useActorName } from "../lib/actorNames";
 import { overlapTitle } from "../lib/elsewhere";
 import { lockOwner } from "../lib/locks";
 import { FileSizesShown } from "../lib/fileSizes";
-import { formatBytes, relativeTime } from "../lib/format";
+import { compactTime, formatBytes, fullDate, relativeTime } from "../lib/format";
 import { FileKindIcon } from "./FileKindIcon";
 import { ShownSize } from "./FileSizes";
 import { BranchIcon, CheckIcon, ChevronRightIcon, CommentIcon, FolderIcon, LockIcon } from "./Icons";
@@ -45,6 +45,8 @@ interface FileLineProps {
   shown?: boolean;
   /** In a tree, this many folders in: its name alone, indented (its folder is above it). */
   depth?: number;
+  /** With its size, how long ago it last changed: the list goes by that. */
+  when?: boolean;
   /** How many comments a pull request has on its lines. */
   comments?: number;
   /** A few words about it in its folder's place, like "3 conflicts" for a conflicted file. */
@@ -81,7 +83,7 @@ function pickRow(event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, on
 /** Shift-clicking would select the text from the last click to here. */
 const keepText = (event: MouseEvent) => selects(event) && event.preventDefault();
 
-export function FileLine({ file, action, choices, lock, highlighted, onContextMenu, elsewhere, onOpen, shown, depth, comments, note, withFolder, fixed, chosen, onPick }: FileLineProps) {
+export function FileLine({ file, action, choices, lock, highlighted, onContextMenu, elsewhere, onOpen, shown, depth, when, comments, note, withFolder, fixed, chosen, onPick }: FileLineProps) {
   const inTree = depth !== undefined;
   const status = fixed ? FIXED : FILE_STATUS[file.status];
   // Untracked folders are listed as "dir/" when everything inside them is new.
@@ -164,6 +166,11 @@ export function FileLine({ file, action, choices, lock, highlighted, onContextMe
           {(size || sizes.reading || folder) && (
             <span className="file-line under">
               {size && <ShownSize name={name} size={size} large={sizes.large} />}
+              {when && size?.changedAt !== undefined && (
+                <span className="file-when" title={fullDate(size.changedAt)}>
+                  {compactTime(size.changedAt)}
+                </span>
+              )}
               {folder}
             </span>
           )}

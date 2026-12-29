@@ -28,6 +28,36 @@ function keep(key: string, sizes: ReadonlyMap<string, FileSize>) {
   if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
 }
 
+/** What was last asked for, by the same key: two places showing one list ask once. */
+const asked = new Map<string, { files: readonly FileChange[] | null; answer: Promise<ReadonlyMap<string, FileSize>> }>();
+
+const keyOf = (repoPath: string, source: DiffSource) => `${repoPath}\n${JSON.stringify(source)}`;
+const isFixed = (source: DiffSource) => source.kind === "commit" || source.kind === "range";
+
+/**
+ * The sizes of what `source` changed: of `files`, for staged and unstaged ones, which are read
+ * once for each array of them. A commit or a comparison knows its own.
+ */
+export function readFileSizes(repoPath: string, source: DiffSource, files: readonly FileChange[] = []): Promise<ReadonlyMap<string, FileSize>> {
+  const key = keyOf(repoPath, source);
+  const fixed = isFixed(source);
+  const known = fixed ? kept.get(key) : undefined;
+  if (known) return Promise.resolve(known);
+  const listed = fixed ? null : files;
+  const last = asked.get(key);
+  if (last && last.files === listed) return last.answer;
+  const answer = fileSizes(repoPath, source, fixed ? [] : files).then((found) => new Map(Object.entries(found)));
+  const entry = { files: listed, answer };
+  asked.set(key, entry);
+  const forget = () => asked.get(key) === entry && asked.delete(key);
+  answer.then((of) => {
+    if (!fixed) return;
+    keep(key, of);
+    forget();
+  }, forget);
+  return answer;
+}
+
 /**
  * The sizes of the `files` that `source` changed; null without a source. The list doesn't wait
  * for them. Staged and unstaged files are read again for each new array of `files` (one comes
@@ -35,8 +65,8 @@ function keep(key: string, sizes: ReadonlyMap<string, FileSize>) {
  */
 export function useFileSizes(repoPath: string, source: DiffSource | null, files: readonly FileChange[] | undefined): FileSizes | null {
   const [largeMB] = useStoredState("files.largeMB", 10);
-  const key = source && files ? `${repoPath}\n${JSON.stringify(source)}` : null;
-  const fixed = source?.kind === "commit" || source?.kind === "range";
+  const key = source && files ? keyOf(repoPath, source) : null;
+  const fixed = source !== null && isFixed(source);
   const [read, setRead] = useState<{ key: string; files: readonly FileChange[] | null; of: ReadonlyMap<string, FileSize> } | null>(null);
   // What a fixed source changed is always the same, whichever array lists it.
   const listed = fixed ? null : (files ?? null);
@@ -45,12 +75,8 @@ export function useFileSizes(repoPath: string, source: DiffSource | null, files:
   useEffect(() => {
     if (!key || !source || known || nothing) return;
     return whileCurrent(
-      fileSizes(repoPath, source, listed ?? []),
-      (found) => {
-        const of = new Map(Object.entries(found));
-        if (fixed) keep(key, of);
-        setRead({ key, files: listed, of });
-      },
+      readFileSizes(repoPath, source, listed ?? []),
+      (of) => setRead({ key, files: listed, of }),
       // The files are still listed, without sizes.
       () => setRead({ key, files: listed, of: NO_SIZES }),
     );

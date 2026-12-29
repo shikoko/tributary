@@ -26,6 +26,8 @@ export function ciOffset({ avatar, dense, head, merge }: { avatar: boolean; dens
   return Math.round(((radius + 1) / Math.SQRT2) * 2) / 2;
 }
 export const GRAPH_PADDING = 10;
+/** How wide `lanes` of them are, with the space on both sides: the graph scrolls sideways when its column is narrower. */
+export const lanesWidth = (lanes: number, laneWidth: number) => GRAPH_PADDING * 2 + lanes * laneWidth;
 /** Default width of the branch and tag column, left of the graph. */
 const REFS_WIDTH = 180;
 const NARROW_REFS_WIDTH = 140;
@@ -150,7 +152,7 @@ const READABLE_REFS_WIDTH = 110;
  * that doesn't fit, the commit message gives way first (down to 120 px), then a little of
  * the branch and tag column (when its width wasn't chosen), then, in a narrow list, the
  * dates (the labels getting their room back), then the rest of the branch and tag column:
- * the lanes are cut off only when even that isn't enough. With the labels beside or under
+ * when even that isn't enough, the graph scrolls sideways (useGraphScroll). With the labels beside or under
  * the messages there's no branch and tag column: its width is the message's. Under them, the
  * author and the date are too, so theirs are as well.
  */
@@ -171,7 +173,7 @@ export function fitColumns(input: {
   let dateWidth = show.date && !twoLines ? (show.dateFormat === "exact" ? (narrow ? 132 : 164) : 116) : 0;
   const shaWidth = show.sha && !narrow ? 80 : 0;
   const sizes = () => ({ refsWidth, authorWidth, dateWidth, shaWidth });
-  const needed = GRAPH_PADDING * 2 + lanes * laneWidth;
+  const needed = lanesWidth(lanes, laneWidth);
   const chosen = columnWidths.graph;
   // Wide enough already: nothing else gives way.
   if (chosen !== null && chosen >= needed) return { ...sizes(), graphWidth: chosen };
@@ -266,5 +268,5 @@ export function useColumnLayout({ commits, slots, rowHeight, scrollTop, viewport
   // The same object while nothing changes, so rows needn't re-render.
   const [showAuthor, showDate, showSha] = [authorWidth > 0, dateWidth > 0, shaWidth > 0];
   const visible: VisibleColumns = useMemo(() => ({ author: showAuthor, date: showDate, sha: showSha }), [showAuthor, showDate, showSha]);
-  return { narrow, refsWidth, graphWidth, graphGrowing, columns, visible, first, last };
+  return { narrow, refsWidth, graphWidth, lanesWidth: lanesWidth(lanes, laneWidth), graphGrowing, columns, visible, first, last };
 }

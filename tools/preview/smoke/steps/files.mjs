@@ -1,5 +1,6 @@
 // The smoke test: Git LFS locks and big files, assets changed elsewhere, the team, and what files look like: pictures, textures, sounds, models, trees, huge commits and diff tools.
 import { changedSizes, manySizes } from "./files/sizes.mjs";
+import { sortedChanges, sortedCommit } from "./files/sorting.mjs";
 
 export default async function ({ page, demos, folder, locks, preview, step, accessible, expect, dismissToast, row, openNotebook, openStudio }) {
   await openNotebook();
@@ -324,6 +325,8 @@ export default async function ({ page, demos, folder, locks, preview, step, acce
 
   await manySizes({ page, step, expect });
 
+  await sortedCommit({ page, step, accessible, expect });
+
   await step("folds every file of a huge commit in the Changes tab, and draws them a few hundred at a time", async () => {
     // The huge commit, from the step before.
     const panel = page.locator(".details");
@@ -353,6 +356,8 @@ export default async function ({ page, demos, folder, locks, preview, step, acce
     await panel.getByRole("button", { name: "Details", exact: true }).click();
     await panel.locator(".files .file").first().waitFor({ timeout: 5000 });
   });
+
+  await sortedChanges({ page, demos, step, accessible, expect });
 
   await step("chooses a diff tool from a file it can't show line by line", async () => {
     await row("Rig the barber").click();

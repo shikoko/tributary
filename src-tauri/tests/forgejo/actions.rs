@@ -55,10 +55,17 @@ jobs:
         run: sleep 60
 "#;
 
-/// Push `workflow` to a branch of its own, and give the commit.
-pub(super) fn push(server: &Server, repo: &mut TempRepo, branch: &str, workflow: &str) -> String {
+/// Push `workflow` to a branch of its own, in the server's `folder` (".forgejo" or ".gitea"),
+/// and give the commit.
+pub(super) fn push(
+    server: &Server,
+    repo: &mut TempRepo,
+    branch: &str,
+    folder: &str,
+    workflow: &str,
+) -> String {
     repo.git(&["switch", "--quiet", "--create", branch, "origin/main"]);
-    let folder = repo.path().join(".forgejo/workflows");
+    let folder = repo.path().join(folder).join("workflows");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("checks.yml"), workflow).unwrap();
     repo.git(&["add", "."]);
@@ -69,7 +76,7 @@ pub(super) fn push(server: &Server, repo: &mut TempRepo, branch: &str, workflow:
 }
 
 /// The commit's checks, asked for until `ready` says so.
-fn checks_once(
+pub(super) fn checks_once(
     repo: &TempRepo,
     commit: &str,
     ready: impl Fn(&CommitChecks) -> bool,
@@ -86,7 +93,7 @@ fn checks_once(
 }
 
 /// `count` checks, all finished.
-fn finished(count: usize) -> impl Fn(&CommitChecks) -> bool {
+pub(super) fn finished(count: usize) -> impl Fn(&CommitChecks) -> bool {
     move |found| {
         found.checks.len() == count
             && !found
@@ -96,7 +103,7 @@ fn finished(count: usize) -> impl Fn(&CommitChecks) -> bool {
     }
 }
 
-fn named<'a>(found: &'a CommitChecks, name: &str) -> &'a Check {
+pub(super) fn named<'a>(found: &'a CommitChecks, name: &str) -> &'a Check {
     found
         .checks
         .iter()
@@ -120,7 +127,7 @@ fn server_runs_failed_and_cancelled_jobs_again() {
     let mut repo = TempRepo::empty("forgejo-actions");
     let address = format!("https://{host}/maya/{name}.git");
     repo.git(&["clone", "--quiet", &address, "."]);
-    let commit = push(&server, &mut repo, "ci/checks", CHECKS);
+    let commit = push(&server, &mut repo, "ci/checks", ".forgejo", CHECKS);
 
     // Signed out, a public repository says why a job failed, and can't run it again.
     let found = checks_once(&repo, &commit, finished(4));
@@ -204,7 +211,7 @@ fn server_runs_failed_and_cancelled_jobs_again() {
     );
 
     // A job cancelled while it ran.
-    let commit = push(&server, &mut repo, "ci/slow", SLOW);
+    let commit = push(&server, &mut repo, "ci/slow", ".forgejo", SLOW);
     checks_once(&repo, &commit, |found| {
         let page = found.checks.first().and_then(|check| check.url.clone());
         page.is_some_and(|page| {
