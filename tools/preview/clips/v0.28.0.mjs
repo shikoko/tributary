@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { addBranchesOnOrigin, addOlderHistory, BRANCHES_ON_ORIGIN, OLDER_BRANCH } from "../demo/older.mjs";
 import { addParallelBranches, PARALLEL_BRANCHES } from "../demo/parallel.mjs";
 import { BRISK, press, rest, showKey } from "./v0.27.0/common.mjs";
+import gitea from "./v0.28.0/gitea.mjs";
 
 const KB = 1000;
 const MB = 1_000_000;
@@ -31,6 +32,8 @@ const FILES = {
 };
 
 export default {
+  ...gitea,
+
   /** Your changes by path, then the biggest first, then the ones changed last first, and by path again. */
   async "sort-files"({ open, point, pause, demos, record }) {
     const git = (...args) => execFileSync("git", ["-C", demos.studio, "-c", "user.name=Maya Chen", "-c", "user.email=maya@example.com", ...args], { encoding: "utf8" }).trim();
