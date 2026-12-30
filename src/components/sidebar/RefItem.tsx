@@ -1,4 +1,4 @@
-import { useContext, type MouseEvent, type ReactNode } from "react";
+import { useContext, useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { fullRefName, type Stacked, type Visibility } from "../../api";
 import { describeRebased, describeSync, type BranchSync } from "../../lib/branchSync";
 import { pressLabel } from "../../lib/drag";
@@ -48,10 +48,43 @@ interface Props {
   localOnly?: boolean;
 }
 
+/**
+ * Lights the entry's lanes (`lane`: none for a stash or a hidden branch) while the pointer is on
+ * its row. They go out when it leaves, and also when the branch is hidden or its row is taken
+ * away (with the whole sidebar, or by the filter): there may be no word of the pointer leaving
+ * then, and the lane would be lit when the branch is shown again, with the rest of the graph
+ * faded. WebKit has none when what's right under the pointer went, as the eye's icon does.
+ */
+function useLaneLight(lane: LaneLabel | null, onLaneHover: RefHandlers["onLaneHover"]) {
+  const lit = useRef(false);
+  const latest = useRef(onLaneHover);
+  latest.current = onLaneHover;
+  const hasLane = lane !== null;
+  useEffect(
+    () => () => {
+      if (lit.current) latest.current(null);
+      lit.current = false;
+    },
+    [hasLane],
+  );
+  return {
+    onPointerEnter: () => {
+      if (!lane) return;
+      lit.current = true;
+      onLaneHover(lane);
+    },
+    onPointerLeave: () => {
+      if (!lit.current) return;
+      lit.current = false;
+      onLaneHover(null);
+    },
+  };
+}
+
 /** A branch, remote branch, tag or stash in the sidebar. Branches can be dragged onto commits to merge or rebase. */
 export function RefItem({ entry, label, icon, depth = 0, selected, visibility, counts, stack, handlers, localOnly = false }: Props) {
   const pullRequests = useContext(PullRequestsContext);
-  const lane = entryLane(entry);
+  const light = useLaneLight(entryLane(entry), handlers.onLaneHover);
   // A shield in place of its icon, with the checked-out branch's tick in it.
   const protectedBranch = useContext(ProtectedBranchesContext)(entry);
   // The branch below, without the folder both are in ("on export" for feature/export).
@@ -79,8 +112,7 @@ export function RefItem({ entry, label, icon, depth = 0, selected, visibility, c
         role="link"
         tabIndex={0}
         // Its lane lights up in the graph.
-        onPointerEnter={() => lane && handlers.onLaneHover(lane)}
-        onPointerLeave={() => lane && handlers.onLaneHover(null)}
+        {...light}
         onPointerDown={(event) => {
           if (entry.kind !== "stash" && !entry.hidden && !event.altKey) pressLabel(event, entry.name, entry.kind === "branch");
         }}
