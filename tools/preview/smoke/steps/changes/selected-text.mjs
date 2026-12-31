@@ -1,7 +1,7 @@
 // The smoke test: staging, unstaging and discarding the lines text is selected in, by key and
 // on the bar, dragging over the code as a person does (a part of changes.mjs).
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export default async function ({ page, demos, step, accessible, expect, dismissToast }) {
@@ -17,17 +17,25 @@ export default async function ({ page, demos, step, accessible, expect, dismissT
     const view = page.locator(".diff-view");
     const bar = view.locator(".line-bar");
     const code = (sign, text) => view.locator(`.diff-row.${sign} .diff-text`, { hasText: text });
-    /** Drags over the code from the start of one line to the end of another's words. */
-    const drag = async (from, to) => {
+    /** Drags over the code from the start of one line to the end of another's words. `meanwhile` happens before the button is let go. */
+    const drag = async (from, to, meanwhile) => {
       await from.waitFor({ timeout: 10_000 });
       const [start, end] = [await from.locator("[data-at]").first().boundingBox(), await to.locator("[data-at]").last().boundingBox()];
       await page.mouse.move(start.x + 1, start.y + start.height / 2);
       await page.mouse.down();
       await page.mouse.move(end.x + end.width - 1, end.y + end.height / 2, { steps: 5 });
       expect((await bar.count()) === 0, "the bar came up in the middle of a drag");
+      await meanwhile?.();
       await page.mouse.up();
     };
-    await drag(code("removed", "VERSION = 2"), code("added", "VERSION = 3"));
+    // The file changes on disk during the drag: its changes are loaded again, and the bar still waits.
+    await drag(code("removed", "VERSION = 2"), code("added", "VERSION = 3"), async () => {
+      appendFileSync(store, "// Saved during a drag.\n");
+      await page.keyboard.press("F5");
+      await code("added", "Saved during a drag").waitFor({ timeout: 10_000 });
+      await page.waitForTimeout(300);
+      expect((await bar.count()) === 0, "the bar came up when the file changed in the middle of a drag");
+    });
     await bar.getByText("2 lines selected", { exact: true }).waitFor({ timeout: 5000 });
     await accessible("the bar for selected text");
     // Esc lets go of the text, and the changes stay open.
