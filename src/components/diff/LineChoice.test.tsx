@@ -33,28 +33,35 @@ const target = (kind: "staged" | "unstaged", file: Partial<FileChange> = {}): Di
   label: kind,
 });
 
-/** A file's changes on screen, what's run from them, and whether they were closed. */
+/** A file's changes on screen, what's run from them, whether they were closed, and loading them again. */
 async function shown(kind: "staged" | "unstaged" = "unstaged", file?: Partial<FileChange>) {
   const ran: Action[] = [];
   const onClose = vi.fn();
   const notify = vi.fn();
-  render(
+  const targets = [target(kind, file)];
+  const view = (version: number) => (
     <DiffView
       repoPath="/demo/notebook"
-      targets={[target(kind, file)]}
+      targets={targets}
       index={0}
       onIndex={() => {}}
       onClose={onClose}
       run={(action) => void ran.push(action)}
-      version={0}
+      version={version}
       onChooseTool={() => {}}
       sides={{ mine: "main", theirs: "sync" }}
       onBlame={() => {}}
       notify={notify}
-    />,
+    />
   );
+  const { rerender } = render(view(0));
   await waitFor(() => cell("PAGE_SIZE = 100"));
-  return { ran, onClose, notify };
+  /** As when the file changed on disk: `next` is what's in it now. */
+  const reload = async (next: FileDiff) => {
+    loadDiff.mockResolvedValue(next);
+    await act(async () => rerender(view(1)));
+  };
+  return { ran, onClose, notify, reload };
 }
 
 /** A line's code, in pieces (its changed words are marked). */
@@ -190,6 +197,20 @@ describe("selecting text in your changes", () => {
     expect(bar()).toBeNull();
     await act(async () => void fireEvent.pointerUp(cell("PAGE_SIZE = 100"), { button: 0 }));
     expect(bar()!.textContent).toContain("2 lines selected");
+  });
+
+  it("still waits when the changes are loaded again during the drag", async () => {
+    const { reload } = await shown();
+    await act(async () => void fireEvent.pointerDown(cell("PAGE_SIZE = 200"), { button: 0 }));
+    await select("PAGE_SIZE = 200", "PAGE_SIZE = 100");
+    const [first, ...others] = diff.hunks!;
+    await reload({ ...diff, additions: 4, hunks: [{ ...first, lines: [...first.lines, line("added", null, 10, "CHANGED_MEANWHILE")] }, ...others] });
+    cell("CHANGED_MEANWHILE");
+    expect(bar()).toBeNull();
+    await select("PAGE_SIZE = 200", "BLOCKED_AFTER = 3000");
+    expect(bar()).toBeNull();
+    await act(async () => void fireEvent.pointerUp(cell("BLOCKED_AFTER = 3000"), { button: 0 }));
+    expect(bar()!.textContent).toContain("3 lines selected");
   });
 
   it("says why a key did nothing where lines can't be staged on their own", async () => {

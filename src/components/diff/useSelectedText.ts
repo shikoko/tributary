@@ -1,6 +1,6 @@
 // The changed lines that text is selected in, to stage, unstage or discard them (the bar
 // for chosen lines comes up for them too, see LineBar.tsx).
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Hunk } from "../../api";
 import { wholeLines } from "../../lib/diffCopy";
 import { keysAt } from "../../lib/lineSelection";
@@ -33,18 +33,19 @@ export function letGoOfText() {
  */
 export function useSelectedText(body: RefObject<HTMLElement | null>, hunks: Hunk[] | null): string[] {
   const [keys, setKeys] = useState<string[]>(NOTHING.keys);
+  /** Whether it's being dragged out. Kept when the changes are loaded again meanwhile. */
+  const pressed = useRef(false);
   useEffect(() => {
-    let pressed = false;
     const read = () => {
-      const next = pressed ? NOTHING.keys : selectedText(body.current, hunks).keys;
+      const next = pressed.current ? NOTHING.keys : selectedText(body.current, hunks).keys;
       setKeys((was) => (was.length === next.length && was.every((key, index) => key === next[index]) ? was : next));
     };
     const press = (event: PointerEvent) => {
-      pressed = event.button === 0 && event.target instanceof Element && event.target.closest(".diff-lines") !== null;
+      pressed.current = event.button === 0 && event.target instanceof Element && event.target.closest(".diff-lines") !== null;
       read();
     };
     const release = () => {
-      pressed = false;
+      pressed.current = false;
       read();
     };
     read();
